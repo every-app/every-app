@@ -20,7 +20,7 @@ describe("providerConnectSteps", () => {
   });
 
   it("never ends a URL with punctuation a terminal would link", () => {
-    for (const id of ["slack", "github-oauth", "linear-oauth", "google-workspace", "microsoft-365"]) {
+    for (const id of ["slack", "github-oauth", "linear-oauth", "google-workspace", "microsoft-365", "x-oauth"]) {
       const urls = (providerConnectSteps(id, URI) ?? []).join("\n").match(/https?:\/\/[^\s)]+/g) ?? [];
       expect(urls.length, id).toBeGreaterThan(0);
       for (const url of urls) expect(url, id).not.toMatch(/[,.;:!?]$/);
@@ -76,6 +76,7 @@ describe("providerConnectGuide", () => {
       ["linear-oauth", "linear"],
       ["google-workspace", "google"],
       ["microsoft-365", "microsoft"],
+      ["x-oauth", "x"],
     ] as const) {
       expectGuideShown(id, GUIDES[company]!.connect!, providerConnectGuide(id, URI)!, URI);
     }

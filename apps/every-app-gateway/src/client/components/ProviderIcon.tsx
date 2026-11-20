@@ -36,6 +36,7 @@ import {
   SiSupabase,
   SiTurso,
   SiVercel,
+  SiX,
   SiZoom,
 } from "react-icons/si";
 
@@ -60,6 +61,7 @@ const MARKS: ReadonlyMap<string, IconType> = new Map([
   ["zoom", SiZoom],
   ["dropbox", SiDropbox],
   ["spotify", SiSpotify],
+  ["x-oauth", SiX],
   // The catalog: AI.
   ["openai", RiOpenaiFill],
   ["openrouter", SiOpenrouter],

@@ -569,6 +569,7 @@ connection in Manage workspace → Providers.
 | `zoom` | Zoom | `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET` | https://marketplace.zoom.us/develop/create | `api.zoom.us` |
 | `dropbox` | Dropbox | `DROPBOX_OAUTH_CLIENT_ID`, `DROPBOX_OAUTH_CLIENT_SECRET` | https://www.dropbox.com/developers/apps | `api.dropboxapi.com`, `content.dropboxapi.com` |
 | `spotify` | Spotify | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | https://developer.spotify.com/dashboard | `api.spotify.com` |
+| `x-oauth` | X | `X_OAUTH_CLIENT_ID`, `X_OAUTH_CLIENT_SECRET` | https://console.x.com | `api.x.com` |
 
 The commands, one per client you offer, once its provider is registered (each prompts for the values):
 
@@ -585,6 +586,7 @@ pnpm everyapp secret set HUBSPOT_OAUTH_CLIENT_ID HUBSPOT_OAUTH_CLIENT_SECRET
 pnpm everyapp secret set ZOOM_CLIENT_ID ZOOM_CLIENT_SECRET
 pnpm everyapp secret set DROPBOX_OAUTH_CLIENT_ID DROPBOX_OAUTH_CLIENT_SECRET
 pnpm everyapp secret set SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET
+pnpm everyapp secret set X_OAUTH_CLIENT_ID X_OAUTH_CLIENT_SECRET
 ```
 
 How each provider spells scopes. An app lists the provider's own scopes (`scopes` on its capability entry), short (joined onto the prefix) or in full; the Gateway adds the identity scopes to every connect:
@@ -603,6 +605,7 @@ How each provider spells scopes. An app lists the provider's own scopes (`scopes
 | `zoom` | space | none | `user:read:user` |
 | `dropbox` | space | none | none |
 | `spotify` | space | none | none |
+| `x-oauth` | space | none | `users.read`, `tweet.read`, `offline.access` |
 
 <!-- oauth-clients:end -->
 

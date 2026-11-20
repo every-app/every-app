@@ -163,6 +163,7 @@ export const EXAMPLE_SCOPES: Readonly<Record<string, readonly string[]>> = {
   zoom: ["meeting:read:list_meetings"],
   dropbox: ["files.metadata.read"],
   spotify: ["playlist-read-private"],
+  "x-oauth": ["tweet.write"],
 };
 
 /** Hand-written guides, by company page. A company without one gets generic steps. */
@@ -418,6 +419,17 @@ export const GUIDES: Readonly<Record<string, CompanyGuide>> = {
       "If Slack shows a bot token (`xoxb-`) and an app token (`xapp-`) after creating the app, ignore them. The Gateway gets its own token when someone connects in an app.",
       "Open the app's **Basic Information → App Credentials** and copy the **Client ID** and **Client Secret**. Keep the **Signing Secret** for apps that receive Slack events: they ask for it in `everyapp configure <app>`.",
       "A \"request URL didn't respond\" warning is fine before the app is deployed. Retry it under **Event Subscriptions** once the app is live and `everyapp access on` has run.",
+    ],
+  },
+  x: {
+    name: "X",
+    blurb:
+      "Posts, timelines, metrics and the person's profile on X, over the v2 API. Uses OAuth 2.0 with PKCE.",
+    connect: [
+      "Sign in to the [X Developer Console](https://console.x.com) and create a Project and an App inside it. Add prepaid API credits under Billing, or API calls return 402.",
+      "Open the App's **User authentication settings** and turn on **OAuth 2.0**. Choose **Web App, Automated App or Bot** (Confidential Client) and set the **App permissions** your apps need (**Read**, or **Read and write**).",
+      "Under **Callback URI / Redirect URL**, add the redirect URI above, enter your Gateway's address as the **Website URL**, and save.",
+      "Copy the **OAuth 2.0 Client ID** and **Client Secret**. The secret is shown once. Ignore the OAuth 1.0a Consumer Keys and the App-only Bearer Token.",
     ],
   },
   email: {

@@ -332,6 +332,7 @@ describe("the presets", () => {
       "zoom",
       "dropbox",
       "spotify",
+      "x-oauth",
     ]);
     for (const id of oauthPresetIds()) {
       const spec = OAUTH_PRESETS[id]!;
@@ -362,15 +363,8 @@ describe("the presets", () => {
     expect(oauthPreset("nope")).toBeNull();
   });
 
-  it("the social networks are gone, and the catalog reserves none of their names", () => {
-    for (const id of [
-      "x-oauth",
-      "linkedin",
-      "facebook",
-      "discord",
-      "reddit",
-      "youtube",
-    ]) {
+  it("the other social networks are gone, and the catalog reserves none of their names", () => {
+    for (const id of ["linkedin", "facebook", "discord", "reddit", "youtube"]) {
       expect(oauthPreset(id), id).toBeNull();
       expect(CAPABILITY_IDS.includes(id as never), id).toBe(false);
     }

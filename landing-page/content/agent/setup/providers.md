@@ -7,7 +7,7 @@ description: "Generated from the built-in catalog: every API-key, AI and OAuth-p
 
 For a coding agent setting up a provider the Gateway's built-in catalog has. Each provider is a section under its id, so `setup/providers.md#<id>` points at it. Where the provider has a guide of its own (its **Guide**), follow that guide and read this section as its summary. Read [the setup rules](/docs/agent/setup/guides) first: its rules hold here too, above all that a key never goes through the chat.
 
-A provider registered on one Gateway (`pnpm everyapp provider add`) is not on this page: `pnpm everyapp provider show <id>` shows its hint, settings, hosts, where the key comes from and its smoke request (`--json` carries its whole spec). The catalog has 59 providers (50 API-key, 9 AI) and 12 OAuth presets.
+A provider registered on one Gateway (`pnpm everyapp provider add`) is not on this page: `pnpm everyapp provider show <id>` shows its hint, settings, hosts, where the key comes from and its smoke request (`--json` carries its whole spec). The catalog has 59 providers (50 API-key, 9 AI) and 13 OAuth presets.
 
 The smoke request needs the key, so it runs where the key is: the person's terminal, with the variable they read in hidden, or through the app that uses it. It is one call that costs nothing (unless marked charged).
 
@@ -94,6 +94,7 @@ The three ways of [the setup rules](/docs/agent/setup/guides), one line each (th
 | [`zoom`](#zoom) | Zoom | OAuth client | `ZOOM_CLIENT_ID` (set by `everyapp setup`), `ZOOM_CLIENT_SECRET` (set by `everyapp setup`) |  |
 | [`dropbox`](#dropbox) | Dropbox | OAuth client | `DROPBOX_OAUTH_CLIENT_ID` (set by `everyapp setup`), `DROPBOX_OAUTH_CLIENT_SECRET` (set by `everyapp setup`) |  |
 | [`spotify`](#spotify) | Spotify | OAuth client | `SPOTIFY_CLIENT_ID` (set by `everyapp setup`), `SPOTIFY_CLIENT_SECRET` (set by `everyapp setup`) |  |
+| [`x-oauth`](#x-oauth) | X | OAuth client | `X_OAUTH_CLIENT_ID` (set by `everyapp setup`), `X_OAUTH_CLIENT_SECRET` (set by `everyapp setup`) |  |
 
 Gateway services have no key of this kind: `email`, `members` (sending mail is [setup/email](/docs/agent/setup/email); the members list needs nothing).
 
@@ -1259,4 +1260,16 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Hosts the token goes to:** `api.spotify.com`, over https
 - **Scopes an app lists:** the provider's own, as the provider names them, as `"spotify": { scopes: [...], why: "..." }`; the provider's list: https://developer.spotify.com/documentation/web-api/concepts/scopes
 - **Set it:** deploy an app that lists it (or `pnpm everyapp provider add spotify`), then `pnpm everyapp secret set SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Guide:** none beyond this section
+
+### x-oauth
+
+**X** (`oauth_client`): the Gateway holds the client and runs the flow. A person connects once, for the scopes their organization's apps list for it in `everyapp.config.ts`, and allows each app that uses it; an allowed app's calls to the provider's hosts go with that person's token, which the app never sees.
+
+- **Settings:** `X_OAUTH_CLIENT_ID` (set by `everyapp setup`), `X_OAUTH_CLIENT_SECRET` (set by `everyapp setup`)
+- **Where the client comes from:** https://console.x.com
+- **Redirect URI to register:** `https://<gateway host>/connect/x-oauth/callback`
+- **Hosts the token goes to:** `api.x.com`, over https
+- **Scopes an app lists:** the provider's own, as the provider names them, as `"x-oauth": { scopes: [...], why: "..." }`; the Gateway adds `users.read`, `tweet.read`, `offline.access` to every connect; the provider's list: https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code#scopes
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add x-oauth`), then `pnpm everyapp secret set X_OAUTH_CLIENT_ID X_OAUTH_CLIENT_SECRET` or paste the client in Manage workspace → Providers
 - **Guide:** none beyond this section

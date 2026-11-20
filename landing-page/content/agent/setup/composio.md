@@ -60,7 +60,7 @@ service: its page in a person's Composio is
 | `microsoft-365`    | Outlook (`outlook`), OneDrive (`one_drive`), Teams (`microsoft_teams`), SharePoint (`share_point`)                                                                                           |
 | `atlassian`        | Jira (`jira`), Confluence (`confluence`)                                                                                                                                                     |
 
-`spotify`, a provider from a spec of your own, a remote MCP app's own
+`spotify`, `x-oauth`, a provider from a spec of your own, a remote MCP app's own
 provider (`<id>-mcp`) and API-key providers are not served.
 
 Each Google, Microsoft and Atlassian service is its own account in

@@ -146,7 +146,7 @@ Keys can also be set alone with `everyapp secret set STRIPE_API_KEY`. `--from-en
 <!-- prettier-ignore-start -->
 <!-- providers-catalog:begin (generated from packages/sdk/src/internal/capabilities.ts by packages/cli/src/docs/providersCatalog.ts; pnpm -C packages/cli docs:update) -->
 
-The built-in catalog has 59 providers (50 API-key, 9 AI) and 12 OAuth presets. Where each key comes from, and a smoke request, are on [setup/providers](/docs/agent/setup/providers) and on [the provider pages](/docs/providers).
+The built-in catalog has 59 providers (50 API-key, 9 AI) and 13 OAuth presets. Where each key comes from, and a smoke request, are on [setup/providers](/docs/agent/setup/providers) and on [the provider pages](/docs/providers).
 
 | Id | Name | Kind | Settings | Hosts | How the key is sent |
 | --- | --- | --- | --- | --- | --- |
@@ -210,7 +210,7 @@ The built-in catalog has 59 providers (50 API-key, 9 AI) and 12 OAuth presets. W
 | `groq` | Groq | `ai` | `GROQ_API_KEY` | `api.groq.com` | `Authorization: Bearer <GROQ_API_KEY>` |
 | `cohere` | Cohere | `ai` | `COHERE_API_KEY` | `api.cohere.com` | `Authorization: Bearer <COHERE_API_KEY>` |
 
-OAuth presets (`oauth_client`: registered when an app that lists one is deployed; the Gateway runs the flow; a person connects once, for the provider scopes their organization's apps list, and allows each app that uses it): `google-workspace`, `microsoft-365`, `slack`, `github-oauth`, `notion-oauth`, `linear-oauth`, `gitlab-oauth`, `atlassian`, `hubspot-oauth`, `zoom`, `dropbox`, `spotify`. Their consoles and redirect URIs are on [the provider pages](/docs/providers). Gateway services (`service`: no host, no spec): `email`, `members`.
+OAuth presets (`oauth_client`: registered when an app that lists one is deployed; the Gateway runs the flow; a person connects once, for the provider scopes their organization's apps list, and allows each app that uses it): `google-workspace`, `microsoft-365`, `slack`, `github-oauth`, `notion-oauth`, `linear-oauth`, `gitlab-oauth`, `atlassian`, `hubspot-oauth`, `zoom`, `dropbox`, `spotify`, `x-oauth`. Their consoles and redirect URIs are on [the provider pages](/docs/providers). Gateway services (`service`: no host, no spec): `email`, `members`.
 
 <!-- providers-catalog:end -->
 <!-- prettier-ignore-end -->

@@ -1702,4 +1702,127 @@ describe("the Gateway-owned OAuth flow (SQLite)", () => {
       expect(await again?.text()).toContain("used already");
     });
   });
+
+  describe("the X preset", () => {
+    it("connects with PKCE and Basic auth, reads data.username, proxies api.x.com, rotates refresh tokens, and revokes", async () => {
+      await addOAuthProvider(org("owner", owner), null, {
+        preset: "x-oauth",
+        clientId: "x-client-id",
+        clientSecret: "x-client-secret",
+      });
+      resetGatewayProvidersForTests();
+      const plan = await deployLiveApp(db, {
+        organizationId: acme,
+        appSlug: "xstats",
+        manifest: {
+          id: "xstats",
+          capabilities: {
+            "x-oauth": {
+              scopes: ["tweet.read", "users.read"],
+              why: "Reads post metrics.",
+            },
+          },
+        },
+        deployerUserId: owner,
+      });
+      workers["xstats"] = plan.app.workerName!;
+      rows["xstats"] = plan.app.id;
+
+      const x = fakeOAuthProvider({
+        authorizeUrl: "https://x.com/i/oauth2/authorize",
+        tokenUrl: "https://api.x.com/2/oauth2/token",
+        revokeUrl: "https://api.x.com/2/oauth2/revoke",
+        apiHost: "api.x.com",
+        clientId: "x-client-id",
+        clientSecret: "x-client-secret",
+        scopeDialect: "space",
+        expiresIn: 7200,
+        rotateRefreshToken: true,
+        identity: {
+          path: "/2/users/me",
+          body: { data: { id: "1234567890", username: "OpenSEO" } },
+        },
+      });
+
+      const finished = await connect("x-oauth", "?app=xstats", x.fetch, (url) =>
+        x.authorize(url),
+      );
+      expect(finished.status).toBe(302);
+      expect(x.state.authorizeRequests[0]).toMatchObject({
+        clientId: "x-client-id",
+        redirectUri: `${GATEWAY}/connect/x-oauth/callback`,
+        scope: "tweet.read users.read offline.access",
+        codeChallengeMethod: "S256",
+      });
+      expect(x.state.tokenRequests[0]).toMatchObject({
+        grantType: "authorization_code",
+        clientVia: "basic",
+        clientId: "x-client-id",
+        clientSecretPresent: true,
+      });
+      expect(x.state.tokenRequests[0]!.codeVerifier).toBeTruthy();
+
+      const listed = await listConnections(org("owner", owner));
+      expect(listed).toMatchObject([
+        {
+          providerId: "x-oauth",
+          providerName: "X",
+          label: "OpenSEO",
+          scopes: ["tweet.read", "users.read", "offline.access"],
+        },
+      ]);
+
+      // Proxy forwards calls to api.x.com with the held bearer and refuses x.com.
+      const ok = await appCall(
+        "xstats",
+        "/api/integrations/x-oauth/api.x.com/2/tweets/1?tweet.fields=public_metrics",
+        { fetchUpstream: x.fetch },
+      );
+      expect(ok.status).toBe(200);
+      expect(x.state.apiRequests.at(-1)).toMatchObject({
+        url: "https://api.x.com/2/tweets/1?tweet.fields=public_metrics",
+        bearer: x.state.tokens[0]!.accessToken,
+      });
+
+      const apiCallsBefore = x.state.counters.api;
+      const refused = await appCall(
+        "xstats",
+        "/api/integrations/x-oauth/x.com/i/oauth2/authorize",
+        { fetchUpstream: x.fetch },
+      );
+      expect(refused.status).toBe(400);
+      expect(x.state.counters.api).toBe(apiCallsBefore);
+
+      // Token refresh after 2 hours uses Basic auth and rotates the refresh token.
+      now += 7200 * 1000;
+      vi.setSystemTime(now);
+      const afterRefresh = await appCall(
+        "xstats",
+        "/api/integrations/x-oauth/api.x.com/2/tweets/2",
+        { fetchUpstream: x.fetch },
+      );
+      expect(afterRefresh.status).toBe(200);
+      expect(x.state.counters.refresh).toBe(1);
+      expect(x.state.tokenRequests[1]).toMatchObject({
+        grantType: "refresh_token",
+        clientVia: "basic",
+      });
+      expect(x.state.apiRequests.at(-1)?.bearer).toBe(
+        x.state.tokens[1]!.accessToken,
+      );
+
+      // Disconnect revokes at /2/oauth2/revoke with Basic auth.
+      await disconnect(
+        org("owner", owner),
+        null,
+        { connectionId: listed[0]!.id },
+        x.fetch,
+      );
+      expect(x.state.revokeRequests).toHaveLength(1);
+      expect(x.state.revokeRequests[0]).toMatchObject({
+        token: x.state.tokens[1]!.accessToken,
+        clientVia: "basic",
+      });
+    });
+  });
 });

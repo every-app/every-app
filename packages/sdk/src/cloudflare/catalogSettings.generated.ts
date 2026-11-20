@@ -98,6 +98,7 @@ export const DEV_GATEWAY_KEYS = {
     zoom: ["ZOOM_ACCESS_TOKEN"],
     dropbox: ["DROPBOX_ACCESS_TOKEN"],
     spotify: ["SPOTIFY_ACCESS_TOKEN"],
+    "x-oauth": ["X_OAUTH_ACCESS_TOKEN"],
   },
 } as const;
 
@@ -204,4 +205,6 @@ export const CATALOG_GATEWAY_SETTINGS = [
   "DROPBOX_OAUTH_CLIENT_SECRET",
   "SPOTIFY_CLIENT_ID",
   "SPOTIFY_CLIENT_SECRET",
+  "X_OAUTH_CLIENT_ID",
+  "X_OAUTH_CLIENT_SECRET",
 ] as const;
