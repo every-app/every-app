@@ -256,3 +256,14 @@ export function isNetworkDrop(error: unknown): boolean {
     message,
   );
 }
+
+/**
+ * Whether Cloudflare answered 10007 ("This Worker does not exist on your
+ * account"). Right after a brand-new Worker is uploaded, Cloudflare's
+ * follow-up endpoints (subdomain, schedules, deployments) can briefly answer
+ * 10007 while the new script propagates; narrower than `not_found` so a
+ * missing D1 database, KV namespace, Workflow or queue is never retried.
+ */
+export function isWorkerNotFound(error: unknown): boolean {
+  return error instanceof CfError && error.apiCodes.includes(10007);
+}

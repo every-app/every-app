@@ -35,7 +35,11 @@ import { eq, sql } from "drizzle-orm";
 import type { DeployBundle } from "./bundle";
 import { createCloudflareRest } from "./cf-rest";
 import { CloudflareTransport } from "./cf-rest/client";
-import { CloudflareApiError, isCloudflareNotFound } from "./cf-rest/errors";
+import {
+  CLOUDFLARE_ERROR_CODES,
+  CloudflareApiError,
+  isCloudflareNotFound,
+} from "./cf-rest/errors";
 import type { CfRestDeployer } from "./cfRestDeployer";
 import { bundleRefused, DeployError } from "./errors";
 import { migrateAppDatabase } from "./pipeline";
@@ -312,8 +316,13 @@ async function installSelfHosted(input: {
   actor: string;
   configuration?: AppInstallConfiguration;
   previousManifest?: Manifest | null;
+  /** Test seam for post-upload propagation waits. */
+  sleep?: (ms: number) => Promise<void>;
 }): Promise<AppRow> {
   const { app, manifest, bundle, renew, configuration = {} } = input;
+  const sleep =
+    input.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const workerName = app.workerName!;
   const problems = selfHostedBundleProblems(bundle, manifest);
   if (problems.length) throw bundleRefused(problems);
@@ -322,6 +331,7 @@ async function installSelfHosted(input: {
   const transport = {
     apiToken: env.CF_DEPLOY_TOKEN!,
     accountId,
+    sleep,
     fetch: async (request: RequestInfo | URL, init?: RequestInit) => {
       await renew();
       return fetch(request, { ...init, signal: AbortSignal.timeout(15_000) });
@@ -456,6 +466,7 @@ async function installSelfHosted(input: {
           target,
           appWorker: workerName,
           settings: await workerSettings(worker.workerName),
+          sleep,
         }),
       checkpoint: renew,
     },
@@ -504,6 +515,7 @@ async function uploadWorker({
   target,
   appWorker,
   settings,
+  sleep,
 }: {
   cf: CloudflareTransport;
   api: ReturnType<typeof createCloudflareRest>;
@@ -522,6 +534,7 @@ async function uploadWorker({
       script_name?: string;
     }>;
   } | null;
+  sleep: (ms: number) => Promise<void>;
 }): Promise<string> {
   const { workerName: name, config } = worker;
   const previousClasses =
@@ -589,14 +602,14 @@ async function uploadWorker({
     metadata,
     modules: selfHostedModules(bundle, config),
   });
-  const version = await servingVersion(api, name);
+  const version = await waitForServingVersion(api, name, sleep);
   if (!version)
     throw new InstallationError(
       "DEPLOYMENT_VERSION_MISSING",
       "Cloudflare did not report a serving Worker version.",
     );
   await recordUploadedVersion(gatewayDb, appWorker, version, worker.helper);
-  await api.scripts.disableSubdomain(name);
+  await retryWorkerNotFound(() => api.scripts.disableSubdomain(name), sleep);
   for (const [class_name, options] of Object.entries(exports)) {
     if (options.type !== "workflow") continue;
     const retention = options.defaultRetention as
@@ -606,7 +619,7 @@ async function uploadWorker({
         }
       | undefined;
     const schedules = options.schedules;
-    await accountRequest(cf, ["workflows", String(options.name)], "PUT", {
+    const body = {
       class_name,
       script_name: name,
       limits: options.limits,
@@ -627,23 +640,73 @@ async function uploadWorker({
             },
           }
         : {}),
-    });
+    };
+    await retryWorkerNotFound(
+      () =>
+        accountRequest(cf, ["workflows", String(options.name)], "PUT", body),
+      sleep,
+    );
   }
-  await accountRequest(
-    cf,
-    ["workers", "scripts", name, "schedules"],
-    "PUT",
-    (config.triggers ?? [])
-      .filter((trigger) => trigger.type === "scheduled")
-      .map((trigger) => ({ cron: trigger.schedule })),
+  const crons = (config.triggers ?? [])
+    .filter((trigger) => trigger.type === "scheduled")
+    .map((trigger) => ({ cron: trigger.schedule }));
+  await retryWorkerNotFound(
+    () =>
+      accountRequest(
+        cf,
+        ["workers", "scripts", name, "schedules"],
+        "PUT",
+        crons,
+      ),
+    sleep,
   );
-  await reconcileQueueConsumers(cf, name, config, [
+  const knownQueues = [
     ...Object.values(target.resources.queues ?? {}).map((queue) => queue.name),
     ...(await readOwnedResources(gatewayDb, appWorker))
       .filter((resource) => resource.kind === "queue")
       .map((resource) => resource.name),
-  ]);
+  ];
+  await retryWorkerNotFound(
+    () => reconcileQueueConsumers(cf, name, config, knownQueues),
+    sleep,
+  );
   return version;
+}
+
+/** Backoff waits when a newly uploaded Worker briefly answers 404 [10007]. */
+const WORKER_PROPAGATION_DELAYS_MS = [500, 1_000, 2_000, 4_000];
+
+async function retryWorkerNotFound<T>(
+  operation: () => Promise<T>,
+  sleep: (ms: number) => Promise<void>,
+): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      const is10007 =
+        error instanceof CloudflareApiError &&
+        error.code === CLOUDFLARE_ERROR_CODES.WORKER_NOT_FOUND;
+      const delay = WORKER_PROPAGATION_DELAYS_MS[attempt];
+      if (!is10007 || delay === undefined) throw error;
+      await sleep(delay);
+    }
+  }
+}
+
+async function waitForServingVersion(
+  api: ReturnType<typeof createCloudflareRest>,
+  worker: string,
+  sleep: (ms: number) => Promise<void>,
+): Promise<string | null> {
+  let version = await servingVersion(api, worker);
+  if (version) return version;
+  for (const delay of WORKER_PROPAGATION_DELAYS_MS) {
+    await sleep(delay);
+    version = await servingVersion(api, worker);
+    if (version) return version;
+  }
+  return null;
 }
 
 async function servingVersion(

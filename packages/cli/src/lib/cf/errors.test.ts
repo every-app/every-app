@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCfOutput } from "./errors";
+import { CfError, isWorkerNotFound, parseCfOutput } from "./errors";
 
 // Captured from cf 1.0.0-beta.14 with NO_COLOR=1, logged out and offline.
 const D1_ID_REJECTED = `
@@ -160,5 +160,19 @@ describe("parseCfOutput", () => {
       kind: "strict_conflict",
       message: expect.stringContaining("Aborting the upload operation"),
     });
+  });
+});
+
+describe("isWorkerNotFound", () => {
+  const cfError = (message: string) =>
+    new CfError(parseCfOutput(box(message)), { exitCode: 1, stderr: box(message) });
+
+  it("matches only Cloudflare error code 10007, not other not_found resources", () => {
+    expect(isWorkerNotFound(cfError("[10007] This Worker does not exist on your account. [code: 10007]"))).toBe(true);
+    expect(isWorkerNotFound(cfError('Database "every-todo" not found [code: 7404]'))).toBe(false);
+    expect(isWorkerNotFound(cfError("get: 'key not found' [code: 10009]"))).toBe(false);
+    expect(isWorkerNotFound(cfError("[10200] workflows.api.error.workflow.not_found"))).toBe(false);
+    expect(isWorkerNotFound(cfError("Queue not found [code: 11000]"))).toBe(false);
+    expect(isWorkerNotFound(new Error("This Worker does not exist on your account. [code: 10007]"))).toBe(false);
   });
 });
