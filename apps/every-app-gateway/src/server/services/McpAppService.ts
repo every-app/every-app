@@ -96,6 +96,7 @@ import { resolveOAuthClient } from "@/server/oauth/client";
 import {
   gatewayProviders,
   invalidateGatewayProviders,
+  readGatewayProviders,
   refusedGatewayHost,
   registryFromRows,
 } from "@/server/providers";
@@ -925,7 +926,9 @@ async function credentialOf(
 ): Promise<McpAppCredential> {
   if (block.auth.kind === "none") return NO_CREDENTIAL;
   const providerId = block.auth.provider;
-  const registry = await gatewayProviders();
+  // Read now: the Edit dialog opens straight after an Add that registered
+  // this provider, maybe on another isolate.
+  const registry = await readGatewayProviders();
   const capability = registry.get(providerId);
   const hosts = capability
     ? remoteMcpProviderHosts(capability, settings() as CapabilitySettings)
@@ -1038,7 +1041,7 @@ async function connection(
   const block = remoteMcpBlockOf(row);
   if (!block || block.auth.kind !== "provider") return null;
   const providerId = block.auth.provider;
-  const capability = (await gatewayProviders()).get(providerId);
+  const capability = (await readGatewayProviders()).get(providerId);
   if (capability?.mode !== "oauth_client") return null;
   const owner = {
     organizationId: ctx.orgId,

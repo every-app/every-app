@@ -53,7 +53,7 @@ interface SetMonthlyCapModalProps {
   isCurrentMonth: boolean;
   onClose: () => void;
   /** After a cap was set or cleared: the usage view reloads. */
-  onSaved: () => void;
+  onSaved: () => Promise<void>;
 }
 
 /**
@@ -92,6 +92,7 @@ export function SetMonthlyCapModal({
           ...(unlimited && { unlimited }),
         },
       });
+      await onSaved();
       toast.success(
         costUsd !== null
           ? `${name} is capped at ${formatCostCap(Math.round(costUsd * 1_000_000))} a month`
@@ -99,7 +100,6 @@ export function SetMonthlyCapModal({
             ? `${name} uses the workspace default of ${formatCostCap(defaultCostCapMicros)} a month`
             : `${name} has no monthly cap`,
       );
-      onSaved();
       onClose();
     } catch (err) {
       setError(getServerErrorMessage(err, "Failed to update the cap"));

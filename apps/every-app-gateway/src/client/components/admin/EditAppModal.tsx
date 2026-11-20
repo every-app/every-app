@@ -45,16 +45,18 @@ export function EditAppModal({ app, onClose }: EditAppModalProps) {
     defaultValues,
     validationLogic: revalidateLogic(),
     validators: { onDynamic: editAppSchema },
-    onSubmit: ({ value }) => {
+    onSubmit: async ({ value }) => {
       setSubmitError(null);
       try {
-        // Use collection's update method for optimistic update
-        adminAppsCollection.update(app.id, (draft) => {
+        // Optimistic in the table; the dialog closes once the server has
+        // it and the sidebar's and home's lists read it again.
+        const update = adminAppsCollection.update(app.id, (draft) => {
           draft.name = value.name;
           draft.description = value.description;
           draft.everyone = value.everyone ?? false;
           draft.updatedAt = new Date();
         });
+        await update.isPersisted.promise;
         onClose();
       } catch (err) {
         setSubmitError(getServerErrorMessage(err, "Failed to update app"));

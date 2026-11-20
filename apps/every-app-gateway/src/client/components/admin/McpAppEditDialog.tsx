@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import {
   remoteToolRisk,
@@ -60,8 +60,8 @@ interface McpAppEditDialogProps {
   /** The Apps table's row: its id and what to show while the app loads. */
   app: { id: string; name: string; appId: string };
   onClose: () => void;
-  /** Something the Apps table shows changed (status, name): it reads again. */
-  onChanged?: () => void;
+  /** Something the Apps table shows changed (status, name): it reads again, and the dialog waits for it. */
+  onChanged?: () => Promise<unknown>;
 }
 
 /** The query key of one MCP app's details. */
@@ -99,9 +99,8 @@ export function McpAppEditDialog({
           <McpAppEditForm
             details={data}
             onClose={onClose}
-            onChanged={() => {
-              onChanged?.();
-              void refetch();
+            onChanged={async () => {
+              await Promise.all([onChanged?.(), refetch()]);
             }}
           />
         ) : (
@@ -173,9 +172,9 @@ function McpAppEditForm({
 }: {
   details: McpAppDetails;
   onClose: () => void;
-  onChanged: () => void;
+  /** Reads the details and the Apps table again. */
+  onChanged: () => Promise<void>;
 }) {
-  const queryClient = useQueryClient();
   const remote = details.remote;
   const original = {
     name: details.name,
@@ -212,7 +211,7 @@ function McpAppEditForm({
           status: details.status === "active" ? "disabled" : "active",
         },
       });
-      onChanged();
+      await onChanged();
     } catch (caught) {
       setError(getRuleErrorMessage(caught, COPY.saveFailed));
     } finally {
@@ -225,7 +224,7 @@ function McpAppEditForm({
     setError(null);
     try {
       setRefreshed(await refreshMcpAppTools({ data: { id: details.id } }));
-      onChanged();
+      await onChanged();
     } catch (caught) {
       setError(getRuleErrorMessage(caught, COPY.saveFailed));
     } finally {
@@ -253,10 +252,7 @@ function McpAppEditForm({
     setError(null);
     try {
       await updateRemoteMcpApp({ data: { id: details.id, ...change } });
-      await queryClient.invalidateQueries({
-        queryKey: mcpAppQueryKey(details.id),
-      });
-      onChanged();
+      await onChanged();
       onClose();
     } catch (caught) {
       setError(getRuleErrorMessage(caught, COPY.saveFailed));

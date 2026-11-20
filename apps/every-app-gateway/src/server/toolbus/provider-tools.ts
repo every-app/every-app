@@ -45,8 +45,8 @@ import {
 } from "@/server/oauth/service";
 import type { OrgContext } from "@/server/organization/orgContext";
 import {
-  gatewayProviders,
   invalidateGatewayProviders,
+  readGatewayProviders,
   refusedGatewayHost,
   registryFromRows,
 } from "@/server/providers";
@@ -247,7 +247,7 @@ function presetsListed(): JsonObject[] {
 
 export const PROVIDER_HANDLERS: Record<string, Handler> = {
   async provider_list(ctx) {
-    const registry = await gatewayProviders();
+    const registry = await readGatewayProviders();
     const admin = ctx.role === "owner" || ctx.role === "admin";
     const unbound = registry.unboundSettings();
     const rows = new Map(registry.rows().map((row) => [row.id, row]));

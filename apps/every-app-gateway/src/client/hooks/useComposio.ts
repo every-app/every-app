@@ -33,8 +33,8 @@ export function useComposioStatus() {
 /**
  * Turn Composio on or off for the organization. The switch decides which
  * providers are set up, which apps open and which connections exist, so
- * every list on screen is read again. Nothing waits for that: a dialog
- * that offered the switch may be gone once the lists say it is on.
+ * every list on screen is read again, and the confirm waits for that, so
+ * it closes on lists that already say so.
  * Off without `confirm` may answer `needsConfirm` instead: nothing
  * changed, and the caller asks first.
  */
@@ -43,9 +43,9 @@ export function useSetComposio() {
   return useMutation({
     mutationFn: (data: { on: boolean; confirm?: boolean }) =>
       setComposioSwitch({ data }),
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       if ("needsConfirm" in result) return;
-      void queryClient.invalidateQueries();
+      await queryClient.invalidateQueries();
       toast.success(
         result.composio === "on" ? "Composio turned on" : "Composio turned off",
       );

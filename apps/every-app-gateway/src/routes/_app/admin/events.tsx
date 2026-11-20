@@ -77,8 +77,8 @@ function EventsPage() {
 
   const create = async (input: EventSubscriptionInput) => {
     const result = await createEventSubscription({ data: input });
-    setAdding(false);
     await refresh();
+    setAdding(false);
     if (result.secret) {
       setRevealed({ name: result.subscription.name, secret: result.secret });
     } else {
@@ -93,8 +93,8 @@ function EventsPage() {
     await updateEventSubscription({
       data: { id: subscription.id, name: input.name, events: input.events },
     });
-    setEditing(null);
     await refresh();
+    setEditing(null);
     toast.success("Subscription saved");
   };
 
@@ -172,8 +172,8 @@ function EventsPage() {
     mutationFn: (subscription: EventSubscription) =>
       deleteEventSubscription({ data: { id: subscription.id } }),
     onSuccess: async (result, subscription) => {
-      setRemoving(null);
       await refresh();
+      setRemoving(null);
       toast.success(
         result.disabled
           ? `${subscription.name} is turned off`

@@ -765,10 +765,14 @@ function ProvidersPage() {
     ? aiDefaultQuery.data.resolution.provider
     : null;
 
+  // A provider's change also changes which apps need setup, on the
+  // sidebar and the home beside this page.
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: PROVIDERS_KEY }),
       queryClient.invalidateQueries({ queryKey: CONNECTIONS_KEY }),
+      queryClient.invalidateQueries({ queryKey: ["user-apps"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin", "apps"] }),
     ]);
   };
 

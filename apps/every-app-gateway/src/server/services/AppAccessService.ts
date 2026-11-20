@@ -11,7 +11,7 @@ import { actorFor } from "@/server/events/subjects";
 import type { OrgContext } from "@/server/organization/orgContext";
 import { platformPolicy } from "@/server/platform-policy";
 import { connectionNeeds } from "@/server/oauth/connection-needs";
-import { gatewayProviders } from "@/server/providers";
+import { currentAppSetupDeps } from "@/server/app-setup";
 import { listedAppSetup } from "./listedAppSetup";
 
 /**
@@ -70,7 +70,8 @@ async function getAppsForUser(ctx: OrgContext) {
     ctx.orgId,
     listed.map(({ app }) => app.id),
   );
-  const registry = await gatewayProviders();
+  const deps = currentAppSetupDeps();
+  const registry = await deps.providers();
   const apps = await Promise.all(
     listed.map(async ({ app, grantedAt, via }) => {
       // The registry columns the evaluation read stay server-side; the
@@ -86,7 +87,11 @@ async function getAppsForUser(ctx: OrgContext) {
         ...listedApp,
         grantedAt,
         via,
-        setup: await listedAppSetup(app, app.organizationId === ctx.orgId),
+        setup: await listedAppSetup(
+          app,
+          app.organizationId === ctx.orgId,
+          deps,
+        ),
         connections: await connectionNeeds({
           organizationId: ctx.orgId,
           userId: ctx.userId,

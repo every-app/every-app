@@ -1,6 +1,7 @@
 import { createCollection } from "@tanstack/react-db";
 import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import { queryClient } from "./queryClient";
+import { userAppsCollection } from "./userAppsCollection";
 import type { AppWithAccessCount } from "@/types/app";
 import { getApps, deleteApp, updateApp } from "@/serverFunctions/apps";
 import { lazyInitForWorkers } from "@/utils/lazyInitForWorkers";
@@ -35,6 +36,8 @@ export const adminAppsCollection = lazyInitForWorkers(() =>
             });
           }),
         );
+        // The sidebar and the home list the app by its name.
+        await userAppsCollection.utils.refetch();
       },
 
       // Handle delete operations
@@ -46,6 +49,7 @@ export const adminAppsCollection = lazyInitForWorkers(() =>
             }),
           ),
         );
+        await userAppsCollection.utils.refetch();
       },
 
       // Note: Insert is handled via createOptimisticAction,

@@ -36,7 +36,11 @@ import {
 } from "@every-app/sdk/internal";
 import { gatewaySettingIsSet } from "@/server/ai-default";
 import { resolveDeploymentMode } from "@/server/deployment-mode";
-import { appSettingsReport } from "@/server/app-setup";
+import {
+  appSettingsReport,
+  currentAppSetupDeps,
+  type AppSetupDeps,
+} from "@/server/app-setup";
 import { providerServing } from "@/server/composio/link";
 import { emit } from "@/server/events/bus";
 import { catalogue, type EventActor } from "@/server/events/catalogue";
@@ -46,6 +50,7 @@ import type { OrgContext } from "@/server/organization/orgContext";
 import {
   gatewayProviders,
   invalidateGatewayProviders,
+  readGatewayProviders,
   refusedGatewayHost,
   registryFromRows,
 } from "@/server/providers";
@@ -309,7 +314,7 @@ function hostsOf(capability: Capability): string[] {
 export async function listOAuthProviders(
   org: OrgContext,
 ): Promise<OAuthProviderSummary[]> {
-  const registry = await gatewayProviders();
+  const registry = await readGatewayProviders();
   const counts = await Connections.countByProvider(org.orgId);
   const out: OAuthProviderSummary[] = [];
   for (const [id, capability] of registry.entries()) {
@@ -356,19 +361,23 @@ function settingsConfigured(
  */
 async function appsByProvider(
   org: OrgContext,
+  deps: AppSetupDeps,
 ): Promise<Map<string, ProviderSummary["apps"]>> {
   const out = new Map<string, ProviderSummary["apps"]>();
   for (const app of await AppRepository.findAll(org.orgId)) {
-    const report = await appSettingsReport({
-      rowId: app.id,
-      versionId: app.versionId,
-      secretNames: parseSecretNames(app.secretNames),
-      appId: app.appSlug,
-      tier: app.tier,
-      manifest: app.manifest,
-      organizationId: org.orgId,
-      canFix: true,
-    }).catch(() => null);
+    const report = await appSettingsReport(
+      {
+        rowId: app.id,
+        versionId: app.versionId,
+        secretNames: parseSecretNames(app.secretNames),
+        appId: app.appSlug,
+        tier: app.tier,
+        manifest: app.manifest,
+        organizationId: org.orgId,
+        canFix: true,
+      },
+      deps,
+    ).catch(() => null);
     for (const setting of report?.settings ?? []) {
       if (setting.kind !== "provider" && setting.kind !== "capability") {
         continue;
@@ -401,9 +410,10 @@ async function appsListingProviders(): Promise<Map<string, string[]>> {
 export async function listProviders(
   org: OrgContext,
 ): Promise<ProviderSummary[]> {
-  const registry = await gatewayProviders();
+  const deps = currentAppSetupDeps();
+  const registry = await deps.providers();
   const counts = await Connections.countByProvider(org.orgId);
-  const apps = await appsByProvider(org);
+  const apps = await appsByProvider(org, deps);
   const listing = await appsListingProviders();
   const terminalRows = new Set(
     (await ProviderRepository.all())
@@ -440,7 +450,7 @@ export async function listProviders(
 export async function oauthCapability(
   id: string,
 ): Promise<{ capability: OAuthClientCapability; registry: ProviderRegistry }> {
-  const registry = await gatewayProviders();
+  const registry = await readGatewayProviders();
   const capability = registry.get(id);
   if (!capability) {
     throw new PublicError(
@@ -654,7 +664,7 @@ export async function addOAuthProvider(
   let capability: OAuthClientCapability;
   let rowSpec: unknown = null;
   if (input.preset) {
-    const existing = (await gatewayProviders()).get(input.preset);
+    const existing = (await readGatewayProviders()).get(input.preset);
     if (
       existing?.mode === "oauth_client" &&
       isPresetRow(input.preset, existing)

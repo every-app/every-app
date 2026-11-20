@@ -62,8 +62,8 @@ function GroupsPage() {
   const deleteMutation = useMutation({
     mutationFn: (group: AdminGroup) => deleteGroup({ data: { id: group.id } }),
     onSuccess: async () => {
-      setDeleting(null);
       await refresh();
+      setDeleting(null);
       toast.success("Group deleted");
     },
     onError: (err) => {
@@ -110,9 +110,11 @@ function GroupsPage() {
           onSubmit={async (values: GroupFormData) => {
             if (editing) {
               await updateGroup({ data: { id: editing.id, ...values } });
+              await refresh();
               toast.success("Group updated");
             } else {
               const created = await createGroup({ data: values });
+              await refresh();
               toast.success("Group created", {
                 action: {
                   label: "Add members",
@@ -122,7 +124,6 @@ function GroupsPage() {
             }
             setCreating(false);
             setEditing(null);
-            await refresh();
           }}
         />
       ) : null}

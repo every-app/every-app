@@ -246,7 +246,7 @@ function UsersPage() {
             setShowInviteModal(false);
             toast.success("Invitation email sent");
           }}
-          onInvited={() => void adminUsersCollection.utils.refetch()}
+          onInvited={() => adminUsersCollection.utils.refetch()}
         />
       ) : null}
 

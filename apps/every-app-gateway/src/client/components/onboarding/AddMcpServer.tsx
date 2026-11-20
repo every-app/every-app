@@ -219,8 +219,8 @@ export function AddMcpServerDialog({
   onAdded,
 }: {
   onClose: () => void;
-  /** After the Gateway added it: the list reads it again. */
-  onAdded: () => void;
+  /** After the Gateway added it: the list reads it again, and the dialog waits for it. */
+  onAdded: () => Promise<unknown>;
 }) {
   return (
     <Dialog
@@ -241,7 +241,7 @@ export function AddMcpServerDialog({
  * next: the command that sets a static credential, the link that connects an
  * account for OAuth, or how many tools are on /mcp now.
  */
-function AddMcpServerView({ onAdded }: { onAdded: () => void }) {
+function AddMcpServerView({ onAdded }: { onAdded: () => Promise<unknown> }) {
   const [state, setState] = useState<FormState>({
     url: "",
     name: "",
@@ -303,8 +303,8 @@ function AddMcpServerView({ onAdded }: { onAdded: () => void }) {
       const result = await addRemoteMcpApp({
         data: addMcpServerInput(state, chosenProvider?.kind, askClient),
       });
+      await onAdded();
       setAdded(result);
-      onAdded();
     } catch (error) {
       if (
         state.kind === "oauth" &&

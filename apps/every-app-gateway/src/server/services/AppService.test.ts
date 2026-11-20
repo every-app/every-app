@@ -18,7 +18,8 @@ vi.mock("../repositories/AppRepository", () => ({
 // The registry with Google's row, as a deploy of an app that lists it leaves it.
 vi.mock("@/server/providers", async () => {
   const { CATALOG, withOAuthPresets } = await import("@every-app/sdk/internal");
-  return { gatewayProviders: async () => withOAuthPresets(CATALOG) };
+  const registry = async () => withOAuthPresets(CATALOG);
+  return { gatewayProviders: registry, readGatewayProviders: registry };
 });
 
 import { AppService } from "./AppService";

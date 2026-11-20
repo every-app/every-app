@@ -35,7 +35,7 @@ interface SetDefaultCapModalProps {
   defaultCostCapMicros: number | null;
   onClose: () => void;
   /** After the default was set or removed: the usage view reloads. */
-  onSaved: () => void;
+  onSaved: () => Promise<void>;
 }
 
 /**
@@ -55,12 +55,12 @@ export function SetDefaultCapModal({
     setError(null);
     try {
       await setDefaultMonthlyCap({ data: { costUsd } });
+      await onSaved();
       toast.success(
         costUsd === null
           ? "No default monthly cap"
           : `Every app without its own cap is capped at ${formatCostCap(Math.round(costUsd * 1_000_000))} a month`,
       );
-      onSaved();
       onClose();
     } catch (err) {
       setError(getServerErrorMessage(err, "Failed to update the default cap"));

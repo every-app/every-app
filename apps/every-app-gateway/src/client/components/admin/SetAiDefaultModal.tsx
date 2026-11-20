@@ -37,7 +37,7 @@ interface SetAiDefaultModalProps {
   report: AiDefaultReport;
   onClose: () => void;
   /** After the choice was stored or cleared: the usage view reloads. */
-  onSaved: () => void;
+  onSaved: () => Promise<void>;
 }
 
 /**
@@ -76,12 +76,12 @@ export function SetAiDefaultModal({
       const next = await setAiDefault({
         data: choice ?? { provider: null },
       });
+      await onSaved();
       toast.success(
         choice === null
           ? `AI default: ${next.resolution.label} (automatic)`
           : `AI default: ${next.resolution.label} · ${next.resolution.model}`,
       );
-      onSaved();
       onClose();
     } catch (err) {
       setError(getServerErrorMessage(err, "Failed to update the AI default"));

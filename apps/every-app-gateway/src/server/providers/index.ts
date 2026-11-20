@@ -32,8 +32,9 @@ let rejectedLogged = new Set<string>();
 
 /**
  * Forget the cached registry: the next request on this isolate reads the
- * rows again. The provider tools call it after a write; other isolates
- * pick the change up within the 30 seconds.
+ * rows again. The provider writers call it after a write; other isolates
+ * pick the change up within the 30 seconds, and the admin reads see it at
+ * once through {@link readGatewayProviders}.
  */
 export function invalidateGatewayProviders(): void {
   cached = undefined;
@@ -119,9 +120,18 @@ async function readRegistry(): Promise<ProviderRegistry> {
  * again.
  */
 export function gatewayProviders(): Promise<ProviderRegistry> {
-  const now = Date.now();
-  if (cached && now - cached.at < CACHE_TTL_MS) return cached.registry;
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.registry;
+  return readGatewayProviders();
+}
+
+/**
+ * The registry as the rows stand now, cached for this isolate's next 30
+ * seconds. For the admin lists and writes: the request after an add or a
+ * removal can land on an isolate that cached the rows before it, and the
+ * person who made the change must see it.
+ */
+export function readGatewayProviders(): Promise<ProviderRegistry> {
   const registry = readRegistry();
-  cached = { at: now, registry };
+  cached = { at: Date.now(), registry };
   return registry;
 }

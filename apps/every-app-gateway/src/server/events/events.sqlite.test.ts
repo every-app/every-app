@@ -111,7 +111,10 @@ import { MembershipService } from "@/server/services/MembershipService";
 import { SetupService } from "@/server/services/SetupService";
 import { UserPatService } from "@/server/services/UserPatService";
 import { clearAppCapCache, type MonthlyCapCheck } from "@/server/app-cap";
-import { resetAppSetupCacheForTests } from "@/server/app-setup";
+import {
+  currentAppSetupDeps,
+  resetAppSetupCacheForTests,
+} from "@/server/app-setup";
 import { createAuth } from "@/auth";
 import {
   apps,
@@ -2303,9 +2306,9 @@ describe("the event bus (SQLite)", () => {
         manifest: JSON.stringify({ id: "crm", secrets: ["MAIN_SECRET"] }),
         secretNames: "[]",
       });
-      await listedAppSetup(row(), true);
+      await listedAppSetup(row(), true, currentAppSetupDeps());
       await settleBackground();
-      await listedAppSetup(row(), true);
+      await listedAppSetup(row(), true, currentAppSetupDeps());
       await settleBackground();
       expect(await typesEmitted()).toEqual([
         expect.objectContaining({
@@ -2329,6 +2332,7 @@ describe("the event bus (SQLite)", () => {
       await listedAppSetup(
         { ...row(), secretNames: JSON.stringify(["MAIN_SECRET"]) },
         true,
+        currentAppSetupDeps(),
       );
       await settleBackground();
       expect((await typesEmitted()).map((e) => e.type)).toEqual([
@@ -2366,6 +2370,7 @@ describe("the event bus (SQLite)", () => {
           secretNames: JSON.stringify(["KEY"]),
         },
         true,
+        currentAppSetupDeps(),
       );
       await settleBackground();
       expect(await typesEmitted()).toEqual([]);

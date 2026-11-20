@@ -34,8 +34,8 @@ interface InviteUserModalProps {
   onClose: () => void;
   /** Called after an invitation is created and emailed. */
   onSuccess: () => void;
-  /** Called after an invitation is created, emailed or not. */
-  onInvited: () => void;
+  /** Called after an invitation is created, emailed or not: the list reloads, and the modal waits for it. */
+  onInvited: () => Promise<unknown>;
 }
 
 /** Invite someone to the organization. Render it only while it is open. */
@@ -50,8 +50,8 @@ export function InviteUserModal({
 
   const inviteMutation = useMutation({
     mutationFn: (data: { email: string; role: Role }) => inviteMember({ data }),
-    onSuccess: (result) => {
-      onInvited();
+    onSuccess: async (result) => {
+      await onInvited();
       if (result.emailSent) {
         onSuccess();
       } else {

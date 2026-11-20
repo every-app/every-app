@@ -48,12 +48,14 @@ function UsagePage() {
   const [editingAiDefault, setEditingAiDefault] = useState(false);
   const queryClient = useQueryClient();
   const onSetCap = useCallback((row: UsageAppRow) => setCapApp(row), []);
-  const onSaved = () => {
-    void queryClient.invalidateQueries({ queryKey: ["admin", "usage"] });
-  };
-  const onAiDefaultSaved = () => {
-    void queryClient.invalidateQueries({ queryKey: ["admin", "usage"] });
-    void queryClient.invalidateQueries({ queryKey: ["admin", "ai-default"] });
+  // The dialogs wait for these, so they close on the saved values.
+  const onSaved = () =>
+    queryClient.invalidateQueries({ queryKey: ["admin", "usage"] });
+  const onAiDefaultSaved = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["admin", "usage"] }),
+      queryClient.invalidateQueries({ queryKey: ["admin", "ai-default"] }),
+    ]);
   };
 
   // The default model provider: not per month, so its own query.

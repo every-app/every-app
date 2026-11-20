@@ -3,7 +3,11 @@ import { useLiveQuery } from "@tanstack/react-db";
 import { useMemo, useState } from "react";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { adminAppsCollection, useQueryFailed } from "@/client/tanstack-db";
+import {
+  adminAppsCollection,
+  refetchAppLists,
+  useQueryFailed,
+} from "@/client/tanstack-db";
 import { AppSetupDialog } from "@/client/components/AppSetupDialog";
 import { ErrorState } from "@/client/components/ErrorState";
 import { McpAppDialog } from "@/client/components/McpAppDialog";
@@ -33,11 +37,6 @@ export const Route = createFileRoute("/_app/admin/apps")({
   component: AppsPage,
 });
 
-/** The admin list, from the server (not the query cache). */
-function refetchApps() {
-  return adminAppsCollection.utils.refetch();
-}
-
 /** Turn an MCP app off when it is on, on when it is off (the row menu). */
 async function toggleMcpStatus(app: AppWithAccessCount) {
   const on = app.status === "active";
@@ -45,12 +44,12 @@ async function toggleMcpStatus(app: AppWithAccessCount) {
     await setMcpAppStatus({
       data: { id: app.id, status: on ? "disabled" : "active" },
     });
+    await refetchAppLists();
     toast.success(
       on
         ? MCP_APP_COPY.menu.turnedOff(app.name)
         : MCP_APP_COPY.menu.turnedOn(app.name),
     );
-    void refetchApps();
   } catch (error) {
     toast.error(getRuleErrorMessage(error, MCP_APP_COPY.menu.statusFailed));
   }
@@ -89,23 +88,33 @@ function AppsPage() {
     app: setupApp,
     open: openSetup,
     close: closeSetup,
-  } = useSetupDialog(apps, refetchApps);
+  } = useSetupDialog(apps, refetchAppLists);
 
-  // Removing an MCP app runs its own server function (the tombstone, with
-  // the snapshot and what its server listed); the dialog waits for it.
+  // The dialog waits for the removal and the lists that follow it. An MCP
+  // app runs its own server function (the tombstone, with the snapshot and
+  // what its server listed).
   const [removing, setRemoving] = useState(false);
   const confirmDelete = (app: AppWithAccessCount) => {
     if (!isMcpApp(app)) {
-      adminAppsCollection.delete(app.id);
-      setDeletingApp(null);
+      setRemoving(true);
+      void (async () => {
+        try {
+          await adminAppsCollection.delete(app.id).isPersisted.promise;
+          setDeletingApp(null);
+        } catch (error) {
+          toast.error(getRuleErrorMessage(error, "Failed to delete the app"));
+        } finally {
+          setRemoving(false);
+        }
+      })();
       return;
     }
     setRemoving(true);
     void removeMcpApp({ data: { id: app.id } })
       .then(
-        () => {
+        async () => {
+          await refetchAppLists();
           toast.success(MCP_APP_COPY.menu.removed(app.name));
-          void refetchApps();
           setDeletingApp(null);
         },
         (error: unknown) =>
@@ -197,7 +206,7 @@ function AppsPage() {
       {addingMcpServer ? (
         <AddMcpServerDialog
           onClose={() => setAddingMcpServer(false)}
-          onAdded={() => void refetchApps()}
+          onAdded={refetchAppLists}
         />
       ) : null}
 
@@ -229,7 +238,7 @@ function AppsPage() {
           <McpAppEditDialog
             app={editingApp}
             onClose={() => setEditingApp(null)}
-            onChanged={() => void refetchApps()}
+            onChanged={refetchAppLists}
           />
         ) : (
           <EditAppModal app={editingApp} onClose={() => setEditingApp(null)} />

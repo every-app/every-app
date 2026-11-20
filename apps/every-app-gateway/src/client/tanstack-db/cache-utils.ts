@@ -33,3 +33,17 @@ export async function refetchCollectionsAfterAuth() {
     queryClient.invalidateQueries({ queryKey: ACTIVE_ORGANIZATION_QUERY_KEY }),
   ]);
 }
+
+/**
+ * The admin catalog and the apps the sidebar and the home list, read from
+ * the server, after something they show changed (an app added, removed or
+ * deployed, or what it needs to open). The sidebar keeps its list mounted
+ * on every page, so it never refetches on its own until the window
+ * regains focus.
+ */
+export async function refetchAppLists() {
+  await Promise.all([
+    adminAppsCollection.utils.refetch(),
+    userAppsCollection.utils.refetch(),
+  ]);
+}

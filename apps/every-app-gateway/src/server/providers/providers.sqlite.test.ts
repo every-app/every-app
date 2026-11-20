@@ -2,7 +2,7 @@
  * The `providers` table (migration 0013) read into the gateway's registry
  * against a migrated SQLite database: rows in the order they were added,
  * a bound row served and an unbound one left out of what is set, the
- * 30-second cache, and the catalog alone when the table can't be read.
+ * 30-second cache and the fresh read past it, and the catalog alone when the table can't be read.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TestDb } from "@/test/sqlite-db";
@@ -27,7 +27,11 @@ import { sql } from "drizzle-orm";
 import { providers } from "@/db/schema";
 import { ProviderRepository } from "@/server/repositories/ProviderRepository";
 import { createTestDb } from "@/test/sqlite-db";
-import { gatewayProviders, resetGatewayProvidersForTests } from "./index";
+import {
+  gatewayProviders,
+  readGatewayProviders,
+  resetGatewayProvidersForTests,
+} from "./index";
 
 const northwind = {
   id: "northwind",
@@ -106,6 +110,18 @@ describe("the providers table", () => {
     });
     expect((await gatewayProviders()).sourceOf("contoso")).toBeUndefined();
     vi.advanceTimersByTime(31_000);
+    expect((await gatewayProviders()).sourceOf("contoso")).toBe("row");
+  });
+
+  it("reads a row another isolate just added for the admin reads, and caches it", async () => {
+    expect((await gatewayProviders()).sourceOf("contoso")).toBeUndefined();
+    await testDb.current!.insert(providers).values({
+      id: "contoso",
+      spec: JSON.stringify(contoso),
+      addedAt: new Date(),
+      updatedAt: new Date(),
+    });
+    expect((await readGatewayProviders()).sourceOf("contoso")).toBe("row");
     expect((await gatewayProviders()).sourceOf("contoso")).toBe("row");
   });
 
