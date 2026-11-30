@@ -12,6 +12,8 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import {
   oneOfGroups,
+  type AppSetup,
+  type AppSetupSetting,
   type CapabilityLookup,
   type EvaluatedSetting,
   type FeatureReport,
@@ -102,22 +104,29 @@ export interface FeatureData {
   oneOf?: string[];
 }
 
-/** {@link oneOfGroups} of a report's features, whose settings carry their holder. */
-export function reportOneOfGroups(features: readonly FeatureReport[], lookup: CapabilityLookup): OneOfGroup[] {
+/** {@link oneOfGroups} of features whose settings carry their holder: a report's, or an `AppSetup`'s once looked up. */
+export function reportOneOfGroups(
+  features: ReadonlyArray<
+    Pick<FeatureReport, "id" | "required" | "providers" | "capabilities"> & {
+      settings: ReadonlyArray<Pick<EvaluatedSetting, "holder">>;
+    }
+  >,
+  lookup: CapabilityLookup,
+): OneOfGroup[] {
   return oneOfGroups(features, lookup, (feature) => feature.settings.every((setting) => setting.holder === "gateway"));
 }
 
 /**
- * The STATUS an unset setting of one of a pair says in configure's table,
- * in place of `not set (optional)`: `not set (or treg)` while neither
- * feature is set up, `not needed` once another is. Undefined for every
- * other setting.
+ * The STATUS an unset setting of one of a pair says in a settings table
+ * (configure, status, secret list), in place of `not set (optional)`:
+ * `not set (or treg)` while neither feature is set up, `not needed` once
+ * another is. Undefined for every other setting.
  */
-export function oneOfStatus(
-  features: readonly FeatureReport[],
+export function oneOfStatus<Setting extends Pick<EvaluatedSetting, "set">>(
+  features: ReadonlyArray<Pick<FeatureReport, "id" | "name" | "state"> & { settings: readonly Setting[] }>,
   groups: readonly OneOfGroup[],
-): (setting: EvaluatedSetting) => string | undefined {
-  const statuses = new Map<EvaluatedSetting, string>();
+): (setting: Setting) => string | undefined {
+  const statuses = new Map<Setting, string>();
   for (const group of groups) {
     const members = features.filter((feature) => group.ids.includes(feature.id));
     const started = members.some((feature) => feature.state !== "off");
@@ -131,6 +140,19 @@ export function oneOfStatus(
     }
   }
   return (setting) => statuses.get(setting);
+}
+
+/** {@link oneOfStatus} of an app's `AppSetup` (what `status` reads), whose features name their settings by id. */
+export function setupOneOfStatus(
+  setup: AppSetup,
+  lookup: CapabilityLookup,
+): (setting: AppSetupSetting) => string | undefined {
+  const byId = new Map(setup.settings.map((setting) => [setting.id, setting]));
+  const features = setup.features.map((feature) => ({
+    ...feature,
+    settings: feature.settings.flatMap((id) => byId.get(id) ?? []),
+  }));
+  return oneOfStatus(features, reportOneOfGroups(features, lookup));
 }
 
 /** Every feature with its steps filled, values and Gateway needs: what an agent sets up from. */

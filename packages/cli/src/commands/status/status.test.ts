@@ -547,6 +547,39 @@ describe("everyapp status", () => {
     expect(await shown(account, true)).toContain("crm  TOKEN_ENCRYPTION_KEY  crm      ✓ set");
   });
 
+  it("says one of a pair the app needs one of, as configure does: not set (or the other), then not needed", async () => {
+    // OpenSEO's shape: DataForSEO, or treg, which resells it.
+    await deployed("seo", {
+      manifest: {
+        id: "seo",
+        capabilities: { dataforseo: { access: "read" }, treg: { access: "read" } },
+        features: {
+          dataforseo: { name: "DataForSEO", why: "SEO data.", capabilities: ["dataforseo"] },
+          treg: { name: "treg", why: "SEO data, bought from treg.", capabilities: ["treg"] },
+        },
+      },
+    });
+    const gateway = account.workers.get("every-app-gateway")!;
+    const rows = async () =>
+      (await shown(account, true)).split("\n").filter((line) => /^seo +(DATAFORSEO|TREG)_/.test(line));
+
+    expect(await rows()).toEqual([
+      "seo  DATAFORSEO_API_KEY  Gateway  not set (or treg)",
+      "seo  TREG_API_TOKEN      Gateway  not set (or DataForSEO)",
+    ]);
+    gateway.secrets["DATAFORSEO_API_KEY"] = "login:password";
+    expect(await rows()).toEqual([
+      "seo  DATAFORSEO_API_KEY  Gateway  ✓ set",
+      "seo  TREG_API_TOKEN      Gateway  not needed",
+    ]);
+    delete gateway.secrets["DATAFORSEO_API_KEY"];
+    gateway.secrets["TREG_API_TOKEN"] = "set";
+    expect(await rows()).toEqual([
+      "seo  DATAFORSEO_API_KEY  Gateway  not needed",
+      "seo  TREG_API_TOKEN      Gateway  ✓ set",
+    ]);
+  });
+
   it("counts an OAuth provider with no client as set up once the app's organization has Composio on and it covers the app's scopes", async () => {
     const lists = (id: string, scopes: string[]) => ({
       id,

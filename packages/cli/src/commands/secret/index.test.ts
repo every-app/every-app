@@ -56,6 +56,17 @@ const SEO: EveryAppCliManifest = {
 /** An app with no secrets of its own and nothing that needs a Gateway setting. */
 const NOTES: EveryAppCliManifest = { id: "notes", resources: { d1: ["DB"] } };
 
+/** OpenSEO's shape: DataForSEO, or treg, which resells it (one of the two). */
+const PAIR: EveryAppCliManifest = {
+  id: "pair",
+  resources: { d1: ["DB"] },
+  capabilities: { dataforseo: { access: "read" }, treg: { access: "read" } },
+  features: {
+    dataforseo: { name: "DataForSEO", why: "SEO data.", capabilities: ["dataforseo"] },
+    treg: { name: "treg", why: "SEO data, bought from treg.", capabilities: ["treg"] },
+  },
+};
+
 /**
  * An app that says what each setting is for (object entries), with what
  * it can do without in optional features.
@@ -937,6 +948,39 @@ describe("secret list", () => {
     events = [];
     await listSecrets({ flags: { ...flags, verbose: true }, out: out(), cwd: dir, createCf });
     expect(done()!["message"]).toContain("EVERY_APP_ORG_ID            todo     ✓ set");
+  });
+
+  it("says one of a pair the app needs one of, as configure does: not set (or the other), then not needed", async () => {
+    await deploy(appDir(PAIR), PAIR);
+    const elsewhere = emptyDir();
+    const table = async (appId?: string) => {
+      events = [];
+      await list(elsewhere, appId);
+      return (done()!["message"] as string)
+        .split("\n")
+        .filter((line: string) => /(DATAFORSEO|TREG)_/.test(line) && /Gateway +/.test(line));
+    };
+
+    expect(await table("pair")).toEqual([
+      "DATAFORSEO_API_KEY  Gateway  not set (or treg)",
+      "TREG_API_TOKEN      Gateway  not set (or DataForSEO)",
+    ]);
+    // The every-app listing says the same, under the app's id.
+    expect(await table()).toEqual([
+      "pair  DATAFORSEO_API_KEY  Gateway  not set (or treg)",
+      "pair  TREG_API_TOKEN      Gateway  not set (or DataForSEO)",
+    ]);
+    gatewayWorker().secrets["DATAFORSEO_API_KEY"] = "login:password";
+    expect(await table("pair")).toEqual([
+      "DATAFORSEO_API_KEY  Gateway  ✓ set",
+      "TREG_API_TOKEN      Gateway  not needed",
+    ]);
+    delete gatewayWorker().secrets["DATAFORSEO_API_KEY"];
+    gatewayWorker().secrets["TREG_API_TOKEN"] = "set";
+    expect(await table("pair")).toEqual([
+      "DATAFORSEO_API_KEY  Gateway  not needed",
+      "TREG_API_TOKEN      Gateway  ✓ set",
+    ]);
   });
 
   it("says which setting is optional, and when the app is ready, by name from anywhere", async () => {

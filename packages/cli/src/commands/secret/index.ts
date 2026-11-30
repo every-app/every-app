@@ -70,6 +70,7 @@ import {
   type SettingValueRule,
 } from "@every-app/sdk/internal";
 import chalk from "chalk";
+import { oneOfStatus, reportOneOfGroups } from "@/lib/app/features";
 import { readOwnedResources, recordUploadedVersion } from "@/lib/app/ownership";
 import { assertAppSecretName } from "@/lib/app/secrets";
 import {
@@ -556,7 +557,8 @@ export async function listSecrets(options: ListSecretsOptions): Promise<void> {
         secretNames,
         lookup: registry,
       });
-      apps.push({ id: app.appSlug, setup, rows: settingsRows(app.appSlug, report.settings) });
+      const pair = oneOfStatus(report.features, reportOneOfGroups(report.features, registry));
+      apps.push({ id: app.appSlug, setup, rows: settingsRows(app.appSlug, report.settings, pair) });
     }
     const rows = apps.flatMap((app) => app.rows);
     shown(
@@ -622,7 +624,8 @@ export async function listSecrets(options: ListSecretsOptions): Promise<void> {
     secretNames: own,
     lookup: registry,
   });
-  const rows = settingsRows(manifest.id, report.settings).map((row) =>
+  const pair = oneOfStatus(report.features, reportOneOfGroups(report.features, registry));
+  const rows = settingsRows(manifest.id, report.settings, pair).map((row) =>
     // Before the first deploy there is no Worker to hold the app's own.
     !workerName && row.where === manifest.id ? { ...row, status: chalk.dim("after first deploy") } : row,
   );
