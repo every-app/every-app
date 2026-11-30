@@ -92,7 +92,7 @@ import { ActionRequiredError, CancelledError, errorMessage, EveryAppError } from
 import { checkCheckout, checkDowngrade, isLiveRelease } from "@/lib/gateway/apply";
 import { GatewayChange } from "@/lib/gateway/change";
 import { requestedGatewayUrl } from "@/lib/gateway/connect";
-import { discoverGateway, refuseUnchecked, requireGateway, type Discovery } from "@/lib/gateway/discover";
+import { checkGatewayUrl, discoverGateway, refuseUnchecked, requireGateway, type Discovery } from "@/lib/gateway/discover";
 import { notDeployedByEveryapp, type InstallRecord } from "@/lib/gateway/install";
 import type { DeploymentMode } from "@/lib/gateway/secretsFile";
 import { reconcileGateway, registryDrift } from "@/lib/gateway/reconcile";
@@ -293,8 +293,10 @@ export async function runGatewayDeploy(
     anyAccount: false,
     ...(requested !== undefined && !byUrl ? { name: requested || null } : {}),
   });
-  const found = requireGateway(discovery, whoami);
+  const host = byUrl ? new URL(requested).host.toLowerCase() : undefined;
+  const found = requireGateway(discovery, whoami, host);
   if (!found.install?.liveVersionId) throw notDeployedByEveryapp();
+  checkGatewayUrl({ ...found, install: found.install }, byUrl ? requested : undefined);
   return installGateway({
     whoami,
     discovery,
