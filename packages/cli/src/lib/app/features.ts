@@ -3,8 +3,9 @@
  * configure` shows them: the numbered steps with `{appUrl}` and
  * `{gatewayUrl}` filled in and Markdown links as plain text, each Gateway
  * setting a feature needs with the one command that sets it, and the
- * `--json` shape an agent reads to set a feature up end to end. Also what
- * a `file: true` value and a `generate: true` one become.
+ * `--json` shape an agent reads to set a feature up end to end, and which
+ * optional features are one of a pair the app needs one of. Also what a
+ * `file: true` value and a `generate: true` one become.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -95,6 +96,46 @@ export interface FeatureData {
   values: FeatureValueData[];
   needs: FeatureNeedData[];
   state: FeatureState;
+  /** The features, this one among them, of which the app needs one ({@link oneOfGroups}). */
+  oneOf?: string[];
+}
+
+/** Optional features of which the app needs one, not all: what they give, and their ids in manifest order. */
+export interface OneOfGroup {
+  /** "SEO data". */
+  data: string;
+  ids: string[];
+}
+
+/**
+ * The optional features of which one is enough, read from the catalog: a
+ * feature that is one provider alone, and one that is a provider that
+ * resells it (`resells`: OpenSEO's DataForSEO and treg). A feature is in
+ * one group at most.
+ */
+export function oneOfGroups(features: readonly FeatureReport[], lookup: CapabilityLookup): OneOfGroup[] {
+  const byProvider = new Map<string, FeatureReport>();
+  for (const feature of features) {
+    const alone =
+      !feature.required &&
+      feature.providers.length === 0 &&
+      feature.capabilities.length === 1 &&
+      feature.settings.every((setting) => setting.holder === "gateway");
+    if (alone) byProvider.set(feature.capabilities[0]!, feature);
+  }
+  const groups: OneOfGroup[] = [];
+  const grouped = new Set<string>();
+  for (const [provider, reseller] of byProvider) {
+    const capability = lookup.get(provider);
+    const resells = capability?.mode === "api_key" ? (capability.resells ?? {}) : {};
+    for (const [resold, data] of Object.entries(resells)) {
+      const other = byProvider.get(resold);
+      if (!other || grouped.has(other.id) || grouped.has(reseller.id)) continue;
+      grouped.add(other.id).add(reseller.id);
+      groups.push({ data, ids: features.filter((feature) => feature === other || feature === reseller).map((feature) => feature.id) });
+    }
+  }
+  return groups;
 }
 
 /** Every feature with its steps filled, values and Gateway needs: what an agent sets up from. */
@@ -103,6 +144,7 @@ export function featuresData(
   urls: SetupUrls,
   lookup: CapabilityLookup,
 ): FeatureData[] {
+  const groups = oneOfGroups(features, lookup);
   return features.map((feature) => ({
     id: feature.id,
     name: feature.name,
@@ -129,7 +171,13 @@ export function featuresData(
         ...(setting.set === false ? { command: gatewaySettingCommand(setting, lookup) } : {}),
       })),
     state: feature.state,
+    ...oneOfField(groups, feature.id),
   }));
+}
+
+function oneOfField(groups: readonly OneOfGroup[], id: string): { oneOf?: string[] } {
+  const group = groups.find((each) => each.ids.includes(id));
+  return group ? { oneOf: [...group.ids] } : {};
 }
 
 /**

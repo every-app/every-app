@@ -371,9 +371,16 @@ describe("configure at a terminal", () => {
     expect(done()).toMatchObject({ message: "crm is ready", data: { set: [] } });
     expect(done()!["data"]).not.toHaveProperty("changed");
     expect(done()!["data"]).not.toHaveProperty("next");
-    expect(stripVTControlCharacters(shown ?? "")).toBe(
-      `✓ crm is ready\n\nChange a value:  ${CLI} secret set <NAME> --app crm`,
-    );
+    // An optional feature of Gateway settings alone is never asked about: a ready app names each that's off, with its command.
+    expect(stripVTControlCharacters(shown ?? "").split("\n")).toEqual([
+      "✓ crm is ready",
+      "",
+      `Change a value:  ${CLI} secret set <NAME> --app crm`,
+      "",
+      "Optional, set on the Gateway:",
+      `  Rendering  ${CLI} provider add context`,
+      `  Mail       ${CLI} secret set EMAIL_FROM EMAIL_FROM_NAME`,
+    ]);
     // Nothing was written: no secrets bulk call.
     expect(account.cf.calls.slice(versions).map((call) => call.args.slice(0, 3).join(" "))).not.toContain("workers secrets bulk");
 
@@ -383,6 +390,68 @@ describe("configure at a terminal", () => {
     await notes;
     expect(notes.prompter.questions).toEqual([]);
     expect(done()).toMatchObject({ message: "notes is ready" });
+  });
+
+  it("names a pair of which the app needs one as one entry, only while neither is set, and nothing on the Gateway before the app is ready", async () => {
+    // OpenSEO's shape: DataForSEO, or treg, which resells it; rendering besides.
+    const seo: EveryAppCliManifest = {
+      id: "seo",
+      resources: { d1: ["DB"] },
+      providers: [{ id: "openrouter" }],
+      capabilities: { dataforseo: { access: "read" }, treg: { access: "read" }, context: { access: "read" } },
+      features: {
+        dataforseo: { name: "DataForSEO", why: "SEO data.", capabilities: ["dataforseo"] },
+        treg: { name: "treg", why: "SEO data, bought from treg.", capabilities: ["treg"] },
+        rendering: { name: "Rendering", why: "JavaScript pages.", capabilities: ["context"] },
+      },
+    };
+    await deploy(appDir(seo), seo);
+    const shownAfterRun = async () => {
+      events = [];
+      await configureAt(emptyDir(), {}, { appId: "seo" });
+      return stripVTControlCharacters(shown ?? "").split("\n");
+    };
+    const optional = ["", "Optional, set on the Gateway:", `  Rendering  ${CLI} provider add context`];
+
+    // Not ready: only what it still needs.
+    expect(await shownAfterRun()).toEqual(["seo still needs OPENROUTER_API_KEY"]);
+
+    gateway().secrets["OPENROUTER_API_KEY"] = "set";
+    expect(await shownAfterRun()).toEqual([
+      "✓ seo is ready",
+      "",
+      `Change a value:  ${CLI} secret set <NAME> --app seo`,
+      "",
+      "SEO data needs one of these:",
+      `  DataForSEO  ${CLI} provider add dataforseo`,
+      `  treg        ${CLI} provider add treg`,
+      ...optional,
+    ]);
+    // --json names the pair on each of its features.
+    expect(
+      (done()!["data"]["features"] as Array<{ id: string; oneOf?: string[] }>).map(({ id, oneOf }) => ({ id, oneOf })),
+    ).toEqual([
+      { id: "dataforseo", oneOf: ["dataforseo", "treg"] },
+      { id: "treg", oneOf: ["dataforseo", "treg"] },
+      { id: "rendering", oneOf: undefined },
+    ]);
+
+    // Either one set: the other isn't named.
+    gateway().secrets["DATAFORSEO_API_KEY"] = "login:password";
+    expect(await shownAfterRun()).toEqual([
+      "✓ seo is ready",
+      "",
+      `Change a value:  ${CLI} secret set <NAME> --app seo`,
+      ...optional,
+    ]);
+    delete gateway().secrets["DATAFORSEO_API_KEY"];
+    gateway().secrets["TREG_API_TOKEN"] = "set";
+    expect(await shownAfterRun()).toEqual([
+      "✓ seo is ready",
+      "",
+      `Change a value:  ${CLI} secret set <NAME> --app seo`,
+      ...optional,
+    ]);
   });
 
   it("in an app's directory before its first deploy, sets the Gateway's settings and leaves the app's own for after the deploy", async () => {
@@ -399,6 +468,8 @@ describe("configure at a terminal", () => {
     // The app's own read as unknown until its Worker exists, which never
     // blocks: no warning, and the deploy is what comes next.
     expect(warnings()).toEqual([]);
+    // What it may add on the Gateway waits until it is ready, after the deploy.
+    expect(stripVTControlCharacters(shown ?? "")).not.toContain("Optional");
     expect(done()).toMatchObject({
       message:
         "Set OPENROUTER_API_KEY and DATAFORSEO_API_KEY. crm's Gateway settings are set; its own TOKEN_ENCRYPTION_KEY and GITHUB_TOKEN come after its first deploy",

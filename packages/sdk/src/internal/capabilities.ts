@@ -190,6 +190,14 @@ export interface ApiKeyCapability extends ProviderDetails {
   /** The provider's own MCP server, when it takes the same key another way ({@link ProviderMcp}). */
   mcp?: ProviderMcp;
   /**
+   * Other catalog providers whose calls this one sells from its own
+   * balance, each with what that data is, in a few words (Treg sells
+   * DataForSEO's: "SEO data"). An app that has each of the two as an
+   * optional feature of its own needs one of them, not both, and
+   * `everyapp configure` says so. The catalog's alone: a row has none.
+   */
+  resells?: Readonly<Record<string, string>>;
+  /**
    * Whose data the key reaches: `per-call` (search, scrape, inference:
    * each call is its own) or `account` (every list is the whole account).
    * A hosted gateway, where one key would be every tenant's, serves
