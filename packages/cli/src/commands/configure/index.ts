@@ -49,6 +49,7 @@ import {
   type AppSetup,
   type EvaluatedSetting,
   type FeatureReport,
+  type OneOfGroup,
   type ProviderRegistry,
 } from "@every-app/sdk/internal";
 import chalk from "chalk";
@@ -58,9 +59,9 @@ import {
   featuresData,
   fileValue,
   fillPlaceholders,
-  oneOfGroups,
+  oneOfStatus,
+  reportOneOfGroups,
   type FeatureData,
-  type OneOfGroup,
   type SetupUrls,
 } from "@/lib/app/features";
 import {
@@ -424,7 +425,8 @@ function planOf({ report }: State, target: Target): Plan {
 
 /** One line on when a change takes effect, then each setting with whether it is set. */
 function introduction(target: Target, { report }: State): string[] {
-  const rows = settingsRows(target.appId, report.settings).map((row) =>
+  const pair = oneOfStatus(report.features, reportOneOfGroups(report.features, target.registry));
+  const rows = settingsRows(target.appId, report.settings, pair).map((row) =>
     !target.deployed && row.where === target.appId ? { ...row, status: chalk.dim("after first deploy") } : row,
   );
   return [
@@ -800,7 +802,7 @@ function finish(
       short.blocks = [commandLines("Change a value", [`${CLI} secret set <NAME> --app ${appId}`])];
       detail.push("Everything it needs is set.", "A Gateway setting changes for every app.");
     }
-    onGateway = gatewayFeatureBlocks(features, oneOfGroups(after.report.features, target.registry));
+    onGateway = gatewayFeatureBlocks(features, reportOneOfGroups(after.report.features, target.registry));
   }
   if (set.length > 0) short.blocks = [...(short.blocks ?? []), [chalk.dim("Live now. No deploy needed.")]];
   short.blocks = [...(short.blocks ?? []), ...onGateway];

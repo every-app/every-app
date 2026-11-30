@@ -58,6 +58,19 @@ const CRM: EveryAppCliManifest = {
   },
 };
 
+/** OpenSEO's shape: DataForSEO, or treg, which resells it (one of the two); rendering besides. */
+const SEO: EveryAppCliManifest = {
+  id: "seo",
+  resources: { d1: ["DB"] },
+  providers: [{ id: "openrouter" }],
+  capabilities: { dataforseo: { access: "read" }, treg: { access: "read" }, context: { access: "read" } },
+  features: {
+    dataforseo: { name: "DataForSEO", why: "SEO data.", capabilities: ["dataforseo"] },
+    treg: { name: "treg", why: "SEO data, bought from treg.", capabilities: ["treg"] },
+    rendering: { name: "Rendering", why: "JavaScript pages.", capabilities: ["context"] },
+  },
+};
+
 /** An app with nothing to set. */
 const NOTES: EveryAppCliManifest = { id: "notes", resources: { d1: ["DB"] } };
 
@@ -393,19 +406,7 @@ describe("configure at a terminal", () => {
   });
 
   it("names a pair of which the app needs one as one entry, only while neither is set, and nothing on the Gateway before the app is ready", async () => {
-    // OpenSEO's shape: DataForSEO, or treg, which resells it; rendering besides.
-    const seo: EveryAppCliManifest = {
-      id: "seo",
-      resources: { d1: ["DB"] },
-      providers: [{ id: "openrouter" }],
-      capabilities: { dataforseo: { access: "read" }, treg: { access: "read" }, context: { access: "read" } },
-      features: {
-        dataforseo: { name: "DataForSEO", why: "SEO data.", capabilities: ["dataforseo"] },
-        treg: { name: "treg", why: "SEO data, bought from treg.", capabilities: ["treg"] },
-        rendering: { name: "Rendering", why: "JavaScript pages.", capabilities: ["context"] },
-      },
-    };
-    await deploy(appDir(seo), seo);
+    await deploy(appDir(SEO), SEO);
     const shownAfterRun = async () => {
       events = [];
       await configureAt(emptyDir(), {}, { appId: "seo" });
@@ -451,6 +452,37 @@ describe("configure at a terminal", () => {
       "",
       `Change a value:  ${CLI} secret set <NAME> --app seo`,
       ...optional,
+    ]);
+  });
+
+  it("says in the table that the two of a pair are one of two, and once one is set, that the other isn't needed", async () => {
+    await deploy(appDir(SEO), SEO);
+    gateway().secrets["OPENROUTER_API_KEY"] = "set";
+    const tableAfterRun = async () => {
+      const run = configureAt(emptyDir(), {}, { appId: "seo" });
+      await run;
+      return run.prompter.told
+        .map((line) => stripVTControlCharacters(line))
+        .filter((line) => /^(DATAFORSEO|TREG|CONTEXT)_/.test(line));
+    };
+
+    expect(await tableAfterRun()).toEqual([
+      "DATAFORSEO_API_KEY  Gateway  not set (or treg)",
+      "TREG_API_TOKEN      Gateway  not set (or DataForSEO)",
+      "CONTEXT_API_KEY     Gateway  not set (optional)",
+    ]);
+    gateway().secrets["DATAFORSEO_API_KEY"] = "login:password";
+    expect(await tableAfterRun()).toEqual([
+      "DATAFORSEO_API_KEY  Gateway  ✓ set",
+      "TREG_API_TOKEN      Gateway  not needed",
+      "CONTEXT_API_KEY     Gateway  not set (optional)",
+    ]);
+    delete gateway().secrets["DATAFORSEO_API_KEY"];
+    gateway().secrets["TREG_API_TOKEN"] = "set";
+    expect(await tableAfterRun()).toEqual([
+      "DATAFORSEO_API_KEY  Gateway  not needed",
+      "TREG_API_TOKEN      Gateway  ✓ set",
+      "CONTEXT_API_KEY     Gateway  not set (optional)",
     ]);
   });
 

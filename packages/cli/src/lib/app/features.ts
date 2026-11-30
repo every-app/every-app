@@ -10,11 +10,13 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import type {
-  CapabilityLookup,
-  EvaluatedSetting,
-  FeatureReport,
-  FeatureState,
+import {
+  oneOfGroups,
+  type CapabilityLookup,
+  type EvaluatedSetting,
+  type FeatureReport,
+  type FeatureState,
+  type OneOfGroup,
 } from "@every-app/sdk/internal";
 import chalk from "chalk";
 import { CLI } from "@/lib/output/command";
@@ -100,42 +102,35 @@ export interface FeatureData {
   oneOf?: string[];
 }
 
-/** Optional features of which the app needs one, not all: what they give, and their ids in manifest order. */
-export interface OneOfGroup {
-  /** "SEO data". */
-  data: string;
-  ids: string[];
+/** {@link oneOfGroups} of a report's features, whose settings carry their holder. */
+export function reportOneOfGroups(features: readonly FeatureReport[], lookup: CapabilityLookup): OneOfGroup[] {
+  return oneOfGroups(features, lookup, (feature) => feature.settings.every((setting) => setting.holder === "gateway"));
 }
 
 /**
- * The optional features of which one is enough, read from the catalog: a
- * feature that is one provider alone, and one that is a provider that
- * resells it (`resells`: OpenSEO's DataForSEO and treg). A feature is in
- * one group at most.
+ * The STATUS an unset setting of one of a pair says in configure's table,
+ * in place of `not set (optional)`: `not set (or treg)` while neither
+ * feature is set up, `not needed` once another is. Undefined for every
+ * other setting.
  */
-export function oneOfGroups(features: readonly FeatureReport[], lookup: CapabilityLookup): OneOfGroup[] {
-  const byProvider = new Map<string, FeatureReport>();
-  for (const feature of features) {
-    const alone =
-      !feature.required &&
-      feature.providers.length === 0 &&
-      feature.capabilities.length === 1 &&
-      feature.settings.every((setting) => setting.holder === "gateway");
-    if (alone) byProvider.set(feature.capabilities[0]!, feature);
-  }
-  const groups: OneOfGroup[] = [];
-  const grouped = new Set<string>();
-  for (const [provider, reseller] of byProvider) {
-    const capability = lookup.get(provider);
-    const resells = capability?.mode === "api_key" ? (capability.resells ?? {}) : {};
-    for (const [resold, data] of Object.entries(resells)) {
-      const other = byProvider.get(resold);
-      if (!other || grouped.has(other.id) || grouped.has(reseller.id)) continue;
-      grouped.add(other.id).add(reseller.id);
-      groups.push({ data, ids: features.filter((feature) => feature === other || feature === reseller).map((feature) => feature.id) });
+export function oneOfStatus(
+  features: readonly FeatureReport[],
+  groups: readonly OneOfGroup[],
+): (setting: EvaluatedSetting) => string | undefined {
+  const statuses = new Map<EvaluatedSetting, string>();
+  for (const group of groups) {
+    const members = features.filter((feature) => group.ids.includes(feature.id));
+    const started = members.some((feature) => feature.state !== "off");
+    for (const feature of members) {
+      if (feature.state !== "off") continue;
+      const others = members.filter((other) => other !== feature).map((other) => other.name);
+      const status = started ? "not needed" : `not set (or ${others.join(" or ")})`;
+      for (const setting of feature.settings) {
+        if (setting.set === false) statuses.set(setting, chalk.dim(status));
+      }
     }
   }
-  return groups;
+  return (setting) => statuses.get(setting);
 }
 
 /** Every feature with its steps filled, values and Gateway needs: what an agent sets up from. */
@@ -144,7 +139,7 @@ export function featuresData(
   urls: SetupUrls,
   lookup: CapabilityLookup,
 ): FeatureData[] {
-  const groups = oneOfGroups(features, lookup);
+  const groups = reportOneOfGroups(features, lookup);
   return features.map((feature) => ({
     id: feature.id,
     name: feature.name,

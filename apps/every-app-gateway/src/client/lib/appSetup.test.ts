@@ -313,6 +313,72 @@ describe("setupDialogModel", () => {
     expect(member.optional).toEqual([]);
   });
 
+  it("offers DataForSEO or treg as one choice while neither is set up, and the other not at all once one is", () => {
+    const seo: SettingsManifestLike & { id: string } = {
+      id: "openseo",
+      providers: ["openrouter"],
+      capabilities: {
+        dataforseo: { access: "read" },
+        treg: { access: "read" },
+        context: { access: "read" },
+      },
+      features: {
+        dataforseo: {
+          name: "DataForSEO",
+          why: "Set this or treg.",
+          capabilities: ["dataforseo"],
+        },
+        treg: {
+          name: "treg",
+          why: "Set this or DataForSEO.",
+          capabilities: ["treg"],
+        },
+        rendering: {
+          name: "Rendering",
+          why: "JS pages.",
+          capabilities: ["context"],
+        },
+      },
+    };
+    const shown = (set: string[]) => {
+      const model = setupDialogModel(setupOf(seo, set), {
+        name: "OpenSEO",
+        canRun: true,
+      });
+      return {
+        oneOf: model.oneOf.map((group) => [
+          group.title,
+          group.features.map((each) => each.name),
+        ]),
+        optional: model.optional.map((each) => [each.name, each.state]),
+      };
+    };
+
+    expect(shown([])).toEqual({
+      oneOf: [["SEO data needs one of these", ["DataForSEO", "treg"]]],
+      optional: [["Rendering", "off"]],
+    });
+    expect(shown(["DATAFORSEO_API_KEY"])).toEqual({
+      oneOf: [],
+      optional: [
+        ["DataForSEO", "ready"],
+        ["Rendering", "off"],
+      ],
+    });
+    expect(shown(["TREG_API_TOKEN"])).toEqual({
+      oneOf: [],
+      optional: [
+        ["treg", "ready"],
+        ["Rendering", "off"],
+      ],
+    });
+    // A member is offered none of it.
+    expect(
+      setupDialogModel(setupOf(seo, []), { name: "OpenSEO", canRun: false })
+        .oneOf,
+    ).toEqual([]);
+  });
+
   it("keeps an optional value no feature holds, from a manifest before features", () => {
     const model = setupDialogModel(
       setupOf(

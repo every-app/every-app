@@ -273,10 +273,15 @@ function settingName(setting: Pick<EvaluatedSetting, "names">): string {
   return setting.names.join("+");
 }
 
-/** The rows of one app's settings, in manifest order; a setting with nothing to set has none. */
-export function settingsRows(
+/**
+ * The rows of one app's settings, in manifest order; a setting with nothing
+ * to set has none. `statusOf` says a setting's status in place of
+ * {@link settingStatus} where it has its own (configure's one of a pair).
+ */
+export function settingsRows<Setting extends EvaluatedSetting | AppSetupSetting>(
   appId: string,
-  settings: ReadonlyArray<EvaluatedSetting | AppSetupSetting>,
+  settings: readonly Setting[],
+  statusOf?: (setting: Setting) => string | undefined,
 ): SettingsRow[] {
   return settings
     .filter((setting) => setting.names.length > 0)
@@ -284,7 +289,7 @@ export function settingsRows(
       app: appId,
       setting: settingName(setting),
       where: setting.holder === "gateway" ? "Gateway" : appId,
-      status: settingStatus(setting),
+      status: statusOf?.(setting) ?? settingStatus(setting),
     }));
 }
 

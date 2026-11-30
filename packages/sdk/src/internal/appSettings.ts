@@ -974,6 +974,62 @@ export function evaluateAppSettings(
   return { ready: unmet.length === 0, settings: evaluated, unmet, features };
 }
 
+/** Optional features of which the app needs one, not all: what they give, and their ids in manifest order. */
+export interface OneOfGroup {
+  /** "SEO data". */
+  data: string;
+  ids: string[];
+}
+
+/**
+ * The optional features of which one is enough, read from the catalog: a
+ * feature that is one provider alone, and one that is a provider that
+ * resells it (`resells`: OpenSEO's DataForSEO and treg). `gatewayOnly`
+ * says whether every setting a feature has is the Gateway's (a feature
+ * with a value of the app's own is more than its provider). A feature is
+ * in one group at most. What `everyapp configure` and the Gateway's setup
+ * dialog both group by.
+ */
+export function oneOfGroups<
+  Feature extends Pick<
+    FeatureEntry,
+    "id" | "required" | "providers" | "capabilities"
+  >,
+>(
+  features: readonly Feature[],
+  lookup: CapabilityLookup,
+  gatewayOnly: (feature: Feature) => boolean,
+): OneOfGroup[] {
+  const byProvider = new Map<string, Feature>();
+  for (const feature of features) {
+    const alone =
+      !feature.required &&
+      feature.providers.length === 0 &&
+      feature.capabilities.length === 1 &&
+      gatewayOnly(feature);
+    if (alone) byProvider.set(feature.capabilities[0]!, feature);
+  }
+  const groups: OneOfGroup[] = [];
+  const grouped = new Set<string>();
+  for (const [provider, reseller] of byProvider) {
+    const capability = lookup.get(provider);
+    const resells =
+      capability?.mode === "api_key" ? (capability.resells ?? {}) : {};
+    for (const [resold, data] of Object.entries(resells)) {
+      const other = byProvider.get(resold);
+      if (!other || grouped.has(other.id) || grouped.has(reseller.id)) continue;
+      grouped.add(other.id).add(reseller.id);
+      groups.push({
+        data,
+        ids: features
+          .filter((feature) => feature === other || feature === reseller)
+          .map((feature) => feature.id),
+      });
+    }
+  }
+  return groups;
+}
+
 /** The one command that opens the app. */
 export interface SetupCommand {
   /**

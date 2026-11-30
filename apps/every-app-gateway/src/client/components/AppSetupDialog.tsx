@@ -56,7 +56,9 @@ const STATE_BADGE: Record<
  * What an app needs set before it opens, grouped as `everyapp configure`
  * walks it: what is always needed, then each feature with its steps and
  * values. Whoever can run the command gets two steps: get the keys and run
- * `everyapp configure <app>`, then the optional features, folded while off; a member is told to ask an admin. Each setting ticks
+ * `everyapp configure <app>`, then the optional features, folded while off
+ * (a pair of which the app needs one, DataForSEO or treg, under its own
+ * label while neither is set up); a member is told to ask an admin. Each setting ticks
  * off as it lands (the dialog renders from the live list,
  * useSetupDialog), and the dialog closes by itself once the app no longer
  * needs setup. Closes from the footer alone, like every other dialog.
@@ -145,19 +147,20 @@ export function AppSetupDialog({
               )}
             </>
           )}
+          {model.oneOf.map((group) => (
+            <OptionalGroup
+              key={group.title}
+              title={group.title}
+              features={group.features}
+              runs={runs}
+            />
+          ))}
           {model.optional.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-xs font-medium text-muted-foreground">
-                Optional
-              </p>
-              {model.optional.map((feature) => (
-                <OptionalFeature
-                  key={feature.id}
-                  feature={feature}
-                  runs={runs}
-                />
-              ))}
-            </div>
+            <OptionalGroup
+              title="Optional"
+              features={model.optional}
+              runs={runs}
+            />
           ) : null}
         </div>
         <DialogFooter showCloseButton />
@@ -252,6 +255,29 @@ function FeatureSection({
       </div>
       <FeatureBody feature={feature} runs={runs} />
     </section>
+  );
+}
+
+/**
+ * Features the app works without, under a small label: "Optional", or
+ * "SEO data needs one of these" for a pair of which it needs one.
+ */
+function OptionalGroup({
+  title,
+  features,
+  runs,
+}: {
+  title: string;
+  features: SetupDialogFeature[];
+  runs: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-xs font-medium text-muted-foreground">{title}</p>
+      {features.map((feature) => (
+        <OptionalFeature key={feature.id} feature={feature} runs={runs} />
+      ))}
+    </div>
   );
 }
 
