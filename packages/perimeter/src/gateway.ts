@@ -14,7 +14,9 @@
  * identity JWT (private requests) or the public marker (public routes), or
  * neither (public static files, `publicAssets`), proxy via the
  * `getAppFetcher` seam, stamp security headers, and relay a WebSocket
- * through a lifetime cap (webSocketLifetime.ts).
+ * through a lifetime cap (webSocketLifetime.ts). One path it answers
+ * itself for someone who may open the app: the launcher's warm-up
+ * (`warmApp`).
  *
  * It is dependency-injected end to end so it can be unit-tested in isolation and
  * run for real (D1 registry, Better Auth, service bindings) without changes.
@@ -45,6 +47,7 @@ import {
   matchPublicAsset,
   matchPublicRoute,
   PROTECTED_RESOURCE_METADATA_PATH,
+  WARM_PATH,
 } from "./publicRoutes";
 import {
   evaluateCsrf,
@@ -750,6 +753,16 @@ export async function handleGatewayRequest(
       // than hand the request, an MCP-only token's included, to the app.
       return json(503, { error: "mcp_unavailable", app: app.appId });
     }
+    // The launcher's warm-up, for someone who may open the app (signed in,
+    // allowed, full scope: all checked above, as for a page). Answered
+    // here: no identity is minted and the app's own code never runs.
+    if (
+      !deps.thirdParty &&
+      request.method === "GET" &&
+      url.pathname === WARM_PATH
+    ) {
+      return warmApp(request, deps, app, receivedAtMs);
+    }
     // What the app needs of this person (an OAuth account it requires),
     // asked on its private routes only: a public route serves as it is.
     if (deps.needsConnection && !publicMatch.public) {
@@ -847,6 +860,84 @@ export async function handleGatewayRequest(
     receivedAtMs,
     mode,
   });
+}
+
+/**
+ * Wake the app's Worker ahead of a click. The launcher asks for
+ * `GET /__everyapp/warm` on each app host when it loads, so opening an app
+ * finds a connection to its host, this isolate's caches for it and the
+ * app's isolate already there: a cold Worker costs a page load a few
+ * hundred milliseconds, and the launcher is where people wait before they
+ * click.
+ *
+ * Only for someone who may open the app, and only on a first-party host
+ * (the launcher never asks a third-party one, and customer code is not
+ * called for nothing): the caller checks all of that first, exactly as for
+ * a page. The Worker is woken by a request that carries nothing: no
+ * identity, no public marker, no cookie, no header or body of the
+ * caller's. `everyApp()` answers it 401 before the app's handler runs, as
+ * it does any request that reached it without the Gateway's word, so
+ * waking an app runs none of its code and reads none of its data. Its
+ * answer is dropped, whatever it is; the caller gets a 204 either way,
+ * with the two durations a proxied response carries (`gw`, and `app` for
+ * the wake itself).
+ *
+ * The launcher is another origin than the app's, and asks with `fetch` in
+ * CORS mode (the mode that lets it leave a redirect unfollowed: a host
+ * the browser hasn't passed Cloudflare Access on answers with one, and
+ * signing in is the click's to do). So the 204 lets the launcher's origin,
+ * and no other, read it: there is nothing in it, and without that a
+ * browser logs every warm-up as a CORS error.
+ */
+async function warmApp(
+  request: Request,
+  deps: GatewayDeps,
+  app: RegisteredApp,
+  receivedAtMs: number,
+): Promise<Response> {
+  const startedAtMs = Date.now();
+  let status = 0;
+  try {
+    const fetcher = (deps.fetcherFor ?? getAppFetcher)(deps.env, app);
+    const woken = await fetcher.fetch(
+      new Request(new URL(WARM_PATH, request.url), { redirect: "manual" }),
+    );
+    status = woken.status;
+    await woken.body?.cancel();
+  } catch {
+    // An app that can't be reached is not warmed: the click finds that out
+    // and says so. `status` stays 0 on the line below.
+  }
+  const finishedAtMs = Date.now();
+  logEvent("proxy.warm", {
+    app: app.appId,
+    status,
+    ms: finishedAtMs - startedAtMs,
+    gatewayMs: startedAtMs - receivedAtMs,
+  });
+  const headers = new Headers({ "cache-control": "no-store", vary: "origin" });
+  const origin = request.headers.get("origin");
+  if (origin && deps.launcherUrl && origin === originOf(deps.launcherUrl)) {
+    headers.set("access-control-allow-origin", origin);
+    headers.set("access-control-allow-credentials", "true");
+  }
+  const response = withSecurityHeaders(
+    new Response(null, { status: 204, headers }),
+  );
+  response.headers.append(
+    "server-timing",
+    serverTiming(receivedAtMs, startedAtMs, finishedAtMs),
+  );
+  return response;
+}
+
+/** The origin of a URL from the gateway's own settings; null when it isn't one. */
+function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
 }
 
 /**

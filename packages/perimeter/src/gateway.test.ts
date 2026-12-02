@@ -3221,3 +3221,225 @@ describe("a renamed app's previous hostname (docs/design/2026-11-app-rename.md)"
     expect(res.status).toBe(200);
   });
 });
+
+describe("the launcher's warm-up (GET /__everyapp/warm)", () => {
+  /** An app that records what reached it and answers as `everyApp()` does a bare request. */
+  function recordingApp(
+    answer: () => Response | Promise<Response> = () =>
+      Response.json({ error: "unauthenticated" }, { status: 401 }),
+  ) {
+    const seen: Request[] = [];
+    return {
+      seen,
+      fetcherFor: () => ({
+        fetch: async (request: Request) => {
+          seen.push(request);
+          return answer();
+        },
+      }),
+    };
+  }
+
+  const WARM_HEADERS = {
+    cookie: "better-auth.session_token=abc; CF_Authorization=def",
+    authorization: "Basic abc",
+    "cf-access-jwt-assertion": "assertion",
+    "x-everyapp-identity": "spoofed",
+    "x-everyapp-public": "spoofed",
+    "x-custom": "caller",
+  };
+
+  it("wakes the app with a request that carries nothing, and answers 204 itself", async () => {
+    const app = recordingApp();
+    const res = await handleGatewayRequest(
+      req("/__everyapp/warm?x=1", { headers: WARM_HEADERS }),
+      deps({ fetcherFor: app.fetcherFor }),
+    );
+
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe("");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("server-timing")).toMatch(
+      /^gw;dur=\d+, app;dur=\d+$/,
+    );
+    expectSecurityHeaders(res);
+
+    expect(app.seen).toHaveLength(1);
+    const woken = app.seen[0]!;
+    expect(woken.method).toBe("GET");
+    expect(woken.url).toBe("https://todo.example.com/__everyapp/warm");
+    // Nothing of the caller's, and nothing that says who they are: the
+    // app's SDK refuses the request before the app's handler runs.
+    expect([...woken.headers.keys()]).toEqual([]);
+    expect(woken.body).toBeNull();
+  });
+
+  it("lets the launcher's origin read the empty answer, and no other origin", async () => {
+    const launcher = { launcherUrl: "https://home.example.com/" };
+    const asked = (origin?: string, over: Partial<GatewayDeps> = launcher) =>
+      handleGatewayRequest(
+        req("/__everyapp/warm", { headers: origin ? { origin } : {} }),
+        deps({ fetcherFor: recordingApp().fetcherFor, ...over }),
+      );
+
+    const fromLauncher = await asked("https://home.example.com");
+    expect(fromLauncher.status).toBe(204);
+    expect(fromLauncher.headers.get("access-control-allow-origin")).toBe(
+      "https://home.example.com",
+    );
+    expect(fromLauncher.headers.get("access-control-allow-credentials")).toBe(
+      "true",
+    );
+    expect(fromLauncher.headers.get("vary")).toBe("origin");
+
+    for (const res of [
+      await asked("https://other.example.com"),
+      await asked("https://home.example.com.evil.test"),
+      await asked("null"),
+      await asked(),
+      // A gateway that names no launcher allows no origin.
+      await asked("https://home.example.com", {}),
+    ]) {
+      expect(res.status).toBe(204);
+      expect(res.headers.get("access-control-allow-origin")).toBeNull();
+      expect(res.headers.get("access-control-allow-credentials")).toBeNull();
+    }
+  });
+
+  it("answers 204 whatever the app answered, and when it can't be reached", async () => {
+    const page = recordingApp(
+      () => new Response("<html>the app's page</html>", { status: 200 }),
+    );
+    const served = await handleGatewayRequest(
+      req("/__everyapp/warm"),
+      deps({ fetcherFor: page.fetcherFor }),
+    );
+    expect(served.status).toBe(204);
+    expect(await served.text()).toBe("");
+
+    for (const error of [
+      new AppUnreachableError("no binding"),
+      new Error("the app threw"),
+    ]) {
+      const res = await handleGatewayRequest(
+        req("/__everyapp/warm"),
+        deps({
+          fetcherFor: () => ({
+            fetch: async () => {
+              throw error;
+            },
+          }),
+        }),
+      );
+      expect(res.status).toBe(204);
+    }
+  });
+
+  it("wakes nothing for someone signed out", async () => {
+    const app = recordingApp();
+    const signedOut = {
+      sessionCookieNames: [],
+      authenticate: async () => null,
+      hasAppAccess: async () => false,
+    };
+    const res = await handleGatewayRequest(
+      req("/__everyapp/warm"),
+      deps({ authenticator: signedOut, fetcherFor: app.fetcherFor }),
+    );
+    expect(res.status).toBe(401);
+
+    const page = await handleGatewayRequest(
+      req("/__everyapp/warm", { headers: { accept: "text/html" } }),
+      deps({
+        authenticator: signedOut,
+        fetcherFor: app.fetcherFor,
+        loginUrl: "https://home.example.com/sign-in",
+      }),
+    );
+    expect(page.status).toBe(302);
+    expect(app.seen).toHaveLength(0);
+  });
+
+  it("wakes nothing for someone who can't open the app", async () => {
+    const app = recordingApp();
+    const res = await handleGatewayRequest(
+      req("/__everyapp/warm"),
+      deps({
+        authenticator: {
+          sessionCookieNames: [],
+          authenticate: async () => SESSION,
+          hasAppAccess: async () => false,
+        },
+        fetcherFor: app.fetcherFor,
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(app.seen).toHaveLength(0);
+  });
+
+  it("wakes nothing for a token without full member scope", async () => {
+    const app = recordingApp();
+    const res = await handleGatewayRequest(
+      req("/__everyapp/warm", {
+        headers: { authorization: "Bearer epat_narrow" },
+      }),
+      deps({
+        authenticator: {
+          sessionCookieNames: [],
+          authenticate: async () => ({
+            ...PAT_SESSION,
+            credential: { ...PAT_SESSION.credential!, scopes: ["mcp:todo"] },
+          }),
+          hasAppAccess: async () => true,
+        },
+        fetcherFor: app.fetcherFor,
+      }),
+    );
+    expect(res.status).toBe(403);
+    expect(((await res.json()) as { reason: string }).reason).toBe(
+      "token_scope",
+    );
+    expect(app.seen).toHaveLength(0);
+  });
+
+  it("wakes nothing while the app needs setup", async () => {
+    const app = recordingApp();
+    const res = await handleGatewayRequest(
+      req("/__everyapp/warm"),
+      deps({
+        needsSetup: async () => new Response(null, { status: 503 }),
+        fetcherFor: app.fetcherFor,
+      }),
+    );
+    expect(res.status).toBe(503);
+    expect(app.seen).toHaveLength(0);
+  });
+
+  it("is the exact path and GET only: anything else is a private request like any other", async () => {
+    for (const request of [
+      req("/__everyapp/warm", {
+        method: "POST",
+        headers: { origin: "https://todo.example.com" },
+      }),
+      req("/__everyapp/warm/"),
+      req("/__everyapp/WARM"),
+      req("/__everyapp/warming"),
+    ]) {
+      const res = await handleGatewayRequest(request, deps());
+      expect(res.status).toBe(200);
+      // Proxied with the person's identity, as before this path existed.
+      const body = (await res.json()) as { identity: string | null };
+      expect(body.identity).toMatch(/^eyJ/);
+    }
+  });
+
+  it("is not answered on a third-party host, where the launcher never asks", async () => {
+    const res = await handleGatewayRequest(
+      req("/__everyapp/warm"),
+      deps({ thirdParty: { startSession: async () => new Response(null) } }),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { identity: string | null };
+    expect(body.identity).toMatch(/^eyJ/);
+  });
+});
