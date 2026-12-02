@@ -307,7 +307,11 @@ function AccountFooter({ canManageApps }: { canManageApps: boolean }) {
                     </span>
                   </span>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent side="top" className="w-56">
+                {/* As wide as the account row in a phone's drawer. */}
+                <DropdownMenuContent
+                  side="top"
+                  className="w-56 max-md:w-(--anchor-width)"
+                >
                   {connectable.map((provider) => (
                     <DropdownMenuItem
                       key={provider.id}

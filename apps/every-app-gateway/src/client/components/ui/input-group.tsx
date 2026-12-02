@@ -67,16 +67,18 @@ function InputGroupAddon({
   );
 }
 
+// Like the button's small sizes, each takes a 40px tap on a phone.
 const inputGroupButtonVariants = cva(
   "flex items-center gap-2 text-sm shadow-none",
   {
     variants: {
       size: {
-        xs: "h-6 gap-1 rounded-[calc(var(--radius)-3px)] px-1.5 [&>svg:not([class*='size-'])]:size-3.5",
+        xs: "relative h-6 gap-1 rounded-[calc(var(--radius)-3px)] px-1.5 max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-2 [&>svg:not([class*='size-'])]:size-3.5",
         sm: "",
         "icon-xs":
-          "size-6 rounded-[calc(var(--radius)-3px)] p-0 has-[>svg]:p-0",
-        "icon-sm": "size-8 p-0 has-[>svg]:p-0",
+          "relative size-6 rounded-[calc(var(--radius)-3px)] p-0 max-md:after:absolute max-md:after:-inset-2 has-[>svg]:p-0",
+        "icon-sm":
+          "relative size-8 p-0 max-md:after:absolute max-md:after:-inset-1 has-[>svg]:p-0",
       },
     },
     defaultVariants: {

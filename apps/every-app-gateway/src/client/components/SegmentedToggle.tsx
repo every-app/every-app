@@ -16,11 +16,13 @@ export enum SegmentedToggleSize {
 }
 
 // The track has a 1px border and 2px padding, so an item is the track's
-// height less 6px.
+// height less 6px. On a phone an unseen `::after` makes each item's tap
+// 40px tall.
 const ITEM_SIZE_CLASS: Record<SegmentedToggleSize, string> = {
-  [SegmentedToggleSize.Compact]: "h-[22px]",
-  [SegmentedToggleSize.Filter]: "h-[26px] px-2",
-  [SegmentedToggleSize.Toolbar]: "h-[34px] min-w-[34px] px-2",
+  [SegmentedToggleSize.Compact]: "h-[22px] max-md:after:-inset-y-[9px]",
+  [SegmentedToggleSize.Filter]: "h-[26px] px-2 max-md:after:-inset-y-[7px]",
+  [SegmentedToggleSize.Toolbar]:
+    "h-[34px] min-w-[34px] px-2 max-md:after:-inset-y-[3px]",
 };
 
 interface SegmentedToggleItem<T extends string> {
@@ -72,7 +74,7 @@ export function SegmentedToggle<T extends string>({
           title={showLabels ? undefined : item.label}
           className={cn(
             ITEM_SIZE_CLASS[size],
-            "text-muted-foreground aria-pressed:bg-primary/15 aria-pressed:text-primary",
+            "relative text-muted-foreground aria-pressed:bg-primary/15 aria-pressed:text-primary max-md:after:absolute max-md:after:inset-x-0",
             fullWidth && "flex-1",
           )}
         >

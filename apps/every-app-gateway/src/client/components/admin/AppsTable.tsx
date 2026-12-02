@@ -59,7 +59,8 @@ function NameLine({ app }: { app: AppWithAccessCount }) {
           <TooltipTrigger
             delay={150}
             aria-label={`About ${app.name}`}
-            className="shrink-0 cursor-help text-muted-foreground transition-colors hover:text-foreground"
+            // The 14px mark takes a 40px tap on a phone.
+            className="relative shrink-0 cursor-help text-muted-foreground transition-colors hover:text-foreground max-md:after:absolute max-md:after:-inset-[13px]"
           >
             <Info className="size-3.5" />
           </TooltipTrigger>
@@ -166,7 +167,9 @@ function statusColumn(onSetup: OnApp): AppColumn {
             variant={status.variant}
             render={<button type="button" />}
             aria-haspopup="dialog"
-            className="cursor-pointer hover:bg-warning/25"
+            // The chip takes a tap 40px tall on a phone (an unseen `::after`
+            // past its edge, so it can't clip there).
+            className="relative cursor-pointer hover:bg-warning/25 max-md:overflow-visible max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-2.5"
             onClick={() => onSetup(row.original)}
           >
             {status.label}

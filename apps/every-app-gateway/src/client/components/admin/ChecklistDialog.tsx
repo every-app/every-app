@@ -137,7 +137,7 @@ export function ChecklistDialog({
         {showSearch || items.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2">
             {showSearch ? (
-              <InputGroup className="h-8 min-w-48 flex-1">
+              <InputGroup className="min-w-48 flex-1 sm:h-8">
                 <InputGroupAddon>
                   <Search />
                 </InputGroupAddon>

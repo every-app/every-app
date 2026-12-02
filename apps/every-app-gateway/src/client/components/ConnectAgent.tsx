@@ -54,14 +54,19 @@ export function ConnectAgentSteps({
   const address = useMcpAddress();
   return (
     <Tabs defaultValue={COPY.clients[0].id} className="min-w-0 gap-4 text-sm">
-      {/* The tabs scroll sideways on a phone instead of being cut off. */}
+      {/* The tabs scroll sideways on a phone instead of being cut off, and
+        are a control's height there (40px), like a page's tabs. */}
       <div className="scrollbar-hidden overflow-x-auto border-b border-border">
-        <TabsList variant="line" className="h-9 gap-4" aria-label="AI app">
+        <TabsList
+          variant="line"
+          className="h-9 gap-4 max-md:p-0 max-md:group-data-horizontal/tabs:h-10"
+          aria-label="AI app"
+        >
           {COPY.clients.map((client) => (
             <TabsTrigger
               key={client.id}
               value={client.id}
-              className="flex-none px-0.5 pb-2"
+              className="flex-none px-0.5 pb-2 max-md:h-full max-md:pb-0 max-md:group-data-horizontal/tabs:after:bottom-0"
             >
               {client.label}
             </TabsTrigger>

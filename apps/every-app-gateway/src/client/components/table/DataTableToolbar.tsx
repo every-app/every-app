@@ -19,7 +19,10 @@ export function DataTableToolbar({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2.5">
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
+      {/* The whole row on a phone, so a search box fills it. */}
+      <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+        {children}
+      </div>
       {actions ? (
         <div className="flex flex-wrap items-center gap-2">{actions}</div>
       ) : null}
@@ -39,7 +42,7 @@ export function DataTableSearch({
   onChange: (value: string) => void;
 }) {
   return (
-    <InputGroup className="h-8 w-full border-border bg-card sm:w-64">
+    <InputGroup className="w-full border-border bg-card sm:h-8 sm:w-64">
       <InputGroupAddon>
         <Search />
       </InputGroupAddon>

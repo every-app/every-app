@@ -29,7 +29,7 @@ function MobileTopBar() {
     <div className="shrink-0 border-b border-border bg-card pt-safe md:hidden">
       <div className="flex h-16 items-center gap-2 px-4">
         <SidebarTrigger aria-label="Toggle sidebar" />
-        <BrandLink className="text-foreground" />
+        <BrandLink className="h-10 text-foreground" />
       </div>
     </div>
   );

@@ -22,6 +22,8 @@ type CountCellProps = {
  * The accessible name is the visible text first, then what opens, so a
  * screen reader hears the column's value and voice control can say what it
  * sees (WCAG 2.5.3): an `aria-label` alone would replace the count.
+ *
+ * On a phone the line of text takes a tap 40px tall (an unseen `::after`).
  */
 export function CountCell({
   count,
@@ -38,7 +40,7 @@ export function CountCell({
       aria-haspopup="dialog"
       onClick={onClick}
       className={cn(
-        "-mx-1 rounded-sm px-1 text-muted-foreground tabular-nums underline-offset-4 outline-none transition-colors hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50",
+        "relative -mx-1 rounded-sm px-1 text-muted-foreground tabular-nums underline-offset-4 outline-none transition-colors hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-3",
         className,
       )}
     >
