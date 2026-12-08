@@ -5,6 +5,7 @@ import { useStartRecording } from "../actions";
 import { api, keys } from "../api";
 import { comingUpFrom, loadable } from "../map";
 import { bridge, useAppState } from "../bridge";
+import { connectCalendar, openCalendarSetup } from "../connectCalendar";
 
 /** Start right away from this long before an event; earlier, open its notepad first. */
 const SOON_MS = 10 * 60_000;
@@ -18,7 +19,7 @@ export function HomePage() {
   const rec = state?.recording;
   return (
     <HomeScreen
-      comingUp={comingUpFrom(state?.calendar, rec?.calendarEventId, rec?.meetingId)}
+      comingUp={comingUpFrom(state?.calendar, rec?.calendarEventId, rec?.meetingId, state?.auth.orgName)}
       recent={loadable(recent, (r) => r.meetings)}
       onOpenMeeting={(id) => void navigate({ to: "/meetings/$id", params: { id } })}
       onTakeNotes={(event, { join }) => {
@@ -26,7 +27,8 @@ export function HomePage() {
         if (soon) void start({ calendarEventId: event.id, join });
         else void navigate({ to: "/upcoming/$eventId", params: { eventId: event.id } });
       }}
-      onConnectCalendar={() => void bridge["calendar:connect"]()}
+      onConnectCalendar={connectCalendar}
+      onOpenCalendarSetup={openCalendarSetup}
       onNewNote={() => void start({})}
       onRetry={() => {
         void bridge["calendar:refresh"]();

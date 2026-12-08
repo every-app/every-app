@@ -1,5 +1,12 @@
 import { cn } from "cn";
 import { CalendarDays, NotebookPen, Users, Video } from "lucide-react";
+import { Spinner } from "../components/ui/spinner";
+import {
+  actionLabel,
+  disconnectedCopy,
+  unavailableCopy,
+  type CalendarCopy,
+} from "../lib/calendar-copy";
 import { Button } from "../components/ui/button";
 import { Skeleton } from "../components/ui/skeleton";
 import { dayLabel, groupByDay, timeOfDay } from "../lib/dates";
@@ -23,6 +30,8 @@ export interface HomeScreenProps {
   onTakeNotes: (event: CalendarEvent, options: { join: boolean }) => void;
   onOpenMeeting: (id: string) => void;
   onConnectCalendar?: () => void;
+  /** For an admin: open the Gateway page where Google is added. */
+  onOpenCalendarSetup?: () => void;
   onNewNote?: () => void;
   onRetry?: () => void;
   /** Fixed "now" for stable rendering in tests and the playground. */
@@ -75,29 +84,38 @@ function ComingUpBody({
 }: HomeScreenProps & { data: ComingUp }) {
   if (data.state === "unavailable") {
     return (
-      <Message>
-        Google Calendar isn't set up on this workspace. An admin adds Google to
-        the Every App Gateway.
-      </Message>
+      <CalendarMessage
+        copy={unavailableCopy(data.reason, data.help)}
+        {...props}
+      />
     );
   }
   if (data.state === "disconnected") {
     return (
+      <CalendarMessage
+        copy={disconnectedCopy(
+          data,
+          "See upcoming meetings here and take notes in one click.",
+        )}
+        {...props}
+      />
+    );
+  }
+  if (data.state === "error") {
+    return (
       <Message
         action={
-          props.onConnectCalendar && (
-            <Button size="sm" onClick={props.onConnectCalendar}>
-              <CalendarDays />
-              {data.reconnect ? "Reconnect" : "Connect"} Google Calendar
+          props.onRetry && (
+            <Button size="sm" variant="outline" onClick={props.onRetry}>
+              Try again
             </Button>
           )
         }
       >
-        See upcoming meetings here and take notes in one click.
+        {data.message}
       </Message>
     );
   }
-  if (data.state === "error") return <Message>{data.message}</Message>;
   const days = groupByDay(data.events, (event) => event.start).slice(
     0,
     DAYS_SHOWN,
@@ -123,6 +141,51 @@ function ComingUpBody({
   );
 }
 
+/** The calendar can't be used: what happened, who does what next, and the one button for it. */
+function CalendarMessage({
+  copy,
+  onConnectCalendar,
+  onOpenCalendarSetup,
+}: HomeScreenProps & { copy: CalendarCopy }) {
+  const run = copy.action === "setup" ? onOpenCalendarSetup : onConnectCalendar;
+  return (
+    <Message
+      action={
+        copy.action &&
+        run && (
+          <Button
+            size="sm"
+            variant={copy.waiting ? "outline" : "default"}
+            onClick={run}
+          >
+            {!copy.waiting && copy.action !== "setup" && <CalendarDays />}
+            {actionLabel(copy.action)}
+          </Button>
+        )
+      }
+    >
+      <span role="status" className="flex items-start gap-2">
+        {copy.waiting && (
+          <Spinner
+            role="presentation"
+            aria-label={undefined}
+            aria-hidden
+            className="mt-0.5 shrink-0"
+          />
+        )}
+        <span>
+          {copy.text}
+          {copy.detail && (
+            <span className="mt-1 block text-[12px] text-muted-foreground/80">
+              {copy.detail}
+            </span>
+          )}
+        </span>
+      </span>
+    </Message>
+  );
+}
+
 function Message({
   children,
   action,
@@ -132,7 +195,7 @@ function Message({
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 text-[13px] text-muted-foreground">
-      <span>{children}</span>
+      <span className="min-w-0 flex-1 basis-64">{children}</span>
       {action}
     </div>
   );

@@ -36,7 +36,7 @@ export function buildDiagnostics(d: DiagnosticsInput): string {
     `Permissions: mic ${s.permissions.mic}, system audio ${s.permissions.systemAudio}, notifications ${s.permissions.notifications}`,
     // The person's own transcription server: whether one is set, not where it is.
     `Settings: ${JSON.stringify({ ...s.settings, transcriptionBaseUrl: s.settings.transcriptionBaseUrl ? "(set)" : "" })}`,
-    `Login item: ${s.loginItem.status}; calendar connected ${s.calendar.connected}, ${s.calendar.events.length} upcoming; updater ${s.updater.enabled ? `${s.updater.state}${s.updater.version ? ` ${s.updater.version}` : ""}${s.updater.deferred ? " (deferred)" : ""}` : "off"}; record shortcut ${s.recordShortcut}`,
+    `Login item: ${s.loginItem.status}; calendar connected ${s.calendar.connected}${s.calendar.issue ? ` (${s.calendar.issue.reason})` : ""}, ${s.calendar.events.length} upcoming; updater ${s.updater.enabled ? `${s.updater.state}${s.updater.version ? ` ${s.updater.version}` : ""}${s.updater.deferred ? " (deferred)" : ""}` : "off"}; record shortcut ${s.recordShortcut}`,
     "",
     `Last ${d.logTail.length} log lines:`,
     ...d.logTail.map(redact),

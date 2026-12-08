@@ -5,7 +5,8 @@ import { SettingsScreen, useThemePreference, type SelfTestState, type ThemePrefe
 import { BASE_URL_HINT, parseTranscriptionBaseUrl } from "@shared/transcriptionServer";
 import { api, cleanError, keys } from "../api";
 import { useDeviceSettings } from "../device-settings";
-import { accountFrom, calendarConnectionFrom, loadable } from "../map";
+import { accountFrom, calendarConnectionFrom, calendarConnectionOf, loadable } from "../map";
+import { connectCalendar, openCalendarSetup } from "../connectCalendar";
 import { notify } from "../notice";
 import { grantPermission, loginItemHint, selfTestBlockedReason, uiPermissions } from "../settings-logic";
 import { resetSelfTestProgress, useLevels, useSelfTestProgress } from "../live";
@@ -48,6 +49,9 @@ export function SettingsPage() {
     void set(patch).catch((e: unknown) => notify(`Couldn't save that. ${cleanError(e)}`, "error"));
 
   const account = accountFrom(me.data, state?.auth);
+  // Main's calendar snapshot, the one Home draws: why there's nothing to connect, and how a
+  // connect in the browser is going. /me answers until main has asked Scribe once.
+  const calendar = calendarConnectionOf(state?.calendar, me.data?.user.email ?? state?.auth.email, me.data?.user.orgName ?? state?.auth.orgName);
 
   return (
     <SettingsScreen
@@ -60,7 +64,7 @@ export function SettingsPage() {
       }
       permissions={state ? { status: "ready", data: permissions } : { status: "loading" }}
       permissionHints={hints}
-      calendar={loadable(me, calendarConnectionFrom)}
+      calendar={calendar ? { status: "ready", data: calendar } : loadable(me, calendarConnectionFrom)}
       launchAtLogin={settings?.launchAtLogin ?? false}
       detectCalls={settings?.callDetection ?? true}
       recordShortcut={settings?.recordShortcut}
@@ -133,7 +137,8 @@ export function SettingsPage() {
             }
           : undefined
       }
-      onConnectCalendar={() => void bridge["calendar:connect"]()}
+      onConnectCalendar={connectCalendar}
+      onOpenCalendarSetup={openCalendarSetup}
       onLaunchAtLoginChange={(launchAtLogin) => change({ launchAtLogin })}
       onDetectCallsChange={(callDetection) => change({ callDetection })}
       onThemeChange={(theme: ThemePreference) => {

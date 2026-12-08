@@ -217,15 +217,18 @@ export interface SettingsResponse {
   settings: Settings;
 }
 
-export type CalendarStatus =
-  | { available: false }
+/** `reason`, `setup`, `admin` and `providersUrl` come from a Scribe of 2026-12 or later: why there
+ * is nothing to connect, the Gateway's sentence on it, and whether the reader is an admin. */
+export type CalendarStatus = { admin?: boolean; providersUrl?: string | null } & (
+  | { available: false; reason?: "no_gateway" | "not_listed" | "not_configured"; setup?: string | null }
   | {
       available: true;
       connected: false;
       reconnect: boolean;
       connectUrl: string;
     }
-  | { available: true; connected: true };
+  | { available: true; connected: true }
+);
 
 export interface MeResponse {
   user: { id: string; email: string; orgName: string | null };

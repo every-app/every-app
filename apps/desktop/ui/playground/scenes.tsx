@@ -25,10 +25,12 @@ import {
   type MeetingScreenProps,
   type OnboardingScreenProps,
   type SidebarProps,
+  type CalendarConnection,
   type TemplatesScreenProps,
   type TranscriptionTest,
 } from "../src/screens";
 import type {
+  ComingUp,
   Levels,
   Loadable,
   MeetingDetail,
@@ -57,6 +59,12 @@ const loading = { status: "loading" } as const;
 const failed = (message: string) => ({ status: "error", message }) as const;
 
 const noop = () => {};
+
+/** The Gateway's own sentence for an OAuth provider with no client (setup-info.ts). */
+const GATEWAY_SETUP =
+  "Google Workspace isn't set up on this Gateway: it needs GOOGLE_WORKSPACE_CLIENT_ID and GOOGLE_WORKSPACE_CLIENT_SECRET. An admin runs: everyapp configure scribe (or an owner or admin adds a client under Manage workspace → Providers)";
+const GOOGLE_API_OFF =
+  "Google Calendar API has not been used in project 123456789 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/calendar-json.googleapis.com/overview?project=123456789 then retry.";
 
 /* Fake live data ---------------------------------------------------------- */
 
@@ -144,7 +152,14 @@ function Frame({
   children: ReactNode;
   titleBar?: ReactNode;
   /** This Mac is recording; `here` when the scene is the recording meeting's own page. */
-  recording?: (Pick<LiveState, "recording" | "levels" | "elapsedMs"> & { here?: boolean; stopping?: boolean; status?: string; warning?: string }) | null;
+  recording?:
+    | (Pick<LiveState, "recording" | "levels" | "elapsedMs"> & {
+        here?: boolean;
+        stopping?: boolean;
+        status?: string;
+        warning?: string;
+      })
+    | null;
   folders?: Loadable<typeof mock.folders>;
   banner?: ReactNode;
   update?: SidebarProps["update"];
@@ -341,7 +356,9 @@ function SettingsScene({
   const [launch, setLaunch] = useState(true);
   const [detect, setDetect] = useState(true);
   const [own, setOwn] = useState(ownServer);
-  const [baseUrl, setBaseUrl] = useState(filled ? "http://localhost:50060/v1" : "");
+  const [baseUrl, setBaseUrl] = useState(
+    filled ? "http://localhost:50060/v1" : "",
+  );
   const [model, setModel] = useState(filled ? "large-v3" : "");
   const [keySaved, setKeySaved] = useState(savedKey);
   const [test, setTest] = useState<TranscriptionTest>(serverTest);
@@ -358,7 +375,10 @@ function SettingsScene({
         onEnabledChange: setOwn,
         // The app's rule, roughly: plain http only to this Mac or the local network.
         onBaseUrlChange: (text) => {
-          const refused = /^http:\/\/(?!localhost|127\.|10\.|192\.168\.|[^/]*\.local)/.test(text);
+          const refused =
+            /^http:\/\/(?!localhost|127\.|10\.|192\.168\.|[^/]*\.local)/.test(
+              text,
+            );
           setBaseUrlError(
             refused
               ? "Use an https address, or http for a server on this Mac or your local network."
@@ -394,7 +414,9 @@ const SETUP_COMMANDS = {
   scribe: "everyapp install https://github.com/every-app/open-scribe",
 };
 
-function Onboarding(props: Partial<OnboardingScreenProps> & Pick<OnboardingScreenProps, "step">) {
+function Onboarding(
+  props: Partial<OnboardingScreenProps> & Pick<OnboardingScreenProps, "step">,
+) {
   const [address, setAddress] = useState(props.address ?? "");
   return (
     <OnboardingScreen
@@ -513,7 +535,11 @@ function SelfTestScene({
     variant === "checking"
       ? {
           kind: "checking" as const,
-          progress: report(1, { ...mic, status: "silent", peak: 0.1 }, quietSystem),
+          progress: report(
+            1,
+            { ...mic, status: "silent", peak: 0.1 },
+            quietSystem,
+          ),
           levels: { mic: animate ? live.mic : 0.12, system: 0 },
         }
       : variant === "ok"
@@ -676,7 +702,8 @@ function RecorderScene({
     window.addEventListener("pointermove", follow.current);
   };
   const dragEnd = () => {
-    if (follow.current) window.removeEventListener("pointermove", follow.current);
+    if (follow.current)
+      window.removeEventListener("pointermove", follow.current);
     follow.current = undefined;
     const box = scene.current?.getBoundingClientRect();
     if (held && box) {
@@ -696,8 +723,8 @@ function RecorderScene({
       className="relative h-full min-h-[600px] w-full overflow-hidden bg-[#14171c]"
     >
       <div className="absolute inset-x-0 top-0 p-6 font-mono text-[13px] text-neutral-500">
-        A full-screen call or any app sits under the recorder. Drag the pill
-        to move it; a click opens the meeting
+        A full-screen call or any app sits under the recorder. Drag the pill to
+        move it; a click opens the meeting
         {opened > 0 && ` (clicked ${opened}×)`}.
       </div>
       <div
@@ -1068,7 +1095,10 @@ export const scenes: Scene[] = [
         phase="during"
         mode="custom"
         {...ctx}
-        extra={{ transcription: "own_server_down", defaultTranscriptOpen: true }}
+        extra={{
+          transcription: "own_server_down",
+          defaultTranscriptOpen: true,
+        }}
       />
     ),
   },
@@ -1391,9 +1421,7 @@ export const scenes: Scene[] = [
     id: "templates-recording",
     group: "Templates",
     label: "Recording (bar on Templates)",
-    render: (ctx) => (
-      <TemplatesScene recording={ctx} />
-    ),
+    render: (ctx) => <TemplatesScene recording={ctx} />,
   },
   {
     id: "templates-builtin",
@@ -1429,6 +1457,180 @@ export const scenes: Scene[] = [
       />
     ),
   },
+
+  // Google Calendar that can't be used: every way between the click and a connected calendar.
+  ...(
+    [
+      [
+        "calendar-not-set-up-member",
+        "Not set up (member)",
+        {
+          state: "unavailable",
+          reason: "not_configured",
+          help: { admin: false, orgName: "Every" },
+        },
+      ],
+      [
+        "calendar-not-set-up-admin",
+        "Not set up (admin)",
+        {
+          state: "unavailable",
+          reason: "not_configured",
+          help: {
+            admin: true,
+            orgName: "Every",
+            canOpenSetup: true,
+            detail: GATEWAY_SETUP,
+          },
+        },
+      ],
+      [
+        "calendar-not-set-up-older",
+        "Not set up (older Scribe, role unknown)",
+        { state: "unavailable" },
+      ],
+      [
+        "calendar-not-listed",
+        "Scribe doesn't list Google (member)",
+        {
+          state: "unavailable",
+          reason: "not_listed",
+          help: { admin: false, orgName: "Every" },
+        },
+      ],
+      [
+        "calendar-api-disabled-admin",
+        "Calendar API off (admin)",
+        {
+          state: "unavailable",
+          reason: "api_disabled",
+          help: { admin: true, orgName: "Every", detail: GOOGLE_API_OFF },
+        },
+      ],
+      [
+        "calendar-waiting",
+        "Connecting in the browser",
+        { state: "disconnected", reconnect: false, attempt: "waiting" },
+      ],
+      [
+        "calendar-unfinished-member",
+        "Back without a connection (member)",
+        {
+          state: "disconnected",
+          reconnect: false,
+          attempt: "unfinished",
+          help: { admin: false, orgName: "Every" },
+        },
+      ],
+      [
+        "calendar-unfinished-admin",
+        "Back without a connection (admin)",
+        {
+          state: "disconnected",
+          reconnect: false,
+          attempt: "unfinished",
+          help: { admin: true, orgName: "Every" },
+        },
+      ],
+      [
+        "calendar-reconnect",
+        "Connection stopped working",
+        { state: "disconnected", reconnect: true },
+      ],
+      [
+        "calendar-scope",
+        "Calendar access not granted",
+        { state: "disconnected", reconnect: true, scope: true },
+      ],
+      [
+        "calendar-unreachable",
+        "Google not answering",
+        {
+          state: "error",
+          message: "Couldn't read your Google Calendar just now.",
+        },
+      ],
+    ] satisfies [string, string, ComingUp][]
+  ).map(
+    ([id, label, comingUp]): Scene => ({
+      id,
+      group: "Calendar",
+      label,
+      render: () => (
+        <Frame current={{ to: "home" }}>
+          {home({ comingUp: ready(comingUp), onOpenCalendarSetup: noop })}
+        </Frame>
+      ),
+    }),
+  ),
+  ...(
+    [
+      [
+        "settings-calendar-not-set-up-member",
+        "Settings: not set up (member)",
+        {
+          state: "unavailable",
+          reason: "not_configured",
+          help: { admin: false, orgName: "Every" },
+        },
+      ],
+      [
+        "settings-calendar-not-set-up-admin",
+        "Settings: not set up (admin)",
+        {
+          state: "unavailable",
+          reason: "not_configured",
+          help: {
+            admin: true,
+            orgName: "Every",
+            canOpenSetup: true,
+            detail: GATEWAY_SETUP,
+          },
+        },
+      ],
+      [
+        "settings-calendar-connect",
+        "Settings: not connected",
+        { state: "disconnected", reconnect: false },
+      ],
+      [
+        "settings-calendar-waiting",
+        "Settings: connecting in the browser",
+        { state: "disconnected", reconnect: false, attempt: "waiting" },
+      ],
+      [
+        "settings-calendar-unfinished",
+        "Settings: back without a connection (member)",
+        {
+          state: "disconnected",
+          reconnect: false,
+          attempt: "unfinished",
+          help: { admin: false, orgName: "Every" },
+        },
+      ],
+    ] satisfies [string, string, CalendarConnection][]
+  ).map(
+    ([id, label, calendar]): Scene => ({
+      id,
+      group: "Calendar",
+      label,
+      render: () => (
+        <Frame current={{ to: "settings" }}>
+          <SettingsScreen
+            account={ready(mock.account)}
+            permissions={ready(mock.permissionsMixed)}
+            calendar={ready(calendar)}
+            launchAtLogin={false}
+            detectCalls={true}
+            theme="system"
+            onSignOut={noop}
+            onConnectCalendar={noop}
+            onOpenCalendarSetup={noop}
+          />
+        </Frame>
+      ),
+    }),
+  ),
 
   {
     id: "settings",
@@ -1466,7 +1668,11 @@ export const scenes: Scene[] = [
     label: "Own transcription server: API key saved",
     render: () => (
       <Frame current={{ to: "settings" }}>
-        <SettingsScene ownServer savedKey serverTest={{ kind: "ok", ms: 640 }} />
+        <SettingsScene
+          ownServer
+          savedKey
+          serverTest={{ kind: "ok", ms: 640 }}
+        />
       </Frame>
     ),
   },
@@ -1567,7 +1773,8 @@ export const scenes: Scene[] = [
             notifications: "unknown",
           })}
           permissionHints={{
-            notifications: "Allow notifications for Every App in System Settings.",
+            notifications:
+              "Allow notifications for Every App in System Settings.",
           }}
           onOpenSystemSettings={noop}
           calendar={ready({ state: "connected", email: "ben@every.to" })}
@@ -1629,7 +1836,9 @@ export const scenes: Scene[] = [
       <Frame current={{ to: "settings" }}>
         <SettingsScreen
           account={ready(mock.account)}
-          permissions={failed("The audio helper isn't running. Restart Every App.")}
+          permissions={failed(
+            "The audio helper isn't running. Restart Every App.",
+          )}
           calendar={ready({ state: "disconnected", reconnect: true })}
           launchAtLogin={false}
           detectCalls={true}
@@ -1651,7 +1860,14 @@ export const scenes: Scene[] = [
     id: "onboarding-setup",
     group: "Onboarding",
     label: "No Gateway yet? (opened)",
-    render: () => <Onboarding step="gateway" address="apps.acme.com" defaultShowSetup copiedCommand="gateway" />,
+    render: () => (
+      <Onboarding
+        step="gateway"
+        address="apps.acme.com"
+        defaultShowSetup
+        copiedCommand="gateway"
+      />
+    ),
   },
   {
     id: "onboarding-gateway-error",
@@ -1669,19 +1885,34 @@ export const scenes: Scene[] = [
     id: "onboarding-waiting",
     group: "Onboarding",
     label: "Waiting for browser",
-    render: () => <Onboarding step="gateway" address="apps.acme.com" connecting="browser" onCancelConnect={noop} />,
+    render: () => (
+      <Onboarding
+        step="gateway"
+        address="apps.acme.com"
+        connecting="browser"
+        onCancelConnect={noop}
+      />
+    ),
   },
   {
     id: "onboarding-token",
     group: "Onboarding",
     label: "Paste a token",
-    render: () => <Onboarding step="gateway" address="http://talk.localhost:8787" defaultShowToken />,
+    render: () => (
+      <Onboarding
+        step="gateway"
+        address="http://talk.localhost:8787"
+        defaultShowToken
+      />
+    ),
   },
   {
     id: "onboarding-permissions-fresh",
     group: "Onboarding",
     label: "Permissions, fresh",
-    render: () => <Onboarding step="permissions" permissions={mock.permissionsFresh} />,
+    render: () => (
+      <Onboarding step="permissions" permissions={mock.permissionsFresh} />
+    ),
   },
   {
     id: "onboarding-permissions",
@@ -1690,7 +1921,11 @@ export const scenes: Scene[] = [
     render: () => (
       <Onboarding
         step="permissions"
-        permissions={{ mic: "granted", systemAudio: "unknown", notifications: "undetermined" }}
+        permissions={{
+          mic: "granted",
+          systemAudio: "unknown",
+          notifications: "undetermined",
+        }}
         systemAudioAsked
       />
     ),
@@ -1699,7 +1934,9 @@ export const scenes: Scene[] = [
     id: "onboarding-permissions-blocked",
     group: "Onboarding",
     label: "Permissions, blocked",
-    render: () => <Onboarding step="permissions" permissions={mock.permissionsMixed} />,
+    render: () => (
+      <Onboarding step="permissions" permissions={mock.permissionsMixed} />
+    ),
   },
   {
     id: "onboarding-add-app",

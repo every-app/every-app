@@ -115,9 +115,51 @@ export interface CalendarEvent {
   meetingId: string | null;
 }
 
+/** Who is looking and what the Gateway said, so a calendar message can say who fixes it. */
+export interface CalendarHelp {
+  /** An owner or admin of the workspace; undefined when the backend didn't say. */
+  admin?: boolean;
+  orgName?: string;
+  /** The Gateway's or Google's own sentence about what is wrong. */
+  detail?: string;
+  /** "Open Providers" has a page to open (admins only). */
+  canOpenSetup?: boolean;
+}
+
+/**
+ * Why there is no calendar to connect: the Gateway holds no Google client (`not_configured`, also
+ * what an unnamed reason reads as), the workspace's Scribe doesn't list Google (`not_listed`),
+ * Scribe runs without a Gateway (`no_gateway`), or the Calendar API is off in the client's Google
+ * Cloud project (`api_disabled`).
+ */
+export type CalendarUnavailableReason =
+  | "not_configured"
+  | "not_listed"
+  | "no_gateway"
+  | "api_disabled";
+
+/** Nothing to connect until an admin acts. */
+export interface CalendarUnavailable {
+  state: "unavailable";
+  reason?: CalendarUnavailableReason;
+  help?: CalendarHelp;
+}
+
+/**
+ * Not connected. `attempt`: a connect was opened in the browser and is still out (`waiting`), or
+ * the person is back without a connection (`unfinished`). `scope`: Google didn't grant the calendar.
+ */
+export interface CalendarDisconnected {
+  state: "disconnected";
+  reconnect: boolean;
+  attempt?: "waiting" | "unfinished";
+  scope?: boolean;
+  help?: CalendarHelp;
+}
+
 export type ComingUp =
-  | { state: "unavailable" }
-  | { state: "disconnected"; reconnect: boolean }
+  | CalendarUnavailable
+  | CalendarDisconnected
   | { state: "error"; message: string }
   | { state: "ok"; events: CalendarEvent[] };
 

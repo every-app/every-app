@@ -5,7 +5,7 @@ import type { SetupCommandId } from "./setup";
 import type { HelperEvent, PermissionStatus, ChannelHealth, SelfTestReport, TranscriptionState } from "./protocol";
 
 export type { SelfTestReport, SelfTestSide } from "./protocol";
-import type { CalendarEvent, Me, MeetingDetail, MeetingPatch, MeetingSummary } from "./api";
+import type { CalendarEvent, CalendarIssue, Me, MeetingDetail, MeetingPatch, MeetingSummary } from "./api";
 import type { Segment } from "./contract";
 import type { Speaker } from "./protocol";
 import type { TranscriptionTestResult } from "./transcriptionServer";
@@ -156,12 +156,37 @@ export interface RecordingSnapshot {
   error?: string;
 }
 
+/**
+ * "Connect Google Calendar" opened the browser and the answer is still out. `waiting`: main checks
+ * every few seconds. `unfinished`: the person came back, or five minutes passed, and Google still
+ * isn't connected (they closed the tab, declined, or the browser showed an error this app can't
+ * see).
+ */
+export type CalendarConnectProgress = { state: "waiting"; since: string } | { state: "unfinished" };
+
+/**
+ * What a click on "Connect Google Calendar" did. Not opened: `unavailable` (there is nothing to
+ * connect; the snapshot's `issue` says why), `connected` (it already is), `no_link` (Scribe gave no
+ * usable connect link), `browser` (macOS wouldn't open it), `signed_out`.
+ */
+export type CalendarConnectResult = { opened: true } | { opened: false; reason: "unavailable" | "connected" | "no_link" | "browser" | "signed_out" };
+
 export interface CalendarSnapshot {
   connected: boolean;
   connectUrl?: string;
   events: CalendarEvent[];
   error?: string;
   lastRefresh?: string;
+  /** Why the calendar can't be used, as Scribe says it (nothing to connect, or events unreadable). */
+  issue?: CalendarIssue;
+  /** The person had a connection that stopped working. */
+  reconnect?: boolean;
+  /** An owner or admin of the workspace; undefined when Scribe didn't say. */
+  admin?: boolean;
+  /** For an admin: whether "calendar:openSetup" has a Gateway page to open. */
+  canOpenSetup?: boolean;
+  /** A connect is under way in the browser, or ended without connecting. */
+  connect?: CalendarConnectProgress;
 }
 
 export interface AppSnapshot {
@@ -238,7 +263,9 @@ export interface InvokeMap {
   "settings:get": [[], Settings];
   "settings:set": [[patch: SettingsPatch], Settings];
   "calendar:refresh": [[], void];
-  "calendar:connect": [[], void];
+  "calendar:connect": [[], CalendarConnectResult];
+  /** For an admin: open the Gateway page where a Google client is added. False when there is none. */
+  "calendar:openSetup": [[], boolean];
   "api:me": [[], Me];
   "api:meetings": [[], MeetingSummary[]];
   "api:meeting": [[id: string], MeetingDetail];
@@ -322,6 +349,7 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   "settings:set",
   "calendar:refresh",
   "calendar:connect",
+  "calendar:openSetup",
   "api:me",
   "api:meetings",
   "api:meeting",

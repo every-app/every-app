@@ -9,6 +9,8 @@ export interface Me {
   orgName?: string;
   googleConnected: boolean;
   connectUrl?: string;
+  /** What `calendar` says, when the backend sends one. */
+  calendar?: CalendarFacts;
 }
 
 export interface Attendee {
@@ -29,7 +31,42 @@ export interface CalendarEvent {
   location?: string;
 }
 
-export interface UpcomingResponse {
+/**
+ * Why Google Calendar can't be used, as Scribe says it. Nothing to connect: `not_configured` (the
+ * Gateway holds no Google client), `not_listed` (the workspace's Scribe doesn't list Google),
+ * `no_gateway` (Scribe runs without a Gateway), `unavailable` (a backend that doesn't say which).
+ * Connected, but the events can't be read: `reconnect` and `scope` (connect again), `api_disabled`
+ * (the Calendar API is off in the client's Google Cloud project), `unreachable` (try again).
+ */
+export type CalendarIssueReason =
+  | "not_configured"
+  | "not_listed"
+  | "no_gateway"
+  | "unavailable"
+  | "reconnect"
+  | "scope"
+  | "api_disabled"
+  | "unreachable";
+
+export interface CalendarIssue {
+  reason: CalendarIssueReason;
+  /** The Gateway's or Google's own sentence, for whoever fixes it. */
+  detail?: string;
+}
+
+/** What Scribe's `calendar` object says beyond connected or not (docs/scribe.md "API"). */
+export interface CalendarFacts {
+  /** Nothing to connect, or the events can't be read. */
+  issue?: CalendarIssue;
+  /** The person had a connection that stopped working. */
+  reconnect?: boolean;
+  /** The person is an owner or admin of the workspace; undefined when the backend didn't say. */
+  admin?: boolean;
+  /** For an admin: the Gateway page a Google client is added on. */
+  providersUrl?: string;
+}
+
+export interface UpcomingResponse extends CalendarFacts {
   events: CalendarEvent[];
   connected: boolean;
   connectUrl?: string;
@@ -110,7 +147,42 @@ export function decodeMe(json: unknown): Me {
     orgName: str(user.orgName) ?? str(json.orgName),
     googleConnected: google ? (bool(google.connected) ?? false) : (bool(json.googleConnected) ?? bool(json.connected) ?? false),
     connectUrl: google ? str(google.connectUrl) : str(json.connectUrl),
+    calendar: decodeCalendarFacts(json.calendar),
   };
+}
+
+const UNAVAILABLE_REASONS: readonly CalendarIssueReason[] = ["not_configured", "not_listed", "no_gateway"];
+const PROBLEM_REASONS: readonly CalendarIssueReason[] = ["reconnect", "scope", "not_configured", "not_listed", "api_disabled", "unreachable"];
+
+/** One line of someone else's words, short enough to show. */
+const sentence = (v: unknown): string | undefined => {
+  const s = str(v)?.replace(/\s+/g, " ").trim();
+  return s ? s.slice(0, 400) : undefined;
+};
+
+/** Scribe's `calendar` status. A backend from before 2026-12 sends only `available`, `connected`
+ * and `reconnect`; one older still sends none, and this is undefined. */
+export function decodeCalendarFacts(v: unknown): CalendarFacts | undefined {
+  if (!isObj(v)) return undefined;
+  const facts: CalendarFacts = { admin: bool(v.admin), providersUrl: nonEmpty(v.providersUrl), reconnect: bool(v.reconnect) };
+  if (v.available === false) {
+    const reason = UNAVAILABLE_REASONS.find((r) => r === v.reason) ?? "unavailable";
+    facts.issue = { reason, detail: sentence(v.setup) };
+  }
+  return facts;
+}
+
+/** The `problem` of a 502 from /calendar/upcoming; from a backend that sends only `error`, the
+ * reason is read off the Gateway's code. Undefined when the body is neither. */
+export function decodeCalendarProblem(json: unknown): { issue: CalendarIssue; connectUrl?: string } | undefined {
+  if (!isObj(json)) return undefined;
+  if (isObj(json.problem)) {
+    const reason = PROBLEM_REASONS.find((r) => r === (json.problem as Obj).reason) ?? "unreachable";
+    return { issue: { reason, detail: sentence(json.problem.detail) }, connectUrl: nonEmpty(json.problem.connectUrl) };
+  }
+  const code = str(json.error);
+  if (!code || !Array.isArray(json.events)) return undefined;
+  return { issue: { reason: code === "integration_not_connected" ? "reconnect" : "unreachable" } };
 }
 
 export function decodeAttendee(v: unknown): Attendee | undefined {
@@ -143,8 +215,9 @@ export function decodeUpcoming(json: unknown): UpcomingResponse {
   if (Array.isArray(json)) return { events: decodeList(json), connected: true };
   if (!isObj(json)) throw new DecodeError("calendar");
   const list = Array.isArray(json.events) ? json.events : Array.isArray(json.items) ? json.items : [];
-  const connectUrl = str(json.connectUrl);
+  const connectUrl = nonEmpty(json.connectUrl);
   return {
+    ...decodeCalendarFacts(json.calendar),
     events: decodeList(list),
     connected: bool(json.connected) ?? bool(json.googleConnected) ?? connectUrl === undefined,
     connectUrl,

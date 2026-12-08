@@ -20,10 +20,18 @@ import type { ComponentType, ReactNode } from "react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Skeleton } from "../components/ui/skeleton";
+import { Spinner } from "../components/ui/spinner";
 import { Switch } from "../components/ui/switch";
+import {
+  actionLabel,
+  disconnectedCopy,
+  unavailableCopy,
+} from "../lib/calendar-copy";
 import type { ThemePreference } from "../lib/theme";
 import type {
   Account,
+  CalendarDisconnected,
+  CalendarUnavailable,
   Loadable,
   PermissionKind,
   Permissions,
@@ -35,8 +43,8 @@ import { ROW_LEAD, ScreenBody, ScreenTitle, SectionLabel } from "./parts";
 
 export type CalendarConnection =
   | { state: "connected"; email: string | null }
-  | { state: "disconnected"; reconnect: boolean }
-  | { state: "unavailable" };
+  | CalendarDisconnected
+  | CalendarUnavailable;
 
 /** Settings → Transcription → Test: the last answer from the person's own server. */
 export type TranscriptionTest =
@@ -102,6 +110,8 @@ export interface SettingsScreenProps {
   /** The person's own transcription server; the section shows when given. */
   transcription?: TranscriptionSettingsProps;
   onConnectCalendar?: () => void;
+  /** For an admin: open the Gateway page where Google is added. */
+  onOpenCalendarSetup?: () => void;
   onLaunchAtLoginChange?: (on: boolean) => void;
   onDetectCallsChange?: (on: boolean) => void;
   onThemeChange?: (theme: ThemePreference) => void;
@@ -205,8 +215,8 @@ export function SettingsScreen(props: SettingsScreenProps) {
               props.recordShortcut &&
               props.recordShortcutStatus === "conflict" ? (
                 <span className="text-warning-foreground dark:text-warning">
-                  Another app is using ⌃⌥⌘R, so Every App can't. Change it there,
-                  then turn this off and on again.
+                  Another app is using ⌃⌥⌘R, so Every App can't. Change it
+                  there, then turn this off and on again.
                 </span>
               ) : (
                 "Start or stop a recording from any app."
@@ -253,9 +263,7 @@ function Section({
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
         {children}
       </div>
-      {hint && (
-        <p className="mt-2 text-[12px] text-muted-foreground">{hint}</p>
-      )}
+      {hint && <p className="mt-2 text-[12px] text-muted-foreground">{hint}</p>}
     </section>
   );
 }
@@ -432,8 +440,8 @@ function TranscriptionServer(props: TranscriptionSettingsProps) {
               {test.kind === "error" && test.message}
               {test.kind === "idle" && incomplete && (
                 <span className="text-warning-foreground dark:text-warning">
-                  Add the server address and model. Until then a recording
-                  won't start.
+                  Add the server address and model. Until then a recording won't
+                  start.
                 </span>
               )}
             </p>
@@ -491,9 +499,22 @@ export const permissionInfo: Record<
     unreadable?: boolean;
   }
 > = {
-  mic: { icon: Mic, title: "Microphone", detail: "Record your side of the conversation." },
-  systemAudio: { icon: Volume2, title: "System audio", detail: "Record meeting participants' audio.", unreadable: true },
-  notifications: { icon: Bell, title: "Notifications", detail: "Get notified before meetings." },
+  mic: {
+    icon: Mic,
+    title: "Microphone",
+    detail: "Record your side of the conversation.",
+  },
+  systemAudio: {
+    icon: Volume2,
+    title: "System audio",
+    detail: "Record meeting participants' audio.",
+    unreadable: true,
+  },
+  notifications: {
+    icon: Bell,
+    title: "Notifications",
+    detail: "Get notified before meetings.",
+  },
 };
 
 export function PermissionControl({
@@ -610,7 +631,11 @@ function Permissions({
   );
 }
 
-function CalendarRow({ calendar, onConnectCalendar }: SettingsScreenProps) {
+function CalendarRow({
+  calendar,
+  onConnectCalendar,
+  onOpenCalendarSetup,
+}: SettingsScreenProps) {
   if (calendar.status === "loading") return <SkeletonRow />;
   if (calendar.status === "error") {
     return (
@@ -622,15 +647,6 @@ function CalendarRow({ calendar, onConnectCalendar }: SettingsScreenProps) {
     );
   }
   const data = calendar.data;
-  if (data.state === "unavailable") {
-    return (
-      <Row
-        icon={CalendarDays}
-        title="Google Calendar"
-        detail="Not set up on this workspace. An admin adds Google to the Every App Gateway."
-      />
-    );
-  }
   if (data.state === "connected") {
     return (
       <Row
@@ -646,19 +662,42 @@ function CalendarRow({ calendar, onConnectCalendar }: SettingsScreenProps) {
       />
     );
   }
+  const copy =
+    data.state === "unavailable"
+      ? unavailableCopy(data.reason, data.help)
+      : disconnectedCopy(
+          data,
+          "See upcoming meetings and get a reminder before each one.",
+        );
+  const run = copy.action === "setup" ? onOpenCalendarSetup : onConnectCalendar;
   return (
     <Row
       icon={CalendarDays}
       title="Google Calendar"
       detail={
-        data.reconnect
-          ? "The connection expired. Reconnect to see upcoming meetings."
-          : "See upcoming meetings and get a reminder before each one."
+        <span role="status">
+          {copy.text}
+          {copy.detail && (
+            <span className="mt-0.5 block text-muted-foreground/80">
+              {copy.detail}
+            </span>
+          )}
+        </span>
       }
       control={
-        <Button size="sm" onClick={onConnectCalendar}>
-          {data.reconnect ? "Reconnect" : "Connect"}
-        </Button>
+        copy.action &&
+        run && (
+          <Button
+            size="sm"
+            variant={copy.waiting ? "outline" : "default"}
+            onClick={run}
+          >
+            {copy.waiting && (
+              <Spinner role="presentation" aria-label={undefined} aria-hidden />
+            )}
+            {actionLabel(copy.action, true)}
+          </Button>
+        )
       }
     />
   );

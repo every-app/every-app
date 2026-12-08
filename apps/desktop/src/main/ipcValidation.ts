@@ -34,6 +34,7 @@ export const validators: { [C in InvokeChannel]: (args: unknown[]) => boolean } 
   "settings:set": (a) => a.length === 1 && parseSettingsPatch(a[0]) !== null,
   "calendar:refresh": () => true,
   "calendar:connect": () => true,
+  "calendar:openSetup": () => true,
   "api:me": () => true,
   "api:meetings": () => true,
   "api:meeting": ([id]) => isString(id, 256),

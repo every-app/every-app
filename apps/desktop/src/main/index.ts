@@ -518,7 +518,8 @@ async function main(): Promise<void> {
   app.on("browser-window-focus", (_event, focused) => {
     if (focused.webContents !== window.webContents) return;
     if (helper.state.status === "ready") void helper.refreshPermissions().catch((e) => log(`permissions.status failed: ${errorMessage(e)}`));
-    if (!calendar.state.connected) void calendar.refresh();
+    // Back from a connect in the browser: finished, or not (the card says which).
+    if (!calendar.state.connected || calendar.state.issue || calendar.state.connect) void calendar.refresh(true);
   });
   setInterval(() => online.setOsOnline(net.isOnline()), 15_000).unref();
   calendar.on("change", (c) => {
@@ -590,9 +591,19 @@ async function main(): Promise<void> {
       return settings.value;
     },
     "calendar:refresh": () => calendar.refresh(),
-    "calendar:connect": async () => {
-      const url = calendar.state.connectUrl ?? auth.user?.connectUrl;
-      if (url && (url.startsWith("https://") || typedAppUrl(url))) await shell.openExternal(url);
+    // A click always gets an answer: the browser opens (and the snapshot says "waiting"), or the
+    // result says why not and the window shows it.
+    "calendar:connect": () =>
+      calendar.connect(
+        (url) => shell.openExternal(url),
+        (url) => url.startsWith("https://") || !!typedAppUrl(url),
+        auth.user?.connectUrl,
+      ),
+    "calendar:openSetup": async () => {
+      const url = calendar.setupPage;
+      if (!url) return false;
+      await shell.openExternal(url);
+      return true;
     },
     "api:me": () => withAuth(() => requireApi().me()),
     "api:meetings": () => withAuth(() => requireApi().meetings()),

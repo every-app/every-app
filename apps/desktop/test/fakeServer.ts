@@ -31,6 +31,8 @@ export class FakeServer {
   /** Answer /api/v1 like Cloudflare Access would. */
   accessMode: "off" | "redirect" | "page401" = "off";
   upcomingStatus = 200;
+  /** What /calendar/upcoming answers with `upcomingStatus` (default: a bare error). */
+  upcomingBody: unknown = { error: "google_not_connected" };
 
   // State
   clients = new Set<string>();
@@ -181,7 +183,7 @@ export class FakeServer {
       return this.json(res, 200, { user: { id: 7, email: "ben@example.com", orgName: "Every" }, google: { connected: true } });
     }
     if (p === "/calendar/upcoming") {
-      if (this.upcomingStatus !== 200) return this.json(res, this.upcomingStatus, { error: "google_not_connected" });
+      if (this.upcomingStatus !== 200) return this.json(res, this.upcomingStatus, this.upcomingBody);
       return this.json(res, 200, { events: this.events, connected: true });
     }
     if (p === "/meetings" && req.method === "POST") {
