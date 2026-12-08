@@ -61,15 +61,16 @@ export function localPackageRunner({
 }
 
 /**
- * Run a migration CLI against `databaseUrl`; returns its stdout. A failure throws `failed(why)`,
- * `why` being the first line of its redacted output that matches a
- * `reasonPatterns` entry (tried in order), else its last line.
+ * A failure throws `failed(why)`, `why` being the first line of its
+ * redacted output that matches a `reasonPatterns` entry (tried in order),
+ * else its last line.
  */
 export async function runMigrationCli({
   run,
   args,
   cwd,
   databaseUrl,
+  driverUrl = databaseUrl,
   reasonPatterns,
   failed,
 }: {
@@ -77,6 +78,7 @@ export async function runMigrationCli({
   args: string[];
   cwd: string;
   databaseUrl: string;
+  driverUrl?: string;
   reasonPatterns: readonly RegExp[];
   failed: (why: string) => EveryAppError;
 }): Promise<string> {
@@ -84,11 +86,12 @@ export async function runMigrationCli({
   const result = await run({
     args,
     cwd,
-    env: { [POSTGRES_URL_VARIABLE]: databaseUrl },
+    env: { [POSTGRES_URL_VARIABLE]: driverUrl },
   });
   if (result.exitCode === 0) return result.stdout;
   const output = redactSecrets(`${result.stderr}\n${result.stdout}`, [
     databaseUrl,
+    driverUrl,
     password,
     encodeURIComponent(password),
   ]);

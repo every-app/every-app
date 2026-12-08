@@ -49,4 +49,28 @@ describe("migratePostgres", () => {
     ).rejects.toMatchObject({ code: "DATABASE_URL_INVALID" });
     expect(calls).toEqual([]);
   });
+
+  it("drops sslrootcert=system from the URL drizzle-kit gets", async () => {
+    const { calls, run } = stub({ exitCode: 0, stdout: "", stderr: "" });
+    await migratePostgres({ cwd: "/app", databaseUrl: `${URL}?sslmode=verify-full&sslrootcert=system`, run });
+    expect(calls[0]!.env["POSTGRES_DATABASE_URL"]).toBe(`${URL}?sslmode=verify-full`);
+  });
+
+  it("turns require into verify-full with sslrootcert=system", async () => {
+    const { calls, run } = stub({ exitCode: 0, stdout: "", stderr: "" });
+    await migratePostgres({ cwd: "/app", databaseUrl: `${URL}?sslmode=require&sslrootcert=system`, run });
+    expect(calls[0]!.env["POSTGRES_DATABASE_URL"]).toBe(`${URL}?sslmode=verify-full`);
+  });
+
+  it("reports a failure with sslrootcert=system without either URL", async () => {
+    const { run } = stub({
+      exitCode: 1,
+      stdout: "",
+      stderr: `could not connect to ${URL}?sslmode=verify-full, given ${URL}?sslrootcert=system`,
+    });
+    const error = await migratePostgres({ cwd: "/app", databaseUrl: `${URL}?sslrootcert=system`, run }).catch(
+      (caught: unknown) => caught as Error,
+    );
+    expect(error!.message).toContain("could not connect to ***, given ***");
+  });
 });
