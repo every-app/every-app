@@ -68,6 +68,10 @@ overrides:
   "@babel/plugin-transform-modules-systemjs": ^7.29.4
   baseline-browser-mapping: ^2.11.0
   body-parser: ^2.4.0
+  # 7.1.0 is the first release without the Windows batch-file command
+  # injection (GHSA-ghv9-86vm-4v8m), which `pnpm audit --audit-level critical`
+  # fails the Lint job on; execa and the others ask for ^7.0.x.
+  cross-spawn: ^7.1.2
   "brace-expansion@2": ^2.1.7
   "brace-expansion@5": ^5.0.12
   browserslist: ^4.28.7
