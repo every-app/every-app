@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { afterAll } from "vitest";
 import { openRelease, type CandidateRelease } from "@/lib/gateway/release";
 import { GATEWAY_MIGRATIONS_DIR } from "./sqliteD1";
 
@@ -40,6 +41,19 @@ interface ReleaseOptions {
  */
 const packed = new Map<string, Promise<string>>();
 
+/** Every directory made here, removed once the test file is done (they once piled up by the thousand in the temp directory). */
+const made: string[] = [];
+afterAll(() => {
+  packed.clear();
+  for (const dir of made.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function tempDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gateway-release-"));
+  made.push(dir);
+  return dir;
+}
+
 export async function buildGatewayRelease(options: ReleaseOptions = {}): Promise<string> {
   const key = JSON.stringify(options);
   let tarball = packed.get(key);
@@ -47,10 +61,7 @@ export async function buildGatewayRelease(options: ReleaseOptions = {}): Promise
     tarball = packGatewayRelease(options);
     packed.set(key, tarball);
   }
-  const copy = path.join(
-    fs.mkdtempSync(path.join(os.tmpdir(), "gateway-release-")),
-    "every-app-gateway-release.tar.gz",
-  );
+  const copy = path.join(tempDir(), "every-app-gateway-release.tar.gz");
   fs.copyFileSync(await tarball, copy);
   return copy;
 }
@@ -60,7 +71,7 @@ async function packGatewayRelease({
   builtAt = "2026-10-12T00:00:00.000Z",
   extraMigration,
 }: ReleaseOptions): Promise<string> {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "gateway-release-"));
+  const work = tempDir();
   const source = path.join(work, "gateway");
   const worker = path.join(source, ".cloudflare/output/v0/workers/default");
   fs.mkdirSync(path.join(worker, "bundle"), { recursive: true });
