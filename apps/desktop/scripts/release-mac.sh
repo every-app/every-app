@@ -17,6 +17,10 @@
 #   scripts/release-mac.sh --dry-run --unsigned   no credentials: ad hoc signing, no notarization,
 #                                              proves the pipeline end to end
 #
+# --release freezes merges into this repository once the prerequisites pass (scripts/lib/freeze.mjs),
+# and publishing lifts the freeze. A build that stops lifts it too; a release that is built but not
+# published keeps it, and says how to lift it.
+#
 # Environment:
 #   EVERYAPP_DESKTOP_SIGN_ID       the "Developer ID Application: …" identity (default: the only one in the
 #                      keychain)
@@ -63,6 +67,24 @@ step() { printf '\n\033[1m▸ %s\033[0m\n' "$*"; }
 note() { printf '  %s\n' "$*"; }
 warn() { printf '  \033[33mwarning:\033[0m %s\n' "$*"; }
 die() { printf '\n\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+
+# The merge freeze (scripts/lib/freeze.mjs, through scripts/release.mjs). FREEZE says what happens to
+# it when the script exits: off (this run didn't freeze), build (frozen; lifted again, since the
+# release isn't built yet) or on (frozen until publish() lifts it; a stop keeps it and says so).
+# Another release's freeze (pnpm release's) is left alone: each lifts its own, by its reason.
+FREEZE="off"
+UNZIPPED=""
+freeze_cmd() { node "${ROOT}/scripts/release.mjs" "$@" 2>&1 | sed 's/^/  /'; }
+freeze_reason() { echo "the ${PRODUCT} for Mac $1 release"; }
+on_exit() {
+  if [[ -n "${UNZIPPED}" ]]; then rm -rf "${UNZIPPED}"; fi
+  if [[ "${FREEZE}" == build ]]; then
+    freeze_cmd unfreeze "$(freeze_reason "${VERSION}")" || true
+  elif [[ "${FREEZE}" == on ]]; then
+    note "Merges into $(git -C "${ROOT}" remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##') stay frozen (lift: pnpm -w release unfreeze)."
+  fi
+}
+trap on_exit EXIT
 
 if [[ "${MODE}" == "release" && "${UNSIGNED}" == 1 ]]; then die "--release can't be --unsigned: a release is signed and notarized."; fi
 
@@ -166,6 +188,9 @@ publish() {
     else warn "${FEED}/download/${arch} doesn't point at the ${version} DMG yet (is the updates Worker deployed?)"; fi
   done
   step "Published ${PRODUCT} ${version}. Installed copies update within 6 hours, or at their next launch."
+  # The feed serves it: the release is out, so merges can go on. A failed lift says how to lift it.
+  freeze_cmd unfreeze "$(freeze_reason "${version}")" || true
+  FREEZE="off"
 }
 
 if [[ "${MODE}" == "publish" ]]; then
@@ -254,6 +279,7 @@ else
   note "unsigned: ad hoc signatures, no notarization (not shippable)"
 fi
 note "update feed baked into the app: ${FEED}"
+if [[ "${MODE}" == "release" ]] && freeze_cmd freeze "$(freeze_reason "${VERSION}")"; then FREEZE="build"; fi
 
 # The new version is built in without touching package.json; a release commits and tags it only
 # once the build has verified, so a failed run leaves git as it was and the version free.
@@ -332,8 +358,7 @@ if [[ "${UNSIGNED}" == 0 ]]; then
 fi
 
 # ── Verify ───────────────────────────────────────────────────────────────────
-UNZIPPED="$(mktemp -d)"
-trap 'rm -rf "${UNZIPPED}"' EXIT
+UNZIPPED="$(mktemp -d)"  # on_exit removes it
 for i in "${!ARCHS[@]}"; do
   arch="${ARCHS[${i}]}" app="${APPS[${i}]}" dmg="${DMGS[${i}]}" zip="${ZIPS[${i}]}"
   step "Verifying ${arch}"
@@ -390,6 +415,8 @@ if [[ "${MODE}" == "dry-run" ]]; then
 fi
 
 # ── Commit + tag (the build verified), then publish ──────────────────────────
+# Built and verified: from here a stop leaves a release half done, so the freeze stays until it is published.
+if [[ "${FREEZE}" == build ]]; then FREEZE="on"; fi
 if [[ -n "${BUMP}" ]]; then
   step "Committing ${DESKTOP_REL}/package.json ${CURRENT} → ${VERSION}, tagging ${TAG}"
   node -e '

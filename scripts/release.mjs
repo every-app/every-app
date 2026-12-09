@@ -7,6 +7,14 @@
  *
  *   pnpm release <patch|minor|major|x.y.z>    1. bump: a "Release x.y.z" commit, pushed, its pull request opened
  *   pnpm release ship [--dry-run]             2. after the merge: push main to the public repository, which publishes
+ *   pnpm release unfreeze                     lift the merge freeze by hand
+ *
+ * While a release runs, nothing merges into this repository: bump freezes
+ * merges (scripts/lib/freeze.mjs; the release's own pull request still
+ * merges) and ship lifts that freeze once the version is out. A "no" at
+ * ship's prompt leaves it on. Another release's freeze (the Mac app's,
+ * which runs `freeze <reason>` and `unfreeze <reason>`) stays until that
+ * release lifts it; a bare `unfreeze` lifts every freeze.
  *
  * bump writes the version into packages/sdk, packages/cli and
  * apps/every-app-gateway package.json and the SDK's SDK_VERSION
@@ -37,6 +45,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import readline from "node:readline/promises";
+import { freeze, stillFrozen, unfreeze } from "./lib/freeze.mjs";
 import { ShipRefusal, planLines, planShip, pushShip, repinLines } from "./lib/ship.mjs";
 import { PUBLISHED, currentVersion, nextVersion, writeVersion } from "./lib/versions.mjs";
 
@@ -45,11 +54,18 @@ const PUBLIC_REPO = "every-app/every-app";
 // Read anonymously over HTTPS (it is public); pushed over SSH, as it always was by hand.
 const PUBLIC_READ_URL = `https://github.com/${PUBLIC_REPO}.git`;
 const PUBLIC_PUSH_URL = `git@github.com:${PUBLIC_REPO}.git`;
-const USAGE = "usage: pnpm release <patch|minor|major|x.y.z> [--no-push]   or   pnpm release ship [--dry-run]";
+/** What bump freezes for, and ship lifts. */
+const npmRelease = (version) => `the everyapp ${version} release`;
+const USAGE = "usage: pnpm release <patch|minor|major|x.y.z> [--no-push]   or   pnpm release ship [--dry-run]   or   pnpm release unfreeze";
 
 function fail(message) {
   console.error(`\nrelease: ${message}`);
   process.exit(1);
+}
+
+/** Prints `line` as a paragraph of its own, or nothing when it is empty. */
+function printLine(line) {
+  if (line) console.log(`\n${line}`);
 }
 
 function run(command, args, cwd = ROOT) {
@@ -96,6 +112,14 @@ function bump(how, { push }) {
   for (const { name } of PUBLISHED) {
     if (onNpm(name, version)) fail(`${name}@${version} is already on npm; pick the next version.`);
   }
+  // Frozen until ship has published. If bump itself fails before the branch is pushed, nothing is
+  // being released, so the freeze is lifted on the way out.
+  const frozen = freezeOrigin(npmRelease(version));
+  printLine(frozen.line);
+  let liftOnFailure = frozen.ok;
+  process.on("exit", (code) => {
+    if (liftOnFailure && code !== 0) console.error(`\n${unfreezeOrigin(npmRelease(version)).line}`);
+  });
   const branch = `release/${version}`;
   git("switch", "-c", branch);
   writeVersion(ROOT, version);
@@ -103,9 +127,11 @@ function bump(how, { push }) {
   console.log(`\n${from} → ${version}, committed on ${branch}.`);
   const byHand = `git push -u origin ${branch} && gh pr create --fill`;
   if (!push) {
+    liftOnFailure = false;
     console.log(`\nPush it and open its pull request:\n\n  ${byHand}\n`);
   } else {
     run("git", ["push", "-u", "origin", branch]);
+    liftOnFailure = false;
     const opened = spawnSync(
       "gh",
       [
@@ -118,7 +144,7 @@ function bump(how, { push }) {
     if (opened.status === 0) console.log(`\nPull request: ${opened.stdout.trim()}`);
     else console.log(`\nThe branch is pushed, but the pull request wasn't opened (${(opened.stderr || "gh failed").trim()}). Open it:\n\n  gh pr create --fill`);
   }
-  console.log(`\nMerge it, then release from main:\n\n  git switch main && git pull && pnpm release ship\n`);
+  console.log(`\nMerge it, then release from main${frozen.ok ? " (ship lifts the merge freeze)" : ""}:\n\n  git switch main && git pull && pnpm release ship\n`);
 }
 
 /**
@@ -152,18 +178,39 @@ function checkPublicApps() {
   return refused;
 }
 
-/** owner/name of the repository `origin` is, on github.com. */
+/** owner/name of the repository `origin` is, on github.com; null when it isn't one. */
 function originRepo() {
-  const match = /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(git("remote", "get-url", "origin"));
-  if (!match) fail("origin isn't a github.com repository, so its Leak Check can't be read.");
-  return match[1];
+  let url = "";
+  try {
+    url = git("remote", "get-url", "origin");
+  } catch {}
+  return /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?$/.exec(url)?.[1] ?? null;
+}
+
+/** Freezes merges into origin (scripts/lib/freeze.mjs): { ok, line }. Never fails the release. */
+function freezeOrigin(reason) {
+  const repo = originRepo();
+  return repo ? freeze(repo, reason) : { ok: false, line: "Couldn't freeze merges: origin isn't a github.com repository; carrying on." };
+}
+
+/** Lifts `reason`'s freeze on origin, or every freeze on it when there is no reason: { ok, lifted, none, line }. */
+function unfreezeOrigin(reason) {
+  const repo = originRepo();
+  return repo ? unfreeze(repo, reason) : { ok: false, lifted: false, none: false, line: "Couldn't lift the merge freeze: origin isn't a github.com repository." };
+}
+
+/** At the end of the `version` release: lifts its freeze; the line that says what happened, or "" when there was no freeze. */
+function liftAfterRelease(version) {
+  const result = unfreezeOrigin(npmRelease(version));
+  return result.none ? "" : result.line;
 }
 
 /** The Leak Check's conclusion on `sha` in the private repository: "success", another conclusion, "running", or "none". */
 function leakCheck(sha) {
+  const repo = originRepo() ?? fail("origin isn't a github.com repository, so its Leak Check can't be read.");
   const result = spawnSync(
     "gh",
-    ["api", `repos/${originRepo()}/commits/${sha}/check-runs`, "--paginate", "--jq", ".check_runs[] | [.name, .status, (.conclusion // \"\")] | @tsv"],
+    ["api", `repos/${repo}/commits/${sha}/check-runs`, "--paginate", "--jq", ".check_runs[] | [.name, .status, (.conclusion // \"\")] | @tsv"],
     { cwd: ROOT, encoding: "utf8" },
   );
   if (result.status !== 0) fail(`couldn't read the checks on ${sha.slice(0, 8)} (gh: ${result.stderr.trim()})`);
@@ -222,7 +269,9 @@ async function ship({ dryRun }) {
     ].join("\n"),
   );
   if (plan.commits.length === 0) {
-    console.log(`\nNothing to push.${publishes.length > 0 ? ` To publish what is missing, run the workflow again:\n\n  gh workflow run release.yml -R ${PUBLIC_REPO}` : ""}\n`);
+    // Released already: no release is running, so nothing stays frozen. One that is half published keeps its freeze.
+    const lifted = publishes.length === 0 ? liftAfterRelease(version) : "";
+    console.log(`\nNothing to push.${publishes.length > 0 ? ` To publish what is missing, run the workflow again:\n\n  gh workflow run release.yml -R ${PUBLIC_REPO}` : ""}${lifted ? `\n\n${lifted}` : ""}\n`);
     return;
   }
   const leak = leakCheck(plan.head);
@@ -248,7 +297,10 @@ async function ship({ dryRun }) {
   );
   ask.close();
   if (!/^y(es)?$/i.test(answer.trim())) {
-    console.log("\nNothing pushed.\n");
+    // The release is half done: the freeze stays until it ships or it is lifted by hand.
+    const repo = originRepo();
+    const frozen = repo ? stillFrozen(repo) : "";
+    console.log(`\nNothing pushed.${frozen ? `\n\n${frozen}` : ""}\n`);
     return;
   }
   pushShip({ root: ROOT, publicUrl: PUBLIC_PUSH_URL, head: plan.head });
@@ -267,6 +319,8 @@ async function ship({ dryRun }) {
     }
     console.log(`\nReleased ${version}: the Gateway release and both npm packages are out.`);
   }
+  // The version is out (just now, or it was already), so merges can go on.
+  printLine(liftAfterRelease(version));
 
   console.log(repinLines({ version, refused: checkPublicApps() }).join("\n"));
 }
@@ -280,6 +334,13 @@ if (command === "ship") {
   const unknown = rest.filter((arg) => arg !== "--dry-run");
   if (unknown.length > 0) fail(`unknown ${unknown.join(" ")}\n${USAGE}`);
   await ship({ dryRun: rest.includes("--dry-run") });
+} else if (command === "freeze" || command === "unfreeze") {
+  // By hand, and from scripts/release-mac.sh, which freezes this repository while the Mac app is released.
+  const reason = rest.join(" ").trim();
+  if (command === "freeze" && !reason) fail("pnpm release freeze needs a reason, e.g. pnpm release freeze the Every App for Mac 0.2.0 release");
+  const result = command === "freeze" ? freezeOrigin(reason) : unfreezeOrigin(reason || undefined);
+  console.log(result.line);
+  process.exitCode = result.ok ? 0 : 1;
 } else if (command === "publish") {
   fail(`publish is gone: the public repository's Release workflow publishes. pnpm release ship pushes main there; gh workflow run release.yml -R ${PUBLIC_REPO} finishes a run that failed.`);
 } else {
