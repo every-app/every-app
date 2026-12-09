@@ -20,8 +20,8 @@
  *   full     the same board listed in full: Claude calls the app's tool by
  *            its own name, and the audit row has no `via`.
  *
- *   pnpm -C packages/toolbus test:claude-code compact-surface
- *   COMPACT_MODEL=opus pnpm -C packages/toolbus test:claude-code compact-surface
+ *   EVERYAPP_LIVE_CLAUDE=1 pnpm -C packages/toolbus test:claude-code compact-surface
+ *   EVERYAPP_LIVE_CLAUDE=1 COMPACT_MODEL=opus pnpm -C packages/toolbus test:claude-code compact-surface
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";

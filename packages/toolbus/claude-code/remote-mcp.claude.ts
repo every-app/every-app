@@ -35,9 +35,9 @@
  *
  * Reports go to REMOTE_REPORT_DIR (default the system's temp directory).
  *
- *   pnpm -C packages/toolbus test:claude-code remote-mcp
- *   REMOTE_MODEL=opus pnpm -C packages/toolbus test:claude-code remote-mcp
- *   REMOTE_LIVE=cfdocs pnpm -C packages/toolbus test:claude-code remote-mcp -t live
+ *   EVERYAPP_LIVE_CLAUDE=1 pnpm -C packages/toolbus test:claude-code remote-mcp
+ *   EVERYAPP_LIVE_CLAUDE=1 REMOTE_MODEL=opus pnpm -C packages/toolbus test:claude-code remote-mcp
+ *   EVERYAPP_LIVE_CLAUDE=1 REMOTE_LIVE=cfdocs pnpm -C packages/toolbus test:claude-code remote-mcp -t live
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";

@@ -10,11 +10,15 @@ the priority. Where a step is not yet automated, it says so explicitly.
 
 ## A. Automated test suites
 
-Each package has a `test` script (vitest). From the repo root:
+Each package has a `test` script (`vitest run`, which never watches). The
+root `pnpm test` and `pnpm test:integration` run every package at once, so
+they run only in CI (`scripts/ci-only.mjs`): many agents share one dev box,
+and outside CI both refuse with one line naming the scoped run. Locally,
+test the files a change touches:
 
 ```bash
 pnpm install
-pnpm test          # runs `pnpm -r --no-bail run test` across all packages
+pnpm -C <package> exec vitest run --silent=true <files>
 ```
 
 ### What is green today
@@ -185,14 +189,15 @@ decisions. Three phases, chosen with `LISTEN_PHASE`:
 
 ```bash
 cd packages/toolbus
-LISTEN_PHASE=smoke pnpm test:claude-code   # a 20 s hold: one reopen, one change heard (2 min)
-LISTEN_PHASE=today pnpm test:claude-code   # the old 10-minute hold scaled to 60 s: deaf after five reopens (9 min)
-LISTEN_PHASE=fixed pnpm test:claude-code   # the 30-minute hold in real time: still hearing past 90 minutes (95 min)
+EVERYAPP_LIVE_CLAUDE=1 LISTEN_PHASE=smoke pnpm test:claude-code   # a 20 s hold: one reopen, one change heard (2 min)
+EVERYAPP_LIVE_CLAUDE=1 LISTEN_PHASE=today pnpm test:claude-code   # the old 10-minute hold scaled to 60 s: deaf after five reopens (9 min)
+EVERYAPP_LIVE_CLAUDE=1 LISTEN_PHASE=fixed pnpm test:claude-code   # the 30-minute hold in real time: still hearing past 90 minutes (95 min)
 LISTEN_REPORT_DIR=/tmp/reports LISTEN_MODEL=sonnet   # where the timeline goes; the model (sonnet by default)
 ```
 
 It needs the `claude` CLI logged in and spends a few cents per phase, so it
-is not part of `pnpm test` or CI; the unit tests in `src/http.test.ts` pin
+is not part of `pnpm test` or CI, and `test:claude-code` refuses to start
+without `EVERYAPP_LIVE_CLAUDE=1`; the unit tests in `src/http.test.ts` pin
 the constants and the stream's behaviour without a client.
 
 ### Hosted deploy API (third-party apps)
@@ -481,9 +486,10 @@ points at) have two checks:
 
 # End to end, by hand: `claude -p` in a scratch checkout against a fake
 # everyapp that speaks the CLI's NDJSON contract, with the person scripted;
-# needs the claude CLI logged in, spends a few cents a scenario on sonnet
-node packages/cli/test/setup-skills/run.mjs dataforseo
-node packages/cli/test/setup-skills/run.mjs all --keep-going
+# needs the claude CLI logged in, spends a few cents a scenario on sonnet,
+# so it refuses to start without EVERYAPP_LIVE_CLAUDE=1
+EVERYAPP_LIVE_CLAUDE=1 node packages/cli/test/setup-skills/run.mjs dataforseo
+EVERYAPP_LIVE_CLAUDE=1 node packages/cli/test/setup-skills/run.mjs all --keep-going
 ```
 
 `packages/cli/test/setup-skills/README.md` says what a pass means, where a
@@ -506,8 +512,8 @@ same two checks:
 # skills in place, a scripted person asking for a feature, the fake everyapp
 # answering dev and deploy with nothing, then `pnpm test` and `pnpm
 # types:check` in the app; needs the claude CLI logged in, well under a
-# dollar a scenario on sonnet
-node packages/cli/test/build-skill/run.mjs add-notes
+# dollar a scenario on sonnet, so it refuses to start without EVERYAPP_LIVE_CLAUDE=1
+EVERYAPP_LIVE_CLAUDE=1 node packages/cli/test/build-skill/run.mjs add-notes
 node packages/cli/test/build-skill/run.mjs add-notes --scratch-only   # the scratch and its checks, no agent
 ```
 
@@ -533,7 +539,10 @@ schedules it.
 ### Test accounts and the wipe
 
 Live tests run only when Ben asks for that specific run. Nothing schedules or
-repeats them, and agents don't start them on their own.
+repeats them, and agents don't start them on their own. Each needs an
+explicit variable: `EVERYAPP_LIVE_PROVISIONERS=1` for the `*.live.test.ts`
+files (skipped without it), `EVERYAPP_LIVE_CLAUDE=1` for anything that
+drives a real `claude -p` (refused without it).
 
 The `*.live.test.ts` files run against a dedicated test Cloudflare account
 (`loop-1` or `loop-2`; how to make one and where its token lives:

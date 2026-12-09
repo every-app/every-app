@@ -28,7 +28,7 @@
  *          in, with the trailing hour never reaching five (about 95
  *          minutes).
  *
- *   LISTEN_PHASE=today pnpm -C packages/toolbus test:claude-code
+ *   EVERYAPP_LIVE_CLAUDE=1 LISTEN_PHASE=today pnpm -C packages/toolbus test:claude-code
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";

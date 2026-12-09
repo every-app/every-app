@@ -26,6 +26,16 @@ function trimInput(input) {
 }
 
 /**
+ * A run spends real tokens, so it needs EVERYAPP_LIVE_CLAUDE=1: without it a
+ * harness stops here, before it builds anything or starts claude.
+ */
+export function requireLiveClaude() {
+  if (process.env["EVERYAPP_LIVE_CLAUDE"] === "1") return;
+  process.stderr.write("This run drives a real claude -p and spends tokens: run it with EVERYAPP_LIVE_CLAUDE=1.\n");
+  process.exit(69);
+}
+
+/**
  * Starts claude in `cwd`. `options`: model, maxTurns, fullSettings (keep
  * the user's settings, plugins and MCP servers), pathPrepend (a directory
  * of stubs put first on PATH). Returns { send(text), nextResult(timeoutMs),
@@ -33,6 +43,7 @@ function trimInput(input) {
  * next `result` event, or null on a timeout or exit.
  */
 export function startClaude({ cwd, runDir, log, model, maxTurns, fullSettings = false, pathPrepend = null }) {
+  requireLiveClaude();
   const env = { ...process.env, PATH: `${pathPrepend ? `${pathPrepend}:` : ""}${process.env["PATH"] ?? ""}` };
   // A nested session is refused while these say one is running.
   delete env["CLAUDECODE"];
