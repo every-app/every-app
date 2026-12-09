@@ -64,14 +64,14 @@
     "redactQueryString": true,
     "logs": {
       "enabled": true,
-      "invocationLogs": true,
+      "invocationLogs": false,
       "persist": true,
       "headSamplingRate": 1
     },
     "traces": {
       "enabled": true,
       "persist": true,
-      "headSamplingRate": 0.1
+      "headSamplingRate": 0.01
     },
     "issues": {
       "enabled": true
@@ -296,14 +296,14 @@
     "redactQueryString": true,
     "logs": {
       "enabled": true,
-      "invocationLogs": true,
+      "invocationLogs": false,
       "persist": true,
       "headSamplingRate": 1
     },
     "traces": {
       "enabled": true,
       "persist": true,
-      "headSamplingRate": 0.1
+      "headSamplingRate": 0.01
     },
     "issues": {
       "enabled": true

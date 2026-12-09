@@ -409,7 +409,8 @@ function logUpstreamFailure(
 /**
  * List the server's tools, normalized and hashed; cached per isolate for
  * the upstream's `ttlMs` (capped) or {@link LISTING_CACHE_MS}; one
- * listing in flight per row. Writes `remote_mcp_tools` after the answer.
+ * listing in flight per row. Writes `remote_mcp_tools` after the answer,
+ * when the list changed.
  */
 async function listing(
   route: RemoteMcpRoute,

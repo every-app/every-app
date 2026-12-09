@@ -45,11 +45,14 @@ const PRUNE_MAX_BATCHES = 10;
 
 /**
  * Count one provider call, or add to one: the day's row for (organization,
- * app, user, kind, target) and the month's row for (organization, app),
- * each upserted with the event's deltas, in one batch so the two never
- * disagree. A call (`calls` 1) is written as soon as the provider answers;
- * what its body reported later (`calls` 0: tokens, a cost) is added by a
- * second write, and skipped when there is nothing to add.
+ * app, user, kind, target), upserted with the event's deltas, and the
+ * month's row for (organization, app) in the same batch when the event
+ * carries a cost. The month's row is read only for its cost (the monthly
+ * cap, the launcher's paused apps), and most calls report none, so a
+ * cost-free event leaves it alone: a missing row reads as no cost. A call
+ * (`calls` 1) is written as soon as the provider answers; what its body
+ * reported later (`calls` 0: tokens, a cost) is added by a second write,
+ * and skipped when there is nothing to add.
  */
 async function record(event: UsageEvent): Promise<void> {
   const at = event.at ?? new Date();
@@ -127,30 +130,37 @@ async function record(event: UsageEvent): Promise<void> {
         updatedAt: at,
       },
     });
-  const monthly = db
-    .insert(usageMonthly)
-    .values({
-      organizationId: event.organizationId,
-      appRowId: event.appRowId,
-      month: utcMonth(at),
-      ...deltas,
-    })
-    .onConflictDoUpdate({
-      target: [
-        usageMonthly.organizationId,
-        usageMonthly.appRowId,
-        usageMonthly.month,
-      ],
-      set: {
-        calls: sql`${usageMonthly.calls} + ${calls}`,
-        failures: sql`${usageMonthly.failures} + ${failure}`,
-        inputTokens: sql`${usageMonthly.inputTokens} + ${inputTokens}`,
-        outputTokens: sql`${usageMonthly.outputTokens} + ${outputTokens}`,
-        costMicros: sql`${usageMonthly.costMicros} + ${costMicros}`,
-        updatedAt: at,
-      },
-    });
-  await db.batch(model ? [daily, monthly, model] : [daily, monthly]);
+  const monthly =
+    costMicros > 0
+      ? db
+          .insert(usageMonthly)
+          .values({
+            organizationId: event.organizationId,
+            appRowId: event.appRowId,
+            month: utcMonth(at),
+            ...deltas,
+          })
+          .onConflictDoUpdate({
+            target: [
+              usageMonthly.organizationId,
+              usageMonthly.appRowId,
+              usageMonthly.month,
+            ],
+            set: {
+              calls: sql`${usageMonthly.calls} + ${calls}`,
+              failures: sql`${usageMonthly.failures} + ${failure}`,
+              inputTokens: sql`${usageMonthly.inputTokens} + ${inputTokens}`,
+              outputTokens: sql`${usageMonthly.outputTokens} + ${outputTokens}`,
+              costMicros: sql`${usageMonthly.costMicros} + ${costMicros}`,
+              updatedAt: at,
+            },
+          })
+      : null;
+  await db.batch([
+    daily,
+    ...(monthly ? [monthly] : []),
+    ...(model ? [model] : []),
+  ]);
 }
 
 function whole(value: number | undefined): number {

@@ -316,6 +316,34 @@ async function findVisibleCatalogs(
   );
 }
 
+/** An `app_tools` row as {@link replace} writes it. */
+type ToolRow = typeof appTools.$inferInsert;
+
+/** What {@link replace} compares of a stored tool row: every column. */
+function toolRowText(row: ToolRow): string {
+  return JSON.stringify([
+    row.organizationId,
+    row.name,
+    row.title ?? null,
+    row.description,
+    row.risk,
+    row.inputSchema,
+    row.outputSchema ?? null,
+    row.annotations ?? null,
+    row.catalogHash,
+  ]);
+}
+
+/** Whether the stored rows are exactly the ones a write would put there. */
+function sameToolRows(
+  stored: readonly ToolRow[],
+  next: readonly ToolRow[],
+): boolean {
+  if (stored.length !== next.length) return false;
+  const texts = new Set(stored.map(toolRowText));
+  return next.every((row) => texts.has(toolRowText(row)));
+}
+
 /**
  * Replace an app's catalog and tools in one D1 batch, which D1 runs as one
  * transaction: every statement commits, or a failing one rolls the whole
@@ -323,6 +351,14 @@ async function findVisibleCatalogs(
  * `batch()`), so a reader never sees half a catalog and a refused write
  * leaves the old snapshot serving (the sync then logs
  * `mcp.catalog.sync_failed`).
+ *
+ * Most syncs find the tools as they were (the hourly re-list, a version
+ * that changed no tool, another isolate's sync), and every tool row
+ * written is billed with its index entries. So the stored rows are read
+ * first, and when they are exactly the rows this write would put there,
+ * only the catalog row is written (its `fetched_at`, version, status),
+ * and only if no other write landed since the read (its `fetched_at` is
+ * still the one read); otherwise the whole batch runs as before.
  *
  * There is no cap on the tools an app may offer: the ToolBus bounds each
  * tool (a 64-character namespaced name, a 100-character title, a
@@ -363,18 +399,46 @@ async function replace(input: ReplaceCatalogInput): Promise<void> {
     lastError: input.lastError,
     fetchedAt,
   };
-  const rows = input.tools.map((tool) => ({
-    appRowId: input.appRowId,
-    organizationId: input.organizationId,
-    name: tool.name,
-    title: tool.title ?? null,
-    description: tool.description,
-    risk: tool.risk,
-    inputSchema: JSON.stringify(tool.inputSchema),
-    outputSchema: tool.outputSchema ? JSON.stringify(tool.outputSchema) : null,
-    annotations: tool.annotations ? JSON.stringify(tool.annotations) : null,
-    catalogHash: input.catalogHash ?? "",
-  }));
+  const rows = input.tools.map(
+    (tool): ToolRow => ({
+      appRowId: input.appRowId,
+      organizationId: input.organizationId,
+      name: tool.name,
+      title: tool.title ?? null,
+      description: tool.description,
+      risk: tool.risk,
+      inputSchema: JSON.stringify(tool.inputSchema),
+      outputSchema: tool.outputSchema
+        ? JSON.stringify(tool.outputSchema)
+        : null,
+      annotations: tool.annotations ? JSON.stringify(tool.annotations) : null,
+      catalogHash: input.catalogHash ?? "",
+    }),
+  );
+
+  const [stored, storedRows] = await db.batch([
+    db
+      .select({ fetchedAt: appToolCatalogs.fetchedAt })
+      .from(appToolCatalogs)
+      .where(eq(appToolCatalogs.appRowId, input.appRowId))
+      .limit(1),
+    db.select().from(appTools).where(eq(appTools.appRowId, input.appRowId)),
+  ]);
+  const previous = stored[0];
+  if (previous && sameToolRows(storedRows, rows)) {
+    const kept = await db
+      .update(appToolCatalogs)
+      .set(catalog)
+      .where(
+        and(
+          eq(appToolCatalogs.appRowId, input.appRowId),
+          eq(appToolCatalogs.fetchedAt, previous.fetchedAt),
+        ),
+      )
+      .returning({ appRowId: appToolCatalogs.appRowId });
+    if (kept.length > 0) return;
+  }
+
   const inserts = [];
   for (let start = 0; start < rows.length; start += TOOL_ROWS_PER_INSERT) {
     inserts.push(

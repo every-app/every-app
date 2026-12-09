@@ -269,14 +269,15 @@ describe("monthly caps at the AppGateway entrypoint (SQLite)", () => {
     );
   }
 
+  /** The month's calls, from the daily rows (the monthly row holds cost). */
   async function countedCalls(orgId: string, appRowId: string) {
     const month = new Date().toISOString().slice(0, 7);
-    return (await db.select().from(usageMonthly))
+    return (await db.select().from(usageDaily))
       .filter(
         (counted) =>
           counted.organizationId === orgId &&
           counted.appRowId === appRowId &&
-          counted.month === month,
+          counted.day.startsWith(`${month}-`),
       )
       .reduce((sum, counted) => sum + counted.calls, 0);
   }
@@ -376,11 +377,7 @@ describe("monthly caps at the AppGateway entrypoint (SQLite)", () => {
     expect((await call(app, serpRequest())).status).toBe(429);
     await expect(countedCalls(acme, app.rowId!)).resolves.toBe(3);
     expect(await db.select().from(usageMonthly)).toEqual([
-      expect.objectContaining({
-        appRowId: chefRowId,
-        calls: 3,
-        costMicros: 30_000,
-      }),
+      expect.objectContaining({ appRowId: chefRowId, costMicros: 30_000 }),
     ]);
   });
 

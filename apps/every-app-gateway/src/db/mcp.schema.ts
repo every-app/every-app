@@ -49,7 +49,10 @@ export const appToolCatalogs = sqliteTable(
   ],
 );
 
-/** One row per tool in an app's current catalog, replaced on every sync. */
+/**
+ * One row per tool in an app's current catalog, replaced when a sync finds
+ * it changed.
+ */
 export const appTools = sqliteTable(
   "app_tools",
   {

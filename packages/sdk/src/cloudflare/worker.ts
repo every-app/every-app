@@ -863,9 +863,13 @@ export interface EveryAppWorkerConfig<M, TEntrypoint> {
 }
 
 /**
- * Observability every Every App Worker ships with: logs (with invocation
- * logs), sampled traces and Workers Issues, with query strings redacted so
- * tokens and invitation ids in URLs stay out of logs.
+ * Observability every Every App Worker ships with: what the code logs
+ * (`console.*`, every line), 1% of requests traced, and Workers Issues,
+ * with query strings redacted so tokens and invitation ids in URLs stay
+ * out of logs. No invocation logs (the line Cloudflare adds to every
+ * request, with its URL, status and outcome): Workers Observability bills
+ * per line stored, that line is one per request whatever the code logs,
+ * and Workers metrics already count requests, statuses and errors.
  */
 export const EVERYAPP_OBSERVABILITY: Readonly<EveryAppObservability> =
   Object.freeze({
@@ -874,14 +878,14 @@ export const EVERYAPP_OBSERVABILITY: Readonly<EveryAppObservability> =
     redactQueryString: true,
     logs: Object.freeze({
       enabled: true,
-      invocationLogs: true,
+      invocationLogs: false,
       persist: true,
       headSamplingRate: 1,
     }),
     traces: Object.freeze({
       enabled: true,
       persist: true,
-      headSamplingRate: 0.1,
+      headSamplingRate: 0.01,
     }),
     issues: Object.freeze({ enabled: true }),
   });

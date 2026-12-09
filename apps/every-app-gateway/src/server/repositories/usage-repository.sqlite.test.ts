@@ -93,12 +93,14 @@ describe("UsageRepository (SQLite)", () => {
         }),
       ]),
     );
+    // The month's row has the cost alone: the call and its tokens
+    // reported none.
     expect(await db.select().from(usageMonthly)).toEqual([
       expect.objectContaining({
-        calls: 1,
-        failures: 1,
-        inputTokens: 40,
-        outputTokens: 2,
+        calls: 0,
+        failures: 0,
+        inputTokens: 0,
+        outputTokens: 0,
         costMicros: 1_250,
       }),
     ]);
@@ -114,7 +116,22 @@ describe("UsageRepository (SQLite)", () => {
     expect(await db.select().from(usageMonthly)).toEqual([]);
   });
 
-  it("adds each call's deltas to the day's row and the month's row", async () => {
+  it("leaves the month's row alone for a call that reports no cost", async () => {
+    // Most calls: the day counts them, the month (read for its cost alone)
+    // has nothing to add.
+    await UsageRepository.record(event());
+    await UsageRepository.record(event({ inputTokens: 40, outputTokens: 2 }));
+    await UsageRepository.record(event({ calls: 0, inputTokens: 10 }));
+    expect(await db.select().from(usageDaily)).toEqual([
+      expect.objectContaining({ calls: 2, inputTokens: 50, outputTokens: 2 }),
+    ]);
+    expect(await db.select().from(usageMonthly)).toEqual([]);
+    await expect(
+      UsageRepository.monthlyCostMicros("org-acme", "app-chef", "2026-10"),
+    ).resolves.toBe(0);
+  });
+
+  it("adds each call's deltas to the day's row, and a cost to the month's row", async () => {
     await UsageRepository.record(
       event({ inputTokens: 100, outputTokens: 20, costMicros: 0 }),
     );
@@ -160,24 +177,28 @@ describe("UsageRepository (SQLite)", () => {
         }),
       ]),
     );
+    // Only the call with a cost reaches the month's row.
     expect(await db.select().from(usageMonthly)).toEqual([
       expect.objectContaining({
         organizationId: "org-acme",
         appRowId: "app-chef",
         month: "2026-10",
-        calls: 3,
-        failures: 1,
-        inputTokens: 150,
-        outputTokens: 25,
+        calls: 1,
+        failures: 0,
+        inputTokens: 0,
+        outputTokens: 0,
         costMicros: 2_500,
       }),
     ]);
   });
 
   it("keeps organizations and apps apart", async () => {
-    await UsageRepository.record(event());
-    await UsageRepository.record(event({ organizationId: "org-beta" }));
-    await UsageRepository.record(event({ appRowId: "app-todo" }));
+    const costMicros = 10;
+    await UsageRepository.record(event({ costMicros }));
+    await UsageRepository.record(
+      event({ organizationId: "org-beta", costMicros }),
+    );
+    await UsageRepository.record(event({ appRowId: "app-todo", costMicros }));
     const monthly = await db.select().from(usageMonthly);
     expect(
       monthly.map((row) => [row.organizationId, row.appRowId, row.calls]),
@@ -193,10 +214,10 @@ describe("UsageRepository (SQLite)", () => {
 
   it("files a call under its UTC day and month", async () => {
     await UsageRepository.record(
-      event({ at: new Date("2026-10-31T23:59:59.999Z") }),
+      event({ at: new Date("2026-10-31T23:59:59.999Z"), costMicros: 10 }),
     );
     await UsageRepository.record(
-      event({ at: new Date("2026-11-01T00:00:00.000Z") }),
+      event({ at: new Date("2026-11-01T00:00:00.000Z"), costMicros: 10 }),
     );
     const daily = await db.select().from(usageDaily);
     expect(daily.map((row) => [row.day, row.calls]).sort()).toEqual([
@@ -1047,12 +1068,13 @@ describe("UsageRepository (SQLite)", () => {
   describe("retention", () => {
     it("deletes daily rows past 13 months and monthly rows past 25", async () => {
       const now = new Date("2026-10-23T03:00:00Z");
-      const at = (iso: string) => new Date(iso);
-      await UsageRepository.record(event({ at: at("2025-08-31T23:59:59Z") }));
-      await UsageRepository.record(event({ at: at("2025-09-01T00:00:00Z") }));
-      await UsageRepository.record(event({ at: at("2024-08-31T23:59:59Z") }));
-      await UsageRepository.record(event({ at: at("2024-09-01T00:00:00Z") }));
-      await UsageRepository.record(event({ at: now }));
+      // With a cost, so each month has its row too.
+      const at = (iso: string) => ({ at: new Date(iso), costMicros: 10 });
+      await UsageRepository.record(event(at("2025-08-31T23:59:59Z")));
+      await UsageRepository.record(event(at("2025-09-01T00:00:00Z")));
+      await UsageRepository.record(event(at("2024-08-31T23:59:59Z")));
+      await UsageRepository.record(event(at("2024-09-01T00:00:00Z")));
+      await UsageRepository.record(event({ at: now, costMicros: 10 }));
 
       expect(await UsageRepository.deleteOlderThan(now)).toEqual({
         daily: 3,
@@ -1092,9 +1114,9 @@ describe("UsageRepository (SQLite)", () => {
       for (let start = 0; start < expired.length; start += 100) {
         await db.insert(usageDaily).values(expired.slice(start, start + 100));
       }
-      await UsageRepository.record(event({ at: now }));
+      await UsageRepository.record(event({ at: now, costMicros: 10 }));
       await UsageRepository.record(
-        event({ at: new Date("2024-08-15T00:00:00Z") }),
+        event({ at: new Date("2024-08-15T00:00:00Z"), costMicros: 10 }),
       );
 
       // One statement per table: a thousand daily rows, the one monthly row.
@@ -1121,9 +1143,9 @@ describe("UsageRepository (SQLite)", () => {
       const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
       const now = new Date("2026-10-23T03:00:00Z");
       await UsageRepository.record(
-        event({ at: new Date("2024-01-15T00:00:00Z") }),
+        event({ at: new Date("2024-01-15T00:00:00Z"), costMicros: 10 }),
       );
-      await UsageRepository.record(event({ at: now }));
+      await UsageRepository.record(event({ at: now, costMicros: 10 }));
       await runMcpMaintenance({} as Cloudflare.Env, now);
       const line = log.mock.calls
         .map(([entry]) => JSON.parse(String(entry)) as Record<string, unknown>)
