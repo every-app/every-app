@@ -2,7 +2,13 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useSession } from "@/client/hooks/useSession";
 import { useState, useEffect, useRef } from "react";
 import { z } from "zod";
-import { LayoutGrid, List, Search, Settings2, X } from "lucide-react";
+import {
+  GearSixIcon,
+  MagnifyingGlassIcon,
+  RowsIcon,
+  SquaresFourIcon,
+  XIcon,
+} from "@phosphor-icons/react";
 import { cn } from "cn";
 import { PWAInstallModal } from "@/client/components/PWAInstallModal";
 import { AppGallery } from "@/client/components/onboarding/AppGallery";
@@ -17,19 +23,9 @@ import { AppConnectionsDialog } from "@/client/components/AppConnectionsDialog";
 import { AppSetupDialog } from "@/client/components/AppSetupDialog";
 import { EmptyState } from "@/client/components/EmptyState";
 import { ErrorState } from "@/client/components/ErrorState";
-import { PageHeader } from "@/client/components/PageHeader";
-import {
-  SegmentedToggle,
-  SegmentedToggleSize,
-} from "@/client/components/SegmentedToggle";
-import { Badge } from "@/client/components/ui/badge";
+import { Seg } from "@/client/components/optic";
+import { Page } from "@/client/components/PageHeader";
 import { Button } from "@/client/components/ui/button";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/client/components/ui/input-group";
 import { Kbd } from "@/client/components/ui/kbd";
 import { AppLibraryLayout, useAppLibrary } from "@/client/hooks/useAppLibrary";
 import { useSetupDialog } from "@/client/hooks/useSetupDialog";
@@ -148,7 +144,9 @@ function App() {
   const gridClassName = cn(
     "grid gap-4",
     APP_LIST_PHONE_SURFACE,
-    layout === AppLibraryLayout.Grid && "md:grid-cols-2 xl:grid-cols-3",
+    layout === AppLibraryLayout.Grid
+      ? "md:grid-cols-2 xl:grid-cols-3"
+      : "o-gw-list",
   );
   const manageAppsButton = (
     <Button
@@ -156,167 +154,158 @@ function App() {
       nativeButton={false}
       render={<Link to="/admin/apps" />}
     >
-      <Settings2 data-icon="inline-start" />
+      <GearSixIcon aria-hidden />
       Manage apps
     </Button>
   );
 
   return (
-    // The page starts 20px down, like the sidebar's brand row, so the title
-    // and the brand share a center line.
-    <div className="px-5 py-5 pb-safe md:px-10 lg:px-12">
-      <div className="mx-auto max-w-7xl space-y-4">
-        <PageHeader
-          title={
-            <>
-              All apps
-              {!isLoading && !isError && apps.length > 0 ? (
-                // Everything this person can open, the sidebar's number too;
-                // a search narrows the grid, not the count.
-                <Badge
-                  variant="outline"
-                  className="rounded-md px-1.5 text-xs font-medium text-muted-foreground"
-                >
-                  {apps.length}
-                  <span className="sr-only"> apps</span>
-                </Badge>
-              ) : null}
-            </>
-          }
-          actions={
-            userCanManageApps ? (
-              <div className="hidden md:block">{manageAppsButton}</div>
-            ) : null
-          }
-        />
-        {isError ? <ErrorState message="Couldn't load apps." /> : null}
+    <Page
+      title={
+        <>
+          All apps
+          {!isLoading && !isError && apps.length > 0 ? (
+            // Everything this person can open, the sidebar's number too;
+            // a search narrows the grid, not the count.
+            <span className="o-gw-title-count">
+              {apps.length}
+              <span className="sr-only"> apps</span>
+            </span>
+          ) : null}
+        </>
+      }
+      actions={
+        userCanManageApps ? (
+          <div className="hidden md:block">{manageAppsButton}</div>
+        ) : null
+      }
+    >
+      {isError ? <ErrorState message="Couldn't load apps." /> : null}
 
-        {apps.length > 0 || (isLoading && !isError) ? (
-          <>
-            <div className="flex items-center gap-3">
-              <InputGroup className="border-border bg-card shadow-xs md:max-w-sm">
-                <InputGroupAddon>
-                  <Search aria-hidden />
-                </InputGroupAddon>
-                <InputGroupInput
-                  ref={searchRef}
-                  type="search"
-                  aria-label="Search your apps"
-                  placeholder="Search your apps…"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape") {
-                      setSearch("");
-                      searchRef.current?.blur();
-                    }
-                  }}
-                />
-                {!search && searchShortcut ? (
-                  <InputGroupAddon
-                    align="inline-end"
-                    className="hidden md:flex"
-                  >
-                    <Kbd>{searchShortcut}</Kbd>
-                  </InputGroupAddon>
-                ) : null}
-                {search ? (
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupButton
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Clear search"
-                      onClick={() => {
-                        setSearch("");
-                        searchRef.current?.focus();
-                      }}
-                    >
-                      <X aria-hidden />
-                    </InputGroupButton>
-                  </InputGroupAddon>
-                ) : null}
-              </InputGroup>
-              <div className="ml-auto hidden items-center gap-3 md:flex">
-                <SegmentedToggle
-                  size={SegmentedToggleSize.Toolbar}
-                  value={layout}
-                  onChange={setLayout}
-                  items={[
-                    {
-                      value: AppLibraryLayout.Grid,
-                      icon: <LayoutGrid className="size-4" />,
-                      label: "Grid view",
-                    },
-                    {
-                      value: AppLibraryLayout.List,
-                      icon: <List className="size-4" />,
-                      label: "List view",
-                    },
-                  ]}
-                />
-              </div>
-            </div>
-            {/* The count a screen reader hears as a search narrows the grid. */}
-            <p role="status" className="sr-only">
-              {query
-                ? `${visibleApps.length} ${visibleApps.length === 1 ? "app" : "apps"} found`
-                : ""}
-            </p>
-            <section
-              aria-label={query ? "Search results" : "All apps"}
-              aria-busy={isLoading}
-            >
-              {isLoading ? (
-                <ul className={gridClassName} aria-label="Loading apps">
-                  {Array.from({ length: 3 }, (_, index) => (
-                    <AppListItemSkeleton key={index} layout={layout} />
-                  ))}
-                </ul>
-              ) : visibleApps.length > 0 ? (
-                <ul className={gridClassName}>
-                  {visibleApps.map((app) => (
-                    <AppListItem
-                      key={app.id}
-                      app={app}
-                      pinned={pinnedIds.has(app.id)}
-                      onTogglePin={() => togglePin(app.id)}
-                      onOpenSetup={() => openSetup(app)}
-                      layout={layout}
-                    />
-                  ))}
-                </ul>
-              ) : (
-                <EmptyState
-                  kind="filtered"
-                  title="No apps found"
-                  action={
-                    <Button variant="outline" onClick={() => setSearch("")}>
-                      Clear search
-                    </Button>
+      {apps.length > 0 || (isLoading && !isError) ? (
+        <>
+          <div className="flex items-center gap-3">
+            <label className="o-field o-gw-search">
+              <MagnifyingGlassIcon aria-hidden />
+              <input
+                ref={searchRef}
+                type="search"
+                aria-label="Search your apps"
+                placeholder="Search your apps…"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") {
+                    setSearch("");
+                    searchRef.current?.blur();
                   }
-                />
-              )}
-            </section>
-          </>
-        ) : null}
+                }}
+              />
+              {!search && searchShortcut ? (
+                <Kbd className="hidden md:inline-flex">{searchShortcut}</Kbd>
+              ) : null}
+              {search ? (
+                <button
+                  type="button"
+                  className="o-ws-clear"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setSearch("");
+                    searchRef.current?.focus();
+                  }}
+                >
+                  <XIcon aria-hidden />
+                </button>
+              ) : null}
+            </label>
+            <div className="ml-auto hidden md:block">
+              <Seg
+                label="Layout"
+                value={layout}
+                onChange={setLayout}
+                options={[
+                  {
+                    value: AppLibraryLayout.Grid,
+                    label: (
+                      <>
+                        <SquaresFourIcon aria-hidden />
+                        <span className="sr-only">Grid view</span>
+                      </>
+                    ),
+                  },
+                  {
+                    value: AppLibraryLayout.List,
+                    label: (
+                      <>
+                        <RowsIcon aria-hidden />
+                        <span className="sr-only">List view</span>
+                      </>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+          </div>
+          {/* The count a screen reader hears as a search narrows the grid. */}
+          <p role="status" className="sr-only">
+            {query
+              ? `${visibleApps.length} ${visibleApps.length === 1 ? "app" : "apps"} found`
+              : ""}
+          </p>
+          <section
+            aria-label={query ? "Search results" : "All apps"}
+            aria-busy={isLoading}
+          >
+            {isLoading ? (
+              <ul className={gridClassName} aria-label="Loading apps">
+                {Array.from({ length: 3 }, (_, index) => (
+                  <AppListItemSkeleton key={index} layout={layout} />
+                ))}
+              </ul>
+            ) : visibleApps.length > 0 ? (
+              <ul className={gridClassName}>
+                {visibleApps.map((app) => (
+                  <AppListItem
+                    key={app.id}
+                    app={app}
+                    pinned={pinnedIds.has(app.id)}
+                    onTogglePin={() => togglePin(app.id)}
+                    onOpenSetup={() => openSetup(app)}
+                    layout={layout}
+                  />
+                ))}
+              </ul>
+            ) : (
+              <EmptyState
+                kind="filtered"
+                title="No apps found"
+                action={
+                  <Button variant="outline" onClick={() => setSearch("")}>
+                    Clear search
+                  </Button>
+                }
+              />
+            )}
+          </section>
+        </>
+      ) : null}
 
-        {!isLoading && !isError && !isMemberRolePending && apps.length === 0 ? (
-          // An owner or admin can install an app: the four apps and Build
-          // your own. A member waits for one of them.
-          userCanManageApps ? (
-            <AppGallery
-              onPickApp={setPickedApp}
-              onBuild={() => setBuildOpen(true)}
-            />
-          ) : (
-            <EmptyState
-              icon={LayoutGrid}
-              title={FIRST_SCREEN.empty.memberTitle}
-              description={FIRST_SCREEN.empty.memberDescription}
-            />
-          )
-        ) : null}
-      </div>
+      {!isLoading && !isError && !isMemberRolePending && apps.length === 0 ? (
+        // An owner or admin can install an app: the four apps and Build
+        // your own. A member waits for one of them.
+        userCanManageApps ? (
+          <AppGallery
+            onPickApp={setPickedApp}
+            onBuild={() => setBuildOpen(true)}
+          />
+        ) : (
+          <EmptyState
+            icon={SquaresFourIcon}
+            title={FIRST_SCREEN.empty.memberTitle}
+            description={FIRST_SCREEN.empty.memberDescription}
+          />
+        )
+      ) : null}
       <PWAInstallModal
         open={showPWAInstallModal}
         onClose={() => setShowPWAInstallModal(false)}
@@ -356,6 +345,6 @@ function App() {
           onClose={closeSetup}
         />
       ) : null}
-    </div>
+    </Page>
   );
 }

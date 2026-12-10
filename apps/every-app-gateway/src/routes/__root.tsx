@@ -20,7 +20,12 @@ import {
 } from "@/client/lib/theme";
 import { TooltipProvider } from "@/client/components/ui/tooltip";
 import { FloatingBuildStamp } from "@/client/components/BuildStamp";
+import { OpticFinish } from "@/client/components/optic/OpticFinish";
+import { IconContext } from "@phosphor-icons/react";
 import { Toaster } from "sonner";
+
+/** Optic's icons: Phosphor, bold, sized by their CSS. */
+const ICON_DEFAULTS = { size: 24, weight: "bold" } as const;
 
 const PUBLIC_ROUTES = [
   "/setup",
@@ -94,12 +99,17 @@ function RootComponent() {
         },
       }}
     >
-      <TooltipProvider>
-        <AppRouter />
-        <ThemedToaster />
-        <FloatingBuildStamp />
-        {/* <TanStackRouterDevtools /> */}
-      </TooltipProvider>
+      <IconContext.Provider value={ICON_DEFAULTS}>
+        <TooltipProvider>
+          {/* The Optic finish on every page: the ground and the tokens.
+            `data-finish` is on <html> from the first paint. */}
+          <OpticFinish />
+          <AppRouter />
+          <ThemedToaster />
+          <FloatingBuildStamp />
+          {/* <TanStackRouterDevtools /> */}
+        </TooltipProvider>
+      </IconContext.Provider>
     </PersistQueryClientProvider>
   );
 }
@@ -111,7 +121,7 @@ function ThemedToaster() {
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   return (
-    <html suppressHydrationWarning>
+    <html suppressHydrationWarning data-finish="optic">
       <head>
         {/* Sets data-theme before the first paint, so a dark theme never
             flashes light. */}
@@ -132,12 +142,12 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <meta name="apple-mobile-web-app-title" content="EveryApp" />
         <meta
           name="theme-color"
-          content="#121212"
+          content="#101317"
           media="(prefers-color-scheme: dark)"
         />
         <meta
           name="theme-color"
-          content="#f0f0f0"
+          content="#dfe6ec"
           media="(prefers-color-scheme: light)"
         />
         <meta
@@ -182,7 +192,20 @@ export const Route = createRootRoute({
         content: "width=device-width, initial-scale=1, viewport-fit=cover",
       },
     ],
-    links: [{ rel: "stylesheet", href: appCss }],
+    links: [
+      { rel: "stylesheet", href: appCss },
+      // The interface's font. The page renders on the client, so without this
+      // the browser only asks for the font once text is on screen, paints the
+      // fallback first and then rewraps every line when it swaps (a layout
+      // shift on each first visit). Latin only; latin-ext stays on demand.
+      {
+        rel: "preload",
+        as: "font",
+        type: "font/woff2",
+        href: "/fonts/instrument-sans-latin.woff2",
+        crossOrigin: "anonymous",
+      },
+    ],
   }),
   component: RootComponent,
   shellComponent: RootDocument,

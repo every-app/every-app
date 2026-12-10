@@ -9,7 +9,11 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/client/components/ui/input-group";
-import { ChevronDownIcon, XIcon, CheckIcon } from "lucide-react";
+import {
+  CaretDownIcon as ChevronDownIcon,
+  CheckIcon,
+  XIcon,
+} from "@phosphor-icons/react";
 
 const Combobox = ComboboxPrimitive.Root;
 
@@ -20,8 +24,10 @@ function ComboboxValue({ ...props }: ComboboxPrimitive.Value.Props) {
 function ComboboxTrigger({
   className,
   children,
+  caret = ChevronDownIcon,
   ...props
-}: ComboboxPrimitive.Trigger.Props) {
+}: ComboboxPrimitive.Trigger.Props & { caret?: typeof ChevronDownIcon }) {
+  const Caret = caret;
   return (
     <ComboboxPrimitive.Trigger
       data-slot="combobox-trigger"
@@ -29,7 +35,7 @@ function ComboboxTrigger({
       {...props}
     >
       {children}
-      <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground" />
+      <Caret className="pointer-events-none size-4 text-muted-foreground" />
     </ComboboxPrimitive.Trigger>
   );
 }

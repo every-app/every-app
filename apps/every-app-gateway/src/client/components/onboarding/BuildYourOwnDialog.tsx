@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { ArrowSquareOutIcon as ExternalLink } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { CopyButton } from "@/client/components/CopyButton";
 import { PhoneNotice } from "@/client/components/onboarding/AppGallery";
@@ -31,7 +31,7 @@ export function BuildYourOwnContent() {
         role="region"
         aria-label="Prompt"
         tabIndex={0}
-        className="max-h-[60vh] overflow-y-auto rounded-lg border border-border bg-muted px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="max-h-[60vh] overflow-y-auto rounded-lg border border-border bg-muted px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-(--o-focus)"
       >
         {BUILD_PROMPT}
       </div>
@@ -81,7 +81,7 @@ export function BuildYourOwnDialog({ onClose }: { onClose: () => void }) {
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-xl">
+      <DialogContent showCloseButton={false} size="lg">
         <BuildYourOwnContent />
         <DialogFooter showCloseButton>
           <BuildYourOwnActions />

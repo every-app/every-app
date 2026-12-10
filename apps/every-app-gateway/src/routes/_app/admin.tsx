@@ -6,22 +6,8 @@ import {
 } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import {
-  Activity as ActivityIcon,
-  AppWindow,
-  KeyRound,
-  LogIn,
-  Pencil,
-  Plug,
-  Radio,
-  ScrollText,
-  ShieldAlert,
-  Users,
-  UsersRound,
-  Webhook,
-} from "lucide-react";
+import { LockSimpleIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
-import { useIsMobile } from "@/client/hooks/use-mobile";
 import { useSession } from "@/client/hooks/useSession";
 import {
   ACTIVE_ORGANIZATION_QUERY_KEY,
@@ -31,13 +17,12 @@ import {
 import { authClient } from "@/client/auth-client";
 import { UsageReportsNotice } from "@/client/components/admin/UsageReportsNotice";
 import { RenameWorkspaceDialog } from "@/client/components/admin/RenameWorkspaceDialog";
-import { EmptyState } from "@/client/components/EmptyState";
 import { SkeletonPage } from "@/client/components/SkeletonPresets";
-import { StatusScreen } from "@/client/components/StatusScreen";
+import { ErrorState } from "@/client/components/ErrorState";
+import { Panel, SectionMessage } from "@/client/components/optic";
 import { Button } from "@/client/components/ui/button";
-import { Page, PageHeader } from "@/client/components/PageHeader";
+import { Page } from "@/client/components/PageHeader";
 import { PageTabStrip } from "@/client/components/PageTabStrip";
-import { Tabs, TabsContent } from "@/client/components/ui/tabs";
 import { renameOrganization } from "@/serverFunctions/organizations";
 
 export const Route = createFileRoute("/_app/admin")({
@@ -58,55 +43,47 @@ enum AdminTab {
 }
 
 const adminTabs = [
-  { value: AdminTab.Users, label: "Users", to: "/admin/users", icon: Users },
+  { value: AdminTab.Users, label: "Users", to: "/admin/users" },
   {
     value: AdminTab.SignIn,
     label: "Sign-in",
     to: "/admin/sign-in",
-    icon: LogIn,
   },
   {
     value: AdminTab.Groups,
     label: "Groups",
     to: "/admin/groups",
-    icon: UsersRound,
   },
-  { value: AdminTab.Apps, label: "Apps", to: "/admin/apps", icon: AppWindow },
+  { value: AdminTab.Apps, label: "Apps", to: "/admin/apps" },
   {
     value: AdminTab.Tokens,
     label: "Tokens",
     to: "/admin/tokens",
-    icon: KeyRound,
   },
   {
     value: AdminTab.Providers,
     label: "Providers",
     to: "/admin/providers",
-    icon: Plug,
   },
   {
     value: AdminTab.Usage,
     label: "Usage",
     to: "/admin/usage",
-    icon: ActivityIcon,
   },
   {
     value: AdminTab.Activity,
     label: "Activity",
     to: "/admin/activity",
-    icon: ScrollText,
   },
   {
     value: AdminTab.Events,
     label: "Events",
     to: "/admin/events",
-    icon: Webhook,
   },
   {
     value: AdminTab.UsageReports,
     label: "Usage reports",
     to: "/admin/usage-reports",
-    icon: Radio,
   },
 ] as const;
 
@@ -119,15 +96,18 @@ function AdminLayout() {
   });
   const queryClient = useQueryClient();
   const { data: session, isPending } = useSession();
-  const { data: activeMemberRole, isPending: isRolePending } =
-    authClient.useActiveMemberRole();
+  const {
+    data: activeMemberRole,
+    isPending: isRolePending,
+    error: roleError,
+    refetch: refetchRole,
+  } = authClient.useActiveMemberRole();
   // The workspace's name for Rename; the same query the sidebar's switcher
   // reads, so a rename shows there at once.
   const { data: activeOrganization } = useActiveOrganization({
     enabled: Boolean(session?.user),
   });
   const [renaming, setRenaming] = useState(false);
-  const isMobile = useIsMobile();
 
   // Show loading while checking session
   if (isPending || isRolePending) {
@@ -137,22 +117,36 @@ function AdminLayout() {
   const hasAdminAccess =
     activeMemberRole?.role === "owner" || activeMemberRole?.role === "admin";
 
+  // A gate renders inside its page, under the page's title. A role that
+  // couldn't be read is a failure to retry, not a refusal.
+  if (session && roleError) {
+    return (
+      <Page title="Manage workspace">
+        <ErrorState
+          message="Couldn't check your role in this workspace."
+          onRetry={() => void refetchRole()}
+        />
+      </Page>
+    );
+  }
   if (!session || !hasAdminAccess) {
     return (
-      <StatusScreen>
-        <EmptyState
-          variant="plain"
-          size="lg"
-          icon={ShieldAlert}
-          title="You don't have access to this page"
-          description="Only owners and admins can manage the workspace."
-          action={
-            <Button nativeButton={false} render={<Link to="/" />}>
-              Go home
-            </Button>
-          }
-        />
-      </StatusScreen>
+      <Page title="Manage workspace">
+        <Panel as="div">
+          <SectionMessage
+            size="page"
+            icon={LockSimpleIcon}
+            title="You don't have access to this page"
+            actions={
+              <Button nativeButton={false} render={<Link to="/" />}>
+                Go home
+              </Button>
+            }
+          >
+            Only owners and admins can manage the workspace.
+          </SectionMessage>
+        </Panel>
+      </Page>
     );
   }
 
@@ -160,30 +154,24 @@ function AdminLayout() {
     adminTabs.find((tab) => tab.to === shownPath)?.value ?? AdminTab.Users;
 
   return (
-    <Page>
-      <PageHeader
-        title="Manage workspace"
-        actions={
-          activeOrganization ? (
-            // An icon on a phone, so it stays on the title's line.
-            isMobile ? (
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Rename"
-                onClick={() => setRenaming(true)}
-              >
-                <Pencil />
-              </Button>
-            ) : (
-              <Button variant="outline" onClick={() => setRenaming(true)}>
-                <Pencil data-icon="inline-start" />
-                Rename
-              </Button>
-            )
-          ) : null
-        }
-      />
+    <Page
+      title="Manage workspace"
+      actions={
+        activeOrganization ? (
+          <Button variant="outline" onClick={() => setRenaming(true)}>
+            <PencilSimpleIcon aria-hidden />
+            Rename
+          </Button>
+        ) : null
+      }
+      nav={
+        <PageTabStrip
+          label="Manage workspace"
+          tabs={adminTabs}
+          activeTab={activeTab}
+        />
+      }
+    >
       {renaming && activeOrganization ? (
         <RenameWorkspaceDialog
           name={activeOrganization.name}
@@ -210,16 +198,7 @@ function AdminLayout() {
         />
       ) : null}
       <UsageReportsNotice />
-      <Tabs value={activeTab} className="gap-6">
-        <PageTabStrip
-          label="Manage workspace"
-          tabs={adminTabs}
-          activeTab={activeTab}
-        />
-        <TabsContent value={activeTab}>
-          <Outlet />
-        </TabsContent>
-      </Tabs>
+      <Outlet />
     </Page>
   );
 }

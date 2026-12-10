@@ -38,7 +38,7 @@ function SkeletonTableRows({
 }
 
 /** A card of table rows, for a section whose data has not arrived. */
-export function SkeletonCard({ className }: { className?: string }) {
+function SkeletonCard({ className }: { className?: string }) {
   return (
     <Card className={className} aria-busy>
       <CardContent>
@@ -50,16 +50,12 @@ export function SkeletonCard({ className }: { className?: string }) {
 
 /**
  * A whole page whose data has not arrived: the page frame with a title line
- * and one card, so the real page replaces it without a jump.
+ * and one panel, so the real page replaces it without a jump.
  */
 export function SkeletonPage() {
   return (
-    <div aria-busy>
-      <Page>
-        {/* A line box the size of PageHeader's title. */}
-        <div className="flex h-10 items-center">
-          <Skeleton className="h-6 w-48" />
-        </div>
+    <div aria-busy className="h-full">
+      <Page title={<Skeleton className="h-6 w-48" />}>
         <SkeletonCard />
       </Page>
     </div>

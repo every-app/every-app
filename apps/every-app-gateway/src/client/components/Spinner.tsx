@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { Spinner as SpinnerIcon } from "@/client/components/ui/spinner";
 
 /** A loading indicator with an optional visible label, e.g. "Checking…". */
-export function Spinner({
+function Spinner({
   size = "md",
   label,
   className,

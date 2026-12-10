@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { revalidateLogic } from "@tanstack/react-form";
-import { CircleAlert } from "lucide-react";
+import { WarningCircleIcon as CircleAlert } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { useAppForm } from "@/client/components/form/useAppForm";
@@ -92,7 +92,7 @@ export function SetDefaultCapModal({
         if (!open && !form.state.isSubmitting && !isRemoving) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-md">
+      <DialogContent showCloseButton={false}>
         <form.AppForm>
           <form.Form className="flex flex-col gap-4">
             <DialogHeader>

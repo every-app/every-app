@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { PlusIcon as Plus } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { adminAppsCollection } from "@/client/tanstack-db";
 import { queryClient } from "@/client/tanstack-db";
@@ -79,24 +79,35 @@ function TokensPage() {
     setShowCreateUserTokenModal(false);
   };
 
+  const createAction = (
+    <Button
+      onClick={() => setShowCreateUserTokenModal(true)}
+      disabled={isAppsLoading}
+    >
+      <Plus data-icon="inline-start" />
+      New token
+    </Button>
+  );
+  const tokens = userTokensQuery.data?.tokens ?? [];
+
   return (
     <SettingsTab>
       {/* TODO: move to a member-accessible settings page (admin layout is owner/admin-gated) */}
       <SettingsSection
         title="Personal access tokens"
         hint="Let scripts and other tools access your apps on your behalf."
+        // With no tokens yet the empty state carries "New token" instead.
         action={
-          <Button
-            onClick={() => setShowCreateUserTokenModal(true)}
-            disabled={isAppsLoading}
-          >
-            <Plus data-icon="inline-start" />
-            New token
-          </Button>
+          userTokensQuery.isLoading ||
+          userTokensQuery.isError ||
+          tokens.length > 0
+            ? createAction
+            : null
         }
       >
         <UserTokensTable
-          tokens={userTokensQuery.data?.tokens ?? []}
+          tokens={tokens}
+          createAction={createAction}
           isLoading={userTokensQuery.isLoading}
           error={
             userTokensQuery.isError ? (

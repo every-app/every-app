@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { UserPlus } from "lucide-react";
+import { UserPlusIcon as UserPlus } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { adminUsersCollection, useQueryFailed } from "@/client/tanstack-db";
 import {

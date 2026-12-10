@@ -3,13 +3,13 @@ import type { LinkOptions } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { ComponentType } from "react";
 import {
-  ArrowUpRight,
-  Cable,
-  Compass,
-  LayoutGrid,
-  Settings,
-  User,
-} from "lucide-react";
+  ArrowUpRightIcon,
+  CompassIcon,
+  GearSixIcon,
+  PlugsConnectedIcon,
+  SquaresFourIcon,
+  UserIcon,
+} from "@phosphor-icons/react";
 import { authClient } from "@/client/auth-client";
 import { signOutAndForget } from "@/client/sign-out";
 import { useSession } from "@/client/hooks/useSession";
@@ -55,8 +55,10 @@ import {
 const DOCS_URL = "https://everyapp.com/docs";
 const DISCORD_URL = "https://discord.gg/c9uGs3cFXr";
 
-const navButtonClass =
-  "h-10 rounded-lg px-3 text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground";
+// Optic draws the rows (`optic.css`, Sidebar): 32px, the current page a flat
+// fill with its icon in the accent; on a touch screen they are 40px tall
+// (`optic/gateway.css`).
+const navButtonClass = "relative";
 
 function SidebarNavLink({
   icon: Icon,
@@ -88,14 +90,10 @@ function SidebarNavLink({
           isActive={isActive}
           className={navButtonClass}
         >
-          <span className="flex size-6 shrink-0 items-center justify-center">
-            <Icon className="size-4" />
-          </span>
+          <Icon className="size-4" />
           <span className="truncate">{label}</span>
           {count !== undefined ? (
-            <span className="ml-auto flex w-4 shrink-0 items-center justify-center text-xs font-normal tabular-nums text-sidebar-foreground/50">
-              {count}
-            </span>
+            <span className="o-gw-nav-count">{count}</span>
           ) : null}
         </SidebarMenuButton>
       </NavLink>
@@ -113,36 +111,36 @@ export function Sidebar() {
   const canManageOrganizationApps =
     activeMemberRole?.role === "owner" || activeMemberRole?.role === "admin";
   return (
-    <UiSidebar collapsible="offcanvas">
-      {/* The top inset keeps the header clear of the status bar in the
-        installed app, where the page runs under it. The brand row matches
-        the page title row (20px down, 40px tall), so the workspace switcher
-        lines up with the page's toolbar. */}
-      <SidebarHeader className="gap-4 px-3 pb-4 pt-[calc(env(safe-area-inset-top,0px)+1.25rem)]">
+    <UiSidebar variant="inset" collapsible="offcanvas" className="md:!p-0">
+      {/* As OpenSEO's: the brand, then the workspace switcher. The top inset
+        keeps the header clear of the status bar in the installed app, where
+        the page runs under it. */}
+      <SidebarHeader className="gap-0 px-2 pb-1 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)]">
         <BrandLink
           onClick={() => setOpenMobile(false)}
-          className="h-10 px-3 text-sidebar-foreground"
+          className="o-brand o-brand-sm px-2 pb-3 pt-0.5"
         />
         <OrganizationSwitcher
           signedIn={signedIn}
+          canManage={canManageOrganizationApps}
           onCloseDrawer={() => setOpenMobile(false)}
         />
       </SidebarHeader>
 
-      <SidebarContent className="gap-5">
+      <SidebarContent>
         <nav aria-label="Main navigation">
-          <SidebarGroup className="px-3 py-0">
+          <SidebarGroup className="py-1">
             <SidebarGroupContent>
               <SidebarMenu>
                 <SidebarNavLink
-                  icon={LayoutGrid}
+                  icon={SquaresFourIcon}
                   label="All apps"
                   count={!isLoading && !isError ? apps.length : undefined}
                   to="/"
                   exact
                 />
                 <SidebarNavLink
-                  icon={Compass}
+                  icon={CompassIcon}
                   label="App directory"
                   to="/directory"
                 />
@@ -152,10 +150,8 @@ export function Sidebar() {
           {/* The pinned apps: one click from any page. Pinning also puts
             them first in the library. */}
           {pinnedApps.length > 0 ? (
-            <SidebarGroup className="mt-3 px-3 py-0">
-              <SidebarGroupLabel className="h-6 px-3 text-xs font-medium text-sidebar-foreground/50">
-                Pinned
-              </SidebarGroupLabel>
+            <SidebarGroup className="py-1">
+              <SidebarGroupLabel>Pinned</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
                   {pinnedApps.map((app) => {
@@ -194,14 +190,14 @@ export function Sidebar() {
                         >
                           <AppIcon
                             app={app}
-                            className="size-6 rounded-md text-xs"
+                            className="size-5 rounded-[5px] text-[11px]"
                           />
                           <span className="min-w-0 flex-1 truncate">
                             {app.name}
                           </span>
                           {status.opens ? (
-                            <ArrowUpRight
-                              className="size-4 text-sidebar-foreground/50"
+                            <ArrowUpRightIcon
+                              className="size-3.5"
                               aria-hidden
                             />
                           ) : null}
@@ -265,114 +261,105 @@ function AccountFooter({ canManageApps }: { canManageApps: boolean }) {
   };
 
   return (
-    <UiSidebarFooter className="gap-0 p-0 pb-safe">
-      <div className="px-3 pb-3">
-        <SidebarMenu>
+    <UiSidebarFooter className="gap-0 border-t border-sidebar-border pb-safe">
+      <SidebarMenu>
+        <SidebarNavLink
+          icon={PlugsConnectedIcon}
+          label="Your connections"
+          to="/connections"
+        />
+        {canManageApps ? (
           <SidebarNavLink
-            icon={Cable}
-            label="Your connections"
-            to="/connections"
+            icon={GearSixIcon}
+            label="Manage workspace"
+            to="/admin"
           />
-          {canManageApps ? (
-            <SidebarNavLink
-              icon={Settings}
-              label="Manage workspace"
-              to="/admin"
-            />
-          ) : null}
-        </SidebarMenu>
-      </div>
-      <div className="border-t border-sidebar-border px-3 pt-3">
-        <SidebarMenu>
-          {email ? (
-            <SidebarMenuItem>
-              <DropdownMenu>
-                <DropdownMenuTrigger
+        ) : null}
+        {email ? (
+          <SidebarMenuItem>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <SidebarMenuButton
+                    className={navButtonClass}
+                    aria-label="Open account menu"
+                  />
+                }
+              >
+                <UserIcon className="size-4" />
+                <span className="truncate">{session?.user.name || email}</span>
+              </DropdownMenuTrigger>
+              {/* As wide as the account row in a phone's drawer. */}
+              <DropdownMenuContent
+                side="top"
+                className="w-60 max-md:w-(--anchor-width)"
+              >
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="truncate">
+                    {email}
+                  </DropdownMenuLabel>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                {connectable.map((provider) => (
+                  <DropdownMenuItem
+                    key={provider.id}
+                    onClick={() => void connect(provider.id)}
+                  >
+                    Connect {provider.label}
+                  </DropdownMenuItem>
+                ))}
+                {connectable.length > 0 ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuItem
                   render={
-                    <SidebarMenuButton
-                      className={`${navButtonClass} h-14`}
-                      aria-label="Open account menu"
+                    <a
+                      href={DOCS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setOpenMobile(false)}
                     />
                   }
                 >
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-sidebar-accent">
-                    <User className="size-4" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">
-                      {session?.user.name || email}
-                    </span>
-                    <span className="block truncate text-xs text-sidebar-foreground/50">
-                      {email}
-                    </span>
-                  </span>
-                </DropdownMenuTrigger>
-                {/* As wide as the account row in a phone's drawer. */}
-                <DropdownMenuContent
-                  side="top"
-                  className="w-56 max-md:w-(--anchor-width)"
+                  Documentation
+                  <span className="sr-only"> (opens in a new tab)</span>
+                  <ArrowUpRightIcon className="ml-auto size-3.5" aria-hidden />
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  render={
+                    <a
+                      href={DISCORD_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setOpenMobile(false)}
+                    />
+                  }
                 >
-                  {connectable.map((provider) => (
-                    <DropdownMenuItem
-                      key={provider.id}
-                      onClick={() => void connect(provider.id)}
-                    >
-                      Connect {provider.label}
-                    </DropdownMenuItem>
-                  ))}
-                  {connectable.length > 0 ? <DropdownMenuSeparator /> : null}
-                  <DropdownMenuItem
-                    render={
-                      <a
-                        href={DOCS_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => setOpenMobile(false)}
-                      />
-                    }
-                  >
-                    Documentation
-                    <span className="sr-only"> (opens in a new tab)</span>
-                    <ArrowUpRight className="ml-auto size-3.5" aria-hidden />
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    render={
-                      <a
-                        href={DISCORD_URL}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => setOpenMobile(false)}
-                      />
-                    }
-                  >
-                    Discord
-                    <span className="sr-only"> (opens in a new tab)</span>
-                    <ArrowUpRight className="ml-auto size-3.5" aria-hidden />
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel>Theme</DropdownMenuLabel>
-                    <div className="px-1 pb-1">
-                      <ThemePreferenceRadio />
-                    </div>
-                  </DropdownMenuGroup>
-                  <DropdownMenuSeparator />
-                  {/* Routine, not destructive: nothing is lost. */}
-                  <DropdownMenuItem onClick={() => void handleSignOut()}>
-                    Sign out
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </SidebarMenuItem>
-          ) : (
-            // The account row's slot while the session loads.
-            <SidebarMenuItem>
-              <SidebarMenuSkeleton showIcon />
-            </SidebarMenuItem>
-          )}
-        </SidebarMenu>
-        <BuildStamp className="mt-1 px-3 text-sidebar-foreground/50" />
-      </div>
+                  Discord
+                  <span className="sr-only"> (opens in a new tab)</span>
+                  <ArrowUpRightIcon className="ml-auto size-3.5" aria-hidden />
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Theme</DropdownMenuLabel>
+                  <div className="px-1 pb-1">
+                    <ThemePreferenceRadio />
+                  </div>
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                {/* Routine, not destructive: nothing is lost. */}
+                <DropdownMenuItem onClick={() => void handleSignOut()}>
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </SidebarMenuItem>
+        ) : (
+          // The account row's slot while the session loads.
+          <SidebarMenuItem>
+            <SidebarMenuSkeleton showIcon />
+          </SidebarMenuItem>
+        )}
+      </SidebarMenu>
+      <BuildStamp className="o-gw-build px-2" />
     </UiSidebarFooter>
   );
 }

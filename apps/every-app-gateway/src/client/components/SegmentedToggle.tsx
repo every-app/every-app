@@ -1,29 +1,16 @@
 import type { ReactNode } from "react";
-import { cn } from "cn";
-import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@/client/components/ui/toggle-group";
+import { Seg } from "@/client/components/optic";
 
 /**
- * `Compact` sits in a menu; `Filter` matches the other 32px controls in a
- * table's toolbar; `Toolbar` matches the other 40px controls on a row.
+ * `Compact` sits in a menu and `Filter` with a table's other filters, both
+ * Optic's small (28px) segmented control; `Toolbar` matches the other 32px
+ * controls on a row.
  */
 export enum SegmentedToggleSize {
   Compact = "compact",
   Filter = "filter",
   Toolbar = "toolbar",
 }
-
-// The track has a 1px border and 2px padding, so an item is the track's
-// height less 6px. On a phone an unseen `::after` makes each item's tap
-// 40px tall.
-const ITEM_SIZE_CLASS: Record<SegmentedToggleSize, string> = {
-  [SegmentedToggleSize.Compact]: "h-[22px] max-md:after:-inset-y-[9px]",
-  [SegmentedToggleSize.Filter]: "h-[26px] px-2 max-md:after:-inset-y-[7px]",
-  [SegmentedToggleSize.Toolbar]:
-    "h-[34px] min-w-[34px] px-2 max-md:after:-inset-y-[3px]",
-};
 
 interface SegmentedToggleItem<T extends string> {
   value: T;
@@ -32,8 +19,12 @@ interface SegmentedToggleItem<T extends string> {
   label: string;
 }
 
-/** A single-choice segmented control. Each item is a toggle with `aria-pressed`. */
+/**
+ * A single-choice segmented control: Optic's `Seg`, a recessed well with the
+ * glass lozenge under the chosen item. The items are radios.
+ */
 export function SegmentedToggle<T extends string>({
+  label,
   items,
   value,
   onChange,
@@ -41,6 +32,8 @@ export function SegmentedToggle<T extends string>({
   fullWidth = false,
   size = SegmentedToggleSize.Compact,
 }: {
+  /** The accessible name of the group: "Theme". */
+  label: string;
   items: SegmentedToggleItem<T>[];
   value: T;
   onChange: (value: T) => void;
@@ -50,44 +43,25 @@ export function SegmentedToggle<T extends string>({
   size?: SegmentedToggleSize;
 }) {
   return (
-    <ToggleGroup
-      size="sm"
-      spacing={0.5}
-      value={[value]}
-      onValueChange={(next) => {
-        // A press on the active item empties the group. Keep one item on.
-        const picked = items.find((item) => item.value === next[0]);
-        if (picked) onChange(picked.value);
-      }}
-      // A border (not an inset ring) keeps the padding clear, and the larger outer
-      // radius keeps the pressed pill concentric with the track.
-      className={cn(
-        "rounded-lg border border-border bg-muted p-0.5 data-[size=sm]:rounded-lg",
-        fullWidth && "w-full",
-      )}
-    >
-      {items.map((item) => (
-        <ToggleGroupItem
-          key={item.value}
-          value={item.value}
-          aria-label={showLabels ? undefined : item.label}
-          title={showLabels ? undefined : item.label}
-          className={cn(
-            ITEM_SIZE_CLASS[size],
-            "relative text-muted-foreground aria-pressed:bg-primary/15 aria-pressed:text-primary max-md:after:absolute max-md:after:inset-x-0",
-            fullWidth && "flex-1",
-          )}
-        >
-          {item.icon}
-          {showLabels && (
-            // Trim the line box to cap height so the text centers optically
-            // with the icon instead of riding high on the font's ascender.
-            <span className="[text-box:trim-both_cap_alphabetic]">
-              {item.label}
-            </span>
-          )}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+    <Seg
+      label={label}
+      value={value}
+      onChange={onChange}
+      size={size === SegmentedToggleSize.Toolbar ? "md" : "sm"}
+      block={fullWidth}
+      options={items.map((item) => ({
+        value: item.value,
+        label: (
+          <span className="inline-flex items-center justify-center gap-1.5 [&_svg]:size-3.5">
+            {item.icon}
+            {showLabels ? (
+              item.label
+            ) : (
+              <span className="sr-only">{item.label}</span>
+            )}
+          </span>
+        ),
+      }))}
+    />
   );
 }

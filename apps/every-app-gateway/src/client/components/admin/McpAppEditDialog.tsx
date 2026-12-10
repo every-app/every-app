@@ -1,6 +1,9 @@
 import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert, RefreshCw } from "lucide-react";
+import {
+  ArrowClockwiseIcon as RefreshCw,
+  WarningCircleIcon as CircleAlert,
+} from "@phosphor-icons/react";
 import {
   remoteToolRisk,
   type RemoteMcpRiskDefault,
@@ -94,7 +97,7 @@ export function McpAppEditDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-2xl">
+      <DialogContent showCloseButton={false} size="xl">
         {data ? (
           <McpAppEditForm
             details={data}

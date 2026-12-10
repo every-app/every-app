@@ -1,0 +1,281 @@
+/* Gateway: the Gateway's own additions to Optic. Not copied from OpenSEO;
+   everything here follows Optic's tokens and rules (components/optic/README.md).
+   Keep it short: a pattern OpenSEO also needs belongs in OpenSEO's Optic. */
+
+/* The state colours the Gateway's components read (text-destructive,
+   text-success, text-warning): Optic's, which keep text at 4.5:1 or more in
+   both themes. Optic's own remap leaves these out; OpenSEO doesn't use them. */
+:root[data-finish="optic"] {
+  --destructive: var(--o-bad);
+  --success: var(--o-good);
+  --warning: var(--o-warn);
+}
+
+/* A state label with no tone of its own: the accent dot. */
+.o-ws-status[data-tone="info"]::before {
+  background: var(--o-accent);
+}
+
+/* A dialog with a wide form (a provider's OAuth client, a capability list). */
+.o-dialog.o-dialog-xl {
+  max-width: 640px;
+}
+
+/* ═══════════════ Sidebar ═══════════════ */
+/* A nav row's count (All apps 28): the third ink, right-aligned. */
+.o-gw-nav-count {
+  margin-left: auto;
+  color: var(--o-ink-3);
+  font-size: var(--o-t-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+/* The build under the account row: an operator matches a screen to a commit
+   with it, so it stays, as quiet as the interface allows. */
+.o-gw-build {
+  padding-top: 4px;
+  color: var(--o-ink-3);
+  line-height: 16px;
+}
+/* On a touch screen a row is a 40px tap (Gateway #1148): the nav rows, the
+   account row (a menu's trigger, so its slot is the menu's), menu rows and a
+   sheet's close button. */
+@media (pointer: coarse) {
+  :root[data-finish="optic"]
+    :is([data-slot="sidebar-menu-button"], [data-sidebar="menu-button"]) {
+    height: var(--o-h-lg);
+  }
+  :root[data-finish="optic"]
+    :is(
+      [data-slot="dropdown-menu-item"],
+      [data-slot="combobox-item"],
+      [data-slot="select-item"],
+      [data-slot="dropdown-menu-checkbox-item"],
+      [data-slot="dropdown-menu-radio-item"],
+      [data-slot="dropdown-menu-sub-trigger"]
+    ) {
+    min-height: var(--o-h-lg);
+  }
+  :root[data-finish="optic"] [data-slot="sheet-close"] {
+    width: var(--o-h-lg);
+    height: var(--o-h-lg);
+  }
+}
+
+/* ═══════════════ Brand ═══════════════ */
+/* The Gateway's lockup in the place of OpenSEO's wordmark: as tall as the
+   wordmark (`--o-brand-h`), the mark a little taller than the name. */
+.o-gw-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--o-brand-h, 24px) * 0.42);
+  height: var(--o-brand-h, 24px);
+  color: var(--o-ink);
+  font-size: calc(var(--o-brand-h, 24px) * 1.06);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.o-gw-lockup img {
+  width: auto;
+  height: calc(var(--o-brand-h, 24px) * 1.25);
+  border-radius: 24%;
+}
+
+/* ═══════════════ Page tabs ═══════════════ */
+/* Manage workspace has ten sections: on a narrow screen its nav scrolls
+   sideways inside the page's edges (PageTabStrip fades the cut edge). */
+.o-gw-tabs {
+  max-width: 100%;
+  margin-top: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.o-gw-tabs::-webkit-scrollbar {
+  display: none;
+}
+.o-gw-tabs > .o-ws-nav {
+  vertical-align: top;
+}
+.o-ws-nav a > :not(:first-child) {
+  margin-left: 6px;
+}
+
+/* Settings sections (SettingsSection): a table's search renders into the
+   head's slot, before the section's own actions. */
+.o-gw-slot {
+  display: contents;
+}
+.o-area-workspace .o-ws-sec-actions:not(:has(> :not(.o-gw-slot:empty))) {
+  display: none;
+}
+.o-area-workspace .o-ws-sec-title .o-gw-hint a {
+  color: var(--o-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.o-area-workspace .o-ws-sec-body.o-gw-pad {
+  padding: var(--o-pad);
+}
+/* On a phone the search takes the head's whole second line. */
+@container (max-width: 600px) {
+  /* On a phone a head's filters and actions wrap inside the panel instead
+     of running off its edge (Activity's filters, time range and view). */
+  .o-area-workspace .o-ws-sec-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .o-area-workspace .o-ws-sec-actions:has(.o-ws-filter) {
+    flex: 1 1 100%;
+  }
+}
+
+/* Home: the count after "All apps", and the search over the grid. */
+.o-page-head h1 .o-gw-title-count {
+  margin-left: 10px;
+  color: var(--o-ink-3);
+  font-size: var(--o-t-md);
+  font-weight: 500;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.o-field.o-gw-search {
+  width: 320px;
+  padding-right: 4px;
+}
+.o-field.o-gw-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.o-field.o-gw-search [data-slot="kbd"] {
+  margin-right: 4px;
+}
+@media (max-width: 767px) {
+  .o-field.o-gw-search {
+    width: 100%;
+  }
+}
+
+/* Home's apps: one panel of rows on a phone and in the list view
+   (.o-gw-list), with hairlines between them as in Optic's tables; a grid
+   of panels from md. */
+@media (min-width: 768px) {
+  .o-gw-apps.o-panel:not(.o-gw-list) {
+    border-radius: 0;
+    background: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    isolation: auto;
+  }
+  .o-gw-apps.o-panel:not(.o-gw-list)::before {
+    display: none;
+  }
+  .o-gw-apps.o-gw-list {
+    gap: 0;
+    overflow: clip;
+  }
+  .o-gw-apps.o-gw-list > li + li {
+    box-shadow: inset 0 1px 0 var(--o-line);
+  }
+  .o-gw-apps.o-gw-list > li > .o-panel {
+    border-radius: 0;
+    background: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    transition: background-color 100ms;
+  }
+  .o-gw-apps.o-gw-list > li > .o-panel::before {
+    display: none;
+  }
+  /* A row that opens something takes Optic's row hover. */
+  .o-gw-apps.o-gw-list > li > .o-panel:has(> a, > button):hover {
+    background: var(--o-hover);
+  }
+}
+@media (max-width: 767px) {
+  .o-gw-apps {
+    gap: 0;
+    overflow: clip;
+  }
+  .o-gw-apps > li + li {
+    box-shadow: inset 0 1px 0 var(--o-line);
+  }
+  .o-gw-apps > li > .o-panel {
+    border-radius: 0;
+    background: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  .o-gw-apps > li > .o-panel::before {
+    display: none;
+  }
+}
+
+/* Account pages: a wider card for setup steps and invitations. */
+.o-auth-panel.o-gw-auth-md {
+  max-width: 480px;
+}
+
+/* Tabs (Base UI, role=tab) in Optic's segmented well, as the connect steps'
+   client choice: the open tab reads like a checked segment. */
+.o-seg button[aria-selected="true"] {
+  color: var(--o-ink);
+}
+
+/* A command that wraps instead of scrolling sideways (CodeBlock): a link or
+   a token breaks inside only when it has to. */
+.o-ws-cmd pre.o-gw-wrap {
+  overflow-x: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Its copy button stays on the first line, so a tall block (a report, a
+   config file) keeps it at the top-right; a one-line command still has it
+   on its centre line. */
+.o-ws-cmd:has(> pre.o-gw-wrap) > :not(pre) {
+  align-self: flex-start;
+  margin-top: calc((32px - var(--o-h-sm)) / 2);
+}
+
+/* A choice card or a checkbox's text (a field's content): the description
+   sits under its title, not on a text field's inset. */
+:root[data-finish="optic"]
+  [data-slot="field-content"]
+  > [data-slot="field-description"] {
+  margin-top: 2px;
+  padding: 0;
+}
+
+/* Home: an app card carries no marks at rest. Its pin shows on hover and
+   keyboard focus, and stays, filled, while the app is pinned. A touch
+   screen has no hover: the card's ⋯ menu pins there, and a pinned app
+   keeps a filled pin by its name. */
+.o-gw-app .o-gw-pin:not([aria-pressed="true"]) {
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.o-gw-app:hover .o-gw-pin,
+.o-gw-app:focus-within .o-gw-pin {
+  opacity: 1;
+}
+.o-gw-app .o-gw-app-menu,
+.o-gw-app .o-gw-pinned-mark {
+  display: none !important;
+}
+@media (hover: none) {
+  .o-gw-app .o-gw-pin {
+    display: none !important;
+  }
+  .o-gw-app .o-gw-app-menu {
+    display: inline-flex !important;
+  }
+  .o-gw-app .o-gw-pinned-mark {
+    display: block !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .o-gw-app .o-gw-pin {
+    transition: none;
+  }
+}

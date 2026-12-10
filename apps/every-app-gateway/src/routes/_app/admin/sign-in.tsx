@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Info } from "lucide-react";
+import { InfoIcon as Info } from "@phosphor-icons/react";
 import { SignInProviderSetupDialog } from "@/client/components/admin/SignInProviderSetupDialog";
 import { ErrorState } from "@/client/components/ErrorState";
 import {
@@ -72,11 +72,16 @@ function SignInPage() {
     <SettingsTab>
       <SettingsSection title="Sign-in">
         {outerRing ? (
-          <Alert variant="info" role="note">
-            <Info />
-            <AlertTitle>{OUTER_RING_BANNER.title}</AlertTitle>
-            <AlertDescription>{OUTER_RING_BANNER.description}</AlertDescription>
-          </Alert>
+          // The rows below are flush; the note keeps the panel's padding.
+          <div className="px-(--o-pad) pt-(--o-pad) pb-3">
+            <Alert variant="info" role="note">
+              <Info />
+              <AlertTitle>{OUTER_RING_BANNER.title}</AlertTitle>
+              <AlertDescription>
+                {OUTER_RING_BANNER.description}
+              </AlertDescription>
+            </Alert>
+          </div>
         ) : null}
 
         {query.isError ? (
@@ -192,7 +197,7 @@ function ProviderRow({
           <button
             type="button"
             onClick={onOpen}
-            className="cursor-pointer rounded-4xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="cursor-pointer rounded-4xl outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-(--o-focus)"
             aria-label={`${provider.label}: needs setup`}
           >
             <Badge variant="warning">Needs setup</Badge>

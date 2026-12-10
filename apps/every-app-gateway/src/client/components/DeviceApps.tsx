@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { LogOut } from "lucide-react";
+import { SignOutIcon as LogOut } from "@phosphor-icons/react";
 import { ConfirmDialog } from "@/client/components/ConfirmDialog";
 import {
   clientColumn,

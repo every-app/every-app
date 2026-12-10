@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { revalidateLogic } from "@tanstack/react-form";
-import { CircleAlert } from "lucide-react";
+import { WarningCircleIcon as CircleAlert } from "@phosphor-icons/react";
 import { z } from "zod";
 import { useAppForm } from "@/client/components/form/useAppForm";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
@@ -82,7 +82,7 @@ export function ReplaceOAuthClientDialog({
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent showCloseButton={false} className="sm:max-w-lg">
+      <DialogContent showCloseButton={false} size="lg">
         <form.AppForm>
           <form.Form className="flex min-w-0 flex-col gap-4">
             <DialogHeader>

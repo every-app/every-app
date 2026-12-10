@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Info } from "lucide-react";
+import { InfoIcon as Info } from "@phosphor-icons/react";
 import {
   Alert,
   AlertDescription,

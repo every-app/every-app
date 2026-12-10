@@ -1,13 +1,16 @@
 import { cn } from "cn";
 
-// bg-muted is the page background in the light theme, so a muted skeleton
-// would not show outside a card. A foreground tint shows on both surfaces.
+// Optic's ghost (`.o-ghost`): its colour and pulse, at the size the caller
+// gives it.
 function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="skeleton"
       aria-hidden
-      className={cn("animate-pulse rounded-md bg-foreground/10", className)}
+      className={cn(
+        "animate-[o-pulse_1.4s_ease-in-out_infinite] rounded-(--o-r-xs) bg-(--o-ghost)",
+        className,
+      )}
       {...props}
     />
   );

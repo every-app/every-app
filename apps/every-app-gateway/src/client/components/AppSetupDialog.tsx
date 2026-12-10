@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 import {
-  ArrowUpRight,
-  Check,
-  ChevronRight,
-  Circle,
-  CircleCheck,
-} from "lucide-react";
+  ArrowUpRightIcon as ArrowUpRight,
+  CaretRightIcon as ChevronRight,
+  CheckCircleIcon as CircleCheck,
+  CheckIcon as Check,
+  CircleIcon as Circle,
+} from "@phosphor-icons/react";
 import { cn } from "cn";
 import type { AppSetup, FeatureState } from "@every-app/sdk/internal";
 import { CodeBlock } from "@/client/components/CodeBlock";
@@ -111,7 +111,7 @@ export function AppSetupDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-lg">
+      <DialogContent showCloseButton={false} size="lg">
         <DialogHeader>
           <DialogTitle>{model.title}</DialogTitle>
         </DialogHeader>
@@ -120,11 +120,9 @@ export function AppSetupDialog({
             the inset keeps focus rings clear of the scroll edge. */}
         <div className="-mx-1 flex max-h-[60vh] min-w-0 flex-col gap-5 overflow-y-auto px-1 py-0.5">
           {action.kind === SetupAction.Run ? (
-            <ol className="flex flex-col gap-5">
-              <Step n={1} title={model.gather}>
-                {needed}
-              </Step>
-              <Step n={2} title="Run this in a terminal">
+            <ol className="o-ws-steps">
+              <Step title={model.gather}>{needed}</Step>
+              <Step title="Run this in a terminal">
                 <CodeBlock
                   code={action.command}
                   successMessage="Command copied"
@@ -169,22 +167,14 @@ export function AppSetupDialog({
   );
 }
 
-function Step({
-  n,
-  title,
-  children,
-}: {
-  n: number;
-  title: string;
-  children?: ReactNode;
-}) {
+/** One of Optic's numbered steps (`o-ws-steps`): the number is the lead icon. */
+function Step({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <li className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3">
-      <span className="flex size-6 items-center justify-center rounded-full border border-border bg-muted text-xs font-medium tabular-nums">
-        {n}
-      </span>
-      <p className="self-center text-sm font-medium">{title}</p>
-      {children ? <div className="col-start-2 mt-2">{children}</div> : null}
+    <li>
+      <div className="o-ws-step">
+        <p className="o-ws-step-title">{title}</p>
+        {children}
+      </div>
     </li>
   );
 }
@@ -294,7 +284,7 @@ function OptionalFeature({
       defaultOpen={feature.state === "incomplete"}
       className="rounded-lg border border-dashed border-border"
     >
-      <CollapsibleTrigger className="group/feature flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50">
+      <CollapsibleTrigger className="group/feature flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-left outline-none hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-(--o-focus)">
         <ChevronRight
           className="size-4 shrink-0 text-muted-foreground transition-transform group-data-panel-open/feature:rotate-90 motion-reduce:transition-none"
           aria-hidden

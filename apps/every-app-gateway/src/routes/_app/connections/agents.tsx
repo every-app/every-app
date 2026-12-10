@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Plus, Unplug } from "lucide-react";
+import {
+  PlugsConnectedIcon as Unplug,
+  PlusIcon as Plus,
+} from "@phosphor-icons/react";
 import { ConfirmDialog } from "@/client/components/ConfirmDialog";
 import {
   ConnectAgentDialog,
@@ -124,21 +127,12 @@ function AgentsTab() {
     <>
       {connectionsQuery.isSuccess && agents.length === 0 ? (
         // With no agent yet the steps take the table's place, at a
-        // reading width.
-        <div className="max-w-2xl">
-          <SettingsSection
-            {...AGENTS}
-            action={
-              <span className="text-xs text-muted-foreground">
-                <ConnectAgentDocsLink />
-              </span>
-            }
-          >
-            <div className="rounded-xl border border-border bg-card p-4">
-              <ConnectAgentSteps role={activeMemberRole?.role} />
-            </div>
-          </SettingsSection>
-        </div>
+        // reading width inside the section.
+        <SettingsSection {...AGENTS} padded action={<ConnectAgentDocsLink />}>
+          <div className="max-w-2xl">
+            <ConnectAgentSteps role={activeMemberRole?.role} />
+          </div>
+        </SettingsSection>
       ) : (
         <SettingsSection
           {...AGENTS}

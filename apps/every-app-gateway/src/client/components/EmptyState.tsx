@@ -1,24 +1,26 @@
-import type { ReactNode } from "react";
-import { CircleAlert, Inbox, SearchX, type LucideIcon } from "lucide-react";
+import type { ComponentType, ReactNode } from "react";
 import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/client/components/ui/empty";
-
-const KIND_ICONS: Record<EmptyStateKind, LucideIcon> = {
-  "no-data": Inbox,
-  filtered: SearchX,
-  error: CircleAlert,
-};
+  MagnifyingGlassMinusIcon,
+  TrayIcon,
+  WarningCircleIcon,
+} from "@phosphor-icons/react";
+import { Panel, SectionMessage } from "@/client/components/optic";
+import { useInSection } from "@/client/components/sectionContext";
 
 type EmptyStateKind = "no-data" | "filtered" | "error";
 
+type EmptyIcon = ComponentType<{ "aria-hidden"?: boolean }>;
+
+const KIND_ICONS: Record<EmptyStateKind, EmptyIcon> = {
+  "no-data": TrayIcon,
+  filtered: MagnifyingGlassMinusIcon,
+  error: WarningCircleIcon,
+};
+
 /**
- * The one empty state: an icon, a title, a body and an action.
+ * The one empty state, as Optic's `SectionMessage`: an inline icon, a title,
+ * a sentence and an action, all on the panel's text edge. In a settings
+ * section it is the section's compact message.
  *
  * `kind` picks the default icon. Say why the region is empty: "no-data" when
  * nothing exists yet, "filtered" when filters hide every row, "error" when the
@@ -35,39 +37,33 @@ export function EmptyState({
 }: {
   kind?: EmptyStateKind;
   /** Pass `null` for a text-only empty state. */
-  icon?: LucideIcon | null;
+  icon?: EmptyIcon | null;
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
-  /** `dashed` for sections and lists, `card` for a whole panel, `plain` inside a card or table. */
+  /** `dashed` and `card` stand alone in a panel; `plain` sits inside a panel or table. */
   variant?: "dashed" | "card" | "plain";
+  /** `lg` is the first-run message that is a page's main content. */
   size?: "sm" | "default" | "lg";
 }) {
-  return (
-    <Empty
-      variant={variant}
-      size={size}
-      role={kind === "error" ? "alert" : undefined}
+  // In a settings section the panel is the section's, and the message is
+  // the compact one, as in Optic's sections.
+  const inSection = useInSection() !== null;
+  const message = (
+    <SectionMessage
+      icon={Icon ?? undefined}
+      tone={kind === "error" ? "bad" : "neutral"}
+      title={title}
+      actions={action}
+      compact={size === "sm" || (inSection && size !== "lg")}
+      size={size === "lg" ? "page" : undefined}
     >
-      <EmptyHeader>
-        {Icon ? (
-          <EmptyMedia
-            variant="icon"
-            className={
-              kind === "error"
-                ? "bg-destructive/10 text-destructive"
-                : undefined
-            }
-          >
-            <Icon aria-hidden />
-          </EmptyMedia>
-        ) : null}
-        <EmptyTitle>{title}</EmptyTitle>
-        {description ? (
-          <EmptyDescription>{description}</EmptyDescription>
-        ) : null}
-      </EmptyHeader>
-      {action ? <EmptyContent>{action}</EmptyContent> : null}
-    </Empty>
+      {description}
+    </SectionMessage>
+  );
+  return variant === "plain" || inSection ? (
+    message
+  ) : (
+    <Panel as="div">{message}</Panel>
   );
 }

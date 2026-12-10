@@ -104,12 +104,13 @@ describe("ConnectAgentSteps", () => {
       const panel = document.getElementById(
         tab(client.label).getAttribute("aria-controls") ?? "",
       );
-      const steps = [...(panel?.querySelectorAll("ol > li") ?? [])];
+      // The numbers are the ordered list's own (Optic's o-ws-steps draws
+      // them), so the steps are its items, in order.
+      const list = panel?.querySelector("ol");
+      expect(list?.className).toContain("o-ws-steps");
+      const steps = [...(list?.querySelectorAll(":scope > li") ?? [])];
       expect(steps.map((step) => step.querySelector("p")?.textContent)).toEqual(
         client.steps.map((step) => step.text),
-      );
-      expect(steps.map((step) => step.firstElementChild?.textContent)).toEqual(
-        client.steps.map((_, index) => String(index + 1)),
       );
     }
   });

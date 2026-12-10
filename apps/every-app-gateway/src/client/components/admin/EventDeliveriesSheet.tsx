@@ -4,7 +4,10 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Braces, RotateCcw } from "lucide-react";
+import {
+  ArrowCounterClockwiseIcon as RotateCcw,
+  BracketsCurlyIcon as Braces,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { CodeBlock } from "@/client/components/CodeBlock";
 import { EmptyState } from "@/client/components/EmptyState";
@@ -157,6 +160,7 @@ export function EventDeliveriesSheet({
         </SheetHeader>
         <div className="px-4 pb-3">
           <SegmentedToggle
+            label="Show"
             items={FILTER_ITEMS}
             value={filter}
             onChange={(next) => {

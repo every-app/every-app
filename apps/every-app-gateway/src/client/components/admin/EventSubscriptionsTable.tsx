@@ -1,20 +1,16 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
-  ArrowUpRight,
-  Bot,
-  List,
-  Mail,
-  MessageSquare,
-  Pause,
-  Pencil,
-  Play,
-  Send,
-  Trash2,
-  TriangleAlert,
-  Webhook,
-  Zap,
-} from "lucide-react";
+  ArrowUpRightIcon as ArrowUpRight,
+  EnvelopeIcon as Mail,
+  ListIcon as List,
+  PaperPlaneTiltIcon as Send,
+  PauseIcon as Pause,
+  PencilSimpleIcon as Pencil,
+  PlayIcon as Play,
+  TrashIcon as Trash2,
+  WebhooksLogoIcon as Webhook,
+} from "@phosphor-icons/react";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import {
   CardSlot,
@@ -167,10 +163,10 @@ function LastDeliveryCell({
           </Badge>
         )}
         {subscription.consecutiveFailures > 0 ? (
-          // How many attempts in a row failed, in the warning colour; the
-          // count opens the deliveries, where each one says why.
-          <span className="flex items-center gap-1 text-xs whitespace-nowrap text-warning-foreground dark:text-warning">
-            <TriangleAlert className="size-3 shrink-0" aria-hidden />
+          // How many attempts in a row failed, in plain ink: the state's dot
+          // is the one mark. The count opens the deliveries, where each one
+          // says why.
+          <span className="flex items-center gap-1 text-xs whitespace-nowrap text-(--o-ink-2)">
             <CountCell
               count={subscription.consecutiveFailures}
               noun="failure"
@@ -281,53 +277,20 @@ const columns: ColumnDef<EventSubscription>[] = [
   },
 ];
 
-/** The three things people wire events to, for the empty state. */
-const DESTINATIONS = [
-  {
-    icon: MessageSquare,
-    title: "Slack",
-    detail: "Post each event to a channel",
-  },
-  { icon: Zap, title: "Zapier or n8n", detail: "Start a workflow" },
-  { icon: Bot, title: "Your own agent", detail: "Check the signature and act" },
-] as const;
-
-/**
- * Where events go, for a workspace with no subscription yet: the three
- * destinations people wire, then Add, the docs, and the CLI line.
- */
+/** What an empty Events tab offers: Add, and the docs. */
 function EventsEmptyActions({ addAction }: { addAction?: ReactNode }) {
   return (
-    <div className="flex w-full flex-col items-center gap-5">
-      <ul className="w-full divide-y divide-border rounded-lg border border-border text-left">
-        {DESTINATIONS.map(({ icon: Icon, title, detail }) => (
-          <li key={title} className="flex items-center gap-3 px-3 py-2.5">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-foreground/5 text-muted-foreground">
-              <Icon className="size-3.5" aria-hidden />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-medium text-foreground">
-                {title}
-              </span>
-              <span className="block text-xs text-muted-foreground">
-                {detail}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        {addAction}
-        <Button
-          variant="ghost"
-          nativeButton={false}
-          render={<a href={EVENTS_DOCS_URL} target="_blank" rel="noreferrer" />}
-        >
-          How events work
-          <ArrowUpRight data-icon="inline-end" />
-        </Button>
-      </div>
-    </div>
+    <>
+      {addAction}
+      <Button
+        variant="ghost"
+        nativeButton={false}
+        render={<a href={EVENTS_DOCS_URL} target="_blank" rel="noreferrer" />}
+      >
+        How events work
+        <ArrowUpRight data-icon="inline-end" />
+      </Button>
+    </>
   );
 }
 
@@ -359,8 +322,6 @@ export function EventSubscriptionsTable({
         empty={{
           icon: Webhook,
           title: "No event subscriptions yet",
-          description:
-            "Get a signed webhook or an email when someone joins, an app is installed, a cap is reached or an agent's tool call is blocked.",
           action: <EventsEmptyActions addAction={addAction} />,
         }}
       />

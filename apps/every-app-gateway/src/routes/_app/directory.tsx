@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowUpRight, Compass } from "lucide-react";
+import { ArrowUpRightIcon, CompassIcon } from "@phosphor-icons/react";
 import { EmptyState } from "@/client/components/EmptyState";
-import { Page, PageHeader } from "@/client/components/PageHeader";
+import { Page } from "@/client/components/PageHeader";
 import { Button } from "@/client/components/ui/button";
 
 /**
@@ -18,10 +18,9 @@ export const Route = createFileRoute("/_app/directory")({
 
 function DirectoryPage() {
   return (
-    <Page>
-      <PageHeader title="App directory" />
+    <Page title="App directory">
       <EmptyState
-        icon={Compass}
+        icon={CompassIcon}
         size="lg"
         title="The directory opens soon"
         description="Install apps other people have built, and list your own."
@@ -33,7 +32,7 @@ function DirectoryPage() {
             }
           >
             List your app
-            <ArrowUpRight data-icon="inline-end" />
+            <ArrowUpRightIcon aria-hidden />
           </Button>
         }
       />

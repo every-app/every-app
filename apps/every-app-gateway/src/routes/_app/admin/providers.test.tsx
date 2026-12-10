@@ -399,25 +399,21 @@ describe("the providers table", () => {
       "Exa",
     ]);
     expect(cells("OpenRouter").slice(0, 3)).toEqual([
-      "OpenRouteropenrouter · AI default",
+      "OpenRouterAI default",
       "none",
       "Ready",
     ]);
     expect(cells("GitHub").slice(0, 3)).toEqual([
-      "GitHubgithub-oauth · OAuth",
+      "GitHubOAuth",
       "crm",
       "Ready",
     ]);
     expect(cells("DataForSEO").slice(0, 3)).toEqual([
-      "DataForSEOdataforseo · API key",
+      "DataForSEOAPI key",
       "notes",
       "Needs setup",
     ]);
-    expect(cells("Exa").slice(0, 3)).toEqual([
-      "Exaexa · API key",
-      "none",
-      "Not set",
-    ]);
+    expect(cells("Exa").slice(0, 3)).toEqual(["ExaAPI key", "none", "Not set"]);
     expect(body()).not.toContain("Show all");
     expect(body()).not.toContain("Gateway service");
     expect(body()).not.toContain("Iv1.public");
@@ -655,7 +651,7 @@ describe("Composio's section", () => {
     });
     await render();
     expect(cells("Slack").slice(0, 4)).toEqual([
-      "Slackslack · OAuth via Composio",
+      "SlackOAuth via Composio",
       "chat",
       "Ready",
       "",
@@ -674,6 +670,7 @@ describe("a provider's menu", () => {
     await render();
     await openRowMenu("GitHub");
     expect(menuItems()).toEqual([
+      "Copy ID",
       "Replace client",
       "Remove client",
       "Remove provider",
@@ -689,6 +686,7 @@ describe("a provider's menu", () => {
     await render();
     await openRowMenu("Google Workspace");
     expect(menuItems()).toEqual([
+      "Copy ID",
       "Replace client",
       "Remove client",
       "Remove provider",
@@ -717,7 +715,7 @@ describe("a provider's menu", () => {
   it("sets a built-in key from the terminal, and removes it there once set", async () => {
     await render();
     await openRowMenu("DataForSEO");
-    expect(menuItems()).toEqual(["Set key"]);
+    expect(menuItems()).toEqual(["Copy ID", "Set key"]);
     await act(async () => {
       document.activeElement?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
@@ -725,7 +723,7 @@ describe("a provider's menu", () => {
     });
     await settle();
     await openRowMenu("OpenRouter");
-    expect(menuItems()).toEqual(["Replace key", "Remove key"]);
+    expect(menuItems()).toEqual(["Copy ID", "Replace key", "Remove key"]);
     await pressMenuItem("Remove key");
     expect(dialogText()).toContain(
       "pnpm everyapp secret unset OPENROUTER_API_KEY",
@@ -746,6 +744,7 @@ describe("a provider's menu", () => {
     await render();
     await openRowMenu("Acme");
     expect(menuItems()).toEqual([
+      "Copy ID",
       "Replace key",
       "Remove key",
       "Remove provider",

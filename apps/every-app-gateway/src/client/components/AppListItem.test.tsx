@@ -77,12 +77,16 @@ afterEach(() => {
   container.remove();
 });
 
-function render(item: UserAccessApp, layout = AppLibraryLayout.Grid) {
+function render(
+  item: UserAccessApp,
+  layout = AppLibraryLayout.Grid,
+  pinned = false,
+) {
   act(() =>
     root.render(
       <AppListItem
         app={item}
-        pinned={false}
+        pinned={pinned}
         onTogglePin={onTogglePin}
         onOpenSetup={onOpenSetup}
         layout={layout}
@@ -145,6 +149,24 @@ it("keeps the pin button pinning, not opening the dialog", () => {
   expect(onOpenSetup).not.toHaveBeenCalled();
 });
 
+it("says a pinned app is pinned: the pin pressed, its Unpin, and the mark a touch screen shows", () => {
+  render(app(), AppLibraryLayout.Grid, true);
+  const pin = container.querySelector('button[aria-label="Unpin OpenSEO"]');
+  expect(pin?.getAttribute("aria-pressed")).toBe("true");
+  expect(container.querySelector(".o-gw-pinned-mark")).not.toBeNull();
+  expect(
+    container.querySelector('button[aria-label="Actions for OpenSEO"]'),
+  ).not.toBeNull();
+
+  render(app());
+  expect(
+    container
+      .querySelector('button[aria-label="Pin OpenSEO"]')
+      ?.getAttribute("aria-pressed"),
+  ).toBe("false");
+  expect(container.querySelector(".o-gw-pinned-mark")).toBeNull();
+});
+
 it("links to an app that is ready, with no setup button", () => {
   render(app());
   expect(openLink()?.getAttribute("href")).toBe("//seo.apps.example.com");
@@ -184,21 +206,23 @@ it("keeps a paused app a link, with the Paused chip and the sentence in place of
     render(app({ paused: true }), layout);
     expect(openLink()?.getAttribute("href")).toBe("//seo.apps.example.com");
     expect(setupButton()).toBeNull();
+    // One beside the name for a phone, one for md up: ahead of the grid
+    // card's description, or at the list row's end. CSS shows one.
     const chips = [...container.querySelectorAll('[data-slot="badge"]')];
-    expect(chips.map((chip) => chip.textContent)).toEqual(
-      layout === AppLibraryLayout.List ? ["Paused", "Paused"] : ["Paused"],
-    );
+    expect(chips.map((chip) => chip.textContent)).toEqual(["Paused", "Paused"]);
     expect(text()).toContain(PAUSED_CARD_SENTENCE);
     expect(text()).not.toContain("Keyword research.");
     expect(text()).not.toContain("Open app");
   }
 });
 
-it("shows the description and no chip on a ready app, and Open app in the list layout", () => {
-  render(app(), AppLibraryLayout.List);
-  expect(container.querySelector('[data-slot="badge"]')).toBeNull();
-  expect(text()).toContain("Keyword research.");
-  expect(text()).toContain("Open app");
+it("shows the description and no chip or mark on a ready app, in both layouts", () => {
+  for (const layout of [AppLibraryLayout.Grid, AppLibraryLayout.List]) {
+    render(app(), layout);
+    expect(container.querySelector('[data-slot="badge"]')).toBeNull();
+    expect(text()).toContain("Keyword research.");
+    expect(text()).not.toContain("Open app");
+  }
 });
 
 it("says Needs setup, not Paused, on a paused app that isn't set up", () => {

@@ -1,12 +1,12 @@
 import {
-  Bot,
-  Pencil,
-  Power,
-  PowerOff,
-  Trash2,
-  Users,
-  Wrench,
-} from "lucide-react";
+  PencilSimpleIcon as Pencil,
+  PowerIcon as Power,
+  PowerIcon as PowerOff,
+  RobotIcon as Bot,
+  TrashIcon as Trash2,
+  UsersIcon as Users,
+  WrenchIcon as Wrench,
+} from "@phosphor-icons/react";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import {
   DropdownMenuItem,

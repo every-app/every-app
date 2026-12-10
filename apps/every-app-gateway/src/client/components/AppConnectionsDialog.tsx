@@ -61,7 +61,7 @@ export function AppConnectionsDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-md">
+      <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>
             {connections.length === 1

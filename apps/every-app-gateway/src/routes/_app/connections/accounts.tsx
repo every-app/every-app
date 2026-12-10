@@ -2,7 +2,12 @@ import { useMemo, useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { PanelRight, RotateCw, Unplug, UserMinus } from "lucide-react";
+import {
+  ArrowClockwiseIcon as RotateCw,
+  PlugsConnectedIcon as Unplug,
+  SidebarSimpleIcon as PanelRight,
+  UserMinusIcon as UserMinus,
+} from "@phosphor-icons/react";
 import { cn } from "cn";
 import { toast } from "sonner";
 import { ConnectionVia } from "@every-app/sdk/internal";

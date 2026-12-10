@@ -3,11 +3,9 @@ import {
   Outlet,
   useChildMatches,
 } from "@tanstack/react-router";
-import { Bot, CircleUserRound } from "lucide-react";
-import { Page, PageHeader } from "@/client/components/PageHeader";
+import { Page } from "@/client/components/PageHeader";
 import { PageTabStrip } from "@/client/components/PageTabStrip";
 import { Badge } from "@/client/components/ui/badge";
-import { Tabs, TabsContent } from "@/client/components/ui/tabs";
 import { useConnectedAccounts } from "@/client/hooks/useConnectedAccounts";
 
 /**
@@ -31,13 +29,11 @@ const TABS = [
     value: ConnectionsTab.Accounts,
     label: "Accounts",
     to: "/connections/accounts",
-    icon: CircleUserRound,
   },
   {
     value: ConnectionsTab.Agents,
     label: "Agents",
     to: "/connections/agents",
-    icon: Bot,
   },
 ] as const;
 
@@ -58,9 +54,9 @@ function ConnectionsLayout() {
     TABS.find((tab) => tab.to === shownPath)?.value ?? ConnectionsTab.Accounts;
 
   return (
-    <Page>
-      <PageHeader title="Your connections" />
-      <Tabs value={activeTab} className="gap-6">
+    <Page
+      title="Your connections"
+      nav={
         <PageTabStrip
           label="Your connections"
           tabs={TABS.map((tab) =>
@@ -78,10 +74,9 @@ function ConnectionsLayout() {
           )}
           activeTab={activeTab}
         />
-        <TabsContent value={activeTab}>
-          <Outlet />
-        </TabsContent>
-      </Tabs>
+      }
+    >
+      <Outlet />
     </Page>
   );
 }

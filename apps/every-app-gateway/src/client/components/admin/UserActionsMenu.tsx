@@ -1,15 +1,15 @@
 import { useState } from "react";
 import {
-  Crown,
-  Key,
-  Link as LinkIcon,
-  ShieldCheck,
-  ShieldOff,
-  Trash2,
-  UserCheck,
-  UserX,
-  XCircle,
-} from "lucide-react";
+  CrownIcon as Crown,
+  KeyIcon as Key,
+  LinkIcon,
+  ShieldCheckIcon as ShieldCheck,
+  ShieldSlashIcon as ShieldOff,
+  TrashIcon as Trash2,
+  UserCheckIcon as UserCheck,
+  UserMinusIcon as UserX,
+  XCircleIcon as XCircle,
+} from "@phosphor-icons/react";
 import { ConfirmDialog } from "@/client/components/ConfirmDialog";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import {

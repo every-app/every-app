@@ -1,32 +1,26 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
 import { BrandMark } from "@/client/components/BrandLink";
-import { Card, CardContent } from "@/client/components/ui/card";
-import { FieldSeparator } from "@/client/components/ui/field";
+import { Panel } from "@/client/components/optic/Panel";
 
-// The auth forms' inputs: card-colored with 16px text, so iOS does not zoom
-// into them and they read as fields on the card.
-export const authInputClassName =
-  "border-foreground/20 bg-card text-base md:text-base";
-// The auth forms' full-width submit button: the default metallic button.
-export const authSubmitClassName = "w-full font-semibold";
+// The auth forms' inputs: 16px text, so iOS does not zoom into them.
+export const authInputClassName = "text-base md:text-base";
+// The auth forms' full-width submit button: Optic's large primary.
+export const authSubmitClassName = "o-lg w-full";
 // Links in an auth footer or under a form, such as "Forgot password?".
-export const authLinkClassName =
-  "font-medium text-foreground underline underline-offset-2 transition-colors hover:text-foreground/80";
+export const authLinkClassName = "o-auth-link";
 
 /**
  * The page frame for the screens outside the app shell: sign-in, sign-up,
- * password reset, invitations and setup. It centers its child and scrolls
- * when the child is taller than the page.
+ * password reset, invitations and setup. OpenSEO's account frame: the
+ * content hangs from a fixed height near the top instead of centring, so the
+ * lockup stays put from one page to the next whatever each card's height,
+ * and a tall card scrolls.
  */
 export function AuthPageShell({ children }: { children: ReactNode }) {
   return (
-    // `h-[100dvh]` + `overflow-y-auto` makes this a scroll container, and the
-    // auto-margin child centers when it fits but stays fully reachable (top and
-    // bottom) when it's taller than the viewport. Plain `justify-center` clips
-    // the overflow with no way to scroll to it.
-    <div className="flex h-[100dvh] flex-col items-center overflow-y-auto bg-background p-4">
-      <div className="m-auto flex w-full flex-col items-center py-4">
+    <div className="o-area-auth flex h-[100dvh] flex-col items-center overflow-y-auto p-4">
+      <div className="o-auth-shell-in flex w-full flex-col items-center">
         {children}
       </div>
     </div>
@@ -34,9 +28,9 @@ export function AuthPageShell({ children }: { children: ReactNode }) {
 }
 
 /**
- * The Every App mark and wordmark, a title and helper text above a card that
- * holds the form, with an optional footer (links such as "Back to sign in")
- * below it.
+ * The Every App lockup above a flat card holding the title, helper text
+ * and the form, with an optional footer (links such as "Back to sign in")
+ * under the card.
  */
 export function AuthCard({
   title,
@@ -54,30 +48,26 @@ export function AuthCard({
   size?: "sm" | "md";
 }) {
   return (
-    <div
-      className={cn(
-        "w-full space-y-6",
-        size === "sm" ? "max-w-sm" : "max-w-md",
-      )}
-    >
-      <div className="space-y-3 text-center">
-        <BrandMark mark="size-8" className="justify-center" />
-        <div>
-          <h1 className="text-xl font-semibold">{title}</h1>
-          {description ? (
-            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-          ) : null}
-        </div>
+    <div className="o-auth-stack">
+      <div className="o-brand">
+        <BrandMark />
       </div>
-
-      <Card>
-        <CardContent className="space-y-4">{children}</CardContent>
-      </Card>
-
-      {footer ? (
-        <div className="space-y-1 text-center text-sm text-muted-foreground">
-          {footer}
+      <Panel
+        as="main"
+        className={cn("o-auth-panel", size === "md" && "o-gw-auth-md")}
+      >
+        <div className="o-auth-card">
+          <div className="o-auth-head">
+            <h1 className="o-auth-title">{title}</h1>
+            {description ? (
+              <div className="o-auth-helper">{description}</div>
+            ) : null}
+          </div>
+          <div className="o-auth-body">{children}</div>
         </div>
+      </Panel>
+      {footer ? (
+        <div className="o-auth-after flex flex-col gap-1">{footer}</div>
       ) : null}
     </div>
   );
@@ -89,7 +79,7 @@ export function AuthCard({
  */
 export function NoEmailResetNotice() {
   return (
-    <p className="text-sm text-muted-foreground">
+    <p className="o-auth-text">
       This gateway doesn't send email. Ask an admin for a password reset link.
     </p>
   );
@@ -98,8 +88,8 @@ export function NoEmailResetNotice() {
 /** The "or" rule between two ways to sign in, inside an AuthCard. */
 export function AuthDivider({ children = "or" }: { children?: ReactNode }) {
   return (
-    <FieldSeparator className="my-0 text-xs *:data-[slot=field-separator-content]:bg-card">
+    <div role="separator" className="o-auth-or">
       {children}
-    </FieldSeparator>
+    </div>
   );
 }

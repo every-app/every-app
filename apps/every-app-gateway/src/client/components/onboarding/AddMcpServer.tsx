@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { CircleAlert } from "lucide-react";
+import { WarningCircleIcon as CircleAlert } from "@phosphor-icons/react";
 import {
   remoteMcpIdFromUrl,
   remoteMcpIdProblem,
@@ -229,7 +229,7 @@ export function AddMcpServerDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-xl">
+      <DialogContent showCloseButton={false} size="lg">
         <AddMcpServerView onAdded={onAdded} />
       </DialogContent>
     </Dialog>

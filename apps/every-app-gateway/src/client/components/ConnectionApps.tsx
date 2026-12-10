@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { XIcon as X } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { Button } from "@/client/components/ui/button";
 

@@ -2,7 +2,13 @@ import { Component, useMemo, useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { flexRender, type ColumnDef } from "@tanstack/react-table";
-import { KeyRound, Plus, Trash2, Unplug } from "lucide-react";
+import {
+  KeyIcon as KeyRound,
+  PlugsConnectedIcon as Unplug,
+  PlusIcon as Plus,
+  TrashIcon as Trash2,
+  CopyIcon,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { ConnectionVia } from "@every-app/sdk/internal";
 import { AddOAuthProviderDialog } from "@/client/components/admin/AddOAuthProviderDialog";
@@ -49,6 +55,7 @@ import {
 } from "@/client/components/ui/dialog";
 import { DropdownMenuItem } from "@/client/components/ui/dropdown-menu";
 import { getRuleErrorMessage } from "@/client/errors";
+import { copyText } from "@/client/lib/clipboard";
 import { scopesText } from "@/client/lib/oauthProviders";
 import { getAiDefault } from "@/serverFunctions/ai";
 import { listAllConnections } from "@/serverFunctions/connections";
@@ -205,11 +212,14 @@ function providerState(provider: Provider): ProviderState {
     : ProviderState.NotSet;
 }
 
-/** A chip in every state, as a connection's status is, so the column reads by color. */
+/**
+ * A status dot in every state, as OpenSEO's integrations show theirs, so the
+ * column reads by color: grey for the catalog's usual Not set.
+ */
 const STATE_BADGE: Record<ProviderState, ReactNode> = {
   [ProviderState.Ready]: <Badge variant="success">Ready</Badge>,
   [ProviderState.NeedsSetup]: <Badge variant="warning">Needs setup</Badge>,
-  [ProviderState.NotSet]: <Badge variant="secondary">Not set</Badge>,
+  [ProviderState.NotSet]: <span className="o-ws-status">Not set</span>,
 };
 
 /**
@@ -266,7 +276,7 @@ function TerminalDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-lg">
+      <DialogContent showCloseButton={false} size="lg">
         <DialogHeader>
           <DialogTitle>{step.title}</DialogTitle>
           {step.description ? (
@@ -372,6 +382,18 @@ function ProviderMenu({
   const removable = provider.source === "row";
   return (
     <RowActionsMenu label={`Actions for ${provider.name}`}>
+      {/* The id the CLI and an app's config name it by. */}
+      <DropdownMenuItem
+        onClick={() =>
+          void copyText(provider.id).then(
+            () => toast.success(`Copied ${provider.id}`),
+            () => toast.error("Couldn't copy the ID"),
+          )
+        }
+      >
+        <CopyIcon />
+        Copy ID
+      </DropdownMenuItem>
       {entry ? (
         <>
           <DropdownMenuItem onClick={() => onReplaceClient(entry)}>
@@ -447,10 +469,10 @@ function TitleCell({
 }
 
 /**
- * The line under a provider's name: its id, what the CLI and an app's
- * config call it, then its kind (the default model's provider says so, and
- * so does an OAuth provider served through Composio, which has no client
- * here).
+ * The line under a provider's name: its kind, or AI default for the default
+ * model's provider, or OAuth via Composio for one served through Composio,
+ * which has no client here. Its id, what the CLI and an app's config call
+ * it, is Copy ID in the row's menu.
  */
 function ProviderSubtitle({
   provider,
@@ -461,8 +483,6 @@ function ProviderSubtitle({
 }) {
   return (
     <>
-      <span className="font-mono">{provider.id}</span>
-      {" · "}
       {isAiDefault
         ? "AI default"
         : provider.oauth?.composio
@@ -472,19 +492,30 @@ function ProviderSubtitle({
   );
 }
 
-/** Both tables' Apps column: chips, each with its remove button when `onRemove` is given. */
+/**
+ * Both tables' Apps column: chips, each with its remove button when
+ * `onRemove` is given. `lead`: on a phone's card the chips start on the
+ * name's edge, past the provider's mark (Optic's lead: icon + gap).
+ */
 function AppsCell<TApp extends { rowId: string; name: string }>({
   apps,
   onRemove,
+  lead = false,
 }: {
   apps: readonly TApp[];
   onRemove?: (app: TApp) => void;
+  lead?: boolean;
 }) {
   const inCard = useInDataTableCard();
   if (apps.length === 0) {
     return inCard ? null : <span className="text-muted-foreground">none</span>;
   }
-  return <ConnectionApps apps={apps} onRemove={onRemove} />;
+  const chips = <ConnectionApps apps={apps} onRemove={onRemove} />;
+  return lead && inCard ? (
+    <div className="pl-[calc(var(--o-lead-ic)+var(--o-lead-gap))]">{chips}</div>
+  ) : (
+    chips
+  );
 }
 
 /** The first scope and how many more, until opened. */
@@ -555,7 +586,7 @@ function providerColumns({
       enableSorting: false,
       meta: { cellClassName: "max-w-[280px]", card: CardSlot.Footer },
       cell: ({ row: { original: provider } }) => (
-        <AppsCell apps={provider.apps} />
+        <AppsCell apps={provider.apps} lead />
       ),
     },
     {

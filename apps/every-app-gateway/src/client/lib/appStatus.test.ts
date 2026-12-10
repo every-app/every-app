@@ -220,7 +220,7 @@ describe("an MCP app", () => {
     for (const status of ["disabled", "deleted"]) {
       expect(appStatus(mcp({ status, setup: UNREADY }))).toEqual({
         label: AppStatusLabel.Off,
-        variant: "secondary",
+        variant: "state",
         opens: false,
       });
       expect(appNeedsSetup(mcp({ status, setup: UNREADY }))).toBe(false);

@@ -1,11 +1,16 @@
 import { useState } from "react";
+import { byName } from "@/client/lib/naturalOrder";
 import { Link } from "@tanstack/react-router";
-import { Building2, Check, ChevronsUpDown } from "lucide-react";
+import {
+  BuildingsIcon as Building2,
+  CaretUpDownIcon as ChevronsUpDown,
+  CheckIcon as Check,
+  GearSixIcon,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { authClient } from "@/client/auth-client";
 import { useActiveOrganization } from "@/client/hooks/useActiveOrganization";
 import { useSetActiveOrganization } from "@/client/hooks/useSetActiveOrganization";
-import { Skeleton } from "@/client/components/ui/skeleton";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,16 +21,22 @@ import {
 
 /**
  * The active organization at the top of the sidebar, with a menu that
- * switches to another of the user's organizations. It is 40px tall, like the
- * page's search box beside it, and its 11px inset plus the 1px border puts
- * the name in line with the logo.
+ * switches to another of the user's organizations. OpenSEO's project
+ * switcher (`.o-switcher`): a raised face that leads the sidebar, the
+ * workspace's first letter on a tile (a workspace has no domain, so no
+ * favicon), and the name in semibold, wrapping up to three lines rather than
+ * being cut. The workspace's settings (Manage workspace) are the menu's first
+ * action, for an owner or admin.
  */
 export function OrganizationSwitcher({
   signedIn,
+  canManage,
   onCloseDrawer,
 }: {
   /** The session is confirmed, so the active organization can load. */
   signedIn: boolean;
+  /** An owner or admin: the menu offers Manage workspace. */
+  canManage: boolean;
   onCloseDrawer?: () => void;
 }) {
   const { data: organizations } = authClient.useListOrganizations();
@@ -39,14 +50,17 @@ export function OrganizationSwitcher({
   const showAllOrganizations = organizations?.length !== 1;
 
   if (isPending) {
-    // The loaded switcher's row, so nothing moves when the organization
-    // arrives.
+    // The loaded switcher's box: the tile and a name line, the height of a
+    // name on one or two lines, so those don't move the nav when the
+    // organization arrives. A three-line name still grows it, as in OpenSEO.
     return (
-      <div
-        className="flex h-10 items-center rounded-lg border border-sidebar-border/70 bg-card px-[11px]"
-        aria-busy
-      >
-        <Skeleton className="h-3.5 w-28" />
+      <div className="o-switcher" aria-busy>
+        <span className="o-ghost o-switcher-mark" />
+        <span className="o-switcher-text">
+          <span className="flex h-5 items-center">
+            <span className="o-ghost" style={{ width: 112, height: 10 }} />
+          </span>
+        </span>
       </div>
     );
   }
@@ -65,17 +79,22 @@ export function OrganizationSwitcher({
       <DropdownMenuTrigger
         aria-label="Switch organization"
         disabled={isSwitching}
-        className="flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-sidebar-border/70 bg-card px-[11px] text-left shadow-xs outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
+        className="o-switcher disabled:opacity-60"
       >
-        <span className="truncate text-sm font-medium">
-          {activeOrganization?.name ?? "Select organization"}
+        {activeOrganization ? (
+          <WorkspaceMark name={activeOrganization.name} />
+        ) : null}
+        <span className="o-switcher-text">
+          <span className="o-switcher-name">
+            {activeOrganization?.name ?? "Select organization"}
+          </span>
         </span>
-        <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
+        <ChevronsUpDown className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-(--anchor-width)">
         {organizations && organizations.length > 0 ? (
           <>
-            {organizations.map((organization) => (
+            {byName(organizations).map((organization) => (
               <DropdownMenuItem
                 key={organization.id}
                 disabled={isSwitching}
@@ -87,8 +106,18 @@ export function OrganizationSwitcher({
                 ) : null}
               </DropdownMenuItem>
             ))}
-            {showAllOrganizations ? <DropdownMenuSeparator /> : null}
+            {showAllOrganizations || canManage ? (
+              <DropdownMenuSeparator />
+            ) : null}
           </>
+        ) : null}
+        {canManage ? (
+          <DropdownMenuItem
+            render={<Link to="/admin" onClick={onCloseDrawer} />}
+          >
+            <GearSixIcon />
+            Manage workspace
+          </DropdownMenuItem>
         ) : null}
         {showAllOrganizations ? (
           <DropdownMenuItem
@@ -100,5 +129,14 @@ export function OrganizationSwitcher({
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** The workspace's first letter on the switcher's tile. */
+function WorkspaceMark({ name }: { name: string }) {
+  return (
+    <span className="o-switcher-mark" aria-hidden>
+      {Array.from(name.trim())[0] ?? ""}
+    </span>
   );
 }

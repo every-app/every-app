@@ -1,17 +1,19 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Building2, CircleAlert } from "lucide-react";
+import { BuildingsIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { authClient } from "@/client/auth-client";
 import { useActiveOrganization } from "@/client/hooks/useActiveOrganization";
 import { useSession } from "@/client/hooks/useSession";
 import { useSetActiveOrganization } from "@/client/hooks/useSetActiveOrganization";
 import { EmptyState } from "@/client/components/EmptyState";
 import { ErrorState } from "@/client/components/ErrorState";
-import { Page, PageHeader } from "@/client/components/PageHeader";
+import { Page } from "@/client/components/PageHeader";
 import {
-  SkeletonCard,
-  SkeletonPage,
-} from "@/client/components/SkeletonPresets";
+  SettingsList,
+  SettingsListSkeleton,
+  SettingsRow,
+} from "@/client/components/SettingsLayout";
+import { SkeletonPage } from "@/client/components/SkeletonPresets";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { Button } from "@/client/components/ui/button";
 
@@ -62,18 +64,16 @@ function OrganizationsPage() {
   }
 
   return (
-    <Page>
-      <PageHeader title="Organizations" />
-
+    <Page title="Organizations">
       {error ? (
         <Alert variant="destructive">
-          <CircleAlert />
+          <WarningCircleIcon />
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
 
       {isListPending && !organizations ? (
-        <SkeletonCard />
+        <SettingsListSkeleton rows={2} />
       ) : listError ? (
         <ErrorState
           message="Couldn't load your organizations."
@@ -82,48 +82,41 @@ function OrganizationsPage() {
         />
       ) : !hasOrganizations ? (
         <EmptyState
-          icon={Building2}
+          icon={BuildingsIcon}
           title="No organizations yet"
           description="Ask an admin to invite you."
         />
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+        <SettingsList label="Your organizations">
           {organizations?.map((organization) => {
             const isActive = activeOrganization?.id === organization.id;
             return (
-              <li
+              <SettingsRow
                 key={organization.id}
-                className="flex items-center justify-between gap-3 p-3"
-              >
-                <span className="flex min-w-0 items-center gap-3">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-border bg-card text-muted-foreground shadow-sm">
-                    <Building2 className="size-4" />
-                  </span>
-                  <span className="truncate font-medium">
-                    {organization.name}
-                  </span>
-                </span>
-                {/* The usual state is plain text; the chips are for exceptions. */}
-                {isActive ? (
-                  <span className="text-sm text-muted-foreground">Current</span>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Switch to ${organization.name}`}
-                    pending={switchingId === organization.id}
-                    disabled={switchingId !== null}
-                    onClick={() =>
-                      void handleSetActiveOrganization(organization.id)
-                    }
-                  >
-                    Switch
-                  </Button>
-                )}
-              </li>
+                name={organization.name}
+                // The usual state is plain text; the chips are for exceptions.
+                action={
+                  isActive ? (
+                    <span className="text-(--o-ink-2)">Current</span>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Switch to ${organization.name}`}
+                      pending={switchingId === organization.id}
+                      disabled={switchingId !== null}
+                      onClick={() =>
+                        void handleSetActiveOrganization(organization.id)
+                      }
+                    >
+                      Switch
+                    </Button>
+                  )
+                }
+              />
             );
           })}
-        </ul>
+        </SettingsList>
       )}
     </Page>
   );

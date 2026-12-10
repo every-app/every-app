@@ -1,9 +1,11 @@
-import { ArrowUpRight, Pin, PinOff } from "lucide-react";
+import { PushPinIcon, PushPinSlashIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { AppIcon } from "@/client/components/AppIcon";
+import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import { Badge } from "@/client/components/ui/badge";
-import { Button, buttonVariants } from "@/client/components/ui/button";
+import { Button } from "@/client/components/ui/button";
 import { Card } from "@/client/components/ui/card";
+import { DropdownMenuItem } from "@/client/components/ui/dropdown-menu";
 import { Skeleton } from "@/client/components/ui/skeleton";
 import {
   Tooltip,
@@ -21,22 +23,22 @@ import type { UserAccessApp } from "@/types/app";
 
 /**
  * Every card in a layout is the same height: the name is one line, the
- * description at most two (one on a phone's row), and a status sits beside
- * the name rather than adding a row.
+ * description at most two (one on a phone's row and in the list), and a
+ * status sits beside the name rather than adding a row. A grid card is the
+ * icon beside the name and two description lines, so a two-line
+ * description ends it: 20 + 24 + 4 + 39 + 20.
  */
 function cardHeightClass(list: boolean) {
-  return cn("h-16 md:h-42", list && "md:h-13");
+  return cn("h-16 md:h-27", list && "md:h-13");
 }
 
 /**
- * Under `md` the cards are rows of one grouped list (the `ul` draws the
- * surface), so a card drops its own frame there.
+ * The `ul` of app cards. Under `md`, and in the list view (`o-gw-list`),
+ * the cards are rows of one grouped list: the `ul` is the panel and
+ * each card drops its own (`gateway.css`, `.o-gw-apps`), since Optic's
+ * panel can't be undone by a utility class.
  */
-const PHONE_ROW = "max-md:rounded-none max-md:border-0 max-md:shadow-none";
-
-/** The `ul` of app cards: one grouped surface under `md`, its rows divided. */
-export const APP_LIST_PHONE_SURFACE =
-  "max-md:gap-0 max-md:divide-y max-md:divide-border max-md:overflow-hidden max-md:rounded-xl max-md:border max-md:border-border max-md:bg-card max-md:shadow-xs";
+export const APP_LIST_PHONE_SURFACE = "o-gw-apps o-panel o-thick o-cast";
 
 interface AppListItemProps {
   app: UserAccessApp;
@@ -75,6 +77,11 @@ export const STALLED_CARD_SENTENCE =
  * deploying app is a link too, since a visit is what makes it live: its
  * chip says Deploying (or Deploy stalled after ten minutes) and its
  * description says the page is checking.
+ *
+ * At rest a card carries no marks: the pin shows on hover and keyboard
+ * focus, and stays, filled, while the app is pinned. A touch screen has no
+ * hover, so there the card's ⋯ menu pins, and a pinned app keeps a filled
+ * pin by its name (`.o-gw-app` in gateway.css).
  */
 export function AppListItem({
   app,
@@ -100,19 +107,27 @@ export function AppListItem({
           : null;
   const list = layout === AppLibraryLayout.List;
   const pinLabel = `${pinned ? "Unpin" : "Pin"} ${app.name}`;
-  const PinIcon = pinned ? PinOff : Pin;
   // Open the connection to the app while the pointer rests on the card
   // (lib/appLaunchPrefetch); an app that opens always has a hostname.
   const { hostname } = app;
   const warm = hostname ? () => preconnectTo(hostname) : undefined;
-  // What sits beside the name when there is no arrow: Paused on an app that
-  // is at its cap, Deploying on one still deploying, else the state of an app
-  // that doesn't open.
-  const chip =
-    paused || deploying || !routable ? (
+  // The exception a card names: Paused on an app that is at its cap,
+  // Deploying on one still deploying, else the state of an app that doesn't
+  // open. An app that opens, the usual case, has no mark. A phone's row
+  // has it beside the name; from md the name keeps its whole line, so the
+  // grid card leads its description with it and the list ends the row
+  // with it.
+  const marked = paused || deploying || !routable;
+  const chip = marked ? (
+    <Badge variant={status.variant} className="shrink-0 md:hidden!">
+      {status.label}
+    </Badge>
+  ) : null;
+  const leadChip =
+    marked && !list ? (
       <Badge
         variant={status.variant}
-        className={cn("shrink-0", list && "md:hidden")}
+        className="mr-1.5 hidden! align-baseline md:inline-flex!"
       >
         {status.label}
       </Badge>
@@ -121,21 +136,19 @@ export function AppListItem({
     <>
       <AppIcon
         app={app}
-        className={cn(
-          "row-span-2 size-10 rounded-lg md:mb-4",
-          list && "md:row-span-1 md:mb-0 md:size-8",
-        )}
+        className={cn("row-span-2 size-10 rounded-lg", list && "md:size-8")}
       />
       <div
         className={cn(
-          "min-w-0 pr-12 md:pr-8",
-          list && "md:flex md:items-baseline md:gap-3 md:pr-0 md:pb-0",
+          "min-w-0 pr-12 md:pr-0",
+          list && "md:flex md:items-baseline md:gap-3",
         )}
       >
         <div
           className={cn(
             "flex min-w-0 items-center gap-2",
-            list && "md:max-w-1/2 md:shrink-0",
+            // Clear of the grid card's pin in its top right corner.
+            list ? "md:max-w-1/2 md:shrink-0" : "md:pr-8",
           )}
         >
           <h3
@@ -146,20 +159,23 @@ export function AppListItem({
           >
             {app.name}
           </h3>
-          {chip ??
-            (!list ? (
-              <ArrowUpRight
-                className="-ml-1 hidden size-3.5 shrink-0 text-muted-foreground md:block"
-                aria-hidden
-              />
-            ) : null)}
+          {chip}
+          {pinned ? (
+            <PushPinIcon
+              weight="fill"
+              className="o-gw-pinned-mark size-3 shrink-0 text-(--o-ink-2)"
+              aria-hidden
+            />
+          ) : null}
         </div>
         <p
           className={cn(
-            "mt-0.5 line-clamp-1 text-xs leading-5 text-muted-foreground md:mt-1 md:line-clamp-2 md:leading-relaxed",
-            list && "md:mt-0 md:line-clamp-none md:truncate md:leading-5",
+            // Optic's reset takes a p's margin: the grid card's 4px needs `!`.
+            "line-clamp-1 text-xs leading-5 text-muted-foreground md:line-clamp-2 md:leading-relaxed",
+            list ? "md:line-clamp-none md:truncate md:leading-5" : "md:mt-1!",
           )}
         >
+          {leadChip}
           {sentence ?? app.description}
         </p>
       </div>
@@ -167,10 +183,11 @@ export function AppListItem({
         className={cn(
           // Centered on a phone's row by a translate, which only applies
           // there: any translate makes this the pin's containing block,
-          // and the grid card pins it to the card's own corner.
-          "absolute top-1/2 right-2 flex items-center text-xs font-medium max-md:-translate-y-1/2 md:static md:mt-auto md:w-full",
-          list &&
-            "md:mt-0 md:w-auto md:gap-2 md:self-center md:justify-end md:pt-0",
+          // and the grid card pins it to the card's own corner. The translate
+          // also makes it a stacking context, so it takes the z-index that
+          // lifts its buttons over the card's link.
+          "absolute top-1/2 right-2 z-10 flex items-center text-xs font-medium max-md:-translate-y-1/2 md:static",
+          list && "md:gap-2 md:self-center md:justify-end",
         )}
       >
         <Tooltip>
@@ -183,54 +200,60 @@ export function AppListItem({
                 aria-pressed={pinned}
                 onClick={onTogglePin}
                 className={cn(
-                  "pointer-events-auto relative z-10 size-11 text-muted-foreground md:absolute md:top-3 md:right-3 md:size-8",
-                  list && "md:static",
-                  pinned && "bg-muted text-foreground",
+                  "o-gw-pin pointer-events-auto relative z-10 text-muted-foreground",
+                  // Optic's buttons set their position; the grid's pin
+                  // takes the card's top right corner.
+                  !list && "md:absolute! md:top-3 md:right-3",
+                  pinned && "text-(--o-ink)!",
                 )}
               />
             }
           >
-            <PinIcon className="size-3.5" aria-hidden />
+            <PushPinIcon
+              weight={pinned ? "fill" : undefined}
+              className="size-3.5"
+              aria-hidden
+            />
           </TooltipTrigger>
           <TooltipContent>{pinLabel}</TooltipContent>
         </Tooltip>
-        {list ? (
-          routable && !paused ? (
-            <span
-              className={cn(
-                buttonVariants({ variant: "outline", size: "sm" }),
-                "hidden md:flex md:gap-1 md:text-xs",
-              )}
-            >
-              Open app
-              <ArrowUpRight
-                className="size-4 text-muted-foreground"
-                aria-hidden
-              />
-            </span>
-          ) : (
-            <Badge variant={status.variant} className="hidden md:inline-flex">
-              {status.label}
-            </Badge>
-          )
+        <RowActionsMenu
+          label={`Actions for ${app.name}`}
+          className={cn(
+            "o-gw-app-menu pointer-events-auto relative z-10",
+            !list && "md:absolute! md:top-3 md:right-3",
+          )}
+        >
+          <DropdownMenuItem onClick={onTogglePin}>
+            {pinned ? <PushPinSlashIcon /> : <PushPinIcon />}
+            {pinned ? "Unpin" : "Pin"}
+          </DropdownMenuItem>
+        </RowActionsMenu>
+        {list && marked ? (
+          <Badge variant={status.variant} className="hidden! md:inline-flex!">
+            {status.label}
+          </Badge>
         ) : null}
       </div>
     </>
   );
   const bodyClass = cn(
-    "grid min-h-0 flex-1 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-3 px-4 py-3 md:flex md:flex-col md:items-stretch md:rounded-xl md:p-5",
+    "grid min-h-0 flex-1 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-3 px-4 py-3 md:items-start md:rounded-xl md:p-5",
     list &&
-      "md:grid md:grid-cols-[2rem_minmax(0,1fr)_auto] md:items-center md:gap-x-3 md:px-4 md:py-2",
+      "md:grid-cols-[2rem_minmax(0,1fr)_auto] md:items-center md:px-4 md:py-2",
   );
-  const overlayClass =
-    "absolute inset-0 outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50 md:rounded-xl";
+  // A grid card's focus ring follows its corners; a list row is flush in
+  // its panel, as on a phone.
+  const overlayClass = cn(
+    "absolute inset-0 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-(--o-focus)",
+    !list && "md:rounded-xl",
+  );
 
   return (
     <li>
       <Card
         className={cn(
-          "group relative gap-0 py-0 transition-colors motion-reduce:transition-none",
-          PHONE_ROW,
+          "o-gw-app group relative gap-0 py-0 transition-colors motion-reduce:transition-none",
           cardHeightClass(list),
           routable
             ? "hover:border-foreground/25"
@@ -268,10 +291,9 @@ export function AppListItemSkeleton({ layout }: { layout: AppLibraryLayout }) {
     <li>
       <Card
         className={cn(
-          "flex-row items-center gap-3 px-4 py-3 md:flex-col md:items-stretch md:gap-4 md:p-5",
-          PHONE_ROW,
+          "flex-row items-center gap-3 px-4 py-3 md:items-start md:p-5",
           cardHeightClass(list),
-          list && "md:flex-row md:items-center md:gap-3 md:px-4 md:py-2",
+          list && "md:items-center md:px-4 md:py-2",
         )}
       >
         <Skeleton
@@ -279,16 +301,14 @@ export function AppListItemSkeleton({ layout }: { layout: AppLibraryLayout }) {
         />
         <div
           className={cn(
-            "flex-1 space-y-2 md:space-y-3",
-            list && "md:flex md:min-w-0 md:items-center md:gap-3 md:space-y-0",
+            "flex-1 space-y-2 md:pt-1",
+            list &&
+              "md:flex md:min-w-0 md:items-center md:gap-3 md:space-y-0 md:pt-0",
           )}
         >
           <Skeleton className="h-4 w-28" />
           <Skeleton className="h-3 w-3/4" />
         </div>
-        <Skeleton
-          className={cn("hidden h-3 w-16 md:block", list && "md:ml-auto")}
-        />
       </Card>
     </li>
   );

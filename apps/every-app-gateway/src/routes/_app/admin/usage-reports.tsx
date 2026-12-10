@@ -8,6 +8,7 @@ import {
 } from "@/client/components/SettingsLayout";
 import { Badge } from "@/client/components/ui/badge";
 import { Button } from "@/client/components/ui/button";
+import { Skeleton } from "@/client/components/ui/skeleton";
 import {
   useSetUsageReports,
   useUsageReports,
@@ -55,7 +56,39 @@ function UsageReportsTab() {
       />
     );
   }
-  if (!status) return null;
+  const hint = (
+    <>
+      Once a day this Gateway sends Every App a few rounded counts, so we know
+      how many Gateways are running and how much they are used. Never your
+      domain, names, emails or anything inside an app.{" "}
+      <a
+        href={USAGE_REPORT_DOCS_URL}
+        target="_blank"
+        rel="noreferrer"
+        className="underline"
+      >
+        What it sends
+      </a>
+    </>
+  );
+  // Counting the next report can take a moment: the section holds its
+  // place meanwhile.
+  if (!status) {
+    return (
+      <SettingsTab>
+        <SettingsSection
+          title="Usage reports"
+          hint={hint}
+          action={
+            <Skeleton className="h-(--o-h-md) w-21 rounded-(--o-r-ctl)" />
+          }
+          padded
+        >
+          <Skeleton className="my-1 h-4 w-80 max-w-full" />
+        </SettingsSection>
+      </SettingsTab>
+    );
+  }
   const on = status.usageReports === "on";
   // On a build from source the switch still records the choice.
   const chosenOn = on || status.reason === "unpublished";
@@ -66,26 +99,14 @@ function UsageReportsTab() {
         title={
           <span className="flex items-center gap-2">
             Usage reports
-            <Badge variant={on ? "success" : "outline"}>
-              {on ? "On" : "Off"}
-            </Badge>
+            {on ? (
+              <Badge variant="success">On</Badge>
+            ) : (
+              <span className="o-ws-status">Off</span>
+            )}
           </span>
         }
-        hint={
-          <>
-            Once a day this Gateway sends Every App a few rounded counts, so we
-            know how many Gateways are running and how much they are used. Never
-            your domain, names, emails or anything inside an app.{" "}
-            <a
-              href={USAGE_REPORT_DOCS_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="underline"
-            >
-              What it sends
-            </a>
-          </>
-        }
+        hint={hint}
         action={
           status.canChange ? (
             <Button
@@ -97,15 +118,15 @@ function UsageReportsTab() {
             </Button>
           ) : null
         }
+        padded
       >
-        <p className="text-sm text-muted-foreground">
-          {usageReportsLine(status)}
-        </p>
+        <p className="text-(--o-ink-2)">{usageReportsLine(status)}</p>
       </SettingsSection>
 
       {status.nextReport ? (
         <SettingsSection
           level={3}
+          padded
           title="The next report"
           hint={`Exactly what will be sent to ${new URL(status.endpoint).host}, and all of it. Counts are rounded down: 37 is sent as 30.`}
         >
@@ -114,7 +135,7 @@ function UsageReportsTab() {
       ) : null}
 
       {status.lastReport ? (
-        <SettingsSection level={3} title="The last report sent">
+        <SettingsSection level={3} padded title="The last report sent">
           <CodeBlock code={JSON.stringify(status.lastReport, null, 2)} />
         </SettingsSection>
       ) : null}

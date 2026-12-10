@@ -1,7 +1,7 @@
 import { Link, rootRouteId, useMatch, useRouter } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { getErrorCode, getServerErrorMessage } from "@/client/errors";
-import { ErrorState } from "@/client/components/ErrorState";
+import { WarningCircleIcon } from "@phosphor-icons/react";
 import { StatusScreen } from "@/client/components/StatusScreen";
 import { Button } from "@/client/components/ui/button";
 
@@ -18,44 +18,47 @@ export function DefaultCatchBoundary({ error }: ErrorComponentProps) {
   const code = getErrorCode(error);
   const message = getServerErrorMessage(error, "Please try again.");
 
+  const back = isRoot ? (
+    <Button nativeButton={false} render={<Link to="/" />} variant="outline">
+      Go home
+    </Button>
+  ) : (
+    <Button
+      nativeButton={false}
+      variant="outline"
+      render={
+        <Link
+          to="/"
+          onClick={(e) => {
+            e.preventDefault();
+            window.history.back();
+          }}
+        />
+      }
+    >
+      Go back
+    </Button>
+  );
+
   return (
-    <StatusScreen>
-      <ErrorState
-        variant="page"
-        title="Something went wrong"
-        message={message}
-        detail={code}
-        onRetry={() => {
-          void router.invalidate();
-        }}
-        action={
-          isRoot ? (
-            <Button
-              nativeButton={false}
-              render={<Link to="/" />}
-              variant="outline"
-            >
-              Go home
-            </Button>
-          ) : (
-            <Button
-              nativeButton={false}
-              variant="outline"
-              render={
-                <Link
-                  to="/"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    window.history.back();
-                  }}
-                />
-              }
-            >
-              Go back
-            </Button>
-          )
-        }
-      />
+    <StatusScreen
+      title={
+        <>
+          <WarningCircleIcon aria-hidden />
+          Something went wrong
+        </>
+      }
+      actions={
+        <>
+          <Button onClick={() => void router.invalidate()}>Try again</Button>
+          {back}
+        </>
+      }
+    >
+      <div role="alert">
+        <p>{message}</p>
+        {code ? <p className="mt-2 font-mono text-xs">{code}</p> : null}
+      </div>
     </StatusScreen>
   );
 }

@@ -86,7 +86,7 @@ export function appStatus(
     if (app.status !== "active") {
       return {
         label: AppStatusLabel.Off,
-        variant: "secondary",
+        variant: "state",
         opens: false,
       };
     }
@@ -102,7 +102,7 @@ export function appStatus(
   if (!app.hostname || app.status === "pending") {
     return {
       label: AppStatusLabel.NeedsDeploy,
-      variant: "outline",
+      variant: "state",
       opens: false,
     };
   }
@@ -136,11 +136,11 @@ export function appStatus(
     case "disabled":
       return {
         label: AppStatusLabel.Disabled,
-        variant: "secondary",
+        variant: "state",
         opens: false,
       };
     default:
-      return { label: app.status, variant: "outline", opens: false };
+      return { label: app.status, variant: "state", opens: false };
   }
 }
 

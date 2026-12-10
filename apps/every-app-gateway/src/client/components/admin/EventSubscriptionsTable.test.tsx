@@ -203,13 +203,12 @@ describe("the subscriptions table", () => {
     expect(actions.onToggle).toHaveBeenCalledWith(slack, false);
   });
 
-  it("explains events to an empty workspace, with the docs", () => {
+  it("tells an empty workspace in one line, with the add button and the docs", () => {
     render([], <button type="button">Add subscription</button>);
     const text = container.textContent ?? "";
     expect(text).toContain("No event subscriptions yet");
-    expect(text).toContain("Slack");
-    expect(text).toContain("Zapier or n8n");
-    expect(text).toContain("Your own agent");
+    // Ben's call on #1093: one short line, no list of destinations.
+    expect(text).not.toContain("Zapier or n8n");
     expect(
       container.querySelector('a[href="https://everyapp.com/docs/events"]'),
     ).not.toBeNull();

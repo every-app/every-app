@@ -1,5 +1,5 @@
 import { useRef, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { CaretDownIcon as ChevronDown } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useScrollOverflow } from "@/client/hooks/useScrollOverflow";
 

@@ -25,7 +25,11 @@ import { refetchAppLists } from "@/client/tanstack-db";
 import { isAppInstallUrl, OSS_NEW_RELEASE_URL } from "@/schemas/app-install";
 import { revalidateLogic } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CircleAlert, CircleCheck, ExternalLink } from "lucide-react";
+import {
+  ArrowSquareOutIcon as ExternalLink,
+  CheckCircleIcon as CircleCheck,
+  WarningCircleIcon as CircleAlert,
+} from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 

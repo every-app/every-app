@@ -1,4 +1,9 @@
-import { Cloud, KeyRound, LogIn, ShieldCheck } from "lucide-react";
+import {
+  CloudIcon as Cloud,
+  KeyIcon as KeyRound,
+  ShieldCheckIcon as ShieldCheck,
+  SignInIcon as LogIn,
+} from "@phosphor-icons/react";
 import { ACCESS_PROVIDER_ID } from "@/client/sign-in-methods";
 
 /**

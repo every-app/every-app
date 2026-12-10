@@ -1,6 +1,10 @@
 import { useState, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Minus, Plus, Search } from "lucide-react";
+import {
+  MagnifyingGlassIcon as Search,
+  MinusIcon as Minus,
+  PlusIcon as Plus,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { ErrorState } from "@/client/components/ErrorState";
@@ -244,7 +248,7 @@ export function ManageAppAccessModal({
         if (!open && !isSaving) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-lg">
+      <DialogContent showCloseButton={false} size="lg">
         <DialogHeader>
           <DialogTitle>Manage access to {app.name}</DialogTitle>
           {/* The dialog's description, so it is read on open. */}

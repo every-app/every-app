@@ -40,7 +40,7 @@ export function CountCell({
       aria-haspopup="dialog"
       onClick={onClick}
       className={cn(
-        "relative -mx-1 rounded-sm px-1 text-muted-foreground tabular-nums underline-offset-4 outline-none transition-colors hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-3",
+        "relative -mx-1 rounded-sm px-1 text-muted-foreground tabular-nums underline-offset-4 outline-none transition-colors hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-(--o-focus) max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-3",
         className,
       )}
     >

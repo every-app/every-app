@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { revalidateLogic } from "@tanstack/react-form";
-import { CircleAlert } from "lucide-react";
+import { WarningCircleIcon as CircleAlert } from "@phosphor-icons/react";
 import { z } from "zod";
 import { inviteMember } from "@/serverFunctions/admin";
 import { getServerErrorMessage } from "@/client/errors";
@@ -88,7 +88,6 @@ export function InviteUserModal({
       <DialogContent
         showCloseButton={false}
         // A minmax(0, 1fr) track, so a long invite link scrolls in its box.
-        className="grid-cols-1 sm:max-w-md"
       >
         {unsent ? (
           <LinkRevealContent

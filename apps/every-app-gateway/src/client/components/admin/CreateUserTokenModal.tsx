@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
+import { byName } from "@/client/lib/naturalOrder";
 import { revalidateLogic } from "@tanstack/react-form";
-import { CircleAlert } from "lucide-react";
+import { WarningCircleIcon as CircleAlert } from "@phosphor-icons/react";
 import { z } from "zod";
 import { useAppForm } from "@/client/components/form/useAppForm";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
@@ -81,9 +82,10 @@ export function CreateUserTokenModal({
 }: CreateUserTokenModalProps) {
   const appItems = useMemo(
     () =>
-      [...apps]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((app) => ({ value: app.id, label: `${app.name} (${app.appId})` })),
+      byName(apps).map((app) => ({
+        value: app.id,
+        label: `${app.name} (${app.appId})`,
+      })),
     [apps],
   );
   const accessItems = allowDeployKeys
@@ -124,7 +126,7 @@ export function CreateUserTokenModal({
         if (!open && !form.state.isSubmitting) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-md">
+      <DialogContent showCloseButton={false}>
         <form.AppForm>
           <form.Form className="flex flex-col gap-4">
             <DialogHeader>

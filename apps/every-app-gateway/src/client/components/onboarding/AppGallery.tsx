@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
-import { Monitor, Sparkles } from "lucide-react";
+import {
+  MonitorIcon as Monitor,
+  SparkleIcon as Sparkles,
+} from "@phosphor-icons/react";
 import { cn } from "cn";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { Card } from "@/client/components/ui/card";
@@ -19,19 +22,26 @@ interface AppGalleryProps {
 
 /**
  * The home while the workspace has no apps, for whoever can install one:
- * the four apps as cards, the same shape as the app cards that replace
- * them, and a fifth card for an app of their own. Each card opens a dialog;
- * nothing here installs anything.
+ * a section head that says what picking a card does, the four apps as
+ * cards, the same shape as the app cards that replace them, and a fifth
+ * card for an app of their own. Each card opens a dialog; nothing here
+ * installs anything. Manage apps stays in the page head, where it is once
+ * apps exist.
  */
 export function AppGallery({ onPickApp, onBuild }: AppGalleryProps) {
   return (
-    <section aria-labelledby="app-gallery-heading" className="space-y-4">
-      <h2
-        id="app-gallery-heading"
-        className="text-sm font-medium text-muted-foreground"
-      >
-        {FIRST_SCREEN.gallery.heading}
-      </h2>
+    <section
+      aria-labelledby="app-gallery-heading"
+      className="flex flex-col gap-4"
+    >
+      <div>
+        <h2 id="app-gallery-heading" className="o-panel-title">
+          {FIRST_SCREEN.gallery.heading}
+        </h2>
+        <p className="mt-0.5! text-sm leading-5 text-(--o-ink-2)">
+          {FIRST_SCREEN.gallery.line}
+        </p>
+      </div>
       <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {FEATURED_APPS.map((app) => (
           <GalleryCard
@@ -80,17 +90,17 @@ function GalleryCard({
     <li>
       <Card
         className={cn(
-          "group relative h-32 gap-0 py-0 transition-colors hover:border-foreground/25 motion-reduce:transition-none md:h-42",
+          "group relative gap-0 py-0 transition-colors hover:border-foreground/25 motion-reduce:transition-none md:h-27",
           dashed && "border-dashed bg-card/60 shadow-none",
         )}
       >
-        <div className="pointer-events-none grid min-h-0 flex-1 grid-cols-[3rem_minmax(0,1fr)] items-center gap-x-4 rounded-xl p-5 md:flex md:flex-col md:items-stretch">
+        <div className="pointer-events-none grid min-h-0 flex-1 grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-3 rounded-xl px-4 py-3 md:items-start md:p-5">
           {icon}
           <div className="min-w-0">
             <h3 className="truncate text-sm font-semibold tracking-tight md:text-base">
               {title}
             </h3>
-            <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+            <p className="mt-0.5! line-clamp-2 text-xs leading-5 text-muted-foreground md:mt-1! md:leading-relaxed">
               {line}
             </p>
           </div>
@@ -100,7 +110,7 @@ function GalleryCard({
           aria-label={label}
           aria-haspopup="dialog"
           onClick={onClick}
-          className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+          className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-(--o-focus)"
         />
       </Card>
     </li>
@@ -119,7 +129,7 @@ export function PhoneNotice() {
   );
 }
 
-/** The tile an app's launcher icon sits in, the launcher's size on every breakpoint. */
+/** The tile an app's launcher icon sits in, the launcher's size (AppIcon on a home card). */
 export function GalleryIconTile({
   className,
   children,
@@ -131,7 +141,7 @@ export function GalleryIconTile({
     <span
       aria-hidden
       className={cn(
-        "flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-foreground/5 md:mb-4 md:size-10 md:rounded-lg",
+        "flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-foreground/5",
         className,
       )}
     >

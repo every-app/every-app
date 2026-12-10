@@ -1,7 +1,11 @@
+import { cn } from "cn";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
-import { Activity, RefreshCw } from "lucide-react";
+import {
+  ArrowClockwiseIcon as RefreshCw,
+  PulseIcon as Activity,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { EmptyState } from "@/client/components/EmptyState";
@@ -22,6 +26,7 @@ import { SetAiDefaultModal } from "@/client/components/admin/SetAiDefaultModal";
 import { SetDefaultCapModal } from "@/client/components/admin/SetDefaultCapModal";
 import { SetMonthlyCapModal } from "@/client/components/admin/SetMonthlyCapModal";
 import { Button } from "@/client/components/ui/button";
+import { Skeleton } from "@/client/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -80,6 +85,8 @@ function UsagePage() {
     summary.byTarget.length === 0 &&
     summary.byApp.every((row) => row.calls === 0 && row.toolCalls === 0);
   const isEmpty = nothingCounted && summary.byApp.length === 0;
+  // Shown while the month loads too, so the tables under it stay put.
+  const showCap = !isEmpty && !usageQuery.isError;
 
   const refresh = async () => {
     const result = await usageQuery.refetch();
@@ -136,7 +143,14 @@ function UsagePage() {
           </>
         }
       >
-        <div className="grid gap-4 md:grid-cols-2">
+        {/* Two cells side by side; with no apps yet the cap has nothing to
+            cap, and the AI default takes the row. */}
+        <div
+          className={cn(
+            "grid divide-(--o-line) max-md:divide-y",
+            showCap && "md:grid-cols-2 md:divide-x",
+          )}
+        >
           {aiDefaultQuery.isError ? (
             <ErrorState
               message="Couldn't load the AI default."
@@ -149,25 +163,31 @@ function UsagePage() {
               onChange={() => setEditingAiDefault(true)}
             />
           )}
-          {summary && !isEmpty && !usageQuery.isError ? (
+          {showCap ? (
             <SettingsSummary
               label="Default monthly cap"
               value={
-                defaultCostCap !== null ? (
+                summary === undefined ? (
+                  <Skeleton className="my-1 h-4 w-24" />
+                ) : defaultCostCap !== null ? (
                   formatCostCap(defaultCostCap)
                 ) : (
                   <span className="text-muted-foreground">Unlimited</span>
                 )
               }
               action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label={`${hasDefault ? "Edit" : "Set"} the default monthly cap`}
-                  onClick={() => setEditingDefault(true)}
-                >
-                  {hasDefault ? "Edit" : "Set default"}
-                </Button>
+                summary === undefined ? (
+                  <Skeleton className="h-(--o-h-sm) w-24 rounded-(--o-r-ctl)" />
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={`${hasDefault ? "Edit" : "Set"} the default monthly cap`}
+                    onClick={() => setEditingDefault(true)}
+                  >
+                    {hasDefault ? "Edit" : "Set default"}
+                  </Button>
+                )
               }
             />
           ) : null}

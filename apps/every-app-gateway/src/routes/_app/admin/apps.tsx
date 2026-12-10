@@ -1,7 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { byName } from "@/client/lib/naturalOrder";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMemo, useState } from "react";
-import { Download, Plus } from "lucide-react";
+import {
+  DownloadSimpleIcon as Download,
+  PlusIcon as Plus,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 import {
   adminAppsCollection,
@@ -80,8 +84,15 @@ function AppsPage() {
   } = useLiveQuery((q) => q.from({ app: adminAppsCollection }));
   // A failed fetch leaves the collection "ready" and empty: ask the query.
   const isError = isCollectionError || useQueryFailed(["admin", "apps"]);
-  const pageApps = useMemo(() => apps.filter((app) => !isMcpApp(app)), [apps]);
-  const mcpApps = useMemo(() => apps.filter((app) => isMcpApp(app)), [apps]);
+  // In name order, numbers by value ("Tool 2" before "Tool 10").
+  const pageApps = useMemo(
+    () => byName(apps.filter((app) => !isMcpApp(app))),
+    [apps],
+  );
+  const mcpApps = useMemo(
+    () => byName(apps.filter((app) => isMcpApp(app))),
+    [apps],
+  );
   // The setup dialog's app, read from the live list: it closes by itself
   // once the app is ready. `openSetup` is stable, like the setters.
   const {
@@ -125,6 +136,20 @@ function AppsPage() {
       .finally(() => setRemoving(false));
   };
 
+  // An error replaces the empty state, so the head keeps the button then.
+  const hasApps = isLoading || isError || pageApps.length > 0;
+  // One primary action on the page: this one, unless Install is.
+  const addAppButton = (
+    <Button
+      variant={canInstall ? "outline" : "default"}
+      aria-haspopup="dialog"
+      onClick={() => setAddingApp(true)}
+    >
+      <Plus data-icon="inline-start" />
+      {FIRST_SCREEN.addApp.button}
+    </Button>
+  );
+
   return (
     <SettingsTab>
       <SettingsSection
@@ -137,15 +162,8 @@ function AppsPage() {
                 Install app
               </Button>
             ) : null}
-            {/* One primary action on the page: this one, unless Install is. */}
-            <Button
-              variant={canInstall ? "outline" : "default"}
-              aria-haspopup="dialog"
-              onClick={() => setAddingApp(true)}
-            >
-              <Plus data-icon="inline-start" />
-              {FIRST_SCREEN.addApp.button}
-            </Button>
+            {/* With no apps yet the empty state carries it instead. */}
+            {hasApps ? addAppButton : null}
           </>
         }
       >
@@ -164,7 +182,7 @@ function AppsPage() {
           onManageAccess={setAccessApp}
           onEdit={setEditingApp}
           onDelete={setDeletingApp}
-          onAddApp={() => setAddingApp(true)}
+          addAction={addAppButton}
           isAdmin={isAdmin}
         />
       </SettingsSection>

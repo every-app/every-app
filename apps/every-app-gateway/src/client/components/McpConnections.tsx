@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { BadgeCheck, TriangleAlert } from "lucide-react";
+import {
+  SealCheckIcon as BadgeCheck,
+  WarningIcon as TriangleAlert,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import {

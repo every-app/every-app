@@ -162,7 +162,7 @@ const ROW_HEIGHT = "h-13";
 
 /** The highlight of a clickable row whose details are open. */
 const CLICKABLE_ROW =
-  "cursor-pointer data-active:bg-primary/5 data-active:shadow-[inset_2px_0_0_var(--color-primary)]";
+  "cursor-pointer data-active:bg-(--o-checked) data-active:shadow-[inset_2px_0_0_var(--o-accent)]";
 
 /** The label a card gives a cell: a string header, else `meta.label`. */
 function cardLabel<TData>(column: Column<TData, unknown>): string | undefined {
@@ -217,7 +217,7 @@ function DataTableCard<TData>({
     <div
       data-slot="data-table-card"
       data-active={active ? "" : undefined}
-      className={cn("px-4 py-3", onClick ? CLICKABLE_ROW : undefined)}
+      className={cn("px-(--o-pad) py-3", onClick ? CLICKABLE_ROW : undefined)}
       onClick={onClick}
     >
       <div className="flex items-start gap-3">
@@ -411,10 +411,14 @@ export function DataTable<TData>({
   return (
     <TableCard>
       {toolbar}
-      {error ? <div className="p-4">{error}</div> : null}
+      {error ? <div className="p-(--o-pad)">{error}</div> : null}
       <Table containerClassName={cn("hidden md:block", scrollClassName)}>
         <TableHeader
-          className={scrollClassName ? "sticky top-0 z-10 bg-card" : undefined}
+          className={
+            scrollClassName
+              ? "sticky top-0 z-10 bg-(--o-float-face)"
+              : undefined
+          }
         >
           {table.getHeaderGroups().map((headerGroup) => (
             <TableRow key={headerGroup.id}>
@@ -482,14 +486,18 @@ export function DataTable<TData>({
       <div
         data-slot="data-table-cards"
         className={cn(
-          "divide-y divide-border text-sm md:hidden",
+          "divide-y divide-(--o-line) md:hidden",
           scrollClassName ? cn("overflow-y-auto", scrollClassName) : undefined,
         )}
       >
         <InCardContext.Provider value>
           {isLoading
             ? Array.from({ length: SKELETON_ROWS }, (_, index) => (
-                <div key={index} aria-hidden className="space-y-2 px-4 py-3">
+                <div
+                  key={index}
+                  aria-hidden
+                  className="space-y-2 px-(--o-pad) py-3"
+                >
                   <Skeleton className="h-4 w-1/2" />
                   <Skeleton className="h-3 w-2/3" />
                 </div>

@@ -3,21 +3,22 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
 const alertVariants = cva(
-  "group/alert relative grid w-full gap-0.5 rounded-lg border border-border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
+  // Optic's note (`.o-ws-note`): a tinted strip, a 16px icon on the first
+  // line, the text in the interface's 13px.
+  "group/alert relative grid w-full gap-0.5 rounded-(--o-r-ctl) py-[9px] pr-2.5 pl-3 text-left text-(length:--o-t-sm) leading-5 text-(--o-ink) has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2.5 *:[svg]:row-span-2 *:[svg]:mt-0.5 *:[svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-card text-card-foreground",
-        info: "border-info/30 bg-info/10 *:[svg]:text-info",
-        success: "border-success/30 bg-success/10 *:[svg]:text-success",
-        warning:
-          "border-warning/40 bg-warning/15 *:[svg]:text-warning-foreground dark:*:[svg]:text-warning",
-        destructive:
-          "border-destructive/30 bg-destructive/10 *:data-[slot=alert-title]:text-destructive *:[svg]:text-destructive",
+        default: "bg-(--o-fill) *:[svg]:text-(--o-ink-3)",
+        info: "bg-(--o-info-tint) *:[svg]:text-(--o-info)",
+        success:
+          "bg-[light-dark(rgba(46,154,94,0.09),rgba(76,196,137,0.11))] *:[svg]:text-(--o-good)",
+        warning: "bg-(--o-warn-tint) *:[svg]:text-(--o-warn)",
+        destructive: "bg-(--o-bad-tint) *:[svg]:text-(--o-bad)",
       },
       /** A full-width strip with no side borders, for notices above the page content. */
       banner: {
-        true: "rounded-none border-x-0 border-t-0 px-4 py-3.5 md:px-6",
+        true: "rounded-none px-4 py-3 md:px-6",
       },
     },
     defaultVariants: {
@@ -47,7 +48,7 @@ function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="alert-title"
       className={cn(
-        "font-medium group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground",
+        "font-medium group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:decoration-(--o-line-2) [&_a]:underline-offset-3",
         className,
       )}
       {...props}
@@ -63,7 +64,7 @@ function AlertDescription({
     <div
       data-slot="alert-description"
       className={cn(
-        "text-sm text-balance text-muted-foreground md:text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4",
+        "text-(--o-ink-2) text-pretty [&_a]:font-medium [&_a]:text-(--o-ink) [&_a]:underline [&_a]:decoration-(--o-line-2) [&_a]:underline-offset-3 [&_p:not(:last-child)]:mb-2",
         className,
       )}
       {...props}

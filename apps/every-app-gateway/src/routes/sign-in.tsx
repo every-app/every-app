@@ -1,7 +1,10 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
-import { CircleAlert, Info } from "lucide-react";
+import {
+  InfoIcon as Info,
+  WarningCircleIcon as CircleAlert,
+} from "@phosphor-icons/react";
 import { authClient, isCpuTimeoutError } from "@/client/auth-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { refetchCollectionsAfterAuth } from "@/client/tanstack-db";

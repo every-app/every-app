@@ -6,17 +6,19 @@ interface CodeBlockProps {
   successMessage?: string;
 }
 
-/** A monospace block for a command, token or link, with a copy button. */
+/**
+ * A command, token or link to copy: Optic's mono well (`o-ws-cmd`) with the
+ * copy button on its centre line.
+ */
 export function CodeBlock({
   code,
   successMessage = "Copied to clipboard",
 }: CodeBlockProps) {
   return (
-    <div className="relative min-w-0">
+    <div className="o-ws-cmd">
       {/* A command wraps at its spaces; only a lone over-long token (a link,
-          a token) breaks inside, so no text runs under the copy button and a
-          setting name is never split across lines. */}
-      <pre className="rounded-lg border border-border bg-muted px-3 py-2.5 pr-11 font-mono text-xs leading-relaxed wrap-anywhere whitespace-pre-wrap">
+          a token) breaks inside, and a setting name is never split. */}
+      <pre className="o-gw-wrap">
         <code>{code}</code>
       </pre>
       <CopyButton
@@ -24,8 +26,7 @@ export function CodeBlock({
         successMessage={successMessage}
         label="Copy to clipboard"
         variant="ghost"
-        size="icon-xs"
-        className="absolute top-2 right-2"
+        size="icon-sm"
       />
     </div>
   );

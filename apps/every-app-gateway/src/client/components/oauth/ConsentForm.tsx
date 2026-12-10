@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { ShieldAlert } from "lucide-react";
+import { ShieldWarningIcon as ShieldAlert } from "@phosphor-icons/react";
 import {
   CONSENT_FIELDS,
   type ConsentDecision,

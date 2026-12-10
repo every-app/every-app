@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { List, Plus } from "lucide-react";
+import { ListIcon as List, PlusIcon as Plus } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import {
   AddEventSubscriptionDialog,

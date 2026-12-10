@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Minus, Plus, Search } from "lucide-react";
+import {
+  MagnifyingGlassIcon as Search,
+  MinusIcon as Minus,
+  PlusIcon as Plus,
+} from "@phosphor-icons/react";
 import { cn } from "cn";
 import { ErrorState } from "@/client/components/ErrorState";
 import { ScrollBox } from "@/client/components/ScrollBox";
@@ -129,7 +133,7 @@ export function ChecklistDialog({
         if (!open && !isSaving) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-lg">
+      <DialogContent showCloseButton={false} size="lg">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
