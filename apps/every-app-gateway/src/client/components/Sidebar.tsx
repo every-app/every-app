@@ -9,6 +9,7 @@ import {
   PlugsConnectedIcon,
   SquaresFourIcon,
   UserIcon,
+  XIcon,
 } from "@phosphor-icons/react";
 import { authClient } from "@/client/auth-client";
 import { signOutAndForget } from "@/client/sign-out";
@@ -28,6 +29,8 @@ import { NavLink } from "@/client/components/NavLink";
 import { BuildStamp } from "@/client/components/BuildStamp";
 import { OrganizationSwitcher } from "@/client/components/OrganizationSwitcher";
 import { ThemePreferenceRadio } from "@/client/components/ThemePreferenceMenuItems";
+import { Button } from "@/client/components/ui/button";
+import { SheetClose } from "@/client/components/ui/sheet";
 import {
   Sidebar as UiSidebar,
   SidebarContent,
@@ -103,7 +106,7 @@ function SidebarNavLink({
 
 export function Sidebar() {
   const { data: session } = useSession();
-  const { setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
   const signedIn = Boolean(session?.user);
   const { apps, pinnedApps, isLoading, isError } = useAppLibrary();
   // Same check as the admin layout's gate.
@@ -116,10 +119,27 @@ export function Sidebar() {
         keeps the header clear of the status bar in the installed app, where
         the page runs under it. */}
       <SidebarHeader className="gap-0 px-2 pb-1 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)]">
-        <BrandLink
-          onClick={() => setOpenMobile(false)}
-          className="o-brand o-brand-sm px-2 pb-3 pt-0.5"
-        />
+        {isMobile ? (
+          <div className="flex items-center justify-between pb-3 pt-0.5">
+            <BrandLink
+              onClick={() => setOpenMobile(false)}
+              className="o-brand o-brand-sm px-2"
+            />
+            <SheetClose
+              render={
+                <Button variant="ghost" size="icon-sm" className="-my-3" />
+              }
+            >
+              <XIcon />
+              <span className="sr-only">Close</span>
+            </SheetClose>
+          </div>
+        ) : (
+          <BrandLink
+            onClick={() => setOpenMobile(false)}
+            className="o-brand o-brand-sm px-2 pb-3 pt-0.5"
+          />
+        )}
         <OrganizationSwitcher
           signedIn={signedIn}
           canManage={canManageOrganizationApps}
@@ -279,6 +299,7 @@ function AccountFooter({ canManageApps }: { canManageApps: boolean }) {
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger
+                data-slot="sidebar-menu-button"
                 render={
                   <SidebarMenuButton
                     className={navButtonClass}

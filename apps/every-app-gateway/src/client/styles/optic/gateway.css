@@ -37,9 +37,8 @@
   color: var(--o-ink-3);
   line-height: 16px;
 }
-/* On a touch screen a row is a 40px tap (Gateway #1148): the nav rows, the
-   account row (a menu's trigger, so its slot is the menu's), menu rows and a
-   sheet's close button. */
+/* On a touch screen a row is a 40px tap (Gateway #1148): sidebar rows, menu
+   rows and a sheet's close button. */
 @media (pointer: coarse) {
   :root[data-finish="optic"]
     :is([data-slot="sidebar-menu-button"], [data-sidebar="menu-button"]) {
