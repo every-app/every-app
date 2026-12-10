@@ -71,7 +71,8 @@ export function sqlError(message: string): { problem: string; sqliteCode?: strin
 /**
  * Run statements against a remote D1 database in one `cf d1 query`
  * request: one as `{sql, params}`, several as a batch. The body travels in
- * a private temp file (`--body @file`), never on argv. Returns each
+ * a private temp file (`--body @file`, ./runner.ts `argFilesPreload`),
+ * never on argv. Returns each
  * statement's rows, time and changes.
  */
 export async function queryD1Results(

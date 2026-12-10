@@ -395,7 +395,7 @@ describe("configure at a terminal", () => {
       `  Mail       ${CLI} secret set EMAIL_FROM EMAIL_FROM_NAME`,
     ]);
     // Nothing was written: no secrets bulk call.
-    expect(account.cf.calls.slice(versions).map((call) => call.args.slice(0, 3).join(" "))).not.toContain("workers secrets bulk");
+    expect(account.cf.calls.slice(versions).map((call) => call.args.slice(0, 3).join(" "))).not.toContain("workers secrets bulk-edit");
 
     // An app that declares nothing: ready, nothing asked.
     events = [];
@@ -631,7 +631,7 @@ describe("configure from a script", () => {
       code: "SETTING_VALUE_INVALID",
     });
     expect(gateway().secrets["DATAFORSEO_API_KEY"]).toBeUndefined();
-    expect(account.cf.calls.slice(calls).map((call) => call.args.slice(0, 3).join(" "))).not.toContain("workers secrets bulk");
+    expect(account.cf.calls.slice(calls).map((call) => call.args.slice(0, 3).join(" "))).not.toContain("workers secrets bulk-edit");
   });
 
   it("stops with SECRET_VALUE_REQUIRED when nothing can be read and something required is unset", async () => {
@@ -849,7 +849,7 @@ describe("configure from a script", () => {
     const dir = appDir(CRM);
     const workerName = await deploy(dir, CRM);
     account.cf.override(
-      (args) => args.slice(0, 3).join(" ") === "workers secrets bulk" && args.includes(workerName),
+      (args) => args.slice(0, 3).join(" ") === "workers secrets bulk-edit" && args.includes(workerName),
       { exitCode: 1, stderr: "┌ Error\n│ Authentication error [code: 10000]\n└\n" },
     );
     await expect(

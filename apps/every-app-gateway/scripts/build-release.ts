@@ -6,7 +6,7 @@
  * `cf build` (production) writes the Build Output; this stages only what a
  * deploy needs, with nothing to install:
  *
- *   .cloudflare/output/v0/…   the prebuilt Worker and its assets
+ *   .cloudflare/output/v1/…   the prebuilt Worker and its assets
  *   drizzle/*.sql             migrations, applied with `cf d1 migrations apply`
  *   release.json              version, toolchain, sha256, migration journal
  *

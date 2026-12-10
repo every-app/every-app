@@ -323,8 +323,8 @@ self-hosted Gateway has the same installer, on by default once
   30 seconds its members get 403 everywhere, and `'active'` restores it:
 
   ```sh
-  npx cf@1.0.0-beta.14 d1 list --name every-app-gateway   # its id
-  npx cf@1.0.0-beta.14 d1 query <id> \
+  npx cf@1.0.0 d1 list --name every-app-gateway   # its id
+  npx cf@1.0.0 d1 query <id> \
     --sql "UPDATE organizations SET status = 'suspended' WHERE slug = 'acme'"
   ```
 - An owner link that answers `SETUP_UNAVAILABLE` means the Worker's

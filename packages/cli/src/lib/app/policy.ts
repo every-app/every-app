@@ -11,12 +11,7 @@ import {
 } from "@/lib/gateway/patchBuildOutput";
 import fs from "node:fs/promises";
 import path from "node:path";
-import {
-  BUILD_OUTPUT_DIR,
-  builtWorkers,
-  isProductionBuild,
-  WORKERS_DIR,
-} from "./buildOutput";
+import { builtWorkers, findBuildOutput, isProductionBuild } from "./buildOutput";
 
 import {
   checkBuildOutput,
@@ -30,7 +25,7 @@ export { appPolicyProblems, helperPolicyProblems } from "@every-app/perimeter/in
  * (`default` the app's own). Throws APP_POLICY for a preview build.
  */
 export async function readBuildOutput(cwd: string): Promise<Map<string, BuiltWorkerConfig>> {
-  if (!(await isProductionBuild(path.join(cwd, BUILD_OUTPUT_DIR)))) {
+  if (!(await isProductionBuild((await findBuildOutput(cwd)).dir))) {
     throw new EveryAppError(
       "APP_POLICY",
       "The app's Build Output isn't a production build. Make the manifest's build command run `cf build --mode production` (plain `cf build` for a Vite app).",
@@ -46,14 +41,16 @@ export async function readBuildOutput(cwd: string): Promise<Map<string, BuiltWor
 /**
  * Write each Worker back to the Build Output under `cwd`, as cf deploys
  * it: cf uploads source maps only as listed modules, so every one is
- * listed, and each config is validated with cf's schema.
+ * listed, and each config is validated with cf's schema (at the Build
+ * Output's version, which it keeps: the app's own cf deploys it).
  */
 export async function writeBuildOutput(
   cwd: string,
   workers: Iterable<{ directory: string; config: BuiltWorkerConfig }>,
 ): Promise<void> {
+  const { version, dir: outputDir } = await findBuildOutput(cwd);
   for (const { directory, config } of workers) {
-    const dir = path.join(cwd, WORKERS_DIR, directory);
+    const dir = path.join(outputDir, "workers", directory);
     if (config.manifest) {
       const modules = { ...(config.manifest.modules ?? {}) };
       for (const map of await listSourceMaps(path.join(dir, "bundle"))) {
@@ -61,7 +58,7 @@ export async function writeBuildOutput(
       }
       config.manifest = { ...config.manifest, modules };
     }
-    validateWorkerConfig(config);
+    validateWorkerConfig(config, { version });
     await fs.writeFile(path.join(dir, "worker.config.json"), `${JSON.stringify(config, null, 2)}\n`);
   }
 }

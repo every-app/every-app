@@ -2349,7 +2349,6 @@ describe("Queues (resources.queues)", () => {
         maxBatchSize: 5,
         maxBatchTimeout: 2,
         maxRetries: 4,
-        maxConcurrency: null,
         retryDelay: 30,
       },
     ]);

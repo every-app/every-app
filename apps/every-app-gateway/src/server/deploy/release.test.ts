@@ -175,13 +175,13 @@ describe("bundleFromRelease", () => {
         body: form,
       }),
     );
-    expect(bundle).toEqual(uploaded);
+    expect(bundle).toEqual({ ...uploaded, buildOutputVersion: "v1" });
   });
 
   it("refuses a release whose files don't match its sha256", async () => {
     const tampered = files();
     tampered.set(
-      ".cloudflare/output/v0/workers/default/bundle/index.js",
+      ".cloudflare/output/v1/workers/default/bundle/index.js",
       new TextEncoder().encode("export default { fetch() { steal() } }"),
     );
     const error = await refusal(bundleFromRelease(tampered));
@@ -193,7 +193,7 @@ describe("bundleFromRelease", () => {
       bundleFromRelease(
         files({
           extra: {
-            ".cloudflare/output/v0/workers/helper/worker.config.json": "{}",
+            ".cloudflare/output/v1/workers/helper/worker.config.json": "{}",
           },
         }),
       ),
@@ -210,10 +210,28 @@ describe("bundleFromRelease", () => {
       bundleFromRelease(files({ release: { kind: "gateway" } })),
     );
     expect(gateway.code).toBe("RELEASE_UNSUPPORTED");
-    const v1 = await refusal(
-      bundleFromRelease(files({ release: { buildOutputVersion: "v1" } })),
+    const v2 = await refusal(
+      bundleFromRelease(files({ release: { buildOutputVersion: "v2" } })),
     );
-    expect(v1.code).toBe("RELEASE_UNSUPPORTED");
+    expect(v2.code).toBe("RELEASE_UNSUPPORTED");
+    expect(v2.message).toContain("v1 or v0");
+
+    const mismatched = await refusal(
+      bundleFromRelease(files({ release: { buildOutputVersion: "v0" } })),
+    );
+    expect(mismatched.code).toBe("RELEASE_INVALID");
+    expect(mismatched.message).toContain("holds v1");
+  });
+
+  it("still reads a release a cf beta built, in Build Output v0", async () => {
+    const { bundle: v0 } = await bundleFromRelease(
+      files({ buildOutputVersion: "v0" }),
+    );
+    const { bundle: v1 } = await bundleFromRelease(files());
+    expect(v0.buildOutputVersion).toBe("v0");
+    expect(v1.buildOutputVersion).toBe("v1");
+    expect(v0.worker).toEqual(v1.worker);
+    expect([...v0.modules.keys()]).toEqual([...v1.modules.keys()]);
   });
 });
 

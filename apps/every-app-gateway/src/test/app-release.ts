@@ -88,9 +88,9 @@ function hashFiles(files: ReadonlyMap<string, Uint8Array>): string {
   return hash.digest("hex");
 }
 
-const WORKER = ".cloudflare/output/v0/workers/default";
-
 interface ReleaseInput {
+  /** The Build Output's format: v1 (cf 1.0), or v0 (a cf beta's). */
+  buildOutputVersion?: "v0" | "v1";
   manifest: { id: string } & Record<string, unknown>;
   /** The Build Output's worker.config.json. */
   worker: Record<string, unknown>;
@@ -108,8 +108,13 @@ export function releaseFiles(input: ReleaseInput): Map<string, Uint8Array> {
   const files = new Map<string, Uint8Array>();
   const add = (path: string, data: Uint8Array | string) =>
     files.set(path, typeof data === "string" ? encoder.encode(data) : data);
+  const version = input.buildOutputVersion ?? "v1";
+  const WORKER = `.cloudflare/output/${version}/workers/default`;
   add(`${WORKER}/worker.config.json`, JSON.stringify(input.worker));
-  add(".cloudflare/output/v0/config.json", JSON.stringify({ version: 0 }));
+  add(
+    `.cloudflare/output/${version}/config.json`,
+    JSON.stringify({ buildContext: { isPreview: false, mode: "production" } }),
+  );
   for (const [name, data] of Object.entries(input.modules ?? {})) {
     add(`${WORKER}/bundle/${name}`, data);
   }
@@ -127,10 +132,10 @@ export function releaseFiles(input: ReleaseInput): Map<string, Uint8Array> {
     version: "1.2.3",
     gitSha: "0123456789abcdef0123456789abcdef01234567",
     builtAt: "2026-10-19T00:00:00.000Z",
-    cfVersion: "1.0.0-beta.14",
+    cfVersion: version === "v1" ? "1.0.0" : "1.0.0-beta.14",
     cliVersion: "0.3.0",
     sdkVersion: "0.3.0",
-    buildOutputVersion: "v0",
+    buildOutputVersion: version,
     sha256: hashFiles(files),
     migrations: [],
     manifest: input.manifest,

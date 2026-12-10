@@ -164,7 +164,7 @@ export async function uploadPrebuilt(live: LiveAccount, worker: PrebuiltWorker):
   }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "everyapp-live-"));
   try {
-    const out = path.join(root, ".cloudflare", "output", "v0");
+    const out = path.join(root, ".cloudflare", "output", "v1");
     const bundle = path.join(out, "workers", "default", "bundle");
     fs.mkdirSync(bundle, { recursive: true });
     fs.writeFileSync(

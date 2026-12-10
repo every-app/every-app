@@ -39,6 +39,8 @@ export interface RecordedCfCall {
   env: Record<string, string | undefined>;
   /** Contents of `files`, as the command would have read them. */
   files: Record<string, string>;
+  /** Present when the call runs the CLI's own cf for a project-plane tree (a release). */
+  cliCf?: true;
 }
 
 type Matcher = readonly string[] | ((args: string[]) => boolean);
@@ -96,6 +98,7 @@ export class FakeCf implements CfRunner {
       local: call.local ?? false,
       env: call.env ?? {},
       files,
+      ...(call.cliCf ? { cliCf: true as const } : {}),
     };
     this.calls.push(recorded);
 

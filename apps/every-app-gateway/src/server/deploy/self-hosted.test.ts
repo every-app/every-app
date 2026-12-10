@@ -217,7 +217,7 @@ function d1(sqlite: DatabaseSync) {
 }
 
 /** The release's bundle: `cf build`'s tenant-neutral Workers for MANIFEST. */
-function bundle(): DeployBundle {
+function bundle(buildOutputVersion: "v0" | "v1" = "v1"): DeployBundle {
   const options = {
     manifest: MANIFEST,
     ctx: { mode: "production" },
@@ -248,15 +248,15 @@ function bundle(): DeployBundle {
   });
   return {
     ...of(app, "export default { app: true };"),
+    buildOutputVersion,
     helpers: new Map([
       ["audit", of(helper, "export default { audit: true };")],
     ]),
     releaseFiles: new Map([
       ["release.json", encode({ schema: 1, kind: "app" })],
       [
-        ".cloudflare/output/v0/config.json",
+        `.cloudflare/output/${buildOutputVersion}/config.json`,
         encode({
-          version: 0,
           buildContext: { mode: "production", isPreview: false },
         }),
       ],
@@ -306,6 +306,7 @@ async function installedBefore(version: string, bindings: Binding[] = []) {
 function install(
   configuration: AppInstallConfiguration = {},
   versionId: string | null = null,
+  buildOutputVersion: "v0" | "v1" = "v1",
 ) {
   return runSelfHostedInstall({
     app: {
@@ -316,7 +317,7 @@ function install(
       organizationId: "org-1",
     } as unknown as AppRow,
     manifest: MANIFEST as unknown as Manifest,
-    bundle: bundle(),
+    bundle: bundle(buildOutputVersion),
     gatewayUrl: "https://apps.example.com",
     identityPublicKey: KEY,
     deployer: {
@@ -376,6 +377,12 @@ describe("runSelfHostedInstall", () => {
     expect(hoisted.updates).toEqual([
       { secretNames: JSON.stringify(["THEME"]) },
     ]);
+  });
+
+  it("installs a release a cf beta built, in Build Output v0", async () => {
+    const deployed = await install({}, null, "v0");
+    expect(account.uploaded()).toEqual([HELPER, WORKER]);
+    expect(deployed.versionId).toBe(account.scripts.get(WORKER)!.version);
   });
 
   it("never writes a setting's default over the secret_text that holds it", async () => {

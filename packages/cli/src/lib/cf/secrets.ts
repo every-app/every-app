@@ -54,12 +54,12 @@ export async function deleteWorkerSecret(
 
 /**
  * Set or remove several of the Worker's secrets in one new version
- * (`cf workers secrets bulk`). The API takes a JSON merge patch under
+ * (`cf workers secrets bulk-edit`). The API takes a JSON merge patch under
  * `secrets`: a secret object (with its own `name`) sets, null removes, and
  * a body of any other shape is a patch of nothing, which makes a version
- * with no change. It travels in a private temp file cf reads as JSON
- * (`--body @<file>`, never `--file`, which uploads an octet stream the API
- * takes the same way), so a value is never on argv.
+ * with no change. It travels in a private temp file (`--body @<file>`,
+ * which the runner hands cf as the file's contents: ./runner.ts
+ * `argFilesPreload`), so a value is never on argv.
  */
 export async function patchWorkerSecrets(
   cf: CfRunner,
@@ -81,7 +81,7 @@ export async function patchWorkerSecrets(
     args: (files) => [
       "workers",
       "secrets",
-      "bulk",
+      "bulk-edit",
       "--worker",
       workerName,
       "--body",

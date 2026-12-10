@@ -22,7 +22,7 @@
  * a hidden prompt, stdin when something is piped in, or `--from-env VAR`,
  * never the command line. `set` and `unset` change the live Worker and
  * never deploy: every target is checked first (each Worker serves a version
- * everyapp recorded), then one `cf workers secrets bulk` call per Worker
+ * everyapp recorded), then one `cf workers secrets bulk-edit` call per Worker
  * (the app's and each of its helpers', or the Gateway's) makes a new
  * version with the change, under the Worker's lease, and that version is
  * recorded as everyapp's own (the app's Worker record, or the install row's
@@ -282,7 +282,7 @@ function sayWhereKeysGo(
 /**
  * Set or remove Gateway settings from another command (`access setup`,
  * `access off`): the same lease, replaceable-version check, one
- * `cf workers secrets bulk` and version record as `secret set`, for a
+ * `cf workers secrets bulk-edit` and version record as `secret set`, for a
  * connection that command already has. `changes` maps each name to its
  * value, or null to remove it. Returns what changed, or null when a removal
  * found nothing to remove.
@@ -355,7 +355,7 @@ export async function applyProviderSettings(
  * Gateway and found the app: the same routing (a Gateway setting to the
  * Gateway, a name the manifest lists to the app's Workers, anything else
  * refused before a value is used), leases, replaceable-version checks,
- * one `cf workers secrets bulk` per Worker and version records as
+ * one `cf workers secrets bulk-edit` per Worker and version records as
  * `secret set`. `app` is null before the app's first deploy: then a name
  * of the app's own is refused with APP_NOT_FOUND, and nothing changes.
  */

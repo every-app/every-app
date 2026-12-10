@@ -669,6 +669,10 @@ async function deploySteps(
           const uploaded = await cfDeploy({
             cf,
             cwd: root,
+            // A release is deployed with the CLI's own cf, which deploys
+            // the v1 Build Output opening it made; an app's own build, with
+            // the cf the app pins (lib/cf/bin.ts).
+            ...(release ? { cliCf: true } : {}),
             workerName: worker.workerName,
             ...(worker.helper ? { buildOutputWorker: worker.workerName } : {}),
             accountId,

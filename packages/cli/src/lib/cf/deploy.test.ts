@@ -156,6 +156,42 @@ describe("cfDeploy 10007 propagation retries", () => {
     expect(recorded).toEqual([["v-landed", false]]);
   });
 
+  describe("a traffic split made outside everyapp", () => {
+    const SPLIT =
+      "Deploying will replace the active traffic split (v-a (90%), v-b (10%)) and send 100% of traffic to the new version. A non-interactive deploy requires explicit approval.\nDeploy cancelled. The active traffic split is unchanged.";
+    const splitRunner = (modes: string[]): CfRunner => ({
+      run: async (call) => {
+        const args = typeof call.args === "function" ? call.args({}) : [...call.args];
+        if (args[0] === "workers") return deploymentOut(modes.includes("interactive") ? "v-new" : "v-a");
+        modes.push(call.mode);
+        if (call.mode !== "interactive") {
+          throw new CfError(parseCfOutput(SPLIT), { exitCode: 1, stderr: SPLIT });
+        }
+        return { stdout: "", stderr: "", stoppedByWatchdog: false };
+      },
+      start: () => {
+        throw new Error("unused");
+      },
+    });
+
+    it("stops unattended with a rerun in a terminal, before anything uploads", async () => {
+      const modes: string[] = [];
+      await expect(cfDeploy({ ...base, cf: splitRunner(modes) })).rejects.toMatchObject({
+        action: "rerun_interactive",
+        message: expect.stringContaining("split between versions"),
+        data: { needsTerminal: true },
+      });
+      expect(modes).toEqual(["text"]);
+    });
+
+    it("runs cf again attached at a terminal, so a person answers its question", async () => {
+      const modes: string[] = [];
+      const result = await cfDeploy({ ...base, interactive: true, cf: splitRunner(modes) });
+      expect(modes).toEqual(["text", "interactive"]);
+      expect(result.versionId).toBe("v-new");
+    });
+  });
+
   it("does not retry 10007 on an existing Worker or non-10007 not_found errors", async () => {
     let existingCalls = 0;
     const existingCf = makeRunner(async (args) => {

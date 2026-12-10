@@ -9,10 +9,14 @@
  * a host left out is removed), and APP_BASE_DOMAIN tells the gateway where
  * apps live.
  */
-import { DEFAULT_WORKER, WORKERS_DIR } from "@/lib/app/buildOutput";
+import { BUILD_OUTPUT_PARENT, DEFAULT_WORKER } from "@/lib/app/buildOutput";
 import { isOneLabelBelow } from "@/lib/domains/hostnames";
 import { EveryAppError } from "@/lib/errors";
-import { validateWorkerBuildOutput } from "@every-app/perimeter/install";
+import {
+  CURRENT_BUILD_OUTPUT_VERSION,
+  validateWorkerBuildOutput,
+  type BuildOutputVersion,
+} from "@every-app/perimeter/install";
 import {
   APP_BINDING_PREFIX,
   appBindingName,
@@ -23,7 +27,11 @@ import { EVERYAPP_OBSERVABILITY } from "@every-app/sdk/cloudflare";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-const GATEWAY_WORKER_DIR = path.join(WORKERS_DIR, DEFAULT_WORKER);
+/**
+ * The release's Gateway Worker: always v1, which opening a release makes
+ * of a v0 one (./release.ts `extractRelease`).
+ */
+const GATEWAY_WORKER_DIR = path.join(BUILD_OUTPUT_PARENT, CURRENT_BUILD_OUTPUT_VERSION, "workers", DEFAULT_WORKER);
 export const GATEWAY_WORKER_CONFIG = path.join(GATEWAY_WORKER_DIR, "worker.config.json");
 const BUNDLE_DIR = path.join(GATEWAY_WORKER_DIR, "bundle");
 
@@ -154,14 +162,18 @@ export async function patchGatewayBuildOutput(releaseDir: string, patch: Gateway
 
 /**
  * Check a Build Output Worker config with the schema cf itself reads it
- * with, and that nothing still waits for a deploy-time value.
+ * with (cf 1.0's; a v0 config as it upgrades to v1), and that nothing
+ * still waits for a deploy-time value.
  */
 export function validateWorkerConfig(
   config: unknown,
-  { requireDomain = false }: { requireDomain?: boolean } = {},
+  {
+    requireDomain = false,
+    version = CURRENT_BUILD_OUTPUT_VERSION,
+  }: { requireDomain?: boolean; version?: BuildOutputVersion } = {},
 ): void {
   try {
-    validateWorkerBuildOutput(config, { requireDomain });
+    validateWorkerBuildOutput(config, { requireDomain, version });
   } catch (error) {
     throw EveryAppError.fromInstallation(error);
   }

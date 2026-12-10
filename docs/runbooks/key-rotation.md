@@ -46,11 +46,11 @@ below with the gateway's current `JWT_PUBLIC_KEY`.
    ```
 
    then, with the gateway's account selected
-   (`npx cf@1.0.0-beta.14 d1 list --name every-app-gateway` gives the
+   (`npx cf@1.0.0 d1 list --name every-app-gateway` gives the
    database id):
 
    ```sh
-   CLOUDFLARE_ACCOUNT_ID=<account id> npx cf@1.0.0-beta.14 d1 query <database id> --body @key.json
+   CLOUDFLARE_ACCOUNT_ID=<account id> npx cf@1.0.0 d1 query <database id> --body "$(cat key.json)"
    ```
 
    Delete `key.json` afterwards. Until this step is done, the apps' deploys

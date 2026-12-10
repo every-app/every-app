@@ -4,6 +4,7 @@ import { apps } from "@/db/schema";
 import { gatewayNamesOf } from "@/server/gateway-name";
 import { AppRepository } from "@/server/repositories/AppRepository";
 import {
+  BUILD_OUTPUT_ROOT,
   buildOutputProblems,
   DEFAULT_WORKER,
   installApp,
@@ -234,7 +235,9 @@ export function selfHostedBundleProblems(
   try {
     build = JSON.parse(
       new TextDecoder().decode(
-        bundle.releaseFiles?.get(".cloudflare/output/v0/config.json"),
+        bundle.releaseFiles?.get(
+          `${BUILD_OUTPUT_ROOT}/${bundle.buildOutputVersion}/config.json`,
+        ),
       ),
     );
   } catch {
@@ -243,7 +246,9 @@ export function selfHostedBundleProblems(
   if (build.buildContext?.mode !== "production" || build.buildContext.isPreview)
     problems.push("the release is not a production build");
   for (const { bundle: worker } of workersOf(bundle)) {
-    validateWorkerBuildOutput(worker.worker);
+    validateWorkerBuildOutput(worker.worker, {
+      version: bundle.buildOutputVersion,
+    });
     selfHostedModules(worker, worker.worker);
   }
   return [...problems, ...buildOutputProblems(builtWorkers(bundle), inputs)];
@@ -420,7 +425,10 @@ async function installSelfHosted(input: {
           .map((binding) => binding.name),
       readBuildOutput: async () => builtWorkers(bundle),
       writeBuildOutput: async (workers) => {
-        for (const worker of workers) validateWorkerBuildOutput(worker.config);
+        for (const worker of workers)
+          validateWorkerBuildOutput(worker.config, {
+            version: bundle.buildOutputVersion,
+          });
       },
       // The person confirmed replacing a changed Worker when they started
       // the install, or it is refused.

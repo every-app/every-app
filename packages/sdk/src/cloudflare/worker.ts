@@ -323,7 +323,7 @@ export interface EveryAppWorkerOptions<
 // call type-checks the result against the real ones, and `cf` infers the
 // Worker's `Env` from these types, so each binding keeps its own key. The
 // Vite plugin's `auxiliaryWorkers` take `@cloudflare/config`'s
-// `InputWorkerConfig`, the schema's input, which is narrower: there a
+// `WorkerConfig` (1.0; `InputWorkerConfig` before), which is narrower: there a
 // binding names another Worker by name only (packages/cli's
 // sdkWorkerConfig.test.ts pins both).
 export interface TextBinding {
@@ -501,7 +501,7 @@ export interface VersionMetadataBinding {
   type: "version-metadata";
 }
 /**
- * A binding of any Worker these helpers build, each one `InputWorkerConfig`
+ * A binding of any Worker these helpers build, each one `WorkerConfig`
  * accepts, so a helper Worker's definition passes as the Vite plugin's
  * `auxiliaryWorkers` config. A Durable Object binding names its Worker by
  * name; only the app's own Worker names itself by definition (see
@@ -834,7 +834,7 @@ export interface QueueConsumerTrigger {
   deadLetterQueue?: string;
   maxBatchSize?: number;
   maxBatchTimeout?: number;
-  maxConcurrency?: number | null;
+  maxConcurrency?: number;
   maxRetries?: number;
   retryDelay?: number;
   visibilityTimeoutMs?: number;
@@ -1536,9 +1536,13 @@ function queueTriggers(
       ...(deadLetterQueue !== undefined
         ? { deadLetterQueue: queueName(appWorker, deadLetterQueue, deploy) }
         : {}),
+      // A null maxConcurrency (scale with the backlog) is cf's default when
+      // unset; cf 1.0's Build Output refuses null itself.
       ...Object.fromEntries(
         QUEUE_CONSUMER_SETTINGS.flatMap((key) =>
-          settings[key] === undefined ? [] : [[key, settings[key]]],
+          settings[key] === undefined || settings[key] === null
+            ? []
+            : [[key, settings[key]]],
         ),
       ),
     });

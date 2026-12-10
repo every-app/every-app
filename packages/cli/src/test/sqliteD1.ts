@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type { D1Database, D1Statement } from "@/lib/cf/d1";
 import type { FakeCfResponse, RecordedCfCall } from "@/lib/cf/fakeCf";
+import { bodyJson } from "./cfBody";
 
 export const GATEWAY_MIGRATIONS_DIR = fileURLToPath(
   new URL("../../../../apps/every-app-gateway/drizzle", import.meta.url),
@@ -62,11 +63,9 @@ function execMigration(sqlite: DatabaseSync, file: string): void {
   }
 }
 
-/** Parse the body FakeCf recorded for `cf d1 query … --body @file`. */
+/** Parse the body of `cf d1 query … --body` (lib/cf/d1.ts `queryD1Results`). */
 function statementsOf(call: RecordedCfCall): D1Statement[] {
-  const body = JSON.parse(call.files["query.json"] ?? "{}") as
-    | D1Statement
-    | { batch: D1Statement[] };
+  const body = bodyJson<D1Statement | { batch: D1Statement[] }>(call) ?? ({} as D1Statement);
   return "batch" in body ? body.batch : [body];
 }
 

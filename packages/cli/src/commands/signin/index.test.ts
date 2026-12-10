@@ -52,11 +52,11 @@ const gatewayWorker = () => account.workers.get(GATEWAY)!;
 const secrets = () => gatewayWorker().secrets;
 const done = () => events.findLast((event) => event["type"] === "done");
 const createCf = vi.fn(() => account.cf);
-/** The `cf workers secrets bulk` calls on the Gateway Worker since `from`. */
+/** The `cf workers secrets bulk-edit` calls on the Gateway Worker since `from`. */
 const bulkCalls = (from = 0) =>
   account.cf.calls
     .slice(from)
-    .filter((call) => call.args.slice(0, 3).join(" ") === "workers secrets bulk" && call.args.includes(GATEWAY));
+    .filter((call) => call.args.slice(0, 3).join(" ") === "workers secrets bulk-edit" && call.args.includes(GATEWAY));
 
 const options = <F extends SigninOptions["flags"] = typeof flags>(extra: Partial<SigninOptions<F>> = {}): SigninOptions<F> => ({
   flags: flags as F,

@@ -158,7 +158,7 @@ describe("the Gateway build cache", () => {
     await open();
     write("packages/cli/src/cli.ts", "export const cli = 2;\n");
     write("apps/every-app-gateway/node_modules/dep/index.js", "x");
-    write("apps/every-app-gateway/.cloudflare/output/v0/config.json", "{}");
+    write("apps/every-app-gateway/.cloudflare/output/v1/config.json", "{}");
 
     await open();
 

@@ -696,7 +696,7 @@ describe("applyGateway", () => {
     it("stops when the release can't be patched into this gateway", async () => {
       const config = path.join(
         release.dir,
-        ".cloudflare/output/v0/workers/default/worker.config.json",
+        ".cloudflare/output/v1/workers/default/worker.config.json",
       );
       fs.writeFileSync(
         config,

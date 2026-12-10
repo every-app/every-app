@@ -62,8 +62,8 @@ async function builtConfig(): Promise<Record<string, any>> {
   );
 }
 
-function writeOutput(config: object, mode = "production"): void {
-  const dir = path.join(appDir, ".cloudflare/output/v0");
+function writeOutput(config: object, mode = "production", version: "v0" | "v1" = "v1"): void {
+  const dir = path.join(appDir, ".cloudflare/output", version);
   fs.mkdirSync(path.join(dir, "workers/default/bundle/assets"), { recursive: true });
   fs.writeFileSync(
     path.join(dir, "config.json"),
@@ -604,6 +604,24 @@ describe("prepareAppBuildOutput", () => {
 
     const written = JSON.parse(
       fs.readFileSync(
+        path.join(appDir, ".cloudflare/output/v1/workers/default/worker.config.json"),
+        "utf8",
+      ),
+    );
+    expect(written.manifest.modules).toEqual({
+      "assets/a.js.map": { type: "sourcemap" },
+      "index.js.map": { type: "sourcemap" },
+    });
+  });
+
+  it("reads and writes back a cf beta's Build Output (v0) where it is", async () => {
+    // An app pinning a cf beta builds v0, and deploys with that cf.
+    writeOutput(await builtConfig(), "production", "v0");
+    await prepareAppBuildOutput({ cwd: appDir, inputs: INPUTS });
+
+    expect(fs.readdirSync(path.join(appDir, ".cloudflare/output"))).toEqual(["v0"]);
+    const written = JSON.parse(
+      fs.readFileSync(
         path.join(appDir, ".cloudflare/output/v0/workers/default/worker.config.json"),
         "utf8",
       ),
@@ -672,7 +690,7 @@ describe("helper Workers", () => {
   }
 
   function writeHelper(config: object, directory = HELPER): void {
-    const dir = path.join(appDir, ".cloudflare/output/v0/workers", directory);
+    const dir = path.join(appDir, ".cloudflare/output/v1/workers", directory);
     fs.mkdirSync(path.join(dir, "bundle"), { recursive: true });
     fs.writeFileSync(path.join(dir, "worker.config.json"), JSON.stringify(config));
     fs.writeFileSync(path.join(dir, "bundle/index.js"), "");
@@ -724,7 +742,7 @@ describe("helper Workers", () => {
       prepareAppBuildOutput({ cwd: appDir, inputs: WITH_HELPER }),
     ).rejects.toThrow(/Worker "every-acme-todo--crawler" that everyapp.config.ts doesn't declare/);
 
-    fs.rmSync(path.join(appDir, ".cloudflare/output/v0/workers"), { recursive: true });
+    fs.rmSync(path.join(appDir, ".cloudflare/output/v1/workers"), { recursive: true });
     writeOutput(app);
     await expect(
       prepareAppBuildOutput({ cwd: appDir, inputs: WITH_HELPER }),

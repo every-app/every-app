@@ -34,7 +34,7 @@ const PATCH = {
 let releaseDir: string;
 
 function writeRelease(file: string, content: string): void {
-  const target = path.join(releaseDir, ".cloudflare/output/v0/workers/default", file);
+  const target = path.join(releaseDir, ".cloudflare/output/v1/workers/default", file);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, content);
 }

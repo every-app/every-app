@@ -7,6 +7,7 @@
  * parsed, size-checked and path-checked, never interpreted (that is
  * ./metadata.ts's work).
  */
+import type { BuildOutputVersion } from "@every-app/perimeter/install";
 import {
   HOSTED_DEPLOY_PARTS,
   MIN_HOSTED_DEPLOY_PROTOCOL,
@@ -40,6 +41,12 @@ export interface DeployBundle {
   helpers?: Map<string, DeployBundle>;
   /** Release tree retained only for schema/toolchain checks, never executed. */
   releaseFiles?: ReadonlyMap<string, Uint8Array>;
+  /**
+   * The release's Build Output version (`v1` from cf 1.0, `v0` from the cf
+   * betas): where its files are in `releaseFiles`, and which schema checks
+   * its Worker configs. Only a release's bundle has one.
+   */
+  buildOutputVersion?: BuildOutputVersion;
 }
 
 const invalid = (message: string) =>

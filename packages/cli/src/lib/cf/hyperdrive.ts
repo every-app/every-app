@@ -89,7 +89,7 @@ export async function createHyperdrive(
 }
 
 /**
- * Change a config in place (`cf hyperdrive update`, a PATCH: what the body
+ * Change a config in place (`cf hyperdrive edit`, a PATCH: what the body
  * leaves out stays as it is): point it at a new origin (a moved database,
  * new credentials), turn its caching off, or back on.
  */
@@ -109,7 +109,7 @@ export async function updateHyperdrive(
     {
       plane: "account",
       files: { "hyperdrive.json": body },
-      args: (files) => ["hyperdrive", "update", id, "--body", `@${files["hyperdrive.json"]!}`],
+      args: (files) => ["hyperdrive", "edit", id, "--body", `@${files["hyperdrive.json"]!}`],
     },
     HyperdriveConfigOutput,
   );

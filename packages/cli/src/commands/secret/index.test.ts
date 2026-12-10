@@ -322,7 +322,7 @@ describe("secret set routes each name by what it is", () => {
     const dir = appDir(TODO);
     const workerName = await deploy(dir, TODO);
     account.cf.override(
-      (args) => args.slice(0, 3).join(" ") === "workers secrets bulk" && args.includes(workerName),
+      (args) => args.slice(0, 3).join(" ") === "workers secrets bulk-edit" && args.includes(workerName),
       { exitCode: 1, stderr: "┌ Error\n│ Authentication error [code: 10000]\n└\n" },
     );
 

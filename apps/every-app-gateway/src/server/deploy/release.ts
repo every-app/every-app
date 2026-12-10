@@ -1,8 +1,9 @@
 /**
  * An app release on GitHub, as `everyapp` packs it: the repository's
  * latest release carries `everyapp-release.tar.gz`, holding release.json,
- * the tenant-neutral Build Output (.cloudflare/output/v0, built with the
- * hosted sentinel inputs) and the app's migrations. The gateway downloads
+ * the tenant-neutral Build Output (.cloudflare/output/v1 from cf 1.0, v0
+ * from the cf betas; built with the hosted sentinel inputs) and the app's
+ * migrations. The gateway downloads
  * it with no credentials, reads it in memory (./tar.ts), checks its
  * SHA-256 the way the CLI does (packages/cli/src/lib/gateway/release.ts
  * `hashFiles`), and makes of it the DeployBundle a multipart upload makes
@@ -13,6 +14,12 @@ import {
   bundleModuleType,
   HOSTED_DEPLOY_PROTOCOL,
 } from "@every-app/perimeter/manifest";
+import {
+  BUILD_OUTPUT_ROOT,
+  BUILD_OUTPUT_VERSIONS,
+  isBuildOutputVersion,
+  type BuildOutputVersion,
+} from "@every-app/perimeter/install";
 import { OSS_NEW_RELEASE_URL } from "../../schemas/app-install";
 import { parseStamp, type DeployBundle } from "./bundle";
 import { bundleRefused, DeployError } from "./errors";
@@ -24,9 +31,15 @@ const APP_RELEASE_ASSET = "everyapp-release.tar.gz";
 const MAX_RELEASE_BYTES = 100 * 1024 * 1024;
 const MAX_FILES = 10_000;
 const MAX_REDIRECTS = 5;
-const BUILD_OUTPUT = ".cloudflare/output/v0";
-const WORKERS = `${BUILD_OUTPUT}/workers/`;
-const DEFAULT_WORKER = `${WORKERS}default/`;
+/** The release's Build Output Workers, at its version. */
+const workersDir = (version: BuildOutputVersion) =>
+  `${BUILD_OUTPUT_ROOT}/${version}/workers/`;
+/**
+ * Where a Worker's files are in the trees `workerBundle` reads: the
+ * release's default Worker, or a helper's moved there.
+ */
+const defaultWorkerDir = (version: BuildOutputVersion) =>
+  `${workersDir(version)}default/`;
 /** All a release holds at its top level, as `openRelease` in the CLI. */
 const RELEASE_ENTRIES = new Set([".cloudflare", "migrations", "release.json"]);
 
@@ -39,6 +52,7 @@ interface AppRelease {
 
 interface ReleaseManifest {
   appId: string;
+  buildOutputVersion: BuildOutputVersion;
   version: string;
   gitSha: string;
   sdkVersion: string | null;
@@ -129,9 +143,9 @@ function parseReleaseJson(bytes: Uint8Array | undefined): ReleaseManifest {
       "The release isn't an app release (release.json kind isn't \"app\").",
     );
   }
-  if (raw["buildOutputVersion"] !== "v0") {
+  if (!isBuildOutputVersion(raw["buildOutputVersion"])) {
     throw unsupported(
-      `The release's Build Output is ${String(raw["buildOutputVersion"])}; this gateway deploys v0.`,
+      `The release's Build Output is ${String(raw["buildOutputVersion"])}; this gateway deploys ${BUILD_OUTPUT_VERSIONS.join(" or ")}.`,
     );
   }
   for (const key of ["appId", "version", "gitSha", "cliVersion"] as const) {
@@ -187,6 +201,19 @@ export async function bundleFromRelease(
     );
   }
 
+  const version = release.buildOutputVersion;
+  const WORKERS = workersDir(version);
+  const DEFAULT_WORKER = defaultWorkerDir(version);
+  const outputs = new Set(
+    [...files.keys()]
+      .filter((path) => path.startsWith(`${BUILD_OUTPUT_ROOT}/`))
+      .map((path) => path.slice(BUILD_OUTPUT_ROOT.length + 1).split("/")[0]!),
+  );
+  if (outputs.size !== 1 || !outputs.has(version)) {
+    throw invalid(
+      `The release's release.json says Build Output ${version}, but it holds ${outputs.size ? [...outputs].join(", ") : "none"}.`,
+    );
+  }
   const helpers = new Set(
     [...files.keys()]
       .filter((path) => path.startsWith(WORKERS))
@@ -228,6 +255,7 @@ export async function bundleFromRelease(
     modules: new Map(),
     assets: new Map(),
     migrations: [],
+    buildOutputVersion: version,
   };
   const bundleDir = `${DEFAULT_WORKER}bundle/`;
   const assetsDir = `${DEFAULT_WORKER}assets/`;
@@ -266,7 +294,7 @@ export async function bundleFromRelease(
           tree.set(`${DEFAULT_WORKER}${path.slice(prefix.length)}`, bytes);
       }
       // Integrity was checked over the original tree above, not this view.
-      bundle.helpers.set(helper, workerBundle(tree, bundle));
+      bundle.helpers.set(helper, workerBundle(tree, bundle, version));
     }
   }
   bundle.migrations.sort(byName);
@@ -501,7 +529,9 @@ async function unpackRelease(
 function workerBundle(
   files: ReadonlyMap<string, Uint8Array>,
   parent: DeployBundle,
+  version: BuildOutputVersion,
 ): DeployBundle {
+  const DEFAULT_WORKER = defaultWorkerDir(version);
   const bytes = files.get(`${DEFAULT_WORKER}worker.config.json`);
   if (!bytes) throw invalid("A helper Worker has no worker.config.json.");
   let worker: unknown;
@@ -519,6 +549,7 @@ function workerBundle(
     modules: new Map(),
     assets: new Map(),
     migrations: [],
+    buildOutputVersion: version,
   };
   const declared =
     (

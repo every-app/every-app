@@ -1,6 +1,6 @@
 /**
  * The production build of an app: the tenant-neutral Build Output in
- * `.cloudflare/output/v0`, the same whoever builds it, which the deploy
+ * `.cloudflare/output/v1` (v0 from a cf beta), the same whoever builds it, which the deploy
  * then installs (@every-app/perimeter/install config.ts) and `cf deploy --prebuilt --mode
  * production` uploads. It runs with EVERYAPP_BUILD=1, without which
  * `everyAppWorker()` refuses to build for production.

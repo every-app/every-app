@@ -191,7 +191,7 @@ describe("everyapp release", () => {
       appId: "todo",
       version: "1.4.0",
       gitSha: "unknown",
-      buildOutputVersion: "v0",
+      buildOutputVersion: "v1",
       sha256: result.sha256,
       migrations: [{ tag: "0000_init", when: 1000 }],
       cliVersion: expect.any(String),
@@ -200,7 +200,7 @@ describe("everyapp release", () => {
     expect(release.manifest).toEqual({ ...TODO, migrations: { engine: "drizzle", dir: "migrations" } });
     expect(fs.readFileSync(path.join(release.dir, "migrations/0000_init.sql"), "utf8")).toContain("CREATE TABLE todos");
     const config = JSON.parse(
-      fs.readFileSync(path.join(release.dir, ".cloudflare/output/v0/workers/default/worker.config.json"), "utf8"),
+      fs.readFileSync(path.join(release.dir, ".cloudflare/output/v1/workers/default/worker.config.json"), "utf8"),
     );
     expect(config.name).toBe(BUILD_SENTINEL.workerName);
     expect(config.env.EVERYAPP_IDENTITY_ISSUER.value).toBe(BUILD_SENTINEL.gatewayUrl);
@@ -256,7 +256,7 @@ describe("everyapp release", () => {
     const pack = (manifest: EveryAppCliManifest = TODO) =>
       packAppRelease({ cwd: appDir, manifest, outFile, cfVersion: "1.0.0" });
 
-    const devVars = path.join(appDir, ".cloudflare/output/v0/workers/default/assets/.dev.vars");
+    const devVars = path.join(appDir, ".cloudflare/output/v1/workers/default/assets/.dev.vars");
     fs.mkdirSync(path.dirname(devVars), { recursive: true });
     fs.writeFileSync(devVars, "SECRET=1");
     await expect(pack()).rejects.toMatchObject({
@@ -266,7 +266,7 @@ describe("everyapp release", () => {
     fs.rmSync(devVars);
 
     fs.writeFileSync(
-      path.join(appDir, ".cloudflare/output/v0/config.json"),
+      path.join(appDir, ".cloudflare/output/v1/config.json"),
       JSON.stringify({ buildContext: { isPreview: false, mode: "development" } }),
     );
     await expect(pack()).rejects.toMatchObject({
@@ -274,7 +274,7 @@ describe("everyapp release", () => {
       message: expect.stringContaining("isn't a production build"),
     });
     fs.writeFileSync(
-      path.join(appDir, ".cloudflare/output/v0/config.json"),
+      path.join(appDir, ".cloudflare/output/v1/config.json"),
       JSON.stringify({ buildContext: { isPreview: false, mode: "production" } }),
     );
 
@@ -377,6 +377,42 @@ describe("everyapp install <release>", () => {
         "acme/notes publishes no everyapp release\nIts GitHub releases have no everyapp-release.tar.gz.",
       fix: "clone it, run pnpm install in it, then pnpm everyapp deploy from its directory",
     });
+  });
+
+  it("packs and installs an app that still builds with a cf beta, in Build Output v0", async () => {
+    // The app's own cf writes v0; the CLI's cf 1.0 refuses v0 (the fake too).
+    account.buildOutputVersion = "v0";
+    const { tarball } = await bundle();
+    const release = await open(tarball);
+    expect(release.release.buildOutputVersion).toBe("v0");
+    expect(fs.readdirSync(path.join(release.dir, ".cloudflare/output"))).toEqual(["v1"]);
+
+    // The hosted gateway reads it as it is.
+    const { readTar } = (await import(/* @vite-ignore */ `${GATEWAY_DEPLOY}/tar.ts`)) as GatewayReader;
+    const { bundleFromRelease } = (await import(/* @vite-ignore */ `${GATEWAY_DEPLOY}/release.ts`)) as GatewayRelease_;
+    const read = await bundleFromRelease(readTar(gunzipSync(fs.readFileSync(tarball)), { maxFiles: 10_000 }));
+    expect(read.bundle.worker["name"]).toBe(BUILD_SENTINEL.workerName);
+
+    // Installed with the CLI's cf, from the release upgraded to v1.
+    await installRelease(release);
+    const deploy = account.cf.calls.filter((call) => call.args[0] === "deploy").at(-1);
+    expect(deploy?.cliCf).toBe(true);
+    const fromRelease = upload().config;
+    expect(fromRelease["name"]).toBe("every-acme-todo");
+
+    // Deployed from its directory, with its own cf, at v0 as it built.
+    account.apps.set(appDir, TODO);
+    await deployApp({
+      cwd: appDir,
+      manifest: TODO,
+      out: out(),
+      createCf: () => account.cf,
+      installDeps: async () => undefined,
+      reconcile: rebind,
+      live: live(),
+    });
+    expect(account.cf.calls.filter((call) => call.args[0] === "deploy").at(-1)?.cliCf).toBeUndefined();
+    expect(upload().config).toEqual(fromRelease);
   });
 
   it("tells the person installing that a release this everyapp refuses needs a new release", async () => {

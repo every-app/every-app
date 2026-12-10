@@ -229,7 +229,7 @@ describe("deploy of an app on Postgres through Hyperdrive", () => {
     const { id } = account.hyperdriveConfig(CONFIG)!;
     await deploy();
     expect(hyperdriveCalls("create")).toHaveLength(1);
-    expect(hyperdriveCalls("update")).toHaveLength(0);
+    expect(hyperdriveCalls("edit")).toHaveLength(0);
 
     writeSecrets(
       `POSTGRES_DATABASE_URL=postgres://openseo:${PASSWORD}2@db2.example.net:5432/openseo\n`,
@@ -240,9 +240,9 @@ describe("deploy of an app on Postgres through Hyperdrive", () => {
       origin: { host: "db2.example.net", port: 5432 },
       password: `${PASSWORD}2`,
     });
-    expect(hyperdriveCalls("update")[0]!.args).toEqual([
+    expect(hyperdriveCalls("edit")[0]!.args).toEqual([
       "hyperdrive",
-      "update",
+      "edit",
       id,
       "--body",
       "@/fake-cf-files/hyperdrive.json",
@@ -401,7 +401,7 @@ describe("deploy of an app on Postgres through Hyperdrive", () => {
 
     writeSecrets(`POSTGRES_DATABASE_URL=postgres://openseo:${PASSWORD}@db2.example.net:5432/openseo\n`);
     await deploy();
-    expect(JSON.parse(hyperdriveCalls("update")[0]!.files["hyperdrive.json"]!)).toEqual({
+    expect(JSON.parse(hyperdriveCalls("edit")[0]!.files["hyperdrive.json"]!)).toEqual({
       origin: expect.objectContaining({ host: "db2.example.net" }),
       caching: { disabled: true },
     });
@@ -418,7 +418,7 @@ describe("deploy of an app on Postgres through Hyperdrive", () => {
     events = [];
     await deploy();
     expect(account.hyperdriveConfig(CONFIG)!.caching).toEqual({ disabled: true });
-    expect(JSON.parse(hyperdriveCalls("update")[0]!.files["hyperdrive.json"]!)).toEqual({
+    expect(JSON.parse(hyperdriveCalls("edit")[0]!.files["hyperdrive.json"]!)).toEqual({
       caching: { disabled: true },
     });
     expect(events).toContainEqual(
@@ -434,12 +434,12 @@ describe("deploy of an app on Postgres through Hyperdrive", () => {
     };
     await deploy(cached);
     expect(account.hyperdriveConfig(CONFIG)!.caching).toEqual({ disabled: false });
-    expect(JSON.parse(hyperdriveCalls("update")[1]!.files["hyperdrive.json"]!)).toEqual({
+    expect(JSON.parse(hyperdriveCalls("edit")[1]!.files["hyperdrive.json"]!)).toEqual({
       caching: { disabled: false },
     });
     // In step: nothing more to change.
     await deploy(cached);
-    expect(hyperdriveCalls("update")).toHaveLength(2);
+    expect(hyperdriveCalls("edit")).toHaveLength(2);
   });
 
   it("creates a config for caching \"default\" without a caching setting, as Cloudflare's own", async () => {
@@ -449,7 +449,7 @@ describe("deploy of an app on Postgres through Hyperdrive", () => {
     });
     const body = JSON.parse(hyperdriveCalls("create")[0]!.files["hyperdrive.json"]!);
     expect(body).not.toHaveProperty("caching");
-    expect(hyperdriveCalls("update")).toHaveLength(0);
+    expect(hyperdriveCalls("edit")).toHaveLength(0);
   });
 
   it("turns caching off on a config it adopts", async () => {

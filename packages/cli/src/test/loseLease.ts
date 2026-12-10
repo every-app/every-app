@@ -5,6 +5,7 @@
  * deploy takes the lease over.
  */
 import type { FakeCloudflare } from "./fakeCloudflare";
+import { bodyJson } from "./cfBody";
 import { sqliteD1Script } from "./sqliteD1";
 
 export const OTHER_HOLDER = "other:1:beef";
@@ -18,7 +19,7 @@ export function loseLeaseAtCheck(
   account.cf.override(["d1", "query"], (call) => {
     const databaseId = call.args[2]!;
     const { db } = account.databases.get(databaseId)!;
-    const body = call.files["query.json"] ?? "";
+    const body = JSON.stringify(bodyJson(call) ?? "");
     if (
       body.includes("UPDATE _everyapp_deploy_lease SET expires_at") &&
       body.includes(JSON.stringify(id)) &&

@@ -18,7 +18,10 @@
  * over a Worker changed outside everyapp: at a terminal, it then runs again
  * attached to ask. Unattended runs can't answer: cf aborts, and this says
  * what to do. cf counts any upload through Cloudflare's API as such a
- * change, the Gateway's own included (`recordedVersionIds`).
+ * change, the Gateway's own included (`recordedVersionIds`). cf 1.0 asks
+ * the same way before it replaces a traffic split (a gradual rollout made
+ * outside everyapp) with the new version at 100%: at a terminal it runs
+ * again attached to ask, and unattended it stops before uploading.
  *
  * An upload the network drops (`fetch failed`, a reset connection, cf's
  * "Envelope Error") is tried again, twice, after 2 s and 5 s; uploading
@@ -35,7 +38,7 @@ import { CLI, thisCommand } from "@/lib/output/command";
 import type { EventSink } from "@/lib/output/events";
 import { confirmAtTerminal, confirmOrCancel, type Confirm } from "@/lib/output/prompt";
 import { roughly } from "@/lib/output/time";
-import { CfError, isCfError, isNetworkDrop, isWorkerNotFound } from "./errors";
+import { CfError, isCfError, isNetworkDrop, isTrafficSplitRefusal, isWorkerNotFound } from "./errors";
 import type { CfRunner } from "./runner";
 import { DeploymentTrigger, getWorkerDeployment, type WorkerDeployment } from "./workers";
 
@@ -47,7 +50,7 @@ const DEPLOYMENT_SETTLE_DELAYS_MS = [1_000, 2_000];
 
 interface CfDeployOptions {
   cf: CfRunner;
-  /** The directory holding `.cloudflare/output/v0`. */
+  /** The directory holding the Build Output (`.cloudflare/output/<version>`). */
   cwd: string;
   workerName: string;
   accountId: string;
@@ -224,7 +227,8 @@ async function deployAndRecord(
   const once = () =>
     deploy(attached ? "interactive" : "text").catch((error: unknown) => {
       // Piped, cf can't ask before replacing a Worker changed outside
-      // everyapp and aborts before uploading: a person is asked attached.
+      // everyapp, or its traffic split, and stops before uploading: a
+      // person is asked attached.
       if (options.interactive && isCfError(error, "strict_conflict")) {
         return deploy("interactive");
       }
@@ -234,7 +238,7 @@ async function deployAndRecord(
   let output: string;
   for (let attempt = 0; ; attempt += 1) {
     try {
-      // cf prints a deploy's steps on stderr (1.0.0-beta.30); the cf an app
+      // cf prints a deploy's steps on stderr (1.0); the cf an app
       // pins may be an older one that prints them on stdout.
       const ran = await once();
       output = `${ran.stdout}${ran.stderr}`;
@@ -408,6 +412,18 @@ function explainDeployFailure(
   { workerName, accountId }: CfDeployOptions,
 ): unknown {
   if (!(error instanceof CfError)) return error;
+  if (isTrafficSplitRefusal(error)) {
+    return new ActionRequiredError(
+      "rerun_interactive",
+      `${workerName} is split between versions; confirm in a terminal\nIts traffic is shared between versions (a gradual rollout made outside everyapp), and cf won't send all of it to the new one unattended. Nothing was uploaded.`,
+      undefined,
+      {
+        rerun: thisCommand([], { terminal: true }),
+        rerunNote: "in a terminal, and confirm cf's prompt",
+        data: { needsTerminal: true },
+      },
+    );
+  }
   if (error.kind === "strict_conflict") {
     return new ActionRequiredError(
       "rerun_interactive",

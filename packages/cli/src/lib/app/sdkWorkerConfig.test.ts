@@ -1,6 +1,6 @@
 /**
- * The SDK's Worker definitions against `@cloudflare/config` 0.24.1, the
- * version `cf` and the Vite plugin (2.0.0-beta.sha-91c870c02) pin. The SDK
+ * The SDK's Worker definitions against `@cloudflare/config` 1.0.0, the
+ * version `cf` 1.0.0 and the Vite plugin (2.0.1) pin. The SDK
  * copies cf's binding shapes rather than depending on cf, so this is where
  * the two meet: tsc (`pnpm types:check`) checks the assignments, vitest the
  * values.
@@ -10,7 +10,7 @@
  * - `everyAppAuxiliaryWorker()` is what its `vite.config.ts` hands the
  *   plugin's `auxiliaryWorkers` ("A second Worker" in the build-every-app
  *   skill's patterns): a `WorkerConfigProvider`, which the plugin runs
- *   through `InputWorkerSchema.parse()`. The schema's input is narrower than
+ *   through `WorkerConfigSchema.parse()`. The schema's input is narrower than
  *   `defineConfig()`'s: a binding names another Worker by name only.
  */
 import fs from "node:fs";
@@ -18,9 +18,8 @@ import os from "node:os";
 import path from "node:path";
 import {
   defineConfig,
-  InputWorkerSchema,
-  type InputWorkerConfig,
-  type ParsedInputWorkerConfig,
+  WorkerConfigSchema,
+  type WorkerConfig,
 } from "@cloudflare/config";
 import {
   everyAppAuxiliaryWorker,
@@ -31,8 +30,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** `@cloudflare/vite-plugin`'s type of an auxiliary Worker's `config`, verbatim. */
 type WorkerConfigProvider =
-  | InputWorkerConfig
-  | ((options: { entryWorkerConfig: ParsedInputWorkerConfig }) => InputWorkerConfig);
+  | WorkerConfig
+  | ((options: { entryWorkerConfig: WorkerConfig }) => WorkerConfig);
 
 /** Every resource kind, with classes, a Hyperdrive config and a queue on the helper too. */
 const manifest = {
@@ -121,12 +120,14 @@ describe.each(["development", "production"])("in %s", (mode) => {
       },
     ];
 
-    const entryWorkerConfig = InputWorkerSchema.parse(
+    // The plugin hands a provider the entry Worker's parsed config, though
+    // its type says the input one (2.0.1, `resolveNonEntryWorkerConfig`).
+    const entryWorkerConfig = WorkerConfigSchema.parse(
       everyAppWorker({ manifest, entrypoint: "./src/entry.worker.ts", ctx: { mode }, root }),
-    );
+    ) as WorkerConfig;
     for (const { config } of auxiliaryWorkers) {
       const helper = typeof config === "function" ? config({ entryWorkerConfig }) : config;
-      const parsed = InputWorkerSchema.safeParse(helper);
+      const parsed = WorkerConfigSchema.safeParse(helper);
       expect(parsed.error?.issues ?? []).toEqual([]);
       // The helper defines it, and names itself by name.
       expect(parsed.data?.env?.["SCRATCHPAD"]).toEqual({

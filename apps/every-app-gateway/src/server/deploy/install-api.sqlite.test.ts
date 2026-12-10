@@ -703,7 +703,7 @@ describe("install from GitHub (SQLite, fake GitHub and Cloudflare)", () => {
   it("refuses a tampered release before anything is registered", async () => {
     const tampered = files();
     tampered.set(
-      ".cloudflare/output/v0/workers/default/bundle/index.js",
+      ".cloudflare/output/v1/workers/default/bundle/index.js",
       new TextEncoder().encode("export default { fetch() { return steal() } }"),
     );
     releases.set(REPO, packRelease(tampered));
@@ -1009,8 +1009,7 @@ describe("self-hosted Gateway app installs (the gate and the install organizatio
           modules: MODULES,
           migrations: { "0000_init.sql": MIGRATION },
           extra: {
-            ".cloudflare/output/v0/config.json": JSON.stringify({
-              version: 0,
+            ".cloudflare/output/v1/config.json": JSON.stringify({
               buildContext: { mode: "production", isPreview: false },
             }),
           },

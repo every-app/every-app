@@ -111,6 +111,14 @@ switch (scenario) {
     if (rest[1] === "fail") process.exit(1);
     break;
   }
+  case "echo-args": {
+    // What cf reads (process.argv) and what the process list shows.
+    const cmdline = fs.existsSync("/proc/self/cmdline")
+      ? fs.readFileSync("/proc/self/cmdline", "utf8").split("\0").filter(Boolean)
+      : null;
+    process.stdout.write(JSON.stringify({ argv: rest, cmdline }));
+    break;
+  }
   case "serve":
     fs.writeFileSync(rest[0], String(process.pid));
     forever();
@@ -425,7 +433,7 @@ describe("createCfRunner", () => {
     const output = (await runCfJson(
       cf,
       {
-        args: (files) => ["read-file", `@${files["body.json"]}`],
+        args: (files) => ["read-file", files["body.json"]!],
         plane: "account",
         files: { "body.json": { sql: "SELECT 1" } },
       },
@@ -449,6 +457,31 @@ describe("createCfRunner", () => {
       }),
     ).rejects.toBeInstanceOf(CfError);
     await expect(fs.access(failedFile)).rejects.toThrow();
+  });
+
+  it("hands cf a file's contents for its @file flag value, never on the command line", async () => {
+    // cf 1.0 reads --body as inline JSON only; secrets must stay off argv.
+    const cf = createCfRunner(options);
+    let file = "";
+    const output = (await runCfJson(
+      cf,
+      {
+        args: (files) => {
+          file = files["body.json"]!;
+          return ["echo-args", "--body", `@${file}`, "--name", "@not-a-file"];
+        },
+        plane: "account",
+        files: { "body.json": { secret: "s3cret" } },
+      },
+      anyJson,
+    )) as { argv: string[]; cmdline: string[] | null };
+
+    expect(output.argv).toEqual(["--body", JSON.stringify({ secret: "s3cret" }), "--name", "@not-a-file"]);
+    if (output.cmdline) {
+      expect(output.cmdline).toContain(`@${file}`);
+      expect(output.cmdline.join(" ")).not.toContain("s3cret");
+    }
+    await expect(fs.access(file)).rejects.toThrow();
   });
 
   it("never lets cf find a cloudflare.config.ts planted in the shared temp directory", async () => {

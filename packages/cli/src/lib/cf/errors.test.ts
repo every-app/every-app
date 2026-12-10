@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CfError, isWorkerNotFound, parseCfOutput } from "./errors";
+import { CfError, isTrafficSplitRefusal, isWorkerNotFound, parseCfOutput } from "./errors";
 
 // Captured from cf 1.0.0-beta.14 with NO_COLOR=1, logged out and offline.
 const D1_ID_REJECTED = `
@@ -148,6 +148,19 @@ describe("parseCfOutput", () => {
     const build = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`);
     const message = parseCfOutput(build.slice(25).join("\n"), build.slice(0, 25).join("\n")).message;
     expect(message.split("\n")).toEqual(build.slice(10));
+  });
+
+  it("finds cf's refusal to replace a traffic split unattended", () => {
+    const stderr = [
+      "▲ Deploying will replace the active traffic split (5e1f2a3b (90%), 9c8d7e6f (10%)) and send 100% of traffic to the new version. A non-interactive deploy requires explicit approval.",
+      "  cf deploy --force",
+      "▲ Deploy cancelled. The active traffic split is unchanged.",
+    ].join("\n");
+    expect(parseCfOutput(stderr)).toMatchObject({ kind: "strict_conflict" });
+    const error = new CfError(parseCfOutput(stderr), { exitCode: 1, stderr });
+    expect(isTrafficSplitRefusal(error)).toBe(true);
+    const abort = "Aborting the upload operation because of conflicts.";
+    expect(isTrafficSplitRefusal(new CfError(parseCfOutput("", abort), { exitCode: 1, stderr: "", stdout: abort }))).toBe(false);
   });
 
   it("finds the strict-mode abort cf prints on stdout, with no box", () => {
