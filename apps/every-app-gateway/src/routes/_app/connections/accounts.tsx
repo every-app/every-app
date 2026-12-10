@@ -8,7 +8,6 @@ import {
   SidebarSimpleIcon as PanelRight,
   UserMinusIcon as UserMinus,
 } from "@phosphor-icons/react";
-import { cn } from "cn";
 import { toast } from "sonner";
 import { ConnectionVia } from "@every-app/sdk/internal";
 import { ComposioSection } from "@/client/components/composio/ComposioSection";
@@ -147,6 +146,27 @@ function accountColumns({
       ),
     },
     {
+      // On a card, Used by sits in the full-width details row instead of
+      // squeezing beside Reconnect under the provider name.
+      id: "usedBy",
+      header: () => null,
+      enableSorting: false,
+      meta: { card: CardSlot.BareDetail, cardOnly: true },
+      cell: ({ row: { original: account } }) => {
+        if (account.apps.length === 0) return "No app uses it yet";
+        const apps = appsToName(account);
+        if (apps.length === 0) return null;
+        return (
+          <span className="inline-flex max-w-full min-w-0 items-baseline gap-1">
+            <span className="shrink-0">Used by</span>
+            <span className="min-w-0 wrap-anywhere text-foreground">
+              {namesText(apps.map((app) => app.name))}
+            </span>
+          </span>
+        );
+      },
+    },
+    {
       id: "access",
       header: "Access",
       enableSorting: false,
@@ -259,8 +279,9 @@ function accountColumns({
  * account it is at the provider, and the apps that use it.
  */
 function AccountName({ account }: { account: Account }) {
-  // A card has the row's width to itself: the line wraps, and Reconnect
-  // beside the name already says how the account stands.
+  // On a card, Reconnect beside the name already says how the account stands,
+  // and Used by sits in the full-width details row below so long app lists do
+  // not crowd the email or knock the tile off the header row.
   const inCard = useInDataTableCard();
   const name = connectionName(account);
   const apps = appsToName(account);
@@ -270,7 +291,9 @@ function AccountName({ account }: { account: Account }) {
       : apps.length > 0
         ? `Used by ${namesText(apps.map((app) => app.name))}`
         : null;
-  const detail = [name.subtitle, usedBy].filter(Boolean).join(" · ");
+  const detail = inCard
+    ? name.subtitle
+    : [name.subtitle, usedBy].filter(Boolean).join(" · ");
   return (
     <div className="flex min-w-0 items-center gap-3">
       <ProviderTile id={name.mark} name={name.title} />
@@ -286,14 +309,7 @@ function AccountName({ account }: { account: Account }) {
           ) : null}
         </p>
         {detail ? (
-          <p
-            className={cn(
-              "text-xs text-muted-foreground",
-              inCard ? "wrap-anywhere" : "truncate",
-            )}
-          >
-            {detail}
-          </p>
+          <p className="truncate text-xs text-muted-foreground">{detail}</p>
         ) : null}
       </div>
     </div>

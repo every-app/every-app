@@ -149,6 +149,12 @@ const cardColumns: ColumnDef<Person>[] = [
     meta: { card: CardSlot.Hidden },
   },
   {
+    id: "cardNote",
+    header: () => null,
+    meta: { card: CardSlot.BareDetail, cardOnly: true },
+    cell: ({ row }) => `card-${row.original.id}`,
+  },
+  {
     id: "actions",
     header: () => <span className="sr-only">Actions</span>,
     cell: ({ row }) => (
@@ -232,13 +238,27 @@ it("renders each row as a list row with the first cell as its heading", async ()
     "RoleOwner",
     "TeamAnalysis",
     "on a card",
+    "card-1",
   ]);
+  // Details render outside the header row so they span the full card width.
+  const primary = cards[0]!.querySelector(
+    '[data-slot="data-table-card-primary"]',
+  );
+  const details = cards[0]!.querySelector(
+    '[data-slot="data-table-card-details"]',
+  );
+  expect(primary?.parentElement?.contains(details)).toBe(false);
   // The trailing value sits beside the heading, unlabelled.
   expect(texts(cards[1]!, "data-table-card-trailing")).toEqual(["Away"]);
-  // A cell can tell the two layouts apart.
+  // A cell can tell the two layouts apart, and cardOnly columns stay off the table.
   expect(container.querySelector("table")?.textContent).toContain(
     "in the table",
   );
+  expect(container.querySelector("table")?.textContent).not.toContain("card-1");
+  expect(container.querySelectorAll("table thead th")).toHaveLength(7);
+  expect(
+    container.querySelectorAll("table tbody tr:first-child td"),
+  ).toHaveLength(7);
   act(() => root.unmount());
 });
 

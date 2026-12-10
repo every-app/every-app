@@ -269,6 +269,47 @@ describe("Connected accounts", () => {
     expect(body()).not.toContain("Used by PostHog");
   });
 
+  it("places Used by in the card details row on mobile without adding a desktop table column", async () => {
+    await render();
+    expect(container.querySelectorAll("table thead th")).toHaveLength(5);
+    const cardFor = (title: string) =>
+      [
+        ...container.querySelectorAll<HTMLElement>(
+          '[data-slot="data-table-card"]',
+        ),
+      ].find(
+        (card) =>
+          card.querySelector('[data-slot="data-table-card-primary"] p span')
+            ?.textContent === title,
+      )!;
+    const detailTexts = (card: HTMLElement) =>
+      [...card.querySelectorAll('[data-slot="data-table-card-detail"]')]
+        .map((el) => el.textContent?.trim() ?? "")
+        .filter(Boolean);
+
+    const google = cardFor("Google Workspace");
+    expect(
+      google.querySelector('[data-slot="data-table-card-primary"]')
+        ?.textContent,
+    ).toBe("Google Workspaceada@acme.com");
+    expect(detailTexts(google)).toContain("Used byOpenMail and OpenSEO");
+
+    const github = cardFor("GitHub");
+    expect(
+      github.querySelector('[data-slot="data-table-card-primary"]')
+        ?.textContent,
+    ).toBe("GitHubExpiredada");
+    expect(detailTexts(github)).toContain("No app uses it yet");
+
+    const posthog = cardFor("PostHog");
+    expect(
+      detailTexts(posthog).some(
+        (text) =>
+          text.startsWith("Used by") || text.includes("No app uses it yet"),
+      ),
+    ).toBe(false);
+  });
+
   it("opens an account's details from its row: every scope, and each app with the button that takes its access away", async () => {
     await render();
     const row = [...container.querySelectorAll<HTMLElement>("tbody tr")].find(

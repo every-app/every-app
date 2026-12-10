@@ -97,8 +97,11 @@
 .o-gw-tabs > .o-ws-nav {
   vertical-align: top;
 }
-.o-ws-nav a > :not(:first-child) {
-  margin-left: 6px;
+.o-ws-nav a {
+  gap: 8px;
+}
+.o-ws-nav a .o-ws-status {
+  gap: 4px;
 }
 
 /* Settings sections (SettingsSection): a table's search renders into the
