@@ -68,8 +68,8 @@ jobs:
           BASE: ${{ steps.public.outputs.base }}
         run: |
           set -euo pipefail
-          # --first-parent -m: a merge commit's own changes are scanned too
-          # (plain git log -p shows none for a merge).
+          # Walk every parent. Compare each merge to its first parent so
+          # edits made during the merge are included as well.
           range="HEAD"
           if [ -n "$BASE" ] && git merge-base --is-ancestor "$BASE" HEAD; then
             range="$BASE..HEAD"
@@ -78,7 +78,7 @@ jobs:
             range="HEAD --not $BASE"
           fi
           echo "Scanning $range ($(git rev-list --count $range) commits)"
-          if ! "$RUNNER_TEMP/gitleaks" git --redact --no-banner --exit-code 1 --log-opts="--first-parent -m $range" .; then
+          if ! "$RUNNER_TEMP/gitleaks" git --redact --no-banner --exit-code 1 --log-opts="--diff-merges=first-parent $range" .; then
             echo "::error::gitleaks found what looks like a secret in a commit that isn't public yet. A real one: rotate it, and take it out of the history before main is pushed. A made-up one (a test fixture): add its fingerprint (above) to .gitleaksignore."
             exit 1
           fi
