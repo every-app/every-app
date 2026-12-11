@@ -12,6 +12,7 @@ export interface HyperdriveConfig {
     scheme?: string | null;
   } | null;
   caching?: { disabled?: boolean | null } | null;
+  origin_connection_limit?: number | null;
 }
 export type HyperdriveCaching = "off" | "default";
 export type VectorizeShape =
@@ -77,11 +78,16 @@ export interface ResourceOperations<C> {
     name: string,
     origin: HyperdriveOrigin,
     caching: HyperdriveCaching,
+    originConnectionLimit?: number,
   ): Promise<string>;
   updateHyperdrive(
     cf: C,
     id: string,
-    change: { origin?: HyperdriveOrigin; caching?: HyperdriveCaching },
+    change: {
+      origin?: HyperdriveOrigin;
+      caching?: HyperdriveCaching;
+      originConnectionLimit?: number;
+    },
   ): Promise<void>;
   listQueues(cf: C): Promise<Queue[]>;
   getQueue(cf: C, id: string): Promise<Queue | null>;

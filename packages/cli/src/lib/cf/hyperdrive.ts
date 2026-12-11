@@ -69,6 +69,7 @@ export async function createHyperdrive(
   name: string,
   origin: HyperdriveOrigin,
   caching: HyperdriveCaching = "off",
+  originConnectionLimit?: number,
 ): Promise<string> {
   const config = await runCfJson(
     cf,
@@ -79,6 +80,9 @@ export async function createHyperdrive(
           name,
           origin,
           ...(caching === "off" ? { caching: { disabled: true } } : {}),
+          ...(originConnectionLimit !== undefined
+            ? { origin_connection_limit: originConnectionLimit }
+            : {}),
         },
       },
       args: (files) => ["hyperdrive", "create", "--body", `@${files["hyperdrive.json"]!}`],
@@ -96,12 +100,19 @@ export async function createHyperdrive(
 export async function updateHyperdrive(
   cf: CfRunner,
   id: string,
-  change: { origin?: HyperdriveOrigin; caching?: HyperdriveCaching },
+  change: {
+    origin?: HyperdriveOrigin;
+    caching?: HyperdriveCaching;
+    originConnectionLimit?: number;
+  },
 ): Promise<void> {
   const body = {
     ...(change.origin ? { origin: change.origin } : {}),
     ...(change.caching
       ? { caching: { disabled: change.caching === "off" } }
+      : {}),
+    ...(change.originConnectionLimit !== undefined
+      ? { origin_connection_limit: change.originConnectionLimit }
       : {}),
   };
   await runCfJson(

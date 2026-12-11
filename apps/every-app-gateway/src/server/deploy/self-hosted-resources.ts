@@ -135,13 +135,20 @@ const operations: ResourceOperations<CloudflareTransport> = {
     (await accountList<HyperdriveConfig>(cf, ["hyperdrive", "configs"])).find(
       (config) => config.name === name,
     ) ?? null,
-  createHyperdrive: async (cf, name, origin, caching) =>
+  createHyperdrive: async (cf, name, origin, caching, originConnectionLimit) =>
     (
       await accountRequest<{ id: string }>(
         cf,
         ["hyperdrive", "configs"],
         "POST",
-        { name, origin, caching: { disabled: caching === "off" } },
+        {
+          name,
+          origin,
+          caching: { disabled: caching === "off" },
+          ...(originConnectionLimit !== undefined
+            ? { origin_connection_limit: originConnectionLimit }
+            : {}),
+        },
       )
     ).id,
   updateHyperdrive: async (cf, id, change) => {
@@ -149,6 +156,9 @@ const operations: ResourceOperations<CloudflareTransport> = {
       ...(change.origin ? { origin: change.origin } : {}),
       ...(change.caching
         ? { caching: { disabled: change.caching === "off" } }
+        : {}),
+      ...(change.originConnectionLimit !== undefined
+        ? { origin_connection_limit: change.originConnectionLimit }
         : {}),
     });
   },

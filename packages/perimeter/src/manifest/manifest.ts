@@ -96,6 +96,7 @@ const HyperdriveResourceSchema = z.object({
    * Cloudflare's own caching (60 s, stale for 15 s more).
    */
   caching: z.enum(["off", "default"]).optional(),
+  originConnectionLimit: z.number().int().min(5).optional(),
 });
 
 /**
