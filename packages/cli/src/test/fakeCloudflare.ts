@@ -379,6 +379,11 @@ function flag(args: string[], name: string): string | undefined {
   return index >= 0 ? args[index + 1] : undefined;
 }
 
+function bodyOf(call: RecordedCfCall): Record<string, unknown> | null {
+  const file = flag(call.args, "--body");
+  return file?.startsWith("@") ? JSON.parse(call.files[path.basename(file.slice(1))]!) : null;
+}
+
 export class FakeCloudflare {
   readonly accountId = ACCOUNT_ID;
   /**
@@ -431,6 +436,30 @@ export class FakeCloudflare {
   readonly queueHandlerMissing = new Set<string>();
   /** Vectorize indexes by name. */
   readonly vectorizeIndexes = new Map<string, FakeVectorizeIndex>();
+  readonly catalogs = new Map<
+    string,
+    {
+      id?: string;
+      status: "active" | "inactive";
+      tables?: Set<string>;
+    }
+  >();
+  private catalogsEnabled = 0;
+  rollIntoCatalog(bucket: string, table: string, files = 5): void {
+    const catalog = this.catalogs.get(bucket)!;
+    (catalog.tables ??= new Set()).add(table);
+    const objects = this.bucketObjects.get(bucket) ?? new Map<string, { body: Buffer; lastModified: string }>();
+    this.bucketObjects.set(bucket, objects);
+    for (let i = 0; i < files; i += 1) {
+      const key = `__r2_data_catalog/${table}/${i % 2 ? "data" : "metadata"}/${(this.objectWrites += 1)}.${i % 2 ? "parquet" : "avro"}`;
+      objects.set(key, { body: Buffer.from(key), lastModified: new Date(Date.UTC(2026, 11, 9)).toISOString() });
+      this.buckets.get(bucket)!.objects += 1;
+    }
+  }
+  readonly pipelineStreams = new Map<string, { id: string; name: string } & Record<string, unknown>>();
+  readonly pipelineSinks = new Map<string, { id: string; name: string } & Record<string, unknown>>();
+  readonly pipelineSinkTokens = new Map<string, string>();
+  readonly pipelines = new Map<string, { id: string; name: string; sql: string; sinkVersion?: number }>();
   /** AI Gateways by id, as `cf ai-gateway gateways get` prints each. */
   readonly aiGateways = new Map<string, Record<string, unknown>>();
   readonly deploys: RecordedDeploy[] = [];
@@ -829,6 +858,8 @@ export class FakeCloudflare {
       .on(["secrets-store"], (call) => this.secretsStoreCommand(call))
       .on(["queues"], (call) => this.queuesCommand(call))
       .on(["vectorize"], (call) => this.vectorizeCommand(call))
+      .on(["basin-catalog"], (call) => this.catalogCommand(call))
+      .on(["pipelines"], (call) => this.pipelinesCommand(call))
       .on(["ai-gateway", "gateways"], (call) => this.aiGatewayCommand(call))
       .on(["email-routing"], (call) => this.emailRoutingCommand(call))
       .on(["zero-trust"], (call) => this.zeroTrustCommand(call))
@@ -1666,6 +1697,130 @@ export class FakeCloudflare {
       return { stdout: "" };
     }
     return cfError(`unknown command vectorize ${action}`);
+  }
+
+  private catalogCommand(call: RecordedCfCall): FakeCfResponse {
+    const [, action] = call.args;
+    const bucket = call.args[2]!;
+    const catalog = this.catalogs.get(bucket);
+    if (action === "enable") {
+      if (!this.buckets.has(bucket)) {
+        return apiError(10006, "The specified bucket does not exist.", "404 Not Found", `basin-catalog/${bucket}`);
+      }
+      const id = catalog?.id ?? `catalog-${(this.catalogsEnabled += 1)}`;
+      this.catalogs.set(bucket, { ...catalog, id, status: "active" });
+      return { stdout: JSON.stringify({ id, name: `${ACCOUNT_ID}_${bucket}` }) };
+    }
+    if (action === "namespaces") {
+      const listed = this.catalogs.get(call.args[call.args.indexOf("--bucket-name") + 1]!);
+      if (!listed) return apiError(40401, "Warehouse not found", "404 Not Found", "basin-catalog/namespaces");
+      const namespaces = new Set([...(listed.tables ?? [])].map((table) => table.split(".")[0]!));
+      return { stdout: JSON.stringify({ namespaces: [...namespaces].map((namespace) => [namespace]) }) };
+    }
+    if (!catalog) return apiError(40401, "Warehouse not found", "404 Not Found", `basin-catalog/${bucket}`);
+    if (action === "get") {
+      return {
+        stdout: JSON.stringify({
+          bucket,
+          id: catalog.id ?? `catalog-of-${bucket}`,
+          name: `${ACCOUNT_ID}_${bucket}`,
+          status: catalog.status,
+          catalog_uri: `https://catalog.cloudflarestorage.com/${ACCOUNT_ID}/${bucket}`,
+        }),
+      };
+    }
+    if (action === "disable") {
+      const declined = unconfirmed(call, "This disables the catalog.");
+      if (declined) return declined;
+      catalog.status = "inactive";
+      return { stdout: "" };
+    }
+    if (action === "delete") {
+      const declined = unconfirmed(call, "This deletes the catalog.");
+      if (declined) return declined;
+      if (catalog.tables?.size && !call.args.includes("--cascade")) {
+        return apiError(10409, "WarehouseNotEmpty: Warehouse is not empty", "409 Conflict", `basin-catalog/${bucket}/delete`);
+      }
+      this.catalogs.delete(bucket);
+      return { stdout: "" };
+    }
+    return cfError(`unknown command basin-catalog ${action}`);
+  }
+
+  private pipelinesCommand(call: RecordedCfCall): FakeCfResponse {
+    const kind = call.args[1] === "streams" || call.args[1] === "sinks" ? call.args[1] : null;
+    const action = kind ? call.args[2] : call.args[1];
+    const sinkOf = (pipeline: { sql: string }) => {
+      const name = /^INSERT INTO (\S+) /.exec(pipeline.sql)?.[1];
+      return [...this.pipelineSinks.values()].find((sink) => sink.name === name);
+    };
+    if (kind === "sinks" && action === "update") {
+      const sink = this.pipelineSinks.get(call.args[3]!);
+      if (!sink) return apiError(1000, "Not found", "404 Not Found", `pipelines/v1/sinks/${call.args[3]}`);
+      const { config: update, ...rest } = bodyOf(call) ?? {};
+      if (Object.keys(rest).length > 0) return apiError(2, `Unrecognized key: "${Object.keys(rest)[0]}"`, "400 Bad Request", "pipelines/v1/sinks");
+      const { token, rolling_policy: rolling, ...other } = (update ?? {}) as Record<string, unknown>;
+      if (Object.keys(other).length > 0) return apiError(2, `Unrecognized key: "${Object.keys(other)[0]}"`, "400 Bad Request", "pipelines/v1/sinks");
+      if (token !== undefined) this.pipelineSinkTokens.set(sink.id, String(token));
+      const config = sink["config"] as Record<string, unknown>;
+      if (rolling) config["rolling_policy"] = { ...(config["rolling_policy"] as object), ...(rolling as object) };
+      sink["version"] = Number(sink["version"]) + 1;
+      return { stdout: JSON.stringify(sink) };
+    }
+    if (!kind && (action === "get" || action === "update-tables")) {
+      const pipeline = this.pipelines.get(call.args[2]!);
+      if (!pipeline) return apiError(1000, "Not found", "404 Not Found", `pipelines/v1/pipelines/${call.args[2]}`);
+      const latest = Number(sinkOf(pipeline)?.["version"]);
+      if (action === "update-tables") pipeline.sinkVersion = latest;
+      const stream = /\bFROM (\w+)/.exec(pipeline.sql)?.[1];
+      const tables = [
+        ...[...this.pipelineStreams.values()]
+          .filter((entry) => entry.name === stream)
+          .map((entry) => ({ id: entry.id, name: entry.name, type: "stream", version: 1, latest: 1 })),
+        ...[sinkOf(pipeline)].flatMap((sink) =>
+          sink ? [{ id: sink.id, name: sink.name, type: "sink", version: pipeline.sinkVersion, latest }] : [],
+        ),
+      ];
+      return { stdout: JSON.stringify({ ...pipeline, tables, outdated: pipeline.sinkVersion !== latest }) };
+    }
+    const store: Map<string, { id: string; name: string }> =
+      kind === "streams" ? this.pipelineStreams : kind === "sinks" ? this.pipelineSinks : this.pipelines;
+    if (action === "list") {
+      const name = flag(call.args, "--name");
+      return { stdout: JSON.stringify([...store.values()].filter((entry) => !name || entry.name === name)) };
+    }
+    if (action === "create") {
+      const { name, ...request } = bodyOf(call) ?? {};
+      if ([...store.values()].some((entry) => entry.name === name)) {
+        return apiError(1002, `${String(name)} already exists`, "409 Conflict", "pipelines/v1");
+      }
+      const id = (this.counter += 1).toString(16).padStart(32, "0");
+      if (kind === "sinks") {
+        const { token, ...config } = request["config"] as Record<string, unknown>;
+        if (this.catalogs.get(String(config["bucket"]))?.status !== "active") {
+          return apiError(1004, "R2 Data Catalog is not enabled on the bucket", "400 Bad Request", "pipelines/v1/sinks");
+        }
+        this.pipelineSinkTokens.set(id, String(token));
+        request["config"] = config;
+      }
+      const entry = { id, name: String(name), ...request } as { id: string; name: string; sql: string; sinkVersion?: number };
+      if (kind === "sinks") Object.assign(entry, { version: 1 });
+      if (!kind) entry.sinkVersion = Number(sinkOf(entry)?.["version"]);
+      store.set(id, entry);
+      return { stdout: JSON.stringify(entry) };
+    }
+    if (action === "delete") {
+      const declined = unconfirmed(call, "This permanently deletes it.");
+      if (declined) return declined;
+      const id = call.args[kind ? 3 : 2]!;
+      const stream = kind === "streams" ? this.pipelineStreams.get(id)?.name : undefined;
+      if (!store.delete(id)) return apiError(1000, "Not found", "404 Not Found", `pipelines/v1/${id}`);
+      for (const [pipelineId, pipeline] of this.pipelines) {
+        if (stream && /\bFROM (\w+)/.exec(pipeline.sql)?.[1] === stream) this.pipelines.delete(pipelineId);
+      }
+      return { stdout: "" };
+    }
+    return cfError(`unknown command pipelines ${call.args.slice(1, 3).join(" ")}`);
   }
 
   /**

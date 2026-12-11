@@ -32,6 +32,8 @@ import {
   type EveryAppWorkerReference,
   type HyperdriveBinding,
   type KvBinding,
+  type PipelineBinding,
+  type R2CatalogBinding,
   type SecretsStoreSecretBinding,
   type SendEmailBinding,
   type QueueBinding,
@@ -41,6 +43,7 @@ import {
   type VectorizeBinding,
   aiGatewayUrl,
 } from "./index";
+import { r2Sentinel } from "./sentinel";
 import { defineEveryApp, type EveryAppCapabilityEntry } from "../manifest";
 import { devAccessTokenName } from "../server/integrationFetch";
 import { DEV_ISSUER, DEV_PUBLIC_KEY_PEM } from "../dev/index";
@@ -2152,6 +2155,105 @@ describe("Vectorize indexes (resources.vectorize)", () => {
         (binding) => binding.type === "vectorize",
       ),
     ).toEqual([]);
+  });
+});
+
+describe("Pipelines and R2 Data Catalog (resources.pipelines, resources.r2[].catalog)", () => {
+  const events = {
+    id: "events",
+    resources: {
+      r2: ["FILES", { name: "LAKE", catalog: {} }],
+      pipelines: [
+        {
+          name: "EVENTS",
+          bucket: "LAKE",
+          table: "events",
+          schema: [{ name: "event", type: "string", required: true }],
+        },
+      ],
+    },
+    workers: [{ name: "ingest" }],
+  } as const;
+
+  const build = (mode: "development" | "production") => {
+    const { entrypoint: _app, ...app } = everyAppWorker({
+      manifest: events,
+      entrypoint,
+      ctx: { mode },
+      root,
+    });
+    const { entrypoint: _helper, ...helper } = everyAppAuxiliaryWorker({
+      manifest: events,
+      worker: "ingest",
+      entrypoint: "/app/src/ingest.ts",
+      ctx: { mode },
+      root,
+    });
+    return { app, helper };
+  };
+
+  it("binds the stream and catalog placeholders on every Worker", () => {
+    const { app, helper } = build("production");
+    const target = sentinelDeployTarget(events);
+    const stream = target.resources.pipelines!["EVENTS"]!;
+    const catalog = target.resources.catalogs!["LAKE"]!;
+    expect(target.resources.r2).toEqual({
+      FILES: { name: r2Sentinel("FILES") },
+      LAKE: { name: r2Sentinel("LAKE") },
+    });
+    expect(Object.keys(target.resources.catalogs!)).toEqual(["LAKE"]);
+    for (const env of [app.env, helper.env] as Record<string, unknown>[]) {
+      expect(env["EVENTS"]).toEqual({
+        type: "pipeline",
+        streamId: stream.streamId,
+      });
+      expect(env["LAKE_CATALOG"]).toEqual({ type: "json", value: catalog });
+      expect(env["LAKE"]).toMatchObject({ type: "r2" });
+      expect(env["FILES_CATALOG"]).toBeUndefined();
+    }
+  });
+
+  it("binds a local stream and an empty catalog in development", () => {
+    const { app, helper } = build("development");
+    expect(app.env).toMatchObject({
+      EVENTS: { type: "pipeline", streamId: "every_events__events" },
+      LAKE_CATALOG: {
+        type: "json",
+        value: {
+          accountId: "",
+          bucket: "every-events--lake",
+          warehouse: "",
+          catalogUri: "",
+          sqlUrl: "",
+        },
+      },
+    });
+    expect((helper.env as Record<string, unknown>)["EVENTS"]).toEqual(
+      (app.env as Record<string, unknown>)["EVENTS"],
+    );
+  });
+
+  it("types the stream and the catalog under their binding names", () => {
+    const { app } = build("development");
+    expectTypeOf(app.env.EVENTS).toEqualTypeOf<PipelineBinding>();
+    expectTypeOf(app.env.LAKE_CATALOG).toEqualTypeOf<R2CatalogBinding>();
+  });
+
+  it("refuses a pipeline binding name the Worker has", () => {
+    expect(() =>
+      everyAppWorker({
+        manifest: {
+          ...events,
+          resources: {
+            ...events.resources,
+            pipelines: [{ ...events.resources.pipelines[0], name: "LAKE" }],
+          },
+        },
+        entrypoint,
+        ctx: { mode: "development" },
+        root,
+      }),
+    ).toThrow("pipelines: LAKE reuses a binding name the Worker already has.");
   });
 });
 

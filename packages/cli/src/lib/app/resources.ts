@@ -5,6 +5,19 @@ import { isCfError } from "@/lib/cf/errors";
 import { createHyperdrive, findHyperdrive, updateHyperdrive } from "@/lib/cf/hyperdrive";
 import { createQueue, getQueue, listQueues } from "@/lib/cf/queues";
 import { findArtifactsNamespace } from "@/lib/cf/artifacts";
+import {
+  createPipeline,
+  createPipelineSink,
+  createPipelineStream,
+  enableR2Catalog,
+  findPipeline,
+  findPipelineSink,
+  findPipelineStream,
+  getR2Catalog,
+  isPipelineOutdated,
+  updatePipelineSink,
+  updatePipelineTables,
+} from "@/lib/cf/basin";
 import { createR2Bucket, findR2Bucket } from "@/lib/cf/r2";
 import {
   createD1,
@@ -43,6 +56,17 @@ export const resourceInstaller = createResourceProvisioner<CfRunner>({
   listSecretsStores,
   findStoreSecret,
   createStoreSecret,
+  getR2Catalog,
+  enableR2Catalog,
+  findPipelineStream,
+  createPipelineStream,
+  findPipelineSink,
+  createPipelineSink,
+  updatePipelineSink,
+  isPipelineOutdated,
+  updatePipelineTables,
+  findPipeline,
+  createPipeline,
   isCfError,
   CLI,
   thisCommand,

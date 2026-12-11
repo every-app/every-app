@@ -17,7 +17,7 @@ import {
 
 import type { Manifest as EveryAppCliManifest } from "@every-app/perimeter/manifest";
 import type { AppResources } from "@every-app/perimeter/registry";
-import { aiGatewayUrl } from "@every-app/sdk/cloudflare/sentinel";
+import { aiGatewayUrl, r2BindingsOf } from "@every-app/sdk/cloudflare/sentinel";
 import type { InstallTarget } from "./config";
 import type { InstallationDatabase as D1Database } from "./error";
 import {
@@ -28,6 +28,7 @@ import {
   RESOURCE_LABELS,
   type OwnedResource,
 } from "./ownership";
+import { createBasinProvisioner } from "./basin";
 import type {
   AiGateway,
   HyperdriveCaching,
@@ -215,7 +216,7 @@ export function createResourceProvisioner<CfRunner>(
     for (const binding of manifest.resources?.kv ?? []) {
       kv[binding] = { id: await provision("kv", binding) };
     }
-    const buckets = manifest.resources?.r2 ?? [];
+    const buckets = r2BindingsOf(manifest.resources?.r2);
     const r2 = buckets.length
       ? {
           r2: Object.fromEntries(
@@ -236,6 +237,7 @@ export function createResourceProvisioner<CfRunner>(
         ...r2,
         ...(await provisionQueues(options, owned)),
         ...(await vectorize()),
+        ...(await provisionBasin({ ...options, owned })),
         ...(await withGateways()),
         ...secretsStore,
       };
@@ -276,6 +278,7 @@ export function createResourceProvisioner<CfRunner>(
       hyperdrive,
       ...(await provisionQueues(options, owned)),
       ...(await vectorize()),
+      ...(await provisionBasin({ ...options, owned })),
       ...(await withGateways()),
       ...secretsStore,
     };
@@ -825,14 +828,7 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
   async function provisionOne(
     options: ProvisionOptions & {
       owned: OwnedResource[];
-      kind:
-        | "d1"
-        | "r2"
-        | "kv"
-        | "queue"
-        | "vectorize"
-        | "ai-gateway"
-        | "secrets-store-secret";
+      kind: OwnedResource["kind"];
       binding: string;
       name: string;
       find: (name: string) => Promise<string | null>;
@@ -980,5 +976,15 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
     return created;
   }
 
-  return { claimAppWorker, provisionAppResources, ensureAppBuckets };
+  const { provisionBasin, assertCatalogTokens } = createBasinProvisioner(
+    operations,
+    { provisionOne, assignedName, ensureAppBuckets },
+  );
+
+  return {
+    assertCatalogTokens,
+    claimAppWorker,
+    provisionAppResources,
+    ensureAppBuckets,
+  };
 }

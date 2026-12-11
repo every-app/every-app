@@ -27,6 +27,7 @@ const CREATE_TABLE: D1Statement[] = [
   created_at INTEGER NOT NULL,
   -- The Worker's row: the last version a deploy uploaded.
   version_id TEXT,
+  token_fingerprint TEXT,
   PRIMARY KEY (worker_name, kind, binding)
 )`,
   },
@@ -50,6 +51,10 @@ type ResourceKind =
   | "secrets-store-secret"
   | "r2"
   | "artifacts"
+  | "r2-catalog"
+  | "pipeline-stream"
+  | "pipeline-sink"
+  | "pipeline"
   | "email-route";
 
 /** Each kind of app resource as a person reads it. */
@@ -64,6 +69,10 @@ export const RESOURCE_LABELS: Readonly<Record<ResourceKind, string>> = {
   "secrets-store-secret": "Secrets Store secret",
   r2: "R2 bucket",
   artifacts: "Artifacts namespace",
+  "r2-catalog": "R2 Data Catalog of bucket",
+  "pipeline-stream": "Pipelines stream",
+  "pipeline-sink": "Pipelines sink",
+  pipeline: "Pipeline",
   "email-route": "Email Routing route for",
 };
 
@@ -182,6 +191,76 @@ export async function recordUploadedVersion(
     {
       sql: "UPDATE _everyapp_app_resources SET version_id = ? WHERE worker_name = ? AND kind = 'worker' AND binding = ?",
       params: [versionId, workerName, binding],
+    },
+  ]);
+}
+
+export type TokenHolder = {
+  kind: "pipeline-sink";
+  binding: string;
+};
+
+const tokenColumn = new WeakMap<D1Database, Promise<void>>();
+
+async function hasTokenColumn(db: D1Database): Promise<boolean> {
+  const [columns = []] = (
+    await db.run([
+      ...CREATE_TABLE,
+      { sql: "PRAGMA table_info(_everyapp_app_resources)" },
+    ])
+  ).slice(-1);
+  return columns.some((column) => column["name"] === "token_fingerprint");
+}
+
+// SQLite has no ADD COLUMN IF NOT EXISTS: https://www.sqlite.org/lang_altertable.html
+function addTokenColumn(db: D1Database): Promise<void> {
+  let added = tokenColumn.get(db);
+  if (!added) {
+    added = (async () => {
+      if (await hasTokenColumn(db)) return;
+      await db
+        .run([
+          {
+            sql: "ALTER TABLE _everyapp_app_resources ADD COLUMN token_fingerprint TEXT",
+          },
+        ])
+        .catch(async (error: unknown) => {
+          if (!(await hasTokenColumn(db))) throw error;
+        });
+    })();
+    added.catch(() => tokenColumn.delete(db));
+    tokenColumn.set(db, added);
+  }
+  return added;
+}
+
+export async function readTokenFingerprint(
+  db: D1Database,
+  workerName: string,
+  resource: TokenHolder,
+): Promise<string | null> {
+  await addTokenColumn(db);
+  const [rows = []] = await db.run([
+    {
+      sql: "SELECT token_fingerprint FROM _everyapp_app_resources WHERE worker_name = ? AND kind = ? AND binding = ?",
+      params: [workerName, resource.kind, resource.binding],
+    },
+  ]);
+  const fingerprint = rows[0]?.["token_fingerprint"];
+  return fingerprint == null ? null : String(fingerprint);
+}
+
+export async function recordTokenFingerprint(
+  db: D1Database,
+  workerName: string,
+  resource: TokenHolder,
+  fingerprint: string | null,
+): Promise<void> {
+  await addTokenColumn(db);
+  await db.run([
+    {
+      sql: "UPDATE _everyapp_app_resources SET token_fingerprint = ? WHERE worker_name = ? AND kind = ? AND binding = ?",
+      params: [fingerprint, workerName, resource.kind, resource.binding],
     },
   ]);
 }

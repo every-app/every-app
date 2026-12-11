@@ -299,6 +299,11 @@ export async function installApp<C>(
     status: "start",
     message: "Preparing the app's resources...",
   });
+  await ports.resources.assertCatalogTokens({
+    ...ownership,
+    manifest,
+    secrets: input.secrets,
+  });
   await ports.resources.claimAppWorker(ownership);
   for (const helper of helpers)
     await ports.resources.claimAppWorker(ownership, helper);

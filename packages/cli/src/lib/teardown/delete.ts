@@ -28,6 +28,7 @@ import { isCfError } from "@/lib/cf/errors";
 import { deleteHyperdrive } from "@/lib/cf/hyperdrive";
 import { deleteQueue, deleteQueueConsumer, listQueues } from "@/lib/cf/queues";
 import { deleteAiGateway } from "@/lib/cf/aiGateway";
+import { removeBasinPart, type BasinRecord, type Cleanup } from "@/lib/app/basinCleanup";
 import { deleteR2Bucket } from "@/lib/cf/r2";
 import { removeSavedReleases } from "@/lib/gateway/releaseStore";
 import { gatewayNames } from "@every-app/perimeter/manifest";
@@ -41,7 +42,7 @@ import { deleteCertificatePack, isPackGone, listCertificatePacks } from "@/lib/d
 import { deleteDnsRecord, dnsRecordsAt } from "@/lib/domains/records";
 import { errorMessage } from "@/lib/errors";
 import type { EventSink } from "@/lib/output/events";
-import { plural } from "@/lib/output/text";
+import { listed, plural } from "@/lib/output/text";
 import { TeardownCode } from "./guards";
 import {
   describe,
@@ -98,6 +99,15 @@ const STEP = "teardown.delete";
  */
 const PACK_SECOND_LOOK_MS = 5_000;
 
+class KeptOnPurpose extends Error {
+  constructor(
+    reason: string,
+    readonly fix: string,
+  ) {
+    super(reason);
+  }
+}
+
 export async function executeTeardown({
   cf,
   plan,
@@ -132,7 +142,12 @@ export async function executeTeardown({
         code: TeardownCode.DeleteFailed,
         step: STEP,
         message: `Couldn't delete the ${described}\n${reason}`,
-        data: { kind, described, reason, fix: `delete it in the Cloudflare dashboard (${PLACES[kind]})` },
+        data: {
+          kind,
+          described,
+          reason,
+          fix: error instanceof KeptOnPurpose ? error.fix : `delete it in the Cloudflare dashboard (${PLACES[kind]})`,
+        },
       });
     }
   };
@@ -268,6 +283,36 @@ export async function executeTeardown({
     }
   });
 
+  const left = new Set<string>();
+  const removing = new Set([...plan.pipelines, ...plan.catalogs].map((resource) => resource.id));
+  const cleanUp = async (part: BasinRecord): Promise<Cleanup & { status: "removed" | "absent" }> => {
+    const cleanup = await removeBasinPart(cf, part, removing).catch((error: unknown) => {
+      left.add(part.resourceId);
+      throw error;
+    });
+    switch (cleanup.status) {
+      case "removed":
+      case "absent":
+        return cleanup;
+      case "kept":
+      case "unfinished":
+        left.add(part.resourceId);
+        throw new KeptOnPurpose(cleanup.reason, cleanup.fix);
+      default: {
+        const unknown: never = cleanup;
+        return unknown;
+      }
+    }
+  };
+  await kindStep("pipelines", plan.pipelines.length, async () => {
+    for (const { part, name, id } of plan.pipelines) {
+      await attempt("pipelines", describe.pipeline(part, name), async () => {
+        const cleanup = await cleanUp({ kind: part, name, resourceId: id });
+        return cleanup.status === "removed";
+      });
+    }
+  });
+
   // 6. D1: the apps' databases. The Gateway's goes last of all (11).
   const gatewayDatabase = plan.d1.find((database) => database.id === plan.gateway?.databaseId) ?? null;
   const appDatabases = plan.d1.filter((database) => database !== gatewayDatabase);
@@ -292,6 +337,11 @@ export async function executeTeardown({
     for (const name of plan.r2) {
       await attempt("r2", describe.r2(name), async () => {
         if (name === gateway.releases) await removeSavedReleases(cf, gateway);
+        const catalog = plan.catalogs.find((entry) => entry.name === name);
+        if (catalog) {
+          const cleanup = await cleanUp({ kind: "r2-catalog", name, resourceId: catalog.id });
+          if (cleanup.status === "removed") removed.push(cleanup.described);
+        }
         await deleteR2Bucket(cf, name);
       });
     }
@@ -375,12 +425,17 @@ export async function executeTeardown({
   await kindStep("d1", gatewayDatabase ? 1 : 0, async () => {
     if (!gatewayDatabase) return;
     const byHostname = kept.filter((item) => item.kind === "dns");
-    if (byHostname.length > 0) {
+    const reads = [
+      byHostname.length > 0 && `the hostnames of the ${plural(byHostname.length, "kept DNS record")}`,
+      left.size > 0 && `the records of the ${plural(left.size, "Pipelines or R2 Data Catalog resource")} it didn't finish deleting`,
+      plan.ledgerUnread && "the resources the apps recorded, which this run couldn't read",
+    ].filter(Boolean);
+    if (reads.length > 0) {
       kept.push({
         kind: "d1",
         described: describe.d1(gatewayDatabase.name),
         place: PLACES.d1,
-        reason: `kept on purpose: the next run reads the hostnames of the ${plural(byHostname.length, "kept DNS record")} above from it`,
+        reason: `kept on purpose: the next run reads ${reads.join(" and ")} above from it`,
       });
       return;
     }

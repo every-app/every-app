@@ -78,7 +78,7 @@ export interface EveryAppWorkerLimits {
 export interface EveryAppResources {
   readonly d1?: readonly string[];
   readonly kv?: readonly string[];
-  readonly r2?: readonly string[];
+  readonly r2?: readonly (string | EveryAppR2Bucket)[];
   readonly durableObjects?: readonly EveryAppClassResource[];
   readonly workflows?: readonly EveryAppClassResource[];
   readonly hyperdrive?: readonly {
@@ -122,6 +122,38 @@ export interface EveryAppResources {
     readonly dataset?: string;
   }[];
   readonly artifacts?: readonly { readonly name: string }[];
+  readonly pipelines?: readonly EveryAppPipeline[];
+}
+
+export interface EveryAppR2Bucket {
+  readonly name: string;
+  readonly catalog?: Readonly<Record<string, never>>;
+}
+
+export interface EveryAppPipeline {
+  readonly name: string;
+  readonly bucket: string;
+  readonly namespace?: string;
+  readonly table: string;
+  readonly schema: readonly {
+    readonly name: string;
+    readonly type:
+      | "string"
+      | "int32"
+      | "int64"
+      | "float32"
+      | "float64"
+      | "bool"
+      | "timestamp"
+      | "json"
+      | "binary";
+    readonly required?: boolean;
+  }[];
+  readonly rolling?: {
+    readonly intervalSeconds?: number;
+    readonly fileSizeMb?: number;
+  };
+  readonly rowGroupMb?: number;
 }
 
 /**

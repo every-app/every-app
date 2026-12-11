@@ -56,7 +56,7 @@ export const installCommand = buildCommand({
       "tenant-neutral Build Output, migrations and manifest, checked against its SHA-256. Run it",
       `again later to update the app. Its settings are set with ${CLI} configure <id>;`,
       ".everyapp/secrets.env in this directory is the deploy's own file, read only for a Hyperdrive",
-      "app's database URL.",
+      "app's database URL, a Secrets Store secret's value and an R2 Data Catalog's API token.",
       "",
       "A repository without a release is never built from its URL: clone it, run pnpm",
       `install in it, then ${CLI} deploy from its directory. Postgres migrations`,

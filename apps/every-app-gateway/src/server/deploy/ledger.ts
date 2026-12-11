@@ -22,6 +22,7 @@ const CREATE_TABLE = [
   resource_id TEXT,
   created_at INTEGER NOT NULL,
   version_id TEXT,
+  token_fingerprint TEXT,
   PRIMARY KEY (worker_name, kind, binding)
 )`,
   sql`CREATE UNIQUE INDEX IF NOT EXISTS _everyapp_app_resources_id ON _everyapp_app_resources (kind, resource_id)`,

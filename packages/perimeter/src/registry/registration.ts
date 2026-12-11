@@ -22,6 +22,7 @@
  * ever the install organization's, the platform organization there, and
  * keeps its scope for good.
  */
+import { r2BindingsOf } from "@every-app/sdk/cloudflare/sentinel";
 import { PROVIDER_APP_TIER } from "@every-app/sdk/internal";
 import type { AppScope, Tier } from "./apps";
 import {
@@ -311,7 +312,7 @@ function resourcesFor(
   return {
     d1: names(manifest?.resources?.d1),
     kv: names(manifest?.resources?.kv),
-    r2: names(manifest?.resources?.r2, bucketNameFor),
+    r2: names(r2BindingsOf(manifest?.resources?.r2), bucketNameFor),
   };
 }
 

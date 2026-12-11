@@ -4,6 +4,13 @@ import {
   aiGatewayUpdate,
   createResourceProvisioner,
   InstallationError,
+  pipelineSinkBody,
+  pipelineSinkUpdateBody,
+  pipelineStreamBody,
+  readPipelineOutdated,
+  readPipelineSink,
+  readPipelineStream,
+  readR2Catalog,
   type AiGateway,
   type HyperdriveConfig,
   type ResourceOperations,
@@ -208,6 +215,91 @@ const operations: ResourceOperations<CloudflareTransport> = {
         [{ name, value, scopes: ["workers"] }],
       )
     )[0]!.id,
+  getR2Catalog: async (cf, bucket) => {
+    const catalog = await optional(() =>
+      accountRequest(cf, ["basin-catalog", bucket]),
+    );
+    return catalog ? readR2Catalog(catalog) : null;
+  },
+  enableR2Catalog: async (cf, bucket) =>
+    (
+      await accountRequest<{ id: string }>(
+        cf,
+        ["basin-catalog", bucket, "enable"],
+        "POST",
+        {},
+      )
+    ).id,
+  findPipelineStream: async (cf, name) => {
+    const stream = (
+      await accountList<{ name: string }>(cf, ["pipelines", "v1", "streams"], {
+        name,
+      })
+    ).find((candidate) => candidate.name === name);
+    return stream ? readPipelineStream(stream) : null;
+  },
+  createPipelineStream: async (cf, name, fields) =>
+    readPipelineStream(
+      await accountRequest(
+        cf,
+        ["pipelines", "v1", "streams"],
+        "POST",
+        pipelineStreamBody(name, fields),
+      ),
+    ),
+  findPipelineSink: async (cf, name) => {
+    const sink = (
+      await accountList<{ name: string }>(cf, ["pipelines", "v1", "sinks"], {
+        name,
+      })
+    ).find((candidate) => candidate.name === name);
+    return sink ? readPipelineSink(sink) : null;
+  },
+  createPipelineSink: async (cf, name, spec, token) =>
+    readPipelineSink(
+      await accountRequest(
+        cf,
+        ["pipelines", "v1", "sinks"],
+        "POST",
+        pipelineSinkBody(name, spec, token),
+      ),
+    ),
+  updatePipelineSink: async (cf, id, update) => {
+    await accountRequest(
+      cf,
+      ["pipelines", "v1", "sinks", id],
+      "PATCH",
+      pipelineSinkUpdateBody(update),
+    );
+  },
+  isPipelineOutdated: async (cf, id) =>
+    readPipelineOutdated(
+      await accountRequest(cf, ["pipelines", "v1", "pipelines", id]),
+    ),
+  updatePipelineTables: async (cf, id) => {
+    await accountRequest(
+      cf,
+      ["pipelines", "v1", "pipelines", id, "update_tables"],
+      "POST",
+    );
+  },
+  findPipeline: async (cf, name) =>
+    (
+      await accountList<{ id: string; name: string }>(
+        cf,
+        ["pipelines", "v1", "pipelines"],
+        { name },
+      )
+    ).find((candidate) => candidate.name === name)?.id ?? null,
+  createPipeline: async (cf, name, sql) =>
+    (
+      await accountRequest<{ id: string }>(
+        cf,
+        ["pipelines", "v1", "pipelines"],
+        "POST",
+        { name, sql },
+      )
+    ).id,
 };
 
 export const resourceInstaller = createResourceProvisioner(operations);

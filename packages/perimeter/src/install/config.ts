@@ -40,6 +40,8 @@ import {
 } from "@every-app/perimeter/manifest";
 import {
   BUILD_SENTINEL,
+  catalogBindingFor,
+  r2BindingsOf,
   r2Sentinel,
   resourceSentinel,
   type EveryAppDeployTarget,
@@ -206,6 +208,11 @@ function installResource(
 ): void {
   if (binding.type === "json") {
     installAiGateway(name, binding, target);
+    installCatalog(name, binding, target);
+    return;
+  }
+  if (binding.type === "pipeline") {
+    installPipeline(name, binding, target);
     return;
   }
   if (binding.type === "secrets-store-secret") {
@@ -231,7 +238,8 @@ function installResource(
     return;
   const resource = target.resources[kind]?.[name];
   if (!resource) {
-    if (kind === "r2" && !target.declared?.r2?.includes(name)) return;
+    if (kind === "r2" && !r2BindingsOf(target.declared?.r2).includes(name))
+      return;
     throw new EveryAppError(
       "INSTALL_INPUTS_MISSING",
       `The build binds ${RESOURCE_LABELS[kind]} ${name}, which the deploy didn't provision`,
@@ -320,6 +328,52 @@ function installAiGateway(
     accountId: gateway.accountId,
     url: gateway.url,
   };
+}
+
+function installPipeline(
+  name: string,
+  binding: Binding,
+  target: InstallTarget,
+): void {
+  if (binding["streamId"] !== resourceSentinel(name)) return;
+  const pipeline = target.resources.pipelines?.[name];
+  if (!pipeline) {
+    throw new EveryAppError(
+      "INSTALL_INPUTS_MISSING",
+      `The build binds ${RESOURCE_LABELS["pipeline-stream"]} ${name}, which the deploy didn't provision`,
+      { fix: "declare it in everyapp.config.ts's resources.pipelines" },
+    );
+  }
+  binding["streamId"] = pipeline.streamId;
+}
+
+function installCatalog(
+  name: string,
+  binding: Binding,
+  target: InstallTarget,
+): void {
+  const value = binding["value"];
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return;
+  const bucket = (value as Record<string, unknown>)["bucket"];
+  if (
+    typeof bucket !== "string" ||
+    !bucket.startsWith(QUEUE_PLACEHOLDER_PREFIX)
+  )
+    return;
+  const bucketBinding = bucket.slice(QUEUE_PLACEHOLDER_PREFIX.length);
+  if (name !== catalogBindingFor(bucketBinding)) return;
+  const catalog = target.resources.catalogs?.[bucketBinding];
+  if (!catalog) {
+    throw new EveryAppError(
+      "INSTALL_INPUTS_MISSING",
+      `The build binds ${name}, the R2 Data Catalog of bucket ${bucketBinding}, which the deploy didn't turn on`,
+      {
+        fix: "declare the bucket as { name, catalog } in everyapp.config.ts's resources.r2",
+      },
+    );
+  }
+  binding["value"] = { ...catalog };
 }
 
 /**

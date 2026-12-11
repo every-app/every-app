@@ -345,3 +345,7 @@ const SecretsStoreSecretOutput = z.looseObject({
 });
 export type SecretsStoreSecret = z.infer<typeof SecretsStoreSecretOutput>;
 export const SecretsStoreSecretListOutput = z.array(SecretsStoreSecretOutput);
+
+export const R2CatalogOutput = z.looseObject({ id: z.string() });
+export const R2CatalogNamespacesOutput = z.looseObject({ namespaces: z.array(z.array(z.string())) });
+export const PipelineResourceListOutput = z.array(z.looseObject({ id: z.string(), name: z.string() }));

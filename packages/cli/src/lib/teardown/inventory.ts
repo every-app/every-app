@@ -38,6 +38,7 @@ import {
 import { listHyperdrive } from "@/lib/cf/hyperdrive";
 import { listQueues } from "@/lib/cf/queues";
 import { listAiGateways } from "@/lib/cf/aiGateway";
+import { DELETION_ORDER, isBasinPart } from "@/lib/app/basinCleanup";
 import { listR2Buckets } from "@/lib/cf/r2";
 import { listSecretsStores, listStoreSecrets } from "@/lib/cf/secretsStore";
 import { listVectorizeIndexes } from "@/lib/cf/vectorize";
@@ -126,6 +127,7 @@ export async function inventoryAccount({
    * `access.api.error.not_enabled`: 403 on a fresh account) has nothing of
    * ours in it: `fallback` with a skip step, no warning and nothing kept.
    */
+  const unread = new Set<string>();
   const read = async <T>(what: string, fallback: T, listing: () => Promise<T>): Promise<T> => {
     try {
       return await listing();
@@ -142,6 +144,7 @@ export async function inventoryAccount({
         });
         return fallback;
       }
+      unread.add(what);
       kept.push(`${what} (couldn't be listed: ${reason})`);
       out.emit({
         type: "warning",
@@ -186,14 +189,16 @@ export async function inventoryAccount({
   found("workflows", workflows.length, workflows);
 
   // 4. D1 databases: the apps' first, the Gateway's last.
-  const d1 = (
-    await read("the D1 databases", [], () =>
-      listAll(cf, ["d1", "list"], D1DatabaseListOutput, { perPage: 100, maxPages: 10 }),
-    )
-  )
+  const listedD1 = await read("the D1 databases", [], () =>
+    listAll(cf, ["d1", "list"], D1DatabaseListOutput, { perPage: 100, maxPages: 10 }),
+  );
+  const gatewayDatabaseId = listedD1.find((database) => database.name === names.d1)?.uuid ?? databaseId;
+  const d1 = listedD1
     .filter((database) => ours("d1", database.name))
     .map((database) => ({ name: database.name, id: database.uuid }))
-    .sort((a, b) => (a.id === databaseId ? 1 : b.id === databaseId ? -1 : a.name.localeCompare(b.name)));
+    .sort((a, b) =>
+      a.id === gatewayDatabaseId ? 1 : b.id === gatewayDatabaseId ? -1 : a.name.localeCompare(b.name),
+    );
   found("d1", d1.length, d1.map((database) => database.name));
 
   // 5. KV namespaces.
@@ -213,6 +218,11 @@ export async function inventoryAccount({
     .filter(ownName)
     .sort();
   found("r2", r2.length, r2);
+  const catalogs = recorded.flatMap((resource) =>
+    resource.kind === "r2-catalog" && resource.resourceId && r2.includes(resource.name)
+      ? [{ name: resource.name, id: resource.resourceId }]
+      : [],
+  );
 
   // 7. Hyperdrive configs.
   const hyperdrive = (await read("the Hyperdrive configs", [], () => listHyperdrive(cf)))
@@ -251,6 +261,16 @@ export async function inventoryAccount({
     .filter((name) => ours("vectorize", name))
     .sort();
   found("vectorize", vectorize.length, vectorize);
+  const pipelines = recorded
+    .flatMap((resource) =>
+      resource.kind !== "r2-catalog" && isBasinPart(resource.kind) && resource.resourceId
+        ? [{ part: resource.kind, name: resource.name, id: resource.resourceId }]
+        : [],
+    )
+    .sort(
+      (a, b) => DELETION_ORDER.indexOf(a.part) - DELETION_ORDER.indexOf(b.part) || a.name.localeCompare(b.name),
+    );
+  found("pipelines", pipelines.length, pipelines.map((resource) => resource.name));
   // 7d. AI Gateways, by id (`<worker>-<binding>` on the default Gateway,
   // `every-app-gateway-<name>-…` on a named one: both every-*).
   const aiGateway = (await read("the AI Gateways", [], () => listAiGateways(cf, EVERY_APP_PREFIX)))
@@ -442,7 +462,9 @@ export async function inventoryAccount({
     accountId,
     gatewayName: names.name,
     gatewayWorker: names.worker,
-    gateway: databaseId ? { databaseId, gatewayHost: install?.gatewayHost ?? null } : null,
+    gateway: gatewayDatabaseId
+      ? { databaseId: gatewayDatabaseId, gatewayHost: install?.gatewayHost ?? null }
+      : null,
     workers,
     workflows,
     d1,
@@ -451,6 +473,13 @@ export async function inventoryAccount({
     hyperdrive,
     queues,
     queueConsumers,
+    pipelines,
+    catalogs,
+    ledgerUnread:
+      !db ||
+      databaseId !== gatewayDatabaseId ||
+      unread.has("the apps' recorded resources") ||
+      unread.has("the R2 buckets"),
     vectorize,
     aiGateway,
     secretsStore,

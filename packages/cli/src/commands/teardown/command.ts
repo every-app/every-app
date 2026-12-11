@@ -50,7 +50,8 @@ export const teardownCommand = buildCommand({
     brief: "Delete everything EveryApp created in a dedicated test Cloudflare account, or one named Gateway",
     fullDescription: [
       "For a dedicated test account that live tests install into, over and over: removes every Worker,",
-      "Workflow, D1 database, KV namespace, R2 bucket, Hyperdrive config, queue, Vectorize index,",
+      "Workflow, D1 database, KV namespace, R2 bucket (first the R2 Data Catalog an app recorded on it,",
+      "kept with its bucket while it holds tables), Hyperdrive config, queue, Pipeline, sink and stream an app recorded, Vectorize index,",
       "AI Gateway and Secrets Store secret of the default Gateway's names (every-*, but never",
       "another Gateway's: every-app-gateway-<name>... or every-<name>--...), the Gateway's own",
       "included, the two Cloudflare Access applications and the allow policy, the Email Routing",

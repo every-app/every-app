@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { readTokenFingerprint, recordTokenFingerprint } from "@every-app/perimeter/install";
 import { cfD1Database, type D1Database } from "@/lib/cf/d1";
 import { FakeCf } from "@/lib/cf/fakeCf";
-import { createSqliteD1, sqliteD1Script } from "@/test/sqliteD1";
+import { createSqliteD1, sqliteD1Script, type SqliteD1 } from "@/test/sqliteD1";
 import {
   forgetOwnedResources,
   readOwnedResources,
@@ -11,10 +12,12 @@ import {
 
 const DB_ID = "0123456789abcdef0123456789abcdef";
 let db: D1Database;
+let sqlite: SqliteD1;
 
 beforeEach(() => {
+  sqlite = createSqliteD1();
   // Through `cf d1 query`, as the CLI writes it.
-  const cf = new FakeCf().on(["d1"], sqliteD1Script({ [DB_ID]: createSqliteD1() }));
+  const cf = new FakeCf().on(["d1"], sqliteD1Script({ [DB_ID]: sqlite }));
   db = cfD1Database(cf, DB_ID);
 });
 
@@ -73,5 +76,21 @@ describe("app resource records", () => {
         name: "every-acme-notes",
       }),
     ).rejects.toMatchObject({ code: "RESOURCE_OWNED" });
+  });
+
+  it("adds the token fingerprint to a ledger created before it, once when two deploys race", async () => {
+    sqlite.sqlite.exec(`CREATE TABLE _everyapp_app_resources (
+      worker_name TEXT NOT NULL, kind TEXT NOT NULL, binding TEXT NOT NULL, name TEXT NOT NULL,
+      resource_id TEXT, created_at INTEGER NOT NULL, version_id TEXT,
+      PRIMARY KEY (worker_name, kind, binding))`);
+    const sink = { kind: "pipeline-sink", binding: "EVENTS" } as const;
+    await recordOwnedResource(db, "every-acme-events", { ...sink, name: "every_acme_events__events__sink", resourceId: "s1" });
+
+    const other = cfD1Database(new FakeCf().on(["d1"], sqliteD1Script({ [DB_ID]: sqlite })), DB_ID);
+    await expect(
+      Promise.all([readTokenFingerprint(db, "every-acme-events", sink), readTokenFingerprint(other, "every-acme-events", sink)]),
+    ).resolves.toEqual([null, null]);
+    await recordTokenFingerprint(db, "every-acme-events", sink, "sha256:0f3a");
+    await expect(readTokenFingerprint(db, "every-acme-events", sink)).resolves.toBe("sha256:0f3a");
   });
 });

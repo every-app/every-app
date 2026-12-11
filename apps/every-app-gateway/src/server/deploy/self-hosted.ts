@@ -18,9 +18,13 @@ import {
   type InstalledWorker,
   type InstallTarget,
 } from "@every-app/perimeter/install";
-import { type Manifest } from "@every-app/perimeter/manifest";
+import {
+  catalogTokenVariable,
+  type Manifest,
+} from "@every-app/perimeter/manifest";
 import { appResources, type AppRow } from "@every-app/perimeter/registry";
 import {
+  catalogBucketsOf,
   helperWorkerName,
   sentinelDeployTarget,
 } from "@every-app/sdk/cloudflare/sentinel";
@@ -63,7 +67,17 @@ export interface AppInstallConfiguration {
   replaceMx?: boolean;
 }
 
-function installationFields(manifest: Manifest) {
+function installationFields(
+  manifest: Manifest,
+  owned: readonly RecordedResource[] = [],
+) {
+  const recorded = (kind: string, binding: string) =>
+    owned.some(
+      (resource) =>
+        resource.resource_id &&
+        resource.kind === kind &&
+        resource.binding === binding,
+    );
   return [
     ...secretEntries(manifest).map((entry) => ({
       name: entry.name,
@@ -82,15 +96,29 @@ function installationFields(manifest: Manifest) {
       name: `${entry.name}_ORIGIN_URL`,
       label: `${entry.name} database URL`,
       secret: true,
-      optional: false,
+      optional: recorded("hyperdrive", entry.name),
     })),
     ...(manifest.resources?.secretsStore ?? []).map((entry) => ({
       name: entry.name,
       label: `${entry.name} secret value`,
       secret: true,
-      optional: false,
+      optional: recorded("secrets-store-secret", entry.name),
+    })),
+    ...catalogBucketsOf(manifest.resources?.r2).map((bucket) => ({
+      name: catalogTokenVariable(bucket),
+      label: `${bucket} R2 Data Catalog API token`,
+      secret: true,
+      optional: (manifest.resources?.pipelines ?? [])
+        .filter((pipeline) => pipeline.bucket === bucket)
+        .every((pipeline) => recorded("pipeline-sink", pipeline.name)),
     })),
   ];
+}
+
+interface RecordedResource {
+  kind: string;
+  binding: string;
+  resource_id: string | null;
 }
 
 export async function reviewInstallationFields(
@@ -105,26 +133,10 @@ export async function reviewInstallationFields(
     sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = '_everyapp_app_resources'`,
   );
   if (!tables.length) return fields;
-  const owned = await db.all<{
-    kind: string;
-    binding: string;
-    resource_id: string | null;
-  }>(
+  const owned = await db.all<RecordedResource>(
     sql`SELECT kind, binding, resource_id FROM _everyapp_app_resources WHERE worker_name = ${app.workerName}`,
   );
-  return fields.map((field) => ({
-    ...field,
-    optional:
-      field.optional ||
-      owned.some(
-        (resource) =>
-          resource.resource_id &&
-          ((resource.kind === "hyperdrive" &&
-            field.name === `${resource.binding}_ORIGIN_URL`) ||
-            (resource.kind === "secrets-store-secret" &&
-              field.name === resource.binding)),
-      ),
-  }));
+  return installationFields(manifest, owned);
 }
 
 export function parseInstallConfiguration(

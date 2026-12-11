@@ -63,12 +63,53 @@ export function bucketNameFor(workerName: string, binding: string): string {
   return binding === "R2" ? workerName : workflowNameFor(workerName, binding);
 }
 
+type R2Entry = string | { readonly name: string; readonly catalog?: object };
+
+export function r2BindingsOf(r2: readonly R2Entry[] | undefined): string[] {
+  return (r2 ?? []).map((entry) =>
+    typeof entry === "string" ? entry : entry.name,
+  );
+}
+
+export function catalogBucketsOf(r2: readonly R2Entry[] | undefined): string[] {
+  return (r2 ?? []).flatMap((entry) =>
+    typeof entry !== "string" && entry.catalog !== undefined
+      ? [entry.name]
+      : [],
+  );
+}
+
+export function pipelineNamesFor(
+  workerName: string,
+  binding: string,
+): { stream: string; sink: string; pipeline: string } {
+  const base = `${workerName}__${binding}`.toLowerCase().replaceAll("-", "_");
+  return {
+    stream: base,
+    sink: `${base}__sink`,
+    pipeline: `${base}__pipeline`,
+  };
+}
+
+export function catalogBindingFor(bucketBinding: string): string {
+  return `${bucketBinding.toUpperCase()}_CATALOG`;
+}
+
+export type R2CatalogValue = {
+  accountId: string;
+  bucket: string;
+  warehouse: string;
+  catalogUri: string;
+  sqlUrl: string;
+};
+
 /** The fields of the manifest a build's placeholders are made for. */
 interface SentinelManifest {
   resources?: {
     d1?: readonly string[];
     kv?: readonly string[];
-    r2?: readonly string[];
+    r2?: readonly R2Entry[];
+    pipelines?: readonly { readonly name: string }[];
     hyperdrive?: readonly { readonly name: string }[];
     queues?: readonly { readonly name: string }[];
     vectorize?: readonly { readonly name: string }[];
@@ -121,6 +162,8 @@ export interface EveryAppDeployTarget {
      * secret the deploy made in it.
      */
     secretsStore?: Record<string, { storeId: string; secretName: string }>;
+    pipelines?: Record<string, { stream: string; streamId: string }>;
+    catalogs?: Record<string, R2CatalogValue>;
   };
 }
 
@@ -153,11 +196,30 @@ export function sentinelDeployTarget(
         (id) => ({ id }),
       ),
       r2: Object.fromEntries(
-        (resources?.r2 ?? []).map((binding) => [
+        r2BindingsOf(resources?.r2).map((binding) => [
           binding,
           { name: r2Sentinel(binding) },
         ]),
       ),
+      ...(resources?.pipelines?.length
+        ? {
+            pipelines: byBinding(
+              resources.pipelines.map((pipeline) => pipeline.name),
+              (stream) => ({ stream, streamId: stream }),
+            ),
+          }
+        : {}),
+      ...(catalogBucketsOf(resources?.r2).length
+        ? {
+            catalogs: byBinding(catalogBucketsOf(resources?.r2), (bucket) => ({
+              accountId: BUILD_SENTINEL.accountId,
+              bucket,
+              warehouse: "",
+              catalogUri: "",
+              sqlUrl: "",
+            })),
+          }
+        : {}),
       ...(resources?.queues?.length
         ? {
             queues: byBinding(
