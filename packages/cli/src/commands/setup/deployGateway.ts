@@ -140,6 +140,7 @@ export async function deployGatewayRelease({
   existing?: { databaseId: string };
 } & Pick<
   ApplyGatewayOptions,
+  | "afterMigrations"
   | "forceDns"
   | "allowDowngrade"
   | "checkoutGuard"

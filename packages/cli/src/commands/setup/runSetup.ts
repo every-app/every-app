@@ -481,7 +481,20 @@ export async function installGateway({
 
   // The gateway.
   const gatewayUrl = `https://${target.domain}`;
+  const mode = live?.deploymentMode ?? "self_hosted";
+  // Persist the choice as soon as the row exists, before upload, owner
+  // setup or Access can interrupt this run. A repair already has its DB.
+  let usageReports: UsageReportsAtSetup = null;
+  const afterMigrations = async (db: D1Database) => {
+    if (mode !== "self_hosted") return;
+    usageReports = await usageReportsAtSetup({
+      db,
+      noTelemetry: "no-telemetry" in flags && Boolean(flags["no-telemetry"]),
+      published: isPublishedRelease(source.origin),
+    });
+  };
   const gateway = await deployOrRepairGateway({
+    afterMigrations,
     cf,
     accountId: account.id,
     accountName,
@@ -496,8 +509,6 @@ export async function installGateway({
     out,
     deps,
   });
-
-  const mode = live?.deploymentMode ?? "self_hosted";
 
   // Its owner.
   const { owner, created } = await ensureOwner({
@@ -551,18 +562,6 @@ export async function installGateway({
       { what: "the Gateway and its apps' public routes" },
     );
   }
-
-  // The daily usage report: off if the person asked (--no-telemetry, or
-  // DO_NOT_TRACK in this shell), else when the first one goes. Read after
-  // the migrations, which made the Gateway's row.
-  const usageReports =
-    mode === "self_hosted"
-      ? await usageReportsAtSetup({
-          db: gateway.db,
-          noTelemetry: "no-telemetry" in flags && Boolean(flags["no-telemetry"]),
-          published: isPublishedRelease(source.origin),
-        })
-      : null;
 
   return {
     gatewayUrl,
@@ -871,6 +870,7 @@ function orList(items: readonly string[]): string {
  * repaired if its bindings or hostnames aren't the registry's.
  */
 async function deployOrRepairGateway({
+  afterMigrations,
   cf,
   accountId,
   accountName,
@@ -885,6 +885,7 @@ async function deployOrRepairGateway({
   out,
   deps,
 }: {
+  afterMigrations: (db: D1Database) => Promise<void>;
   cf: CfRunner;
   accountId: string;
   accountName: string;
@@ -901,8 +902,9 @@ async function deployOrRepairGateway({
 }): Promise<{ db: D1Database; release: string; outcome: GatewayOutcome }> {
   const gatewayUrl = `https://${target.domain}`;
   const live = install?.liveVersionId ? install : null;
-  const repair = (openRelease: () => Promise<GatewayRelease>) =>
-    repairGateway({
+  const repair = async (openRelease: () => Promise<GatewayRelease>) => {
+    await afterMigrations(cfD1Database(cf, databaseId!));
+    return repairGateway({
       cf,
       accountId,
       accountName,
@@ -915,6 +917,7 @@ async function deployOrRepairGateway({
       out,
       deps,
     });
+  };
   if (live && databaseId) {
     // Before building: a minute or two, for nothing, on a fresh machine.
     if (
@@ -965,6 +968,7 @@ async function deployOrRepairGateway({
       return await repair(async () => release);
     }
     const { result, db } = await deployGatewayRelease({
+      afterMigrations,
       cf,
       out,
       reason: live ? "upgrade" : "deploy",

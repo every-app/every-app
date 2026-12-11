@@ -111,6 +111,8 @@ export interface ApplyGatewayOptions {
   appBaseDomain: string;
   resources: GatewayResources;
   db: D1Database;
+  /** Apply setup choices that must be in place before the first upload. */
+  afterMigrations?: (db: D1Database) => Promise<void>;
   /** Publish new hostnames over the DNS records that answer them (--force-dns). */
   forceDns?: boolean;
   /**
@@ -440,6 +442,7 @@ export async function applyGateway(
       }
       await lease.check();
       rollback = await migrate(options);
+      await options.afterMigrations?.(db);
     }
     // A mode the install row records is the gateway's for good: a Worker
     // that comes back (deleted by hand) gets the one it was installed with.

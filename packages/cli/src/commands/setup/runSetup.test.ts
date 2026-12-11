@@ -138,6 +138,15 @@ const mintElsewhere = () => mintSetupLink({ db: gatewayD1(), gatewayUrl: `https:
 const links = () => events.filter((event) => event.action === "claim_owner");
 
 describe("everyapp setup", () => {
+  it("persists the reporting choice even if the first upload fails", async () => {
+    account.failNextDeploy = "Your account must be on the Workers Paid plan to use this feature.";
+    const { exitCode } = await setup({ domain: GW, "no-telemetry": true });
+    expect(exitCode).not.toBe(0);
+    expect(account.database("every-app-gateway").all("SELECT enabled, changed_by FROM telemetry_state")).toEqual([
+      { enabled: 0, changed_by: "cli:no-telemetry" },
+    ]);
+  });
+
   it("takes an empty account to a live gateway on a subdomain and its owner", async () => {
     account.cf.override(["accounts", "subscriptions", "get"], {
       stdout: JSON.stringify([{ state: "Paid", rate_plan: { id: "workers_paid", public_name: "Workers Paid" } }]),
