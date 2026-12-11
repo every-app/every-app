@@ -588,6 +588,7 @@ account json cf dns records list -z zone-1 --name-exact agentic-inbox.example.co
 account json cf dns records list -z zone-1 --name-exact *.example.com --per-page 100
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf r2 objects list --bucket-name every-app-gateway--releases --per-page 100
+account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf workers deployments list --worker every-app-gateway --per-page 10
 project text cf deploy --prebuilt --no-provision --mode production --message everyapp <version> gateway 0.2.0 (reconcile) --force cwd=<home>/.everyapp/cf/tmp/gateway-deploy-<tmp>
 account json cf workers deployments list --worker every-app-gateway --per-page 10
@@ -661,6 +662,7 @@ account json cf workers deployments list --worker every-app-gateway --per-page 1
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf r2 objects list --bucket-name every-app-gateway--releases --per-page 100
+account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf workers deployments list --worker every-app-gateway --per-page 10
 project text cf deploy --prebuilt --no-provision --mode production --message everyapp <version> gateway 0.2.0 (reconcile) --force cwd=<home>/.everyapp/cf/tmp/gateway-deploy-<tmp>
 account json cf workers deployments list --worker every-app-gateway --per-page 10

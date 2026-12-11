@@ -383,6 +383,17 @@ describe("applyGateway", () => {
       expect(account.deploys).toEqual([]);
     });
 
+    it("checks again after saving the release and before uploading", async () => {
+      loseLeaseAtCheck(account, "gateway", 3);
+
+      await expect(deployGateway()).rejects.toMatchObject({ code: "LEASE_LOST" });
+      expect(migrated()).toBe(true);
+      expect(account.deploys).toEqual([]);
+      expect(gatewayDb().all("SELECT holder FROM _everyapp_deploy_lease")).toEqual([
+        { holder: OTHER_HOLDER },
+      ]);
+    });
+
     it("stops a reconcile before uploading, under the lease it took", async () => {
       await deployGateway();
       const deploys = account.deploys.length;

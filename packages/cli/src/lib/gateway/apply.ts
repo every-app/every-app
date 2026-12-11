@@ -557,6 +557,8 @@ async function deploy(
   // Saved before the upload: whatever the install row then names is in R2.
   const names = options.names ?? DEFAULT_GATEWAY_NAMES;
   const saved = release.saved ? null : await saveRelease({ cf, names, out, release });
+  // Saving can take longer than the lease, even if the save succeeds.
+  if (!release.saved) await lease.check();
   const keys = firstUpload
     ? newGatewaySecrets({
         gatewayUrl: `https://${gatewayHost}`,
