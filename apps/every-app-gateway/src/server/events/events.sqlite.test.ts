@@ -687,17 +687,17 @@ describe("the event bus (SQLite)", () => {
     it("claims a due row once under two concurrent sweeps", async () => {
       const { subscription } = await addWebhook();
       const queued = await queueEvent(joined());
-      let release: () => void = () => undefined;
-      fetchMock.mockImplementation(
-        () =>
-          new Promise<Response>((resolve) => {
-            release = () => resolve(new Response("ok", { status: 200 }));
-          }),
-      );
+      let release!: (response: Response) => void;
+      const delivery = new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+      fetchMock.mockReturnValue(delivery);
       const first = sweep(deps);
       const second = sweep(deps);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      release();
+      // The sweep that lost the claim finishes while the winner's
+      // delivery is still pending, even on a slow runner.
+      await Promise.race([first, second]);
+      release(new Response("ok", { status: 200 }));
       const [a, b] = await Promise.all([first, second]);
       expect(a.delivered + b.delivered).toBe(1);
       expect(a.skipped + b.skipped).toBe(1);
