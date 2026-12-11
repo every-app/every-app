@@ -35,22 +35,18 @@ export async function install(flags: AppDeployFlags & { "dry-run"?: boolean }, s
   let needsSetup: string | null = null;
   await runCommand(flags, async (out) => {
     const release = await fetchAppRelease(source, { out });
-    if (flags["dry-run"]) {
-      // Fetched and checked as an install would: nothing deployed.
-      try {
+    try {
+      if (flags["dry-run"]) {
+        // Fetched and checked as an install would: nothing deployed.
         const { manifest, release: built } = release;
         out.emit({
           type: "done",
           message: `This everyapp would install ${manifest.id} ${built.version} (built with everyapp ${built.cliVersion}).`,
           data: releaseChecked(release, source),
         });
-      } finally {
-        await release.cleanup();
+        return;
       }
-      return;
-    }
-    const gateway = requestedGatewayUrl(flags.gateway);
-    try {
+      const gateway = requestedGatewayUrl(flags.gateway);
       const result = await deployApp({
         cwd: process.cwd(),
         manifest: release.manifest,
