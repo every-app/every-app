@@ -686,8 +686,8 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
    * (./resources.ts provisionOne) with three differences. One not recorded as
    * the app's is adopted when it connects to the origin in the app's secrets
    * file: whoever holds that URL holds the database already, so binding the
-   * config gives the app nothing more. A recorded one whose host, port,
-   * database or user differ from that origin is pointed at it. And its query
+   * config gives the app nothing more. A recorded one is sent that origin on
+   * every deploy, since Cloudflare never returns the password. And its query
    * caching is kept as the manifest says (`caching`, off by default): the
    * deploy creates it that way and turns it back if it changed.
    */
@@ -725,14 +725,14 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
         entry.name === name,
     );
     const existing = await findHyperdrive(cf, name);
-    /** Point the app's config at `origin` and its caching, where either differs. */
+    /** Send the app's config `origin`, and its caching where that differs. */
     const reconcile = async (config: HyperdriveConfig) => {
       const repoint = origin !== null && !connectsTo(config, origin);
       const recache = !cachesAs(config, caching);
-      if (!repoint && !recache) return;
+      if (origin === null && !recache) return;
       // A config that caches nothing says so with every change.
       await updateHyperdrive(cf, config.id, {
-        ...(repoint ? { origin } : {}),
+        ...(origin ? { origin } : {}),
         ...(recache || caching === "off" ? { caching } : {}),
       });
       if (repoint) {
@@ -768,6 +768,7 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
       }
     } else if (existing) {
       if (origin && connectsTo(existing, origin)) {
+        await reconcile(existing);
         await recordOwnedResource(gatewayDb, workerName, {
           ...resource,
           resourceId: existing.id,
@@ -775,7 +776,6 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
         onChanged?.(
           `Adopted ${description}, which connects to the database in ${APP_SECRETS_FILE}.`,
         );
-        await reconcile(existing);
         return existing.id;
       }
       throw new EveryAppError(
