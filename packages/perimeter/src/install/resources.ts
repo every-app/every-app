@@ -256,7 +256,11 @@ export function createResourceProvisioner<CfRunner>(
     );
     const hyperdrive: NonNullable<InstallTarget["resources"]["hyperdrive"]> =
       {};
-    for (const { name: binding, caching = "off" } of configs) {
+    for (const {
+      name: binding,
+      caching = "off",
+      originConnectionLimit,
+    } of configs) {
       hyperdrive[binding] = {
         id: await provisionHyperdrive({
           ...options,
@@ -266,6 +270,7 @@ export function createResourceProvisioner<CfRunner>(
           origin: origins.get(binding) ?? null,
           originVariables: hyperdriveOriginVariables(binding, configs.length),
           caching,
+          originConnectionLimit,
         }),
       };
     }
@@ -700,6 +705,7 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
       /** Where its origin may be set, the one to suggest first (hyperdriveOriginVariables). */
       originVariables: string[];
       caching: HyperdriveCaching;
+      originConnectionLimit: number | undefined;
     },
   ): Promise<string> {
     const {
@@ -712,6 +718,7 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
       origin,
       originVariables,
       caching,
+      originConnectionLimit,
     } = options;
     const { onRecreated, onChanged } = options;
     const { workerName } = registration;
@@ -725,15 +732,18 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
         entry.name === name,
     );
     const existing = await findHyperdrive(cf, name);
-    /** Point the app's config at `origin` and its caching, where either differs. */
     const reconcile = async (config: HyperdriveConfig) => {
       const repoint = origin !== null && !connectsTo(config, origin);
       const recache = !cachesAs(config, caching);
-      if (!repoint && !recache) return;
+      const relimit =
+        originConnectionLimit !== undefined &&
+        config.origin_connection_limit !== originConnectionLimit;
+      if (!repoint && !recache && !relimit) return;
       // A config that caches nothing says so with every change.
       await updateHyperdrive(cf, config.id, {
         ...(repoint ? { origin } : {}),
         ...(recache || caching === "off" ? { caching } : {}),
+        ...(relimit ? { originConnectionLimit } : {}),
       });
       if (repoint) {
         onChanged?.(
@@ -745,6 +755,11 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
           caching === "off"
             ? `Turned off query caching on ${description} (Hyperdrive never invalidates a cached read when the app writes; caching: "default" in everyapp.config.ts turns it on).`
             : `Turned on Hyperdrive's query caching on ${description} (caching: "default").`,
+        );
+      }
+      if (relimit) {
+        onChanged?.(
+          `Set the origin connection limit of ${description} to ${originConnectionLimit} (originConnectionLimit).`,
         );
       }
     };
@@ -802,7 +817,7 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
       );
     }
     return createClaimed(options, resource, () =>
-      createHyperdrive(cf, name, origin, caching),
+      createHyperdrive(cf, name, origin, caching, originConnectionLimit),
     );
   }
 

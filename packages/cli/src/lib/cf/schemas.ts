@@ -237,6 +237,7 @@ export const HyperdriveConfigOutput = z.looseObject({
     .nullish(),
   // TODO(integration): PR 5 (port/port-resources) reads caching to keep it off.
   caching: z.looseObject({ disabled: z.boolean().nullish() }).nullish(),
+  origin_connection_limit: z.number().nullish(),
 });
 export type HyperdriveConfig = z.infer<typeof HyperdriveConfigOutput>;
 export const HyperdriveConfigListOutput = z.array(HyperdriveConfigOutput);

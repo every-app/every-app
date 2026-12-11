@@ -462,6 +462,48 @@ describe("deploy of an app on Postgres through Hyperdrive", () => {
     expect(account.hyperdriveConfig(CONFIG)).toMatchObject({ id: "adopted", caching: { disabled: true } });
   });
 
+  it("sets the origin connection limit, and edits it only when it changed", async () => {
+    const limited = (originConnectionLimit: number): EveryAppCliManifest => ({
+      ...SEO,
+      resources: { kv: ["KV"], hyperdrive: [{ name: "HYPERDRIVE", originConnectionLimit }] },
+    });
+    await deploy(limited(20));
+    expect(JSON.parse(hyperdriveCalls("create")[0]!.files["hyperdrive.json"]!)).toMatchObject({
+      origin_connection_limit: 20,
+    });
+
+    await deploy(limited(20));
+    events = [];
+    await deploy(limited(10));
+    expect(hyperdriveCalls("edit").map((call) => JSON.parse(call.files["hyperdrive.json"]!))).toEqual([
+      { caching: { disabled: true }, origin_connection_limit: 10 },
+    ]);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        message: expect.stringMatching(/^Set the origin connection limit of Hyperdrive config .* to 10/),
+      }),
+    );
+
+    await deploy();
+    expect(hyperdriveCalls("edit")).toHaveLength(1);
+    expect(account.hyperdriveConfig(CONFIG)!.origin_connection_limit).toBe(10);
+  });
+
+  it("sets the origin connection limit on a config it recreates", async () => {
+    const limited: EveryAppCliManifest = {
+      ...SEO,
+      resources: { kv: ["KV"], hyperdrive: [{ name: "HYPERDRIVE", originConnectionLimit: 20 }] },
+    };
+    await deploy(limited);
+    const { id } = account.hyperdriveConfig(CONFIG)!;
+    account.hyperdrive.delete(id);
+
+    await deploy(limited);
+    expect(hyperdriveCalls("create")).toHaveLength(2);
+    expect(account.hyperdriveConfig(CONFIG)).toMatchObject({ origin_connection_limit: 20 });
+    expect(account.hyperdriveConfig(CONFIG)!.id).not.toBe(id);
+  });
+
   describe('on the "prisma" engine', () => {
     const PRISMA: EveryAppCliManifest = {
       ...SEO,

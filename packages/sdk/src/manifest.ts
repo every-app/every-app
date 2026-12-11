@@ -85,6 +85,7 @@ export interface EveryAppResources {
     readonly name: string;
     readonly worker?: string;
     readonly caching?: "off" | "default";
+    readonly originConnectionLimit?: number;
   }[];
   readonly queues?: readonly {
     readonly name: string;
