@@ -953,17 +953,21 @@ async function proxyToApp(
   { receivedAtMs, mode }: { receivedAtMs: number; mode: ProxyMode },
 ): Promise<Response> {
   const url = new URL(request.url);
+  // A GET or HEAD can arrive with an (empty) body stream, e.g. through a
+  // reverse proxy reusing a connection; new Request() throws on that, which
+  // surfaced as a 502 gateway_error. Such a request carries no body on.
+  const bodyless = request.method === "GET" || request.method === "HEAD";
   const outbound = new Request(request.url, {
     method: request.method,
     headers: outboundHeaders,
-    body: request.body,
+    body: bodyless ? null : request.body,
     redirect: "manual",
     // A new Request has no `cf`: pass the visitor's (country, ASN, …) on, so
     // the app sees what Cloudflare saw.
     // (Typed loosely: the CLI compiles this file without Workers types.)
     cf: (request as { cf?: unknown }).cf,
     // Preserve the WebSocket upgrade so 101s pass through the binding.
-    ...(request.body ? { duplex: "half" } : {}),
+    ...(!bodyless && request.body ? { duplex: "half" } : {}),
   } as RequestInit);
 
   // A missing binding or a crashing app must surface as a clean gateway
