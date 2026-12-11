@@ -303,17 +303,14 @@ recipient address (20 on a hosted Gateway) and 5,000 a day per Gateway.
    `data.apps[].email.senders`; the app itself sees `ready: true` and
    `provider` from `integrationStatus({ env, provider: "email" })`. Then
    send one mail from the app.
-5. Logs, when a send fails: cf 1.0.0-beta.14 has no `workers tail` (`cf
-   workers --help`; `cf o11y telemetry live-tail` only prepares a websocket),
-   so use the dashboard, the setup rules' path:
-   **Workers & Pages** → `every-app-gateway` → **Observability** (**Logs** on older accounts) → **Live**,
-   then trigger the send. A failure
+5. Logs, when a send fails: `cf observability tail --worker every-app-gateway`
+   streams the Gateway's logs in the terminal, one JSON line each (Ctrl-C
+   stops it), or the dashboard, the setup rules' path:
+   **Workers & Pages** → `every-app-gateway` → **Observability** (**Logs** on older accounts) → **Live**.
+   Then trigger the send. A failure
    is one line, "Email delivery failed", with `event: "email.send.failed"`,
    `kind`, `provider` (which one refused), `code`, `providerCode` and
-   `message`; an app's send logs `email.app.send`. Or
-   `npx wrangler tail every-app-gateway --format pretty` streams the same
-   (npx fetches wrangler, not in the checkout; it signs in apart from cf:
-   `npx wrangler login`, which the person approves in the browser).
+   `message`; an app's send logs `email.app.send`.
 6. Cloudflare's quota and usage: `cf email-sending limits get`:
    `quota.value` a day (`quota.unit`), `usage.sent` so far,
    `usage.over_quota`; `quota` null means none is assigned yet (a new

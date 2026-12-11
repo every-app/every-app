@@ -144,10 +144,10 @@ its `everyapp.config.ts` lists under `secrets`) from the app's directory,
 or from anywhere with `--app <id>` (against the manifest its last deploy
 stored; `setup.command` carries the flag when it sets one), either way
 after its first deploy. Every `cf …` in these files is the CLI's pinned
-`cf` (1.0.0-beta.30, which `pnpm install` puts under `packages/cli`, not
+`cf` (1.0.0, which `pnpm install` puts under `packages/cli`, not
 on PATH): from the `every-app` folder, run it as `pnpm --filter everyapp
 exec cf …` (the root's bare `pnpm exec cf` finds none). A bare `cf` only
-when `cf --version` answers `1.0.0-beta.30` (a global install); never
+when `cf --version` answers `1.0.0` (a global install); never
 install one.
 
 **Deep references.** A command's flags and exit codes:
@@ -293,10 +293,10 @@ or a file they save, not through you.
    **Workers & Pages** → `every-app-gateway` → **Observability** (**Logs**
    on older accounts) → **Live** streams now; the stored Workers Logs are
    on the same page (the Gateway deploys with them on). Which tab name an
-   account shows wasn't checked in a browser here (unverified). `cf`
-   1.0.0-beta.14 has no Worker tail; `npx wrangler tail every-app-gateway`
-   streams the same after wrangler's own login. Each file says which log
-   lines to look for.
+   account shows wasn't checked in a browser here (unverified). In the
+   terminal, `cf observability tail --worker every-app-gateway` streams
+   the same, one JSON line per event (Ctrl-C stops it; not run against a
+   live account here). Each file says which log lines to look for.
 
 **Resume.** Every step can be run again: `secret set` replaces, the
 provider's console shows what exists, `everyapp setup` and `everyapp access

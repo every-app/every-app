@@ -188,9 +188,9 @@ secret exists.
    of this section).
 4. The Gateway's logs, when a connect fails after consent: the dashboard, the setup rules' path:
    **Workers & Pages** → `every-app-gateway` → **Observability** (**Logs** on older accounts) → **Live**
-   (the Gateway deploys with Workers Logs on, so the stored logs are on the same page). `cf workers` has no
-   tail; Workers Logs are under `cf o11y telemetry`: `cf o11y telemetry query --help` (a query over them) and
-   `cf o11y telemetry live-tail --help` (prepares a live tail; `--script-id` names the Worker, `every-app-gateway`).
+   (the Gateway deploys with Workers Logs on, so the stored logs are on the same page). In the terminal,
+   `cf observability tail --worker every-app-gateway` streams them live, one JSON line each;
+   `cf o11y telemetry query --help` queries the stored ones.
    Microsoft's refusal shows on the Gateway's error page with its AADSTS code; the body is never logged. Each API
    call afterwards is one `integration.proxy.call` line with `"capability": "microsoft-365"` and its `status`.
 
