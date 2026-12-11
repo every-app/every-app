@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,7 +33,8 @@ test("the leak check covers side branches and merge edits, excluding public hist
   // Run the workflow's scan step with a local stand-in that records just
   // added lines from Git, using the exact log options passed to gitleaks.
   const workflow = readFileSync(new URL("../.github/workflows/leak-check.yml", import.meta.url), "utf8");
-  const step = workflow.slice(workflow.lastIndexOf("        run: |\n") + "        run: |\n".length);
+  const step = workflow.slice(workflow.lastIndexOf("        run: |\n") + "        run: |\n".length)
+    .replace(/^          /gm, "");
   writeFileSync(join(cwd, "gitleaks"), `#!/bin/bash
 set -eu
 for arg; do
@@ -53,4 +54,22 @@ exit 1
     assert.doesNotMatch(patches, /^\+public-only$/m);
     assert.equal(/^\+published$/m.test(patches), BASE === "");
   }
+
+  // A temporary file on a merged branch should be checked even if
+  // nothing in its contents matches a scanner rule.
+  git("switch", "-qc", "another");
+  const name = ".dev.vars.fixture";
+  writeFileSync(join(cwd, name), "fixture");
+  git("add", "-f", name);
+  git("commit", "-qm", "add local file");
+  git("rm", "-q", name);
+  git("commit", "-qm", "remove local file");
+  git("switch", "-q", "main");
+  git("merge", "--no-ff", "-qm", "second merge", "another");
+  const result = spawnSync("bash", ["-c", step], {
+    cwd, encoding: "utf8", env: { ...process.env, BASE: base, RUNNER_TEMP: cwd },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /local credential file/);
+  assert.ok(!result.stdout.includes(name) && !result.stderr.includes(name));
 });
