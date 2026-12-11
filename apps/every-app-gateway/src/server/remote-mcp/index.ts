@@ -300,8 +300,8 @@ async function adoptServerNaming(
     manifest: route.manifest,
     serverInfo,
   });
-  if (!next) return;
-  const stored = JSON.parse(route.manifest ?? "{}") as {
+  if (!next || !route.manifest) return;
+  const stored = JSON.parse(route.manifest) as {
     name?: unknown;
     description?: unknown;
   };
@@ -315,7 +315,11 @@ async function adoptServerNaming(
     const written = await McpAppRepository.adoptServerNaming(
       route.rowId,
       route.organizationId,
-      { name: stored.name, description: stored.description },
+      {
+        name: stored.name,
+        description: stored.description,
+        manifest: route.manifest,
+      },
       next,
     );
     if (written) {

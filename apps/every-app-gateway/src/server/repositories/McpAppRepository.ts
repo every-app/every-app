@@ -118,7 +118,7 @@ async function updateRemoteApp(
 async function adoptServerNaming(
   id: string,
   organizationId: string,
-  expected: { name: string; description: string },
+  expected: { name: string; description: string; manifest: string },
   change: { manifest: string; name: string; description: string },
 ): Promise<boolean> {
   const updated = await db
@@ -130,6 +130,7 @@ async function adoptServerNaming(
         eq(apps.organizationId, organizationId),
         eq(apps.name, expected.name),
         eq(apps.description, expected.description),
+        eq(apps.manifest, expected.manifest),
         ne(apps.status, DELETED_APP_STATUS),
       ),
     )
