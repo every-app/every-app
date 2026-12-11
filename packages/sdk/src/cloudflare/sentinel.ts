@@ -44,14 +44,23 @@ export function workflowNameFor(workerName: string, binding: string): string {
 }
 
 /**
- * A manifest binding's placeholder: a D1 database's name and id, an R2
- * bucket's, queue's or Vectorize index's name, a KV namespace's, Hyperdrive
+ * A manifest binding's placeholder: a D1 database's name and id, a
+ * queue's or Vectorize index's name, a KV namespace's, Hyperdrive
  * config's or AI Gateway's id, a Secrets Store secret's store id and name.
  * The installer rewrites each by its binding name; the value only has to
  * be recognizable.
  */
 export function resourceSentinel(binding: string): string {
   return `${BUILD_SENTINEL.workerName}--${binding}`;
+}
+
+/** R2 bucket names are lowercase: https://developers.cloudflare.com/r2/buckets/create-buckets/ */
+export function r2Sentinel(binding: string): string {
+  return bucketNameFor(BUILD_SENTINEL.workerName, binding);
+}
+
+export function bucketNameFor(workerName: string, binding: string): string {
+  return binding === "R2" ? workerName : workflowNameFor(workerName, binding);
 }
 
 /** The fields of the manifest a build's placeholders are made for. */
@@ -143,7 +152,12 @@ export function sentinelDeployTarget(
         resources?.hyperdrive?.map((config) => config.name),
         (id) => ({ id }),
       ),
-      r2: byBinding(resources?.r2, (name) => ({ name })),
+      r2: Object.fromEntries(
+        (resources?.r2 ?? []).map((binding) => [
+          binding,
+          { name: r2Sentinel(binding) },
+        ]),
+      ),
       ...(resources?.queues?.length
         ? {
             queues: byBinding(

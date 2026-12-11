@@ -8,6 +8,7 @@ import { DEV_ISSUER, DEV_ORG_ID, DEV_PUBLIC_KEY_PEM } from "../dev/keypair.js";
 // cloudflare.config.ts imports from the Worker).
 import { DEV_GATEWAY_KEYS } from "./catalogSettings.generated.js";
 import {
+  bucketNameFor,
   helperWorkerName,
   sentinelDeployTarget,
   workflowNameFor,
@@ -2109,8 +2110,8 @@ function workerNameFor(appId: string): string {
 
 /**
  * Copies of the gateway's naming rules (@every-app/perimeter/manifest's
- * resourceNameFor, bucketNameFor, vectorizeNameFor and storeSecretNameFor):
- * `DB` and `KV` (`R2` for a bucket) take the Worker's name, any other
+ * resourceNameFor, vectorizeNameFor and storeSecretNameFor):
+ * `DB` and `KV` take the Worker's name, any other
  * binding (and every Vectorize index and Secrets Store secret)
  * `<worker>--<binding>`.
  */
@@ -2118,10 +2119,6 @@ function resourceNameFor(workerName: string, binding: string): string {
   return binding === "DB" || binding === "KV"
     ? workerName
     : suffixedName(workerName, binding);
-}
-
-function bucketNameFor(workerName: string, binding: string): string {
-  return binding === "R2" ? workerName : suffixedName(workerName, binding);
 }
 
 /** A copy of @every-app/perimeter/manifest's queueNameFor: `<worker>--<binding>`. */
