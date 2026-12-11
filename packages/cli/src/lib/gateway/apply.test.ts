@@ -572,6 +572,18 @@ describe("applyGateway", () => {
       ...(checkout ? { checkout } : {}),
     });
 
+    it("rechecks a setup when the install became live before it took the lease", async () => {
+      const source = from({ hash: "abc1234", uncommitted: true, notOn: null });
+      const checkoutGuard = { source, allowUnmerged: false };
+      await deployGateway({ checkoutGuard });
+      const before = account.deploys.length;
+      await expect(deployGateway({ checkoutGuard })).rejects.toMatchObject({ code: "CHECKOUT_UNCOMMITTED" });
+      expect(account.deploys).toHaveLength(before);
+      expect(gatewayDb().all("SELECT * FROM _everyapp_deploy_lease")).toEqual([]);
+      await deployGateway({ checkoutGuard: { source, allowUnmerged: true } });
+      expect(account.deploys).toHaveLength(before + 1);
+    });
+
     it("lets through a checkout on its main branch with nothing uncommitted, and one git can't read", () => {
       expect(() => checkCheckout(from({ hash: "abc1234", uncommitted: false, notOn: null }))).not.toThrow();
       expect(() => checkCheckout(from(undefined))).not.toThrow();

@@ -976,6 +976,7 @@ async function deployOrRepairGateway({
       ...(updateOnly && databaseId ? { existing: { databaseId } } : {}),
       forceDns: flags["force-dns"],
       allowDowngrade: flags.downgrade,
+      checkoutGuard: { source, allowUnmerged: flags.unmerged },
       checkedDomains,
       releaseName: name,
       sleep: deps.seams?.sleep,

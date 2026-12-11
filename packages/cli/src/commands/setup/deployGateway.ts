@@ -142,6 +142,7 @@ export async function deployGatewayRelease({
   ApplyGatewayOptions,
   | "forceDns"
   | "allowDowngrade"
+  | "checkoutGuard"
   | "confirm"
   | "releaseName"
   | "sleep"

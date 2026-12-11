@@ -120,6 +120,8 @@ export interface ApplyGatewayOptions {
   checkedDomains?: readonly string[];
   /** Replace a live Gateway that is newer than this release (--downgrade). */
   allowDowngrade?: boolean;
+  /** Setup's pre-build checkout state, which the built bundle does not carry. */
+  checkoutGuard?: { source: CandidateRelease; allowUnmerged?: boolean };
   /** A person at a terminal answers cf's own prompts. */
   interactive: boolean;
   /** Asks that person before replacing a version everyapp didn't record (tests). */
@@ -369,6 +371,7 @@ export async function applyGateway(
     const install = await readInstall(db);
     if (install?.liveVersionId) {
       checkDowngrade(options.out, reason, candidate(release), install, options.allowDowngrade);
+      if (options.checkoutGuard) checkCheckout(options.checkoutGuard.source, options.checkoutGuard.allowUnmerged);
     }
     // A Worker holding the row's hostname while the row names no version:
     // this install's own upload, from a run that stopped after it. Skipping
