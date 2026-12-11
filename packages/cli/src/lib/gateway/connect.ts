@@ -208,7 +208,10 @@ export async function existingGateway({
       { rerun: `${CLI} setup`, rerunNote: "installs one", data: { accounts: discovery.probed } },
     );
   }
-  return requireGateway(discovery, whoami);
+  const host = byUrl ? new URL(gateway).host.toLowerCase() : undefined;
+  const found = requireGateway(discovery, whoami, host);
+  if (found.install) checkGatewayUrl({ ...found, install: found.install }, byUrl ? gateway : undefined);
+  return found;
 }
 
 interface ExistingGatewayOptions {
