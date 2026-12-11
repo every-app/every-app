@@ -130,6 +130,109 @@ export const INFRA = {
     },
     tags: ["analytics", "product", "feature-flags"],
   },
+  umami: {
+    mode: "api_key",
+    label: "Umami",
+    description:
+      "Web analytics: websites, visitor stats, metrics and pageviews, from Umami Cloud or a self-hosted instance.",
+    auth: {
+      kind: "bearer",
+      secret: "UMAMI_API_KEY",
+    },
+    docs: "https://cloud.umami.is/settings/api-keys",
+    api: "https://docs.umami.is/docs/api",
+    // One key belongs to one instance. A self-hosted key must never go to Cloud.
+    hosts: [],
+    hostSetting: "UMAMI_HOST",
+    data: "account",
+    access: ["read", "write"],
+    readMethods: ["GET", "HEAD"],
+    writeMethods: ["POST", "PATCH", "DELETE"],
+    accountWidePaths: [
+      ["admin"],
+      ["users"],
+      ["me"],
+      ["teams"],
+      ["auth"],
+      ["2fa"],
+    ],
+    hint: "Create an API key in Settings > API keys as a user with view-only access. The Gateway sends it as a bearer token only to the host in UMAMI_HOST. Use /v1 on Cloud and /api on self-hosted Umami 3.4 or later.",
+    secrets: [
+      {
+        name: "UMAMI_API_KEY",
+        hint: "An API key made by a user with view-only access to the websites the app reads.",
+      },
+      {
+        name: "UMAMI_HOST",
+        hint: "Set api.umami.is for Umami Cloud or the host of your own instance, such as analytics.example.com.",
+      },
+    ],
+    smoke: {
+      method: "GET",
+      path: "/v1/websites",
+      expect: [200],
+      free: true,
+      note: "Lists the key's websites on Umami Cloud. On a self-hosted instance use /api/websites.",
+    },
+    rate: {
+      note: "Umami Cloud allows 50 calls every 15 seconds per key.",
+    },
+    example: "show last week's visitors and top pages for my site",
+    verified: {
+      on: "2026-11-28",
+      how: "docs",
+    },
+    tags: ["analytics", "web"],
+  },
+  plausible: {
+    mode: "api_key",
+    label: "Plausible",
+    description:
+      "Web analytics: sites, goals and Stats API queries, from Plausible Cloud or Community Edition.",
+    auth: {
+      kind: "bearer",
+      secret: "PLAUSIBLE_API_KEY",
+    },
+    docs: "https://plausible.io/settings/api-keys",
+    api: "https://plausible.io/docs/stats-api",
+    hosts: [],
+    hostSetting: "PLAUSIBLE_HOST",
+    data: "account",
+    access: ["read", "write"],
+    readMethods: ["GET", "HEAD"],
+    writeMethods: ["POST", "PUT", "DELETE"],
+    accountWidePaths: [
+      ["sites", "guests"],
+      ["sites", "teams"],
+    ],
+    hint: "Create a Stats API key in Account settings > API Keys. Plausible Cloud requires the Business plan. The Gateway sends the key as a bearer token only to the host in PLAUSIBLE_HOST. Reports use POST /api/v2/query and require write access in the app manifest.",
+    secrets: [
+      {
+        name: "PLAUSIBLE_API_KEY",
+        hint: "Use a read-only Stats API key to run reports.",
+      },
+      {
+        name: "PLAUSIBLE_HOST",
+        hint: "Set plausible.io for Plausible Cloud or the host of your Community Edition instance, such as plausible.example.com.",
+      },
+    ],
+    smoke: {
+      method: "GET",
+      path: "/api/v1/sites",
+      expect: [200],
+      free: true,
+      note: "Cloud only. On Community Edition, check the key with a Stats API query for a known site.",
+    },
+    rate: {
+      note: "600 requests an hour, shared across the team's keys.",
+    },
+    example: "show last month's visitors and top sources for my site",
+    verified: {
+      on: "2026-11-28",
+      how: "docs",
+    },
+    tags: ["analytics", "web"],
+  },
   mixpanel: {
     mode: "api_key",
     label: "Mixpanel",

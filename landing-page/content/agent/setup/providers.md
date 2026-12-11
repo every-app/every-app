@@ -7,7 +7,7 @@ description: "Generated from the built-in catalog: every API-key, AI and OAuth-p
 
 For a coding agent setting up a provider the Gateway's built-in catalog has. Each provider is a section under its id, so `setup/providers.md#<id>` points at it. Where the provider has a guide of its own (its **Guide**), follow that guide and read this section as its summary. Read [the setup rules](/docs/agent/setup/guides) first: its rules hold here too, above all that a key never goes through the chat.
 
-A provider registered on one Gateway (`pnpm everyapp provider add`) is not on this page: `pnpm everyapp provider show <id>` shows its hint, settings, hosts, where the key comes from and its smoke request (`--json` carries its whole spec). The catalog has 59 providers (50 API-key, 9 AI) and 13 OAuth presets.
+A provider registered on one Gateway (`pnpm everyapp provider add`) is not on this page: `pnpm everyapp provider show <id>` shows its hint, settings, hosts, where the key comes from and its smoke request (`--json` carries its whole spec). The catalog has 61 providers (52 API-key, 9 AI) and 13 OAuth presets.
 
 The smoke request needs the key, so it runs where the key is: the person's terminal, with the variable they read in hidden, or through the app that uses it. It is one call that costs nothing (unless marked charged).
 
@@ -47,6 +47,8 @@ The three ways of [the setup rules](/docs/agent/setup/guides), one line each (th
 | [`vercel`](#vercel) | Vercel | API key | `VERCEL_API_TOKEN` |  |
 | [`cloudflare`](#cloudflare) | Cloudflare | API key | `CLOUDFLARE_PROVIDER_API_TOKEN` |  |
 | [`posthog`](#posthog) | PostHog | API key | `POSTHOG_PERSONAL_API_KEY` |  |
+| [`umami`](#umami) | Umami | API key | `UMAMI_API_KEY`, `UMAMI_HOST` |  |
+| [`plausible`](#plausible) | Plausible | API key | `PLAUSIBLE_API_KEY`, `PLAUSIBLE_HOST` |  |
 | [`mixpanel`](#mixpanel) | Mixpanel | API key | `MIXPANEL_SERVICE_ACCOUNT_SECRET`, `MIXPANEL_SERVICE_ACCOUNT_USERNAME` |  |
 | [`segment`](#segment) | Segment | API key | `SEGMENT_WRITE_KEY` |  |
 | [`supabase`](#supabase) | Supabase | API key | `SUPABASE_SECRET_KEY`, `SUPABASE_HOST` |  |
@@ -505,6 +507,40 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Rate:** 480 a minute. Create, read, update and delete endpoints 480 a minute and 4,800 an hour; analytics endpoints 240 a minute; the query endpoint 2,400 an hour.
 - **Verified:** 2026-10-25, docs
 - **Set it:** `pnpm everyapp secret set POSTHOG_PERSONAL_API_KEY`, or `pnpm everyapp configure <app id>` for everything an app needs
+- **Guide:** none beyond this section
+
+### umami
+
+**Umami** (`api_key`): Web analytics: websites, visitor stats, metrics and pageviews, from Umami Cloud or a self-hosted instance.
+
+- **Settings:** `UMAMI_API_KEY`, `UMAMI_HOST`
+- **What the key is:** Create an API key in Settings > API keys as a user with view-only access. The Gateway sends it as a bearer token only to the host in UMAMI_HOST. Use /v1 on Cloud and /api on self-hosted Umami 3.4 or later. UMAMI_API_KEY: An API key made by a user with view-only access to the websites the app reads. UMAMI_HOST: Set api.umami.is for Umami Cloud or the host of your own instance, such as analytics.example.com.
+- **Where the key comes from:** https://cloud.umami.is/settings/api-keys
+- **API reference:** https://docs.umami.is/docs/api
+- **How it is sent:** `Authorization: Bearer <UMAMI_API_KEY>`, to the host `<UMAMI_HOST>` names (a bare host or an https origin) only, over https
+- **What apps may do:** access `read`, `write`; GET, HEAD on any grant, and POST, PATCH, DELETE for an entry with `access: "write"`; account-wide paths refused: `admin`, `users`, `me`, `teams`, `auth`, `2fa`; data `account` (served on a self-hosted Gateway only)
+- **Smoke request:** `GET https://<UMAMI_HOST>/v1/websites`, expecting 200; free. Lists the key's websites on Umami Cloud. On a self-hosted instance use /api/websites.
+- **Cost:** not recorded
+- **Rate:** Umami Cloud allows 50 calls every 15 seconds per key.
+- **Verified:** 2026-11-28, docs
+- **Set it:** `pnpm everyapp secret set UMAMI_API_KEY UMAMI_HOST`, or `pnpm everyapp configure <app id>` for everything an app needs
+- **Guide:** none beyond this section
+
+### plausible
+
+**Plausible** (`api_key`): Web analytics: sites, goals and Stats API queries, from Plausible Cloud or Community Edition.
+
+- **Settings:** `PLAUSIBLE_API_KEY`, `PLAUSIBLE_HOST`
+- **What the key is:** Create a Stats API key in Account settings > API Keys. Plausible Cloud requires the Business plan. The Gateway sends the key as a bearer token only to the host in PLAUSIBLE_HOST. Reports use POST /api/v2/query and require write access in the app manifest. PLAUSIBLE_API_KEY: Use a read-only Stats API key to run reports. PLAUSIBLE_HOST: Set plausible.io for Plausible Cloud or the host of your Community Edition instance, such as plausible.example.com.
+- **Where the key comes from:** https://plausible.io/settings/api-keys
+- **API reference:** https://plausible.io/docs/stats-api
+- **How it is sent:** `Authorization: Bearer <PLAUSIBLE_API_KEY>`, to the host `<PLAUSIBLE_HOST>` names (a bare host or an https origin) only, over https
+- **What apps may do:** access `read`, `write`; GET, HEAD on any grant, and POST, PUT, DELETE for an entry with `access: "write"`; account-wide paths refused: `sites/guests`, `sites/teams`; data `account` (served on a self-hosted Gateway only)
+- **Smoke request:** `GET https://<PLAUSIBLE_HOST>/api/v1/sites`, expecting 200; free. Cloud only. On Community Edition, check the key with a Stats API query for a known site.
+- **Cost:** not recorded
+- **Rate:** 600 requests an hour, shared across the team's keys.
+- **Verified:** 2026-11-28, docs
+- **Set it:** `pnpm everyapp secret set PLAUSIBLE_API_KEY PLAUSIBLE_HOST`, or `pnpm everyapp configure <app id>` for everything an app needs
 - **Guide:** none beyond this section
 
 ### mixpanel

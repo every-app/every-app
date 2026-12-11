@@ -146,7 +146,7 @@ Keys can also be set alone with `everyapp secret set STRIPE_API_KEY`. `--from-en
 <!-- prettier-ignore-start -->
 <!-- providers-catalog:begin (generated from packages/sdk/src/internal/capabilities.ts by packages/cli/src/docs/providersCatalog.ts; pnpm -C packages/cli docs:update) -->
 
-The built-in catalog has 59 providers (50 API-key, 9 AI) and 13 OAuth presets. Where each key comes from, and a smoke request, are on [setup/providers](/docs/agent/setup/providers) and on [the provider pages](/docs/providers).
+The built-in catalog has 61 providers (52 API-key, 9 AI) and 13 OAuth presets. Where each key comes from, and a smoke request, are on [setup/providers](/docs/agent/setup/providers) and on [the provider pages](/docs/providers).
 
 | Id | Name | Kind | Settings | Hosts | How the key is sent |
 | --- | --- | --- | --- | --- | --- |
@@ -174,6 +174,8 @@ The built-in catalog has 59 providers (50 API-key, 9 AI) and 13 OAuth presets. W
 | `vercel` | Vercel | `api_key` | `VERCEL_API_TOKEN` | `api.vercel.com` | `Authorization: Bearer <VERCEL_API_TOKEN>` |
 | `cloudflare` | Cloudflare | `api_key` | `CLOUDFLARE_PROVIDER_API_TOKEN` | `api.cloudflare.com` | `Authorization: Bearer <CLOUDFLARE_PROVIDER_API_TOKEN>` |
 | `posthog` | PostHog | `api_key` | `POSTHOG_PERSONAL_API_KEY` | `us.posthog.com`, `eu.posthog.com` | `Authorization: Bearer <POSTHOG_PERSONAL_API_KEY>` |
+| `umami` | Umami | `api_key` | `UMAMI_API_KEY`, `UMAMI_HOST` | the host `<UMAMI_HOST>` names (a bare host or an https origin) | `Authorization: Bearer <UMAMI_API_KEY>` |
+| `plausible` | Plausible | `api_key` | `PLAUSIBLE_API_KEY`, `PLAUSIBLE_HOST` | the host `<PLAUSIBLE_HOST>` names (a bare host or an https origin) | `Authorization: Bearer <PLAUSIBLE_API_KEY>` |
 | `mixpanel` | Mixpanel | `api_key` | `MIXPANEL_SERVICE_ACCOUNT_SECRET`, `MIXPANEL_SERVICE_ACCOUNT_USERNAME` | `mixpanel.com`, `eu.mixpanel.com`, `in.mixpanel.com`, `data.mixpanel.com`, `data-eu.mixpanel.com`, `data-in.mixpanel.com`, `api.mixpanel.com`, `api-eu.mixpanel.com`, `api-in.mixpanel.com` | `Authorization: Basic base64(<MIXPANEL_SERVICE_ACCOUNT_USERNAME>:<MIXPANEL_SERVICE_ACCOUNT_SECRET>)` |
 | `segment` | Segment | `api_key` | `SEGMENT_WRITE_KEY` | `api.segment.io`, `events.eu1.segmentapis.com` | `Authorization: Basic base64(<SEGMENT_WRITE_KEY>:)` |
 | `supabase` | Supabase | `api_key` | `SUPABASE_SECRET_KEY`, `SUPABASE_HOST` | the host `<SUPABASE_HOST>` names (a bare host or an https origin) | `apikey: <SUPABASE_SECRET_KEY>` |

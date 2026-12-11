@@ -156,9 +156,12 @@ export function integrationFetch({
     headers.delete("authorization");
     headers.delete("cookie");
 
-    if (!integration) {
-      // A gateway-registered provider: the gateway holds its spec, so the
-      // gateway checks the host; here only that it is https at all.
+    if (
+      !integration ||
+      (binding && integration.mode === "api_key" && integration.hostSetting)
+    ) {
+      // Only the gateway knows registered providers and operator-set hosts.
+      // It checks the destination before adding its key.
       if (upstream.protocol !== "https:") {
         throw new TypeError(
           `integrationFetch("${provider}") reaches https URLs only, not ${upstream.protocol}//${upstream.host}.`,
