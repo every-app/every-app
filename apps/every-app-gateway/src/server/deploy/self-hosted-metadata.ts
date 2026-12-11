@@ -128,6 +128,13 @@ export function selfHostedMetadata(
           index_name: String(binding.name),
         });
         break;
+      case "pipeline":
+        bindings.push({
+          type: "pipelines",
+          name,
+          stream: String(binding.streamId),
+        });
+        break;
       case "analytics-engine-dataset":
         bindings.push({
           type: "analytics_engine",

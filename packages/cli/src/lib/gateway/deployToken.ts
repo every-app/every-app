@@ -16,6 +16,8 @@ enum PermissionGroup {
   AiGatewayWrite = "6c8a3737f07f46369c1ea1f22138daaf",
   SecretsStoreWrite = "adc8fa2bc6124928a8b3314dc63a1235",
   EmailRoutingRulesWrite = "79b3ec0d10ce4148a8f8bdc0cc5f97f2",
+  PipelinesWrite = "e34111af393449539859485aa5ddd5bd",
+  R2DataCatalogWrite = "d229766a2f7f4d299f20eaa8c9b1fde9",
 }
 
 /**
@@ -44,10 +46,12 @@ const PERMISSIONS = [
   { key: PermissionGroup.AiGatewayWrite, type: "edit" },
   { key: PermissionGroup.SecretsStoreWrite, type: "edit" },
   { key: PermissionGroup.EmailRoutingRulesWrite, type: "edit" },
+  { key: PermissionGroup.PipelinesWrite, type: "edit" },
+  { key: PermissionGroup.R2DataCatalogWrite, type: "edit" },
 ] as const;
 
 /** Cloudflare's page for a new account token, filled in for this Gateway. */
-function deployTokenUrl(gatewayHost: string): string {
+export function deployTokenUrl(gatewayHost: string): string {
   return `https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=${encodeURIComponent(
     JSON.stringify(PERMISSIONS),
   )}&name=${encodeURIComponent(`EveryApp ${gatewayHost}`)}`;

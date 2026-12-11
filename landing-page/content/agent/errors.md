@@ -85,6 +85,10 @@ The person declined a prompt or pressed Ctrl-C. Nothing changed.
 `dev` can't ask the Gateway about a capability outside the catalog; it runs with the id as given.
 ### CAPABILITY_UNKNOWN
 The manifest lists a capability the catalog and this Gateway don't know. Fix the id in `everyapp.config.ts`, or register it with `everyapp provider add <spec>`.
+### CATALOG_NOT_READY
+Cloudflare turned on a bucket's R2 Data Catalog but hasn't given its addresses yet. Deploy again in a minute.
+### CATALOG_TOKEN_MISSING
+The deploy needs a bucket's R2 Data Catalog API token. Set `<BUCKET>_CATALOG_TOKEN` in `.everyapp/secrets.env` to a token with R2 Admin Read & Write; a browser install asks for it in the approval page's "<bucket> R2 Data Catalog API token" field. [manifest](/docs/agent/manifest#pipelines-and-r2-sql)
 ### CERT_CLEANUP_FAILED
 The deleted app's certificate couldn't be removed. Harmless; it expires.
 ### CERT_PENDING
@@ -371,6 +375,8 @@ The network dropped while `setup` waited for the owner link. The link still work
 The member is deactivated. `everyapp workspace reactivate <email>` first.
 ### PIPED_LINE_INVALID
 `configure` reads `NAME=value` lines on stdin, one per line. A bare value goes to `everyapp secret set NAME`.
+### PIPELINE_CONFIG_MISMATCH
+The recorded pipeline has another schema, table or row group size than the manifest declares. Change it back, or rename the binding and its table for a new pipeline.
 ### POSTGRES_URL_MISSING
 A Postgres app needs `POSTGRES_DATABASE_URL` in `.everyapp/secrets.env`.
 ### PREVIOUS_ID_UNKNOWN
@@ -645,7 +651,7 @@ A Cloudflare API call failed. Check the account and Cloudflare's status, then re
 ### CLOUDFLARE_PERMISSION_REQUIRED
 Cloudflare refused the Gateway's deploy token. Give it the permissions on [deploy](/docs/agent/deploy#gateway-app-installs).
 ### CONFIGURATION_REQUIRED
-A required Hyperdrive URL or Secrets Store value was left empty on the approval page.
+A required Hyperdrive URL, Secrets Store value or R2 Data Catalog API token was left empty on the approval page.
 ### DEPLOYER_NOT_CONFIGURED
 The Gateway lacks a setting deploying needs (the message names it). The operator sets it.
 ### DEPLOYMENT_VERSION_MISSING

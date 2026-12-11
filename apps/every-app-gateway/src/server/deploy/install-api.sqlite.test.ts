@@ -998,6 +998,47 @@ describe("self-hosted Gateway app installs (the gate and the install organizatio
     });
   });
 
+  it("requires the catalog token a pipeline's sink is made with", async () => {
+    const manifest = {
+      ...TODO,
+      resources: {
+        ...TODO.resources,
+        r2: [{ name: "lake", catalog: {} }],
+        pipelines: [
+          {
+            name: "EVENTS",
+            bucket: "lake",
+            table: "events",
+            schema: [{ name: "event", type: "string" }],
+          },
+        ],
+      },
+    };
+    releases.set(
+      REPO,
+      packRelease(
+        releaseFiles({
+          manifest,
+          worker: builtWorker(),
+          modules: MODULES,
+          migrations: { "0000_init.sql": MIGRATION },
+          extra: {
+            ".cloudflare/output/v1/config.json": JSON.stringify({
+              buildContext: { mode: "production", isPreview: false },
+            }),
+          },
+        }),
+      ),
+    );
+    const response = await install(REPO, "user-alice", acme);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      error: "CONFIGURATION_REQUIRED",
+      message: "Enter the release's required configuration before installing.",
+    });
+    await expectNothingRegistered();
+  });
+
   it("registers the presets a release names once it installs, and nothing on review", async () => {
     // A self-hosted install takes only a production build.
     releases.set(

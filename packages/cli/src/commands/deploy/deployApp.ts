@@ -287,7 +287,8 @@ async function deploySteps(
   const appSecrets: AppSecrets =
     postgresMigrations ||
     manifest.resources?.hyperdrive?.length ||
-    manifest.resources?.secretsStore?.length
+    manifest.resources?.secretsStore?.length ||
+    manifest.resources?.r2?.some((bucket) => typeof bucket !== "string" && bucket.catalog)
       ? await readAppSecrets(cwd)
       : {};
   if (postgresMigrations && !appSecrets[POSTGRES_URL_VARIABLE]) {

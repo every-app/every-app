@@ -49,6 +49,40 @@ export interface AiGatewaySettings {
   cacheTtl?: number;
 }
 
+export interface R2CatalogState {
+  id: string;
+  status: string;
+  warehouse: string;
+  catalogUri: string;
+}
+export interface PipelineField {
+  name: string;
+  type: string;
+  required: boolean;
+}
+export interface PipelineStream {
+  id: string;
+  name: string;
+  fields: PipelineField[] | null;
+}
+export interface PipelineSinkSpec {
+  accountId: string;
+  bucket: string;
+  namespace: string;
+  table: string;
+  rowGroupBytes?: number;
+  rolling?: { intervalSeconds?: number; fileSizeBytes?: number };
+}
+export interface PipelineSink {
+  id: string;
+  name: string;
+  spec: Partial<PipelineSinkSpec>;
+}
+export interface PipelineSinkUpdate {
+  token?: string;
+  rolling?: { intervalSeconds?: number; fileSizeBytes?: number };
+}
+
 /** Account API operations. The CLI uses cf; the Worker uses Cloudflare REST. */
 export interface ResourceOperations<C> {
   Error: new (
@@ -115,4 +149,28 @@ export interface ResourceOperations<C> {
     name: string,
     value: string,
   ): Promise<string>;
+  getR2Catalog(cf: C, bucket: string): Promise<R2CatalogState | null>;
+  enableR2Catalog(cf: C, bucket: string): Promise<string>;
+  findPipelineStream(cf: C, name: string): Promise<PipelineStream | null>;
+  createPipelineStream(
+    cf: C,
+    name: string,
+    fields: PipelineField[],
+  ): Promise<PipelineStream>;
+  findPipelineSink(cf: C, name: string): Promise<PipelineSink | null>;
+  createPipelineSink(
+    cf: C,
+    name: string,
+    spec: PipelineSinkSpec,
+    token: string,
+  ): Promise<PipelineSink>;
+  updatePipelineSink(
+    cf: C,
+    id: string,
+    update: PipelineSinkUpdate,
+  ): Promise<void>;
+  isPipelineOutdated(cf: C, id: string): Promise<boolean>;
+  updatePipelineTables(cf: C, id: string): Promise<void>;
+  findPipeline(cf: C, name: string): Promise<string | null>;
+  createPipeline(cf: C, name: string, sql: string): Promise<string>;
 }

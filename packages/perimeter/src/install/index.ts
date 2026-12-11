@@ -33,6 +33,17 @@ export {
 export * from "./public-routes";
 export type * from "./resource-port";
 export * from "./resource-settings";
+export {
+  BASIN_PARTS,
+  pipelineSinkBody,
+  pipelineSinkUpdateBody,
+  pipelineStreamBody,
+  readPipelineOutdated,
+  readPipelineSink,
+  readPipelineStream,
+  readR2Catalog,
+  type BasinPart,
+} from "./basin";
 export { createResourceProvisioner } from "./resources";
 export * from "./restore-points";
 export * from "./secrets";

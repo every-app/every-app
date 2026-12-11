@@ -21,6 +21,7 @@ import {
   MAX_QUEUE_NAME_LENGTH,
   vectorizeNameFor,
   MAX_VECTORIZE_NAME_LENGTH,
+  r2CatalogOf,
   isReservedAppId,
   manifestTierProblems,
   DISPATCH_INBOUND_PROBLEM,
@@ -2872,5 +2873,202 @@ describe("previousIds (a rename, docs/design/2026-11-app-rename.md)", () => {
     expect(() =>
       validateManifestStrict({ id: "scribe", previousIds: ["talk"] }),
     ).not.toThrow(ManifestError);
+  });
+});
+
+describe("Pipelines into an R2 Data Catalog (resources.pipelines, resources.r2[].catalog)", () => {
+  const events = {
+    id: "events",
+    resources: {
+      r2: [
+        "FILES",
+        {
+          name: "LAKE",
+          catalog: {},
+        },
+      ],
+      pipelines: [
+        {
+          name: "EVENTS",
+          bucket: "LAKE",
+          table: "events",
+          schema: [
+            { name: "uuid", type: "string", required: true },
+            { name: "properties", type: "json" },
+          ],
+          rolling: { intervalSeconds: 60 },
+          rowGroupMb: 4,
+        },
+      ],
+    },
+  };
+  const withPipeline = (change: Record<string, unknown>) => ({
+    ...events,
+    resources: {
+      ...events.resources,
+      pipelines: [{ ...events.resources.pipelines[0], ...change }],
+    },
+  });
+
+  it("accepts a catalog bucket beside a plain one, and a pipeline into it", () => {
+    const manifest = validateManifestStrict(events);
+    expect(r2CatalogOf(manifest.resources, "LAKE")).toEqual({});
+    expect(r2CatalogOf(manifest.resources, "FILES")).toBeUndefined();
+    expect([...bindingNamesOf(manifest)]).toEqual(
+      expect.arrayContaining(["FILES", "LAKE", "LAKE_CATALOG", "EVENTS"]),
+    );
+  });
+
+  it("refuses a setting, secret or resource named like a bucket's catalog binding", () => {
+    expect(() =>
+      validateManifestStrict({
+        ...events,
+        settings: [
+          { name: "LAKE_CATALOG", why: "Where the lake is.", how: "Ask." },
+        ],
+      }),
+    ).toThrow(/settings: LAKE_CATALOG is one of the app's bindings/);
+    expect(() =>
+      validateManifestStrict({
+        ...events,
+        secrets: [{ name: "LAKE_CATALOG", how: "Where the lake is." }],
+      }),
+    ).toThrow(/secrets: LAKE_CATALOG is one of the app's bindings/);
+    expect(() =>
+      validateManifestStrict({
+        ...events,
+        resources: { ...events.resources, kv: ["LAKE_CATALOG"] },
+      }),
+    ).toThrow(/the binding LAKE_CATALOG is declared twice in resources/);
+  });
+
+  it.each([
+    [
+      "a catalog token, which only the deploy reads",
+      {
+        ...events,
+        resources: {
+          ...events.resources,
+          r2: [{ name: "LAKE", catalog: { token: "LAKE_TOKEN" } }],
+        },
+      },
+      /resources\.r2\.0\.catalog: Unrecognized key: "token"/,
+    ],
+    [
+      "a secret named like a catalog's deploy token",
+      { ...events, secrets: [{ name: "LAKE_CATALOG_TOKEN", how: "A token." }] },
+      /LAKE_CATALOG_TOKEN holds R2 bucket LAKE's catalog token, which only the deploy reads/,
+    ],
+    [
+      "a setting named like a catalog's deploy token",
+      {
+        ...events,
+        settings: [
+          { name: "LAKE_CATALOG_TOKEN", why: "A token.", how: "Ask." },
+        ],
+      },
+      /LAKE_CATALOG_TOKEN holds R2 bucket LAKE's catalog token/,
+    ],
+    [
+      "a Secrets Store binding named like a catalog's deploy token",
+      {
+        ...events,
+        resources: {
+          ...events.resources,
+          secretsStore: [{ name: "LAKE_CATALOG_TOKEN" }],
+        },
+      },
+      /LAKE_CATALOG_TOKEN holds R2 bucket LAKE's catalog token/,
+    ],
+    [
+      "a bucket that isn't declared",
+      withPipeline({ bucket: "LOGS" }),
+      /writes to bucket "LOGS", which isn't one of resources\.r2/,
+    ],
+    [
+      "a bucket without its catalog",
+      { ...withPipeline({ bucket: "FILES" }) },
+      /writes to bucket FILES, whose R2 Data Catalog isn't on/,
+    ],
+    [
+      "a rolling interval under 60 s",
+      withPipeline({ rolling: { intervalSeconds: 30 } }),
+      /resources\.pipelines\.0\.rolling\.intervalSeconds/,
+    ],
+    [
+      "a file size under 5 MB",
+      withPipeline({ rolling: { fileSizeMb: 1 } }),
+      /resources\.pipelines\.0\.rolling\.fileSizeMb/,
+    ],
+    [
+      "an unknown column type",
+      withPipeline({ schema: [{ name: "x", type: "decimal" }] }),
+      /resources\.pipelines\.0\.schema/,
+    ],
+    [
+      "a table name Iceberg won't take",
+      withPipeline({ table: "Events-2" }),
+      /resources\.pipelines\.0\.table/,
+    ],
+  ])("refuses %s", (_case, manifest, problem) => {
+    expect(() => validateManifestStrict(manifest)).toThrow(problem);
+  });
+
+  it("refuses two pipelines into one table", () => {
+    const twice = {
+      ...events,
+      resources: {
+        ...events.resources,
+        pipelines: [
+          events.resources.pipelines[0],
+          { ...events.resources.pipelines[0], name: "MORE_EVENTS" },
+        ],
+      },
+    };
+    expect(() => validateManifestStrict(twice)).toThrow(
+      /Pipelines EVENTS and MORE_EVENTS both write to the table default\.events in bucket LAKE/,
+    );
+  });
+
+  it("refuses two pipelines whose Cloudflare names are the same", () => {
+    for (const [other, name] of [
+      ["events", "events"],
+      ["EVENTS__SINK", "events__sink"],
+    ] as const) {
+      expect(() =>
+        validateManifestStrict({
+          ...events,
+          resources: {
+            ...events.resources,
+            pipelines: [
+              events.resources.pipelines[0],
+              { ...events.resources.pipelines[0], name: other, table: "more" },
+            ],
+          },
+        }),
+      ).toThrow(
+        `Pipelines EVENTS and ${other} would get the same Cloudflare name ${name}; rename one.`,
+      );
+    }
+  });
+
+  it("refuses a schema that names a column twice", () => {
+    const schema = [
+      ...events.resources.pipelines[0].schema,
+      { name: "uuid", type: "int64" },
+    ];
+    expect(() => validateManifestStrict(withPipeline({ schema }))).toThrow(
+      /Pipeline EVENTS's schema has the column uuid twice/,
+    );
+  });
+
+  it("is refused on the dispatch tier", () => {
+    const manifest = validateManifestStrict(events);
+    expect(manifestTierProblems(manifest, "service_binding")).toEqual([]);
+    expect(manifestTierProblems(manifest, "dispatch")).toContainEqual(
+      expect.stringMatching(
+        /^resources\.pipelines: Pipelines aren't available to apps in a dispatch namespace/,
+      ),
+    );
   });
 });

@@ -86,4 +86,4 @@ Declare them in the manifest (`secrets: ["GITHUB_TOKEN"]`), deploy, then `everya
 
 In development, put values in the app's `.dev.vars` (`GITHUB_TOKEN=…`, gitignored), including provider keys the Gateway would hold (`OPENROUTER_API_KEY`), since there's no Gateway locally. `everyapp dev --gateway <url>` uses a real Gateway's keys instead. [dev](/docs/agent/dev)
 
-Values a deploy needs on the deploying machine (never stored on the Gateway) go in `.everyapp/secrets.env`, gitignored: `POSTGRES_DATABASE_URL` or `<BINDING>_ORIGIN_URL` for Hyperdrive, and `<BINDING>=` for a Secrets Store secret.
+Values a deploy needs on the deploying machine (never stored on the Gateway) go in `.everyapp/secrets.env`, gitignored: `POSTGRES_DATABASE_URL` or `<BINDING>_ORIGIN_URL` for Hyperdrive, `<BINDING>=` for a Secrets Store secret, and `<BUCKET>_CATALOG_TOKEN` for an R2 Data Catalog.

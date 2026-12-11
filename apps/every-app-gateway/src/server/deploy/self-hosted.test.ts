@@ -21,18 +21,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const hoisted = vi.hoisted(() => ({
   env: {} as Record<string, unknown>,
   updates: [] as unknown[],
+  /** The app's row, as AppRepository finds it. */
+  app: null as { workerName: string } | null,
+  /** What each `db.all` answers, in order. */
+  all: [] as unknown[][],
 }));
 
 vi.mock("cloudflare:workers", () => ({ env: hoisted.env }));
 // The only `@/db` write a browser install makes itself: the secret names.
 vi.mock("@/db", () => ({
   db: {
+    all: async () => hoisted.all.shift() ?? [],
     update: () => ({
       set: (values: unknown) => ({
         where: async () => void hoisted.updates.push(values),
       }),
     }),
   },
+}));
+vi.mock("@/server/repositories/AppRepository", () => ({
+  AppRepository: { findByAppSlug: async () => hoisted.app },
 }));
 vi.mock("./registry", () => ({
   recordDispatchDeployed: async (
@@ -51,6 +59,8 @@ import { version as gatewayVersion } from "../../../package.json";
 import type { DeployBundle } from "./bundle";
 import type { CfRestDeployer } from "./cfRestDeployer";
 import {
+  parseInstallConfiguration,
+  reviewInstallationFields,
   runSelfHostedInstall,
   type AppInstallConfiguration,
 } from "./self-hosted";
@@ -447,5 +457,72 @@ describe("runSelfHostedInstall", () => {
     expect(account.propagationFailures.get(`${WORKER}:deployments`)).toBe(0);
     expect(account.propagationFailures.get(`${WORKER}:subdomain`)).toBe(0);
     expect(account.propagationFailures.get(`${WORKER}:schedules`)).toBe(0);
+  });
+});
+
+describe("parseInstallConfiguration", () => {
+  it("takes a catalog's API token as the deploy's own, not one of the app's secrets", () => {
+    const manifest = {
+      id: "events",
+      resources: { r2: [{ name: "LAKE", catalog: {} }] },
+    } as unknown as Manifest;
+    expect(
+      parseInstallConfiguration(
+        { values: { LAKE_CATALOG_TOKEN: "t" } },
+        manifest,
+      ).values,
+    ).toEqual({ LAKE_CATALOG_TOKEN: "t" });
+  });
+});
+
+describe("reviewInstallationFields: the catalog token field", () => {
+  const manifest = (
+    catalog: Record<string, unknown>,
+    pipelines: string[] = [],
+  ) =>
+    ({
+      id: "events",
+      resources: {
+        r2: [{ name: "lake", catalog }],
+        pipelines: pipelines.map((name) => ({
+          name,
+          bucket: "lake",
+          table: name.toLowerCase(),
+          schema: [{ name: "event", type: "string" }],
+        })),
+      },
+    }) as unknown as Manifest;
+  const required = async (m: Manifest, sinks: string[] = []) => {
+    hoisted.app = { workerName: "every-acme-events" };
+    hoisted.all = [
+      [{ name: "_everyapp_app_resources" }],
+      sinks.map((binding) => ({
+        kind: "pipeline-sink",
+        binding,
+        resource_id: `id-${binding}`,
+      })),
+    ];
+    return !(await reviewInstallationFields(m, "org-1")).find(
+      (field) => field.name === "LAKE_CATALOG_TOKEN",
+    )!.optional;
+  };
+
+  afterEach(() => {
+    hoisted.app = null;
+    hoisted.all = [];
+  });
+
+  it("is required until every pipeline into the bucket has its sink recorded", async () => {
+    expect(await required(manifest({}, ["EVENTS"]))).toBe(true);
+    expect(await required(manifest({}, ["EVENTS", "CLICKS"]), ["EVENTS"])).toBe(
+      true,
+    );
+    expect(
+      await required(manifest({}, ["EVENTS", "CLICKS"]), ["EVENTS", "CLICKS"]),
+    ).toBe(false);
+  });
+
+  it("is optional for a catalog no pipeline writes to", async () => {
+    expect(await required(manifest({}))).toBe(false);
   });
 });

@@ -7,6 +7,7 @@ export class InstallationError extends Error {
       fix?: string;
       rerun?: string;
       rerunNote?: string;
+      retryable?: boolean;
       data?: Record<string, unknown>;
     } = {},
   ) {

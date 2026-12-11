@@ -46,7 +46,7 @@ Bindings the Worker reads from `env`. The deploy creates each in the person's Cl
 |---|---|---|
 | `resources.d1` | `["DB"]` | `W` for `DB`, else `W--<binding>`. Migrated by the deploy (`migrations`). |
 | `resources.kv` | `["KV"]` | Same naming. |
-| `resources.r2` | `["FILES"]` | Same naming. R2 must be enabled on the account once (`R2_NOT_ENABLED`). |
+| `resources.r2` | `["FILES"]` or `[{ name, catalog? }]` | Same naming. R2 must be enabled on the account once (`R2_NOT_ENABLED`). `resources.r2[].catalog` turns on the bucket's R2 Data Catalog ([Pipelines and R2 SQL](#pipelines-and-r2-sql)). |
 | `resources.durableObjects` | `[{ name, className, worker? }]` | `resources.durableObjects[].name` is the binding, `resources.durableObjects[].className` the exported class, `resources.durableObjects[].worker` the helper that defines it (default: the app's Worker). Dropping a class deletes its data: the deploy refuses without `--allow-delete-durable-object-data`. |
 | `resources.workflows` | `[{ name, className, worker? }]` | `W--<binding>`, at most 64 characters. `resources.workflows[].name`, `resources.workflows[].className`, `resources.workflows[].worker` as for Durable Objects. Dropping one needs `--allow-delete-workflows`. |
 | `resources.hyperdrive` | `[{ name, worker?, caching? }]` | Postgres through Hyperdrive ([Postgres](#postgres)). `resources.hyperdrive[].name` is the binding; `resources.hyperdrive[].worker` limits it to one helper; `resources.hyperdrive[].caching` is `off` (default: apps read their own writes) or `default`. |
@@ -55,13 +55,14 @@ Bindings the Worker reads from `env`. The deploy creates each in the person's Cl
 | `resources.browser` | `["BROWSER"]` | Browser Rendering (`@cloudflare/puppeteer`), account-wide. Works locally. |
 | `resources.images` | `["IMAGES"]` | Cloudflare Images, account-wide. Works locally. |
 | `resources.vectorize` | `[{ name, dimensions, metric }]` or `[{ name, preset }]` | [Vectorize](#vectorize). |
+| `resources.pipelines` | `[{ name, bucket, table, schema, … }]` | [Pipelines and R2 SQL](#pipelines-and-r2-sql). |
 | `resources.aiGateway` | `[{ name, collectLogs?, cacheTtl? }]` | An AI Gateway of the app's own, id `W-<binding>`. `resources.aiGateway[].name` is the binding (a json `{ id, accountId, url }`); `resources.aiGateway[].collectLogs` (default `true`); `resources.aiGateway[].cacheTtl` seconds (default `0`). Separate from the Gateway's AI proxy. |
 | `resources.sendEmail` | `[{ name, allowedSenderAddresses, … }]` | [Email sending](#email-sending). |
 | `resources.secretsStore` | `[{ name }]` | A Secrets Store secret `W--<binding>`, read with `await env.<NAME>.get()`. `resources.secretsStore[].name` is the binding. The account needs a store (create one once in the dashboard); the value comes from `<BINDING>=` in `.everyapp/secrets.env`. |
 | `resources.analyticsEngine` | `[{ name, dataset? }]` | `resources.analyticsEngine[].name` is the binding; `resources.analyticsEngine[].dataset` defaults to `W--<binding>`. Nothing created; data expires after 90 days. |
 | `resources.artifacts` | `[{ name }]` | A Cloudflare Artifacts namespace `W--<binding>` (git repos the Worker creates). `resources.artifacts[].name` is the binding. Remote under `everyapp dev`. |
 
-Every D1, KV, R2, queue producer and Vectorize binding is on all of the app's Workers.
+Every D1, KV, R2, catalog, queue producer, pipeline and Vectorize binding is on all of the app's Workers.
 
 ### Queues
 
@@ -70,6 +71,12 @@ Every D1, KV, R2, queue producer and Vectorize binding is on all of the app's Wo
 ### Vectorize
 
 `resources.vectorize[].name` is the binding; the index is `W--<binding>` (at most 64 characters). Give either `resources.vectorize[].dimensions` (32 to 1536) with `resources.vectorize[].metric` (`cosine`, `euclidean` or `dot-product`), or `resources.vectorize[].preset`: `@cf/baai/bge-small-en-v1.5`, `@cf/baai/bge-base-en-v1.5`, `@cf/baai/bge-large-en-v1.5`, `openai/text-embedding-ada-002` or `cohere/embed-multilingual-v2.0`. An index's shape can't change (`VECTORIZE_CONFIG_MISMATCH`): rename the binding for a new one.
+
+### Pipelines and R2 SQL
+
+`resources.r2[].catalog` (`{}`) turns on the R2 Data Catalog of the bucket `resources.r2[].name`. The deploy gives the catalog's sinks a Cloudflare API token with R2 Admin Read & Write (Workers R2 Data Catalog Write and Workers R2 Storage Bucket Item Write), `<BUCKET>_CATALOG_TOKEN` in `.everyapp/secrets.env` (`CATALOG_TOKEN_MISSING`); it stays on the machine that deploys, and no Worker gets it. Every Worker gets a json binding `<BUCKET>_CATALOG`, `{ accountId, bucket, warehouse, catalogUri, sqlUrl }`. An R2 SQL query is `POST sqlUrl` with `{ query }` and, as a bearer token, an API token with Basin SQL Read that the app declares in `secrets`.
+
+`resources.pipelines[].name` is the binding (`await env.<NAME>.send([records])`). The deploy makes a stream `W__<binding>` (lowercase, `_` for `-`), a sink `W__<binding>__sink` and a pipeline `W__<binding>__pipeline`. The sink writes the Iceberg table `resources.pipelines[].namespace` (default `default`) `.` `resources.pipelines[].table` in the catalog of `resources.pipelines[].bucket`. `resources.pipelines[].schema` lists the columns: `resources.pipelines[].schema[].name`, `resources.pipelines[].schema[].required` (default `false`) and `resources.pipelines[].schema[].type`, one of `string`, `int32`, `int64`, `float32`, `float64`, `bool`, `timestamp`, `json`, `binary`. A record that doesn't match is dropped. `resources.pipelines[].rolling` (`resources.pipelines[].rolling.intervalSeconds`, at least 60, and `resources.pipelines[].rolling.fileSizeMb`, at least 5) and `resources.pipelines[].rowGroupMb` are optional. The schema, the table and the row group size can't change (`PIPELINE_CONFIG_MISMATCH`): rename the binding and its table for a new one. An account holds at most 20 pipelines. `everyapp delete --purge` and `everyapp teardown` delete the pipeline, its sink and stream, and the catalog only while it holds no table: a catalog with tables is kept with its bucket, and the run says how to remove them.
 
 ### Email sending
 

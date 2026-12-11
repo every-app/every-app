@@ -8,6 +8,7 @@ import {
   type BuiltWorkerConfig,
   type InstallTarget,
 } from "@every-app/perimeter/install";
+import type { Manifest } from "@every-app/perimeter/manifest";
 import { selfHostedMetadata } from "./self-hosted-metadata";
 import {
   bindingMismatches,
@@ -120,6 +121,20 @@ describe("selfHostedMetadata", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("binds a Pipelines stream by its id", () => {
+    const installed = {
+      env: { EVENTS: { type: "pipeline", streamId: "0f3a9c" } },
+    } as unknown as BuiltWorkerConfig;
+    const target = {
+      workerName: TARGET.workerName,
+      organizationId: TARGET.organizationId,
+    } as InstallTarget;
+    expect(
+      selfHostedMetadata(installed, target, { id: "events" } as Manifest, {})
+        .bindings,
+    ).toEqual([{ type: "pipelines", name: "EVENTS", stream: "0f3a9c" }]);
   });
 });
 

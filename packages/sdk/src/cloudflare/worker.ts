@@ -9,11 +9,16 @@ import { DEV_ISSUER, DEV_ORG_ID, DEV_PUBLIC_KEY_PEM } from "../dev/keypair.js";
 import { DEV_GATEWAY_KEYS } from "./catalogSettings.generated.js";
 import {
   bucketNameFor,
+  catalogBindingFor,
+  catalogBucketsOf,
   helperWorkerName,
+  pipelineNamesFor,
+  r2BindingsOf,
   sentinelDeployTarget,
   workflowNameFor,
   type AiGatewayValue,
   type EveryAppDeployTarget,
+  type R2CatalogValue,
 } from "./sentinel.js";
 export { helperWorkerName, workflowNameFor } from "./sentinel.js";
 
@@ -95,6 +100,15 @@ interface AnalyticsEngineResource {
   readonly dataset?: string;
 }
 
+interface R2BucketResource {
+  readonly name: string;
+  readonly catalog?: object;
+}
+
+interface PipelineResource {
+  readonly name: string;
+}
+
 /** Cloudflare's limits for one of the app's Workers. */
 interface WorkerLimits {
   readonly cpuMs?: number;
@@ -111,7 +125,8 @@ export interface EveryAppWorkerManifest {
      * R2 buckets every one of the app's Workers binds: `R2` named after the
      * app's Worker, any other binding `<app worker>--<binding>`.
      */
-    r2?: readonly string[];
+    r2?: readonly (string | R2BucketResource)[];
+    pipelines?: readonly PipelineResource[];
     durableObjects?: readonly ClassResource[];
     workflows?: readonly ClassResource[];
     /** Hyperdrive configs, named `<app worker>--<binding>` by the deploy. */
@@ -352,6 +367,11 @@ export interface HyperdriveBinding {
   id: string;
   dev?: { connectionString?: string };
 }
+export interface PipelineBinding {
+  type: "pipeline";
+  streamId: string;
+}
+export type R2CatalogBinding = JsonBinding<R2CatalogValue>;
 /** A producer binding to one of the app's queues. */
 export interface QueueBinding {
   type: "queue";
@@ -517,6 +537,7 @@ export type EveryAppBinding =
   | R2Binding
   | HyperdriveBinding
   | QueueBinding
+  | PipelineBinding
   | AiBinding
   | BrowserBinding
   | ImagesBinding
@@ -550,7 +571,23 @@ type KvNames<M> = M extends { resources: { kv: readonly (infer B)[] } }
   ? B & string
   : never;
 type R2Names<M> = M extends { resources: { r2: readonly (infer B)[] } }
-  ? B & string
+  ? B extends string
+    ? B
+    : B extends { name: infer N extends string }
+      ? N
+      : never
+  : never;
+type CatalogNames<M> = M extends { resources: { r2: readonly (infer B)[] } }
+  ? B extends { name: infer N extends string; catalog: object }
+    ? `${Uppercase<N>}_CATALOG`
+    : never
+  : never;
+type PipelineNames<M> = M extends {
+  resources: { pipelines: readonly (infer P)[] };
+}
+  ? P extends { name: infer N extends string }
+    ? N
+    : never
   : never;
 type AiNames<M> = M extends { resources: { ai: readonly (infer B)[] } }
   ? B & string
@@ -681,6 +718,10 @@ type ResourceEnv<M, TEntrypoint> = { [B in D1Names<M>]: D1Binding } & {
   [B in KvNames<M>]: KvBinding;
 } & {
   [B in R2Names<M>]: R2Binding;
+} & {
+  [B in CatalogNames<M>]: R2CatalogBinding;
+} & {
+  [B in PipelineNames<M>]: PipelineBinding;
 } & {
   [B in QueueNames<M>]: QueueBinding;
 } & {
@@ -1130,6 +1171,7 @@ export function everyAppWorker<
   addBrowserBindings(env, manifest);
   addImagesBindings(env, manifest);
   addAiGatewayBindings(env, manifest, name, deploy);
+  addBasinBindings(env, manifest, name, deploy);
   addSendEmailBindings(env, manifest);
   addSecretsStoreBindings(env, manifest, name, deploy);
   addAnalyticsEngineBindings(env, manifest, name);
@@ -1289,6 +1331,7 @@ export function everyAppAuxiliaryWorker<
   addBrowserBindings(env, manifest);
   addImagesBindings(env, manifest);
   addAiGatewayBindings(env, manifest, appWorker, deploy);
+  addBasinBindings(env, manifest, appWorker, deploy);
   addSecretsStoreBindings(env, manifest, appWorker, deploy);
   addAnalyticsEngineBindings(env, manifest, appWorker);
   addArtifactsBindings(env, manifest, appWorker, deploy);
@@ -1411,7 +1454,7 @@ function storageBindings(
   // Deployed, the names the gateway assigns at registration (placeholders
   // until installed); in dev its rule, so a local bucket is named like a
   // deployed one.
-  for (const binding of manifest.resources?.r2 ?? []) {
+  for (const binding of r2BindingsOf(manifest.resources?.r2)) {
     if (env[binding]) {
       throw new Error(
         `r2: ${binding} reuses a binding name the Worker already has.`,
@@ -1633,6 +1676,45 @@ function addAiGatewayBindings(
       ? { ...provisioned(deploy.resources.aiGateway, binding) }
       : { id: aiGatewayIdFor(appWorker, binding), accountId: "", url: "" };
     env[binding] = { type: "json", value };
+  }
+}
+
+function addBasinBindings(
+  env: Record<string, EveryAppBinding>,
+  manifest: EveryAppWorkerManifest,
+  appWorker: string,
+  deploy: EveryAppDeployTarget | undefined,
+): void {
+  for (const { name: binding } of manifest.resources?.pipelines ?? []) {
+    if (env[binding]) {
+      throw new Error(
+        `pipelines: ${binding} reuses a binding name the Worker already has.`,
+      );
+    }
+    env[binding] = {
+      type: "pipeline",
+      streamId: deploy
+        ? provisioned(deploy.resources.pipelines, binding).streamId
+        : pipelineNamesFor(appWorker, binding).stream,
+    };
+  }
+  for (const bucket of catalogBucketsOf(manifest.resources?.r2)) {
+    const name = catalogBindingFor(bucket);
+    if (env[name]) {
+      throw new Error(
+        `r2: ${bucket}'s catalog binding ${name} reuses a binding name the Worker already has.`,
+      );
+    }
+    const value: R2CatalogValue = deploy
+      ? { ...provisioned(deploy.resources.catalogs, bucket) }
+      : {
+          accountId: "",
+          bucket: bucketNameFor(appWorker, bucket),
+          warehouse: "",
+          catalogUri: "",
+          sqlUrl: "",
+        };
+    env[name] = { type: "json", value };
   }
 }
 
