@@ -15,7 +15,7 @@ import { isModelId } from "@shared/localModels";
 import { bundledCatalog, catalogPicks, downloadUrl, isOfferable, offeredModels, recommendedModelId, PREFERRED_MODEL_ID, type Catalog } from "../src/main/localModels/catalog";
 import { contentRangeStart, downloadToPartial, DownloadError, type FetchLike } from "../src/main/localModels/download";
 import { EngineBusyError, LocalEngine, type EngineProcess } from "../src/main/localModels/engine";
-import type { EngineRequest } from "../src/main/localModels/engineProtocol";
+import { isEngineReply, type EngineRequest } from "../src/main/localModels/engineProtocol";
 import { LocalModelNotReadyError, LocalModels } from "../src/main/localModels/index";
 import { LocalTranscriptionServer } from "../src/main/localModels/server";
 import { ModelStore, type StoreEntry } from "../src/main/localModels/store";
@@ -347,6 +347,23 @@ describe("the model store", () => {
 });
 
 // ── Audio ──────────────────────────────────────────────────────────────────────────────────────
+
+it("accepts complete engine replies and rejects invalid fields", () => {
+  const replies = [
+    { type: "started", version: "1" },
+    { type: "log", message: "fixture" },
+    { type: "loaded", id: 0, backend: "cpu", ms: 5 },
+    { type: "result", id: 1, text: "", language: "en", ms: 0 },
+    { type: "error", id: 2, message: "fixture" },
+  ];
+  for (const reply of replies) {
+    expect(isEngineReply(reply)).toBe(true);
+    for (const field of Object.keys(reply)) expect(isEngineReply({ ...reply, [field]: null })).toBe(false);
+  }
+  expect(isEngineReply({ ...replies[2], id: 0.5 })).toBe(false);
+  expect(isEngineReply({ ...replies[3], ms: Infinity })).toBe(false);
+  expect(isEngineReply({ ...replies[4], kind: 1 })).toBe(false);
+});
 
 describe("audio for the engine", () => {
   it("reports an incomplete extensible format as an audio error", () => {

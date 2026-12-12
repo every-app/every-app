@@ -22,6 +22,19 @@ export type EngineReply =
 
 export function isEngineReply(value: unknown): value is EngineReply {
   if (!value || typeof value !== "object") return false;
-  const type = (value as { type?: unknown }).type;
-  return type === "started" || type === "loaded" || type === "result" || type === "error" || type === "log";
+  const reply = value as Partial<EngineReply>;
+  switch (reply.type) {
+    case "started":
+      return typeof reply.version === "string";
+    case "log":
+      return typeof reply.message === "string";
+    case "error":
+      return Number.isSafeInteger(reply.id) && typeof reply.message === "string" && (reply.kind === undefined || typeof reply.kind === "string");
+    case "loaded":
+    case "result":
+      if (!Number.isSafeInteger(reply.id) || typeof reply.ms !== "number" || !Number.isFinite(reply.ms) || reply.ms < 0) return false;
+      return reply.type === "loaded" ? typeof reply.backend === "string" : reply.type === "result" && typeof reply.text === "string" && typeof reply.language === "string";
+    default:
+      return false;
+  }
 }
