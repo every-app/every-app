@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 
-// Writes src/lib/openscribe-data.generated.json, which the /openscribe page
-// and its share card (scripts/generate-social-cards.js) read: the two GitHub
-// repositories' counts, topics and languages. Everything starts from the
+// Fetch GitHub data for /openscribe, the OpenSEO star count on the home
+// page and their share cards. Everything starts from the
 // committed src/lib/openscribe-data.fallback.json and is replaced by what
 // GitHub answers, so a build with no network, a rate-limited one, or one
 // that runs before a repository is public still succeeds with the fallback.
@@ -103,6 +102,21 @@ async function repository(fallback) {
   }
 }
 
+// The homepage only needs one count. No client request, contributor lookup
+// or language breakdown is needed to render it.
+async function starCount(fallback) {
+  try {
+    const path = new URL(fallback.url).pathname;
+    const repo = await (await github(`/repos${path}`)).json();
+    const count = repo.stargazers_count;
+    if (repo.private === false && Number.isSafeInteger(count) && count >= 0)
+      return count;
+  } catch (error) {
+    console.warn(`${fallback.url}: using saved star count (${error.message})`);
+  }
+  return fallback.stars;
+}
+
 function withColors(repo) {
   return {
     ...repo,
@@ -114,9 +128,10 @@ function withColors(repo) {
 }
 
 const fallback = JSON.parse(readFileSync(FALLBACK_FILE, "utf8"));
-const [everyApp, openScribe] = await Promise.all([
+const [everyApp, openScribe, stars] = await Promise.all([
   repository(fallback.repos.everyApp),
   repository(fallback.repos.openScribe),
+  starCount(fallback.repos.openSeo),
 ]);
 
 writeFileSync(
@@ -126,6 +141,16 @@ writeFileSync(
       repos: {
         everyApp: withColors(everyApp),
         openScribe: withColors(openScribe),
+        openSeo: {
+          url: fallback.repos.openSeo.url,
+          stars,
+          label: stars
+            .toLocaleString("en-US", {
+              notation: "compact",
+              maximumFractionDigits: 1,
+            })
+            .toLowerCase(),
+        },
       },
     },
     null,

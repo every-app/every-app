@@ -13,8 +13,10 @@ import { env } from "cloudflare:workers";
  * the asset itself.
  */
 export async function readAgentMarkdown(path: string): Promise<string> {
+  // ASSETS resolves by path. Its development server also checks the host.
+  const host = import.meta.env.DEV ? "localhost" : "assets.invalid";
   const response = await env.ASSETS.fetch(
-    new Request(`https://assets.invalid/docs/agent/${path}`),
+    new Request(`https://${host}/docs/agent/${path}`),
   );
   if (!response.ok) {
     throw new Error(

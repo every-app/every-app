@@ -1,10 +1,12 @@
+import { OPEN_SEO_REPO } from "./openscribe-data";
+
 const DEFAULT_SITE_URL = "https://everyapp.com";
 
 // The image a shared link shows when the page has no title card. Both are
 // drawn by scripts/generate-social-cards.js after the build.
 const OG_IMAGE_PATH = "/og/home.png";
 // What the home card says, so a screen reader hears the same words a sighted reader sees.
-const OG_IMAGE_ALT = "EveryApp. Make every app open source.";
+const OG_IMAGE_ALT = `EveryApp. Every app your business needs. EveryApp is 100% open source. From the makers of OpenSEO, with ${OPEN_SEO_REPO.label} GitHub stars.`;
 
 export const SITE_URL = (
   process.env.SITE_URL ??

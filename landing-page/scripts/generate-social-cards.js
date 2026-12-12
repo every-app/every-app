@@ -20,21 +20,20 @@ const HOME_CARD_PATH = "/og/home.png";
 // OPENSCRIBE_CARD_PATH in src/lib/openscribe-data.ts.
 const OPENSCRIBE_CARD_PATH = "/og/openscribe.png";
 // Written by scripts/sync-openscribe-data.js, which the build runs first.
-const OPENSCRIBE_REPO = JSON.parse(
+const { openScribe: OPENSCRIBE_REPO, openSeo: OPEN_SEO_REPO } = JSON.parse(
   readFileSync(
     join(__dirname, "../src/lib/openscribe-data.generated.json"),
     "utf8",
   ),
-).repos.openScribe;
+).repos;
 
-function readImage(file) {
-  return `data:image/png;base64,${readFileSync(
+function readImage(file, format = "png") {
+  return `data:image/${format};base64,${readFileSync(
     join(__dirname, "../public", file),
   ).toString("base64")}`;
 }
 
 const LOGO = readImage("android-chrome-192x192.png");
-const TRANSPARENT_LOGO = readImage("transparent-logo-256.png");
 
 function readMeta(html, property) {
   const match = html.match(
@@ -53,59 +52,107 @@ function decodeEntities(value) {
     .replace(/&amp;/g, "&");
 }
 
-// Matches the home page hero (src/routes/index.tsx).
+// Keep the homepage proof and wordmark together when a link is shared.
 function homeCard() {
+  const tree = readImage("home/everyapp.svg", "svg+xml");
+  const openSeo = readImage("home/openseo.webp", "webp");
+  const rings = Array.from(
+    { length: 23 },
+    (_, i) =>
+      `<ellipse rx="46" ry="20" transform="rotate(${(i * 171) / 22}) translate(5 0)"/>`,
+  ).join("");
+  const drawing = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-54 -50 108 108" fill="none" stroke="#141516" stroke-width="1.1">${rings}</svg>`;
+  const line = {
+    fontSize: 88,
+    fontWeight: 600,
+    letterSpacing: -3.1,
+    lineHeight: 1.04,
+  };
   return h(
     "div",
     {
       style: {
         width: "100%",
         height: "100%",
-        position: "relative",
         display: "flex",
         flexDirection: "column",
-        justifyContent: "center",
-        padding: 80,
-        backgroundColor: "#0a0f0d",
-        color: "#ffffff",
+        padding: "44px 64px",
+        backgroundColor: "#fbfbf9",
+        color: "#111213",
+        position: "relative",
       },
     },
+    h(
+      "div",
+      {
+        style: {
+          display: "flex",
+          alignItems: "center",
+          gap: 14,
+          borderBottom: "2px solid #dadcd9",
+          paddingBottom: 30,
+          marginBottom: 57,
+        },
+      },
+      h("img", { src: tree, width: 34, height: 48 }),
+      h(
+        "div",
+        { style: { fontSize: 40, fontWeight: 650, letterSpacing: -1.25 } },
+        "EveryApp",
+      ),
+      h(
+        "div",
+        { style: { fontSize: 25, marginLeft: "auto", color: "#55585a" } },
+        "everyapp.com",
+      ),
+    ),
+    h("div", { style: line }, "Every app your"),
+    h("div", { style: line }, "business needs"),
+    h(
+      "div",
+      { style: { fontSize: 36, letterSpacing: -0.9, marginTop: 35 } },
+      "EveryApp is 100% open source",
+    ),
+    h(
+      "div",
+      {
+        style: {
+          display: "flex",
+          alignItems: "center",
+          gap: 16,
+          fontSize: 27,
+          color: "#55585a",
+          marginTop: 45,
+        },
+      },
+      "From the makers of",
+      h("img", { src: openSeo, width: 176, height: 33 }),
+      h(
+        "div",
+        {
+          style: {
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            padding: "5px 14px",
+            border: "2px solid #c3c6c3",
+            borderRadius: 10,
+            color: "#111213",
+            fontSize: 25,
+            fontWeight: 600,
+            marginLeft: 6,
+          },
+        },
+        h("img", { src: ICONS.stars, width: 26, height: 26 }),
+        OPEN_SEO_REPO.label,
+      ),
+    ),
     h("img", {
-      src: TRANSPARENT_LOGO,
-      width: 128,
-      height: 128,
-      style: { position: "absolute", top: 32, left: 50, opacity: 0.8 },
+      src: `data:image/svg+xml;base64,${Buffer.from(drawing).toString("base64")}`,
+      width: 253,
+      height: 253,
+      style: { position: "absolute", right: 62, top: 191 },
     }),
-    h(
-      "div",
-      {
-        style: {
-          fontSize: 168,
-          fontWeight: 700,
-          letterSpacing: -5,
-          lineHeight: 1,
-        },
-      },
-      "EveryApp",
-    ),
-    h(
-      "div",
-      { style: { marginTop: 32, fontSize: 52, fontWeight: 400 } },
-      "Make every app open source",
-    ),
-    h(
-      "div",
-      {
-        style: {
-          position: "absolute",
-          right: 64,
-          bottom: 28,
-          fontSize: 24,
-          color: "#a8a29e",
-        },
-      },
-      "everyapp.com",
-    ),
   );
 }
 

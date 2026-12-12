@@ -13,20 +13,15 @@ export function baseOptions(): BaseLayoutProps {
   return {
     nav: {
       title: (
-        <div className="flex items-center gap-2">
-          <img
-            src="/transparent-logo-256.png"
-            alt="EveryApp"
-            className="w-6 h-6"
-            width={24}
-            height={24}
-          />
+        <div className="docs-brand">
+          <img src="/home/everyapp.svg" alt="" width={17} height={24} />
           <span>EveryApp</span>
         </div>
       ),
     },
     githubUrl: "https://github.com/every-app/every-app",
     links: [
+      { text: "Explore apps", url: "/explore" },
       { text: "Blog", url: "/blogs" },
       {
         type: "icon",
@@ -37,14 +32,5 @@ export function baseOptions(): BaseLayoutProps {
         external: true,
       },
     ],
-  };
-}
-
-/** The other pages' options, which also link to the docs. */
-export function homeOptions(): BaseLayoutProps {
-  const options = baseOptions();
-  return {
-    ...options,
-    links: [{ text: "Docs", url: "/docs" }, ...(options.links ?? [])],
   };
 }

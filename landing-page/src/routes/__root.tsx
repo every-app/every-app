@@ -22,6 +22,13 @@ export const Route = createRootRoute({
       },
     ],
     links: [
+      {
+        rel: "preload",
+        as: "font",
+        type: "font/woff2",
+        href: "/home/geist.woff2",
+        crossOrigin: "anonymous" as const,
+      },
       { rel: "stylesheet", href: appCss },
       { rel: "icon", type: "image/x-icon", href: "/favicon.ico" },
       {
@@ -60,10 +67,12 @@ function RootDocument({ children }: { children: React.ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
-        <script
-          defer
-          src="https://analytics.everyapp.team/script.js?siteId=96bcc879-03cf-4b63-93bc-993b1d349d48"
-        />
+        {import.meta.env.PROD && (
+          <script
+            defer
+            src="https://analytics.everyapp.team/script.js?siteId=96bcc879-03cf-4b63-93bc-993b1d349d48"
+          />
+        )}
       </head>
       <body className="flex flex-col min-h-screen">
         <RootProvider>{children}</RootProvider>

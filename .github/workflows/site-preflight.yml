@@ -55,6 +55,9 @@ jobs:
           # with a token GitHub's API doesn't rate-limit the runner's address.
           GITHUB_TOKEN: ${{ github.token }}
 
+      - name: Test the homepage and Explore directory
+        run: pnpm run test:explore
+
       # The deploy's own check: crawl the build, stop on a broken link or page.
       - name: Preflight the build
         run: |

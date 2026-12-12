@@ -30,6 +30,10 @@
         { "name": "Shell", "percent": 0.1 }
       ]
     },
+    "openSeo": {
+      "url": "https://github.com/every-app/open-seo",
+      "stars": 30393
+    },
     "openScribe": {
       "owner": "every-app",
       "name": "open-scribe",
