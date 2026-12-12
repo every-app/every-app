@@ -275,20 +275,6 @@ Documented, not gaps: memberships, organization status and registry rows are
 cached for up to 30 seconds per isolate; an identity JWT lives 120 seconds; a
 session no one revokes lasts up to 7 days.
 
-## The security review
-
-Run `pnpm security-review` before a pull request that touches the perimeter,
-identity, Cloudflare Access, OAuth, tokens or secrets (the security-review
-skill, `.claude/skills/security-review/SKILL.md`). It is one restricted,
-read-only Claude Code run over the branch's diff, with this repository's
-boundaries (`scripts/security-review/scan-instructions.md`), its
-false-positive rules (`scripts/security-review/false-positives.md`) and this
-page; `packages/cli/src/lib/securityReview.test.ts` pins its behaviour with a
-fake `claude`. It is advisory, runs where you run, and has no CI job. Apps
-get their own checklist in the agent docs
-(`landing-page/content/agent/security-review.md`, served at
-https://everyapp.com/docs/agent/security-review).
-
 ## Reporting a problem
 
 Every App is alpha and open source. If you find a hole, we'd rather know:
