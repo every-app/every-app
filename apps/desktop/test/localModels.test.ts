@@ -349,6 +349,16 @@ describe("the model store", () => {
 // ── Audio ──────────────────────────────────────────────────────────────────────────────────────
 
 describe("audio for the engine", () => {
+  it("reports an incomplete extensible format as an audio error", () => {
+    const data = new Uint8Array(encodeWav(new Float32Array(20), 16_000));
+    const view = new DataView(data.buffer);
+    view.setUint32(16, 40, true);
+    view.setUint16(20, 0xfffe, true);
+    for (const length of [36, 45, 59]) {
+      expect(() => decodeWav(data.subarray(0, length))).toThrow(AudioFormatError);
+    }
+  });
+
   it("decodes WAV and resamples to 16 kHz mono", () => {
     const tone = Float32Array.from({ length: 48_000 }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 440 * i) / 48_000));
     const pcm = wavToEnginePcm(encodeWav(tone, 48_000));

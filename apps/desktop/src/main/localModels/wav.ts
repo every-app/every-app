@@ -33,7 +33,7 @@ export function decodeWav(data: Uint8Array): DecodedAudio {
     const size = view.getUint32(offset + 4, true);
     const body = offset + 8;
     if (id === "fmt ") {
-      if (size < 16 || body + 16 > data.byteLength) throw new AudioFormatError("The WAV file's format chunk is cut short.");
+      if (size < 16 || body + size > data.byteLength) throw new AudioFormatError("The WAV file's format chunk is cut short.");
       let tag = view.getUint16(body, true);
       if (tag === EXTENSIBLE && size >= 40) tag = view.getUint16(body + 24, true); // the sub-format GUID's first two bytes
       format = { tag, channels: view.getUint16(body + 2, true), rate: view.getUint32(body + 4, true), bits: view.getUint16(body + 14, true) };
