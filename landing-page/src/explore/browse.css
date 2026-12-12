@@ -287,6 +287,15 @@ html:has(.market-intro) {
   & .market-revision {
     margin-top: 14px;
   }
+  & .market-shot {
+    max-width: 100%;
+    height: auto;
+    max-height: 520px;
+    margin: 26px 0;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    object-fit: contain;
+  }
   & .market-manual {
     font-size: 14px;
     color: var(--body);

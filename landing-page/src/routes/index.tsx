@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getDirectory } from "@/explore/public.functions";
+import { homepageApps, initialApps } from "@/home/apps";
 import { HomePage } from "@/home/page";
 import { buildPageSeo } from "@/lib/seo";
 import { joinWaitlist } from "@/lib/waitlist.functions";
@@ -68,5 +70,21 @@ function Updates() {
 }
 
 function Home() {
-  return <HomePage updates={<Updates />} />;
+  // The homepage is prerendered. Keep the starter apps immediately usable
+  // and refresh from the same public catalog as /explore after hydration.
+  const [apps, setApps] = useState(initialApps);
+  useEffect(() => {
+    let active = true;
+    getDirectory()
+      .then(({ items }) => {
+        if (active) setApps(homepageApps(items));
+      })
+      .catch(() => {
+        // Keep the prerendered apps if Explore is temporarily offline.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  return <HomePage apps={apps} updates={<Updates />} />;
 }

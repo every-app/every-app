@@ -11,7 +11,7 @@ It needs two values in the repository's `production` environment, which is restr
 - the secret `CLOUDFLARE_API_TOKEN`: a token for the account that holds the Worker, with Account > Workers Scripts > Edit and Account > Account Settings > Read on that account, Zone > Workers Routes > Edit on the `everyapp.com` zone, and User > User Details > Read and User > Memberships > Read (the "Edit Cloudflare Workers" template, minus KV, R2 and Tail);
 - the variable `CLOUDFLARE_ACCOUNT_ID`.
 
-The Worker has no runtime secrets and no bindings beyond its assets. The first step fails with the name of whichever value is missing.
+The Worker binds its static assets and the SQLite-backed Explore Durable Object. The first migration creates that class. See [Explore](#explore) for reviewer configuration.
 
 To deploy by hand (to refresh the star counts and the share card on `/openscribe`, which are fixed at build time), and to watch it:
 
@@ -65,3 +65,26 @@ Then by hand, since a script can't:
 - Every `github.com/every-app/every-app/blob/main/<path>` link on the site names a file the checkout the script runs from has.
 
 Add a check to the script when a deploy teaches us a new way for the site to be wrong; the list above is the contract.
+
+## Explore
+
+Anyone can browse at `/explore` and `/explore/skills`. Until reviewer sign-in and a Slack webhook are configured, `/explore/submit` points visitors to the GitHub contribution guide and the listing API refuses imports and submissions with HTTP 503. The catalog, existing receipts and reviewer access keep working independently. The public author is the repository owner. A suggestion never grants ownership or publishes a listing. The curated examples stay visible until unlisted. Only published listings appear in the public catalog, image routes and sitemap.
+
+### Opening on-site submissions
+
+1. Create a [Cloudflare Access application](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) covering both `everyapp.com/explore/admin` and `everyapp.com/explore/admin/*`. Use one application audience for both paths. Allow only the reviewer group. Keep the rest of the site public.
+2. On the `every-app-landing-page` Worker, set `EXPLORE_ACCESS_TEAM` to the team name before `.cloudflareaccess.com` and `EXPLORE_ACCESS_AUD` to that application's audience tag. Use Worker secrets so they persist independently of site builds. Without both, the dashboard, private screenshots and moderation API deny access.
+3. Set `EXPLORE_GITHUB_TOKEN` to a read-only public repository token. Anonymous requests work at lower limits and a shared address can exhaust them quickly. Never grant access to private repositories.
+4. Set `EXPLORE_SLACK_WEBHOOK` last. This enables the form when the Access settings are present. Set it to a dedicated [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) for the private review channel. Messages include the kind of submission and a link to the queue. Delivery failures leave submissions pending and retry with backoff. Remove this setting to pause new submissions. The dashboard shows a warning and outstanding alerts stay queued.
+
+### Review a submission
+
+Open `/explore/admin`. A proposed update leaves the last approved version online. Inspect the repository, release or skill instructions, requested access, dependencies and install scripts. Automated checks read metadata and flag patterns in the root configuration and package manifest or SKILL.md. They do not run submitted code, inspect the binary or certify safety. Check the listing, costs, screenshot and attribution. Confirm both checks before approval. Approval rechecks the source and refuses changed releases. Use **Published** to unlist any entry, including curated examples.
+
+A submitter keeps a private status link. Request changes or reject with a short note that they can read there. Anyone holding the link can respond to a change request. Only reviewers see the optional contact address, which is removed on decision. No automatic email is sent. Reviewed submission records expire after 30 days. Publications are separate.
+
+Community app commands use the reviewed GitHub release tag, which a maintainer could still replace. Gateways without support for tagged URLs can use the terminal command. Skills use a commit SHA. Curated app examples without a tag keep their existing latest-release behavior.
+
+### Verify
+
+After building, run `pnpm -C landing-page test:explore` for the local Worker, storage, Access signatures, GitHub fixtures and simulated Slack. At launch, check anonymous submission, the private notification and receipt, reviewer approval, installation on a test Gateway and unlisting. Only then point Awesome EveryApp submissions at Explore.

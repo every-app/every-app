@@ -23,7 +23,6 @@ import {
   matches,
   related,
   release,
-  shareAppUrl,
   url,
   type Listing,
 } from "./catalog";
@@ -180,7 +179,7 @@ function Install({ item }: { item: Listing }) {
               : "This installs the latest release. "}
             Review the source code and requested access before installing.
           </p>
-          {item.needs !== "No extra setup" && (
+          {item.needs !== "No extra setup" && !item.published && (
             <p>Required services or software · {item.needs}</p>
           )}
           <Command item={item} />
@@ -268,7 +267,7 @@ function Detail({
           <p className="market-lead">{item.description}</p>
           {app && (
             <p className="market-needs">
-              {starter ? (
+              {starter && !item.published ? (
                 <>
                   {starter.cost} <a href="/pricing">See pricing</a>
                 </>
@@ -291,6 +290,17 @@ function Detail({
           </section>
         )}
         <div className="market-more">
+          {item.image && (
+            <img
+              className="market-shot"
+              alt={item.name + " screenshot"}
+              src={
+                item.image.startsWith("data:image/webp;")
+                  ? item.image
+                  : "/api/explore/images/" + item.image
+              }
+            />
+          )}
           {item.example && (
             <div className="market-example">
               <h2>After setup, ask your assistant</h2>
@@ -343,7 +353,9 @@ function Detail({
           <section className="market-install">
             <h2>Add this skill</h2>
             <h3>What you’ll need</h3>
-            {item.compatible === "every-app/open-seo" && others[0] ? (
+            {item.compatible === "every-app/open-seo" &&
+            !item.published &&
+            others[0] ? (
               <p>
                 Connect <a href={url(others[0])}>OpenSEO</a> to your AI
                 assistant.
@@ -371,12 +383,15 @@ function Directory({
   items,
   tab,
   open,
+  canSubmit,
 }: {
   items: Listing[];
   tab: Tab;
+  canSubmit: boolean;
   open: Open;
 }) {
   const skills = tab === "skills";
+  const shareSkill = skills && canSubmit;
   const community = tab === "community";
   const [q, query] = useState("");
   const [category, filter] = useState("");
@@ -405,6 +420,9 @@ function Directory({
       (!category || i.category === category),
   );
   if (order === "Name") visible.sort((a, b) => a.name.localeCompare(b.name));
+  if (order === "Newest") visible.sort((a, b) => b.published - a.published);
+  if (order === "Featured" && skills)
+    visible.sort((a, b) => Number(!!a.published) - Number(!!b.published));
   function clear() {
     query("");
     search.current?.focus();
@@ -418,12 +436,15 @@ function Directory({
         </p>
         <a
           className="outline-button"
-          aria-label="Share an app"
-          href={shareAppUrl}
+          aria-label={shareSkill ? "Share a skill" : "Share an app"}
+          href={shareSkill ? "/explore/submit?type=skills" : "/explore/submit"}
         >
           <Plus size={16} />{" "}
           <span>
-            Share<span className="share-what"> an app</span>
+            Share
+            <span className="share-what">
+              {shareSkill ? " a skill" : " an app"}
+            </span>
           </span>
         </a>
       </div>
@@ -442,6 +463,7 @@ function Directory({
               key={path}
               to="/explore/$"
               params={{ _splat: path }}
+              search={{ type: undefined }}
               activeOptions={{ exact: true, includeSearch: false }}
               resetScroll={false}
             >
@@ -493,6 +515,7 @@ function Directory({
               onChange={(e) => sort(e.target.value)}
             >
               <option>Featured</option>
+              <option>Newest</option>
               <option>Name</option>
             </select>
             <ChevronDown size={16} aria-hidden="true" />
@@ -557,8 +580,10 @@ export function Browse({
   items,
   selected,
   tab,
+  canSubmit,
 }: {
   items: Listing[];
+  canSubmit: boolean;
   selected?: Listing;
   tab: Tab;
 }) {
@@ -574,7 +599,12 @@ export function Browse({
               open={open}
             />
           ) : (
-            <Directory open={open} tab={tab} items={items} />
+            <Directory
+              canSubmit={canSubmit}
+              open={open}
+              tab={tab}
+              items={items}
+            />
           )}
         </div>
       )}

@@ -8,7 +8,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, extname, join, relative, sep } from "node:path";
-import { listings, url } from "../src/explore/catalog.ts";
 import { fileURLToPath } from "node:url";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -30,7 +29,6 @@ const STATIC_PATHS = new Set([
   "/explore",
   "/explore/community",
   "/explore/skills",
-  ...listings.map(url),
   "/openscribe",
   "/docs",
   "/docs/agent",

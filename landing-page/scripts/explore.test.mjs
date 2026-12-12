@@ -1,5 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { listings } from "../src/explore/catalog.ts";
+// Run after the production build. The worker and its SQLite storage run locally.
+// All network traffic, including GitHub and the identity issuer, stays in this test.
+import { SignJWT, generateKeyPair, exportJWK } from "jose";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -8,6 +10,72 @@ const { Miniflare, convertV4MiniflareOptions } = require(
   require.resolve("miniflare", { paths: [require.resolve("wrangler")] }),
 );
 const site = "https://everyapp.com";
+const { privateKey, publicKey } = await generateKeyPair("RS256");
+const issuer = "https://test-team.cloudflareaccess.com";
+const jwk = { ...(await exportJWK(publicKey)), kid: "test-id", alg: "RS256" };
+const sign = (aud = "review", exp = "10m") =>
+  new SignJWT({ type: "app", email: "review@example.test" })
+    .setProtectedHeader({ alg: "RS256", kid: jwk.kid })
+    .setIssuer(issuer)
+    .setSubject("admin")
+    .setAudience(aud)
+    .setExpirationTime(exp)
+    .sign(privateKey);
+const jwt = await sign();
+const notifications = [];
+let slackDown = false;
+let asset = "sha256:" + "6".repeat(64);
+const version = "a".repeat(40);
+const file = (text) => ({
+  type: "file",
+  content: btoa(text),
+  encoding: "base64",
+});
+async function remote(request) {
+  const { hostname, pathname } = new URL(request.url);
+  if (request.url === issuer + "/cdn-cgi/access/certs")
+    return Response.json({ keys: [jwk] });
+  if (hostname === "hooks.slack.com") {
+    notifications.push(await request.json());
+    return slackDown
+      ? new Response("Unavailable", { status: 503 })
+      : new Response("ok");
+  }
+  assert.equal(hostname, "api.github.com");
+  const route = pathname.replace("/repos/people/tasks", "");
+  const result = {
+    "": {
+      private: false,
+      name: "tasks",
+      full_name: "people/tasks",
+      description: "Keep track of a project.",
+      license: { spdx_id: "MIT" },
+    },
+    "/readme": file("A project tracker"),
+    "/releases/latest": {
+      tag_name: "v1",
+      assets: [{ name: "everyapp-release.tar.gz", size: 120, digest: asset }],
+    },
+    "/commits/HEAD": { sha: version },
+    "/contents/SKILL.md": file(
+      "---\nname: organize\ndescription: Organize project tasks.\n---\nOrganize.",
+    ),
+    "/contents/skills/plan/SKILL.md": file(
+      "---\nname: plan\ndescription: Make a project plan.\n---\nPlan tasks.",
+    ),
+    "/contents/skills/write/SKILL.md": file(
+      "---\nname: write\ndescription: Write a project brief.\n---\nDraft tasks.",
+    ),
+    "/commits/v1": { sha: version },
+    "/contents/everyapp.config.ts": file(
+      "export default {secrets:[],public:[]}",
+    ),
+    "/contents/package.json": file(
+      JSON.stringify({ scripts: { postinstall: "test" } }),
+    ),
+  }[route];
+  return result ? Response.json(result) : new Response(null, { status: 404 });
+}
 function checkSiteLayout(html, path) {
   assert.ok(html.includes('aria-label="Main navigation"'), path);
   assert.ok(html.includes('class="theme-toggle"'), path);
@@ -79,7 +147,7 @@ test("The homepage leads to Gateway setup, creating apps and sharing them", () =
   );
   assert.match(
     afterExamples,
-    /href="https:\/\/github\.com\/every-app\/awesome-every-app#share-your-app"[^>]*>Share it with the community/,
+    /href="\/explore\/submit"[^>]*>Share it with the community/,
   );
 
   const nav = html.match(
@@ -131,7 +199,13 @@ test("The homepage shows a custom dashboard and an open source alternative", () 
   }
 });
 
-test("Explore the public directory", async (t) => {
+const settings = {
+  EXPLORE_ACCESS_TEAM: "test-team",
+  EXPLORE_ACCESS_AUD: "review",
+  EXPLORE_SLACK_WEBHOOK: "https://hooks.slack.com/services/test/local/only",
+};
+
+function directoryWorker(t, bindings) {
   const mf = new Miniflare(
     convertV4MiniflareOptions({
       modules: [
@@ -142,11 +216,52 @@ test("Explore the public directory", async (t) => {
       ].map((path) => ({ type: "ESModule", path: "dist/server/" + path })),
       compatibilityDate: "2026-02-19",
       compatibilityFlags: ["nodejs_compat"],
-      outboundService: () => new Response("Offline", { status: 503 }),
+      durableObjects: { EXPLORE: { className: "Explore", useSQLite: true } },
+      bindings,
+      outboundService: remote,
     }),
   );
   t.after(() => mf.dispose());
-  const get = (path) => mf.dispatchFetch(site + path, { redirect: "manual" });
+  return mf;
+}
+
+test("Sharing falls back to GitHub when reviewer access or alerts are missing", async (t) => {
+  for (const bindings of [
+    {},
+    { ...settings, EXPLORE_ACCESS_AUD: "" },
+    { ...settings, EXPLORE_ACCESS_TEAM: "" },
+    { ...settings, EXPLORE_SLACK_WEBHOOK: "" },
+    { ...settings, EXPLORE_SLACK_WEBHOOK: "invalid" },
+  ]) {
+    const mf = directoryWorker(t, bindings);
+    const get = (path) => mf.dispatchFetch(site + path);
+    const html = await (await get("/explore/submit")).text();
+    assert.match(html, /awesome-every-app#share-your-app/);
+    assert.doesNotMatch(html, /Import from GitHub/);
+    assert.match(await (await get("/explore")).text(), /OpenCRM/);
+    assert.doesNotMatch(
+      await (await get("/explore/skills")).text(),
+      /Share a skill/,
+    );
+    for (const action of ["preview", "submit"]) {
+      const response = await mf.dispatchFetch(site + "/api/explore/listing", {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: site },
+        body: JSON.stringify({ action, kind: "apps", repo: "people/tasks" }),
+      });
+      assert.equal(response.status, 503);
+      assert.match((await response.json()).error, /paused/);
+    }
+  }
+});
+
+test("Explore public directory and private publishing", async (t) => {
+  const mf = directoryWorker(t, settings);
+  const get = (path, token = "") =>
+    mf.dispatchFetch(site + path, {
+      redirect: "manual",
+      headers: { "Cf-Access-Jwt-Assertion": token },
+    });
   for (const [path, needle] of [
     ["/explore", "OpenCRM"],
     ["/explore/skills", "Keyword gap"],
@@ -155,6 +270,9 @@ test("Explore the public directory", async (t) => {
       "gh skill install",
     ],
     ["/explore/apps/every-app/open-seo", "Install in my workspace"],
+    ["/explore/submit", "Share an app"],
+    ["/explore/submit?type=skills", "Share a skill"],
+    ["/explore/status", "Submission status"],
   ]) {
     const res = await get(path);
     const text = await res.text();
@@ -162,11 +280,51 @@ test("Explore the public directory", async (t) => {
     assert.ok(text.includes(needle), path + " " + text.slice(0, 120));
     checkSiteLayout(text, path);
   }
+  const admin = "/explore/admin",
+    inbox = admin + "/queue";
+  const post = (
+    body,
+    path = "/api/explore/listing",
+    token = "",
+    origin = site,
+  ) =>
+    mf.dispatchFetch(site + path, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin,
+        "Cf-Access-Jwt-Assertion": token,
+        "x-explore-reviewer": "ignored",
+      },
+      body: JSON.stringify(body),
+    });
+  const queue = async () => (await get(inbox, jwt)).json();
+  const catalog = async () => (await get("/api/explore/public")).json();
+  const status = async (receipt) =>
+    (await post({ receipt }, "/api/explore/status")).json();
+  const decide = (row, action, note = "", reviewed = true) =>
+    post(
+      {
+        ...row.item,
+        revision: row.revision,
+        action,
+        reviewed: reviewed || undefined,
+        note,
+      },
+      inbox,
+      jwt,
+    );
+  const accepted = async (response) => {
+    const data = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(data));
+    return data;
+  };
+  const original = await catalog();
   await t.test(
     "The homepage shows EveryApp’s apps and a build option without directory controls",
     async () => {
       const html = readFileSync("dist/client/index.html", "utf8");
-      const apps = listings.filter((item) => item.kind === "apps");
+      const apps = original.filter((item) => item.kind === "apps");
       const cards = [
         ...html.matchAll(
           /<a [^>]*href="(\/explore\/apps\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g,
@@ -237,14 +395,160 @@ test("Explore the public directory", async (t) => {
       (match) => match[1],
     );
   }
-  const community = listings
+  const community = original
     .filter(
       (item) => item.kind === "apps" && !item.repo.startsWith("every-app/"),
     )
     .map((item) => item.repo);
   assert.ok(community.includes("matthewdonsemail-lab/log-everyapp"));
   assert.deepEqual(await communityLinks(), community);
-  for (const path of ["/explore/submit", "/explore/admin", "/explore/status"]) {
-    assert.equal((await get(path)).status, 404, path);
+  assert.equal((await get(admin)).status, 403);
+  assert.equal((await get(inbox, await sign("wrong"))).status, 403);
+  assert.equal((await get(inbox, await sign("review", "-2m"))).status, 403);
+  assert.equal((await post({ action: "approve" }, inbox)).status, 403);
+  assert.equal(
+    (await post({}, inbox, jwt, "https://unrelated.test")).status,
+    403,
+  );
+  const page = await get(admin, jwt);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /Review listings/);
+  checkSiteLayout(html, admin);
+  assert.ok(!html.includes("analytics.everyapp.team/script.js"));
+  assert.ok(
+    !(await (await get("/explore/status")).text()).includes(
+      "analytics.everyapp.team/script.js",
+    ),
+  );
+  const app = { repo: "people/tasks", kind: "apps", folder: "" };
+  const preview = await accepted(await post({ ...app, action: "preview" }));
+  assert.equal(preview.version, "v1");
+  const data = {
+    ...app,
+    name: "Tasks",
+    category: "Projects",
+    needs: "None",
+    action: "submit",
+    version: "v1",
+    description: "A private test description.",
+    contact: "maker@example.test",
+    image:
+      "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA",
+  };
+  assert.equal(
+    (await post(data, undefined, "", "https://example.org")).status,
+    403,
+  );
+  const { receipt } = await accepted(await post(data));
+  assert.equal((await status(receipt)).status, "pending");
+  assert.equal(
+    (await post({ receipt: "0".repeat(64) }, "/api/explore/status")).status,
+    400,
+  );
+  assert.deepEqual(await catalog(), original);
+  assert.equal((await get("/explore/apps/people/tasks")).status, 404);
+  assert.deepEqual(await communityLinks(), community);
+  const pending = (await queue()).submissions[0];
+  assert.equal(pending.contact, data.contact);
+  assert.ok(pending.review.signals.includes("Package installation scripts"));
+  assert.equal(pending.receipt, undefined);
+  assert.equal((await post(data)).status, 400);
+  const image = "/images/" + pending.item.image;
+  assert.equal((await get("/api/explore" + image)).status, 404);
+  assert.equal((await get(admin + image)).status, 403);
+  assert.equal((await get(admin + image, jwt)).status, 200);
+  for (let n = 0; n < 40 && !notifications.length; n++)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(notifications.length, 1);
+  assert.match(notifications[0].text, /explore\/admin#/);
+  for (const value of [receipt, data.contact, data.description, data.repo])
+    assert.ok(!JSON.stringify(notifications).includes(value));
+  assert.equal((await decide(pending, "approve", "", false)).status, 400);
+  asset = "sha256:" + "4".repeat(64);
+  assert.equal((await decide(pending, "approve")).status, 400);
+  assert.deepEqual(await catalog(), original);
+  asset = pending.review.digest;
+  await accepted(await decide(pending, "approve"));
+  assert.equal((await decide(pending, "reject", "late")).status, 400);
+  assert.equal((await status(receipt)).status, "listed");
+  const live = await catalog();
+  assert.equal(live.length, original.length + 1);
+  assert.deepEqual(await communityLinks(), [...community, app.repo]);
+  assert.ok(!JSON.stringify(live).includes(data.contact));
+  assert.equal((await get("/api/explore" + image)).status, 200);
+  assert.match(
+    await (await get("/explore/apps/people/tasks")).text(),
+    /people\/tasks\/releases\/tag\/v1/,
+  );
+  const update = {
+    ...data,
+    image: undefined,
+    description: "An update awaiting review.",
+  };
+  slackDown = true;
+  const revised = await accepted(await post(update));
+  assert.equal((await queue()).delayed, 1);
+  assert.equal((await status(revised.receipt)).status, "pending");
+  slackDown = false;
+  const next = (await queue()).submissions.find((r) => r.status === "pending");
+  assert.equal((await decide(next, "changes")).status, 400);
+  await accepted(await decide(next, "changes", "Explain setup"));
+  assert.equal((await status(revised.receipt)).note, "Explain setup");
+  assert.deepEqual(await catalog(), live);
+  await accepted(
+    await post({ ...update, receipt: revised.receipt, needs: "A browser" }),
+  );
+  assert.equal((await status(revised.receipt)).status, "pending");
+  assert.equal((await decide(next, "approve")).status, 400);
+  const submitted = (await queue()).submissions.find(
+    (r) => r.status === "pending",
+  );
+  await accepted(await decide(submitted, "reject", "Missing instructions"));
+  assert.equal((await status(revised.receipt)).status, "rejected");
+  assert.deepEqual(await catalog(), live);
+  const published = (await queue()).published;
+  await accepted(
+    await decide(
+      published.find((r) => r.item.repo === app.repo),
+      "unlist",
+    ),
+  );
+  assert.deepEqual(await catalog(), original);
+  assert.deepEqual(await communityLinks(), community);
+  assert.equal((await get("/api/explore" + image)).status, 404);
+  await accepted(
+    await decide(
+      published.find((r) => r.revision === "seed"),
+      "unlist",
+    ),
+  );
+  assert.equal((await catalog()).length, original.length - 1);
+  for (const [folder, target] of [
+    ["", "organize"],
+    ["skills/plan", "skills/plan/SKILL.md"],
+    ["skills/write", "skills/write/SKILL.md"],
+  ]) {
+    const skill = { ...update, kind: "skills", version, folder };
+    const made = await mf.dispatchFetch(site + "/api/explore/listing", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: site,
+        "cf-connecting-ip": "192.0.2.91",
+      },
+      body: JSON.stringify(skill),
+    });
+    await accepted(made);
+    const row = (await queue()).submissions.find((r) => r.status === "pending");
+    await accepted(await decide(row, "approve"));
+    const html = await (
+      await get("/explore/skills/people/tasks" + (folder ? "/" + folder : ""))
+    ).text();
+    assert.ok(
+      html.includes(
+        "gh skill install people/tasks " + target + " --pin " + version,
+      ),
+    );
   }
 });

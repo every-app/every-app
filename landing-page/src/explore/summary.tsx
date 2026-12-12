@@ -38,3 +38,53 @@ export function Emblem({ item }: { item: Listing }) {
     </span>
   );
 }
+
+export function Summary({
+  item,
+  privateImage = false,
+}: {
+  item: Listing;
+  privateImage?: boolean;
+}) {
+  return (
+    <>
+      <div className="xp-identity">
+        <Emblem item={item} />
+        <div>
+          <h2>{item.name}</h2>
+          <small>
+            {item.category} · {byline(item)}
+          </small>
+        </div>
+      </div>
+      <p className="market-lead">{item.description}</p>
+      {item.image && (
+        <img
+          className="xp-shot"
+          alt={item.name + " screenshot"}
+          src={
+            item.image.startsWith("data:image/webp;")
+              ? item.image
+              : (privateImage
+                  ? "/explore/admin/images/"
+                  : "/api/explore/images/") + item.image
+          }
+        />
+      )}
+      <h3>What you’ll need</h3>
+      <p>{item.needs}</p>
+      {item.example && (
+        <>
+          <h3>Try asking your agent</h3>
+          <p>{item.example}</p>
+        </>
+      )}
+      {item.version && (
+        <small>
+          Source at submission ·{" "}
+          {item.kind === "skills" ? item.version.slice(0, 8) : item.version}
+        </small>
+      )}
+    </>
+  );
+}

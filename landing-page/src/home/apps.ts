@@ -1,4 +1,4 @@
-import { byEveryApp, type Listing, listings } from "../explore/catalog";
+import { byEveryApp, type Listing, seeds } from "../explore/catalog";
 
 // The directory owns names, authors, availability and links. These apps
 // also have custom illustrations, task keywords and interactive examples.
@@ -108,9 +108,13 @@ export function appCatalog(listings: Listing[]): HomeApp[] {
   return [...result, ...Array.from(apps.values(), (item) => ({ item }))];
 }
 
-export const initialApps = appCatalog(listings.filter(byEveryApp)).filter(
-  (app) => app.starter,
-);
+// Only feature our own picks on the homepage. Apply the same selection
+// to the prerendered page and to the catalog refreshed after hydration.
+export function homepageApps(listings: Listing[]) {
+  return appCatalog(listings.filter(byEveryApp)).filter((app) => app.starter);
+}
+
+export const initialApps = homepageApps(seeds);
 
 const words = (value: string) =>
   value

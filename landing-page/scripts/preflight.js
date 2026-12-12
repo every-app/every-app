@@ -375,6 +375,13 @@ async function main() {
     }
   }
   for (const path of htmlPages) {
+    // Account pages and submission forms explicitly opt out of indexing.
+    const robots = pages.get(path)?.parsed?.head.robots ?? "";
+    if (robots.split(/[,\s]+/i).includes("noindex")) {
+      if (sitemapPaths.has(path))
+        error(`${path} is marked noindex but appears in the sitemap`);
+      continue;
+    }
     if (!sitemapPaths.has(path)) warn(`${path} is not in the sitemap`);
   }
 

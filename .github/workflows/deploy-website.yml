@@ -47,8 +47,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          # The Worker has no bindings beyond its assets and no runtime
-          # secrets, so these two are all a deploy needs.
+          # These credentials deploy the site. Explore runtime settings live
+          # on the Worker itself (docs/runbooks/site-preflight.md).
           failed=0
           for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
             if [[ -z "${!name}" ]]; then

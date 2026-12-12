@@ -334,6 +334,16 @@ describe("fetchReleaseUrl", () => {
 });
 
 describe("parseRepoUrl", () => {
+  it("uses the Explore release tag directly even when latest has moved", async () => {
+    const seen = stubGitHub(packRelease(files()));
+    const release = await fetchAppRelease(
+      parseRepoUrl(repo.repoUrl + "/releases/tag/v1.2.3"),
+    );
+    expect(seen[0]).toBe(
+      repo.repoUrl + "/releases/download/v1.2.3/everyapp-release.tar.gz",
+    );
+    expect(release.source.tag).toBe("v1.2.3");
+  });
   it.each([
     ["https://github.com/acme/todo", "https://github.com/acme/todo"],
     ["https://github.com/acme/todo/", "https://github.com/acme/todo"],
@@ -348,6 +358,8 @@ describe("parseRepoUrl", () => {
     "https://gitlab.com/acme/todo",
     "https://github.com/acme",
     "https://github.com/acme/todo/tree/main",
+    "https://github.com/acme/todo/releases/tag/..",
+    "https://github.com/acme/todo/releases/tag/other/path",
     "https://github.com/acme/..",
     "https://github.com.evil.com/acme/todo",
     "https://user@github.com/acme/todo",

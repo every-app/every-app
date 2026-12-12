@@ -8,7 +8,7 @@ import {
   Plus,
   Star,
 } from "lucide-react";
-import { shareAppUrl, url } from "../explore/catalog";
+import { url } from "../explore/catalog";
 import { EVERY_APP_REPO, OPEN_SEO_REPO } from "../lib/openscribe-data";
 import { initialApps, type HomeApp, type Starter } from "./apps";
 import { GatewayLink, PublicLayout, type Open } from "./layout";
@@ -327,7 +327,7 @@ export function HomePage({
           <BuildExamples open={open} />
           <div className="share-invite frame">
             <span>Made something useful?</span>
-            <a className="text-link" href={shareAppUrl}>
+            <a className="text-link" href="/explore/submit">
               Share it with the community{" "}
               <ArrowRight size={16} aria-hidden="true" />
             </a>

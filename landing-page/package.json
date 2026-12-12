@@ -25,11 +25,13 @@
     "fumadocs-mdx": "^15.4.7",
     "fumadocs-ui": "^16.17.3",
     "github-slugger": "2.0.0",
+    "jose": "^6.2.12",
     "lucide-react": "^0.563.0",
     "marked": "18.1.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "vite": "^7.3.7",
+    "yaml": "2.9.1",
     "zod": "^4.6.5"
   },
   "devDependencies": {

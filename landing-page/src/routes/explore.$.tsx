@@ -1,20 +1,28 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { key, listings } from "@/explore/catalog";
-import { Browse } from "@/explore/browse";
+import { getDirectory } from "@/explore/public.functions";
+import { key } from "@/explore/catalog";
+import { ExplorePage } from "@/explore/page";
 import { buildPageSeo } from "@/lib/seo";
 
 const titles: Record<string, string> = {
   "": "Explore apps",
   community: "Community apps",
   skills: "Explore skills",
+  submit: "Share your work",
+  status: "Submission status",
+  admin: "Review submissions",
 };
 
 export const Route = createFileRoute("/explore/$")({
-  loader: ({ params }) => {
+  validateSearch: (search) => ({
+    type: search.type === "skills" ? ("skills" as const) : undefined,
+  }),
+  loader: async ({ params }) => {
     const path = (params._splat ?? "").replace(/\/$/, "");
-    const selected = listings.find((i) => key(i) === path);
+    const { items, canSubmit } = await getDirectory();
+    const selected = items.find((i) => key(i) === path);
     if (!selected && !Object.hasOwn(titles, path)) throw notFound();
-    return { selected, path };
+    return { items, selected, path, canSubmit };
   },
   head: ({ loaderData: d }) =>
     buildPageSeo({
@@ -23,17 +31,8 @@ export const Route = createFileRoute("/explore/$")({
       description:
         d?.selected?.description ??
         "Explore open source apps from EveryApp and the community. Find an app for your team or a skill for your AI assistant.",
+      noindex:
+        d?.path === "admin" || d?.path === "status" || d?.path === "submit",
     }),
-  component: ExplorePage,
+  component: () => <ExplorePage {...Route.useLoaderData()} />,
 });
-
-function ExplorePage() {
-  const { selected, path } = Route.useLoaderData();
-  return (
-    <Browse
-      items={listings}
-      selected={selected}
-      tab={path === "skills" || path === "community" ? path : "apps"}
-    />
-  );
-}

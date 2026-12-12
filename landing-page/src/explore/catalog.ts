@@ -1,19 +1,70 @@
-export const shareAppUrl =
-  "https://github.com/every-app/awesome-every-app#share-your-app";
+import { z } from "zod";
 
-type Source = {
-  repo: string;
-  folder: string;
-  kind: "apps" | "skills";
+export const repository = z
+  .string()
+  .trim()
+  .regex(
+    /^[a-z\d][a-z\d-]{0,38}\/[a-z\d_][a-z\d_.-]{0,99}$/i,
+    "Enter a public GitHub repository.",
+  )
+  .toLowerCase();
+export const source = z
+  .object({
+    repo: repository,
+    folder: z
+      .string()
+      .trim()
+      .max(180)
+      .regex(
+        /^(?:[a-z\d_][a-z\d_.-]*(?:\/[a-z\d_][a-z\d_.-]*)*)?$/i,
+        "Use the path to the skill folder.",
+      )
+      .default(""),
+    kind: z.enum(["apps", "skills"]),
+  })
+  .refine(
+    (s) => s.kind === "skills" || !s.folder,
+    "App releases come from the repository root.",
+  );
+export type Source = z.infer<typeof source>;
+export const fields = z.object({
+  name: z.string().trim().min(1).max(70),
+  description: z.string().trim().min(10).max(500),
+  category: z.string().trim().min(2).max(36),
+  needs: z.string().trim().min(1).max(300),
+  compatible: z.string().max(140).default(""),
+  example: z.string().trim().max(300).default(""),
+});
+export type Listing = Source &
+  z.infer<typeof fields> & {
+    version: string;
+    skillName?: string;
+    image?: string;
+    published: number;
+  };
+export type Review = {
+  license: string;
+  commit: string;
+  digest?: string;
+  signals: string[];
 };
-export type Listing = Source & {
-  name: string;
-  description: string;
-  category: string;
-  needs: string;
-  compatible: string;
-  example: string;
-  version: string;
+export type Entry = {
+  item: Listing;
+  status: "pending" | "changes" | "listed" | "rejected" | "unlisted";
+  note: string;
+  revision: string;
+  submitted: number;
+  review: Review;
+  contact?: string;
+  reviewedBy?: string;
+  reviewedAt?: number;
+};
+export type Published = { item: Listing; revision: string };
+export type Queue = {
+  submissions: Entry[];
+  published: Published[];
+  notifications: boolean;
+  delayed: number;
 };
 // SEO Party skills are community contributions hosted in our organization.
 const seo = "every-app/seo-party-skills";
@@ -52,8 +103,7 @@ export function install(s: Listing) {
     : "gh skill install " +
         s.repo +
         " " +
-        s.folder +
-        "/SKILL.md" +
+        (s.folder ? s.folder + "/SKILL.md" : s.skillName) +
         " --pin " +
         s.version;
 }
@@ -101,6 +151,7 @@ function app(
     compatible: "",
     example: "",
     version: "",
+    published: 0,
   };
 }
 function skill(
@@ -125,9 +176,10 @@ function skill(
     version: platform
       ? "126e1a0fcb1b977f4d423907aedbe16b1113a8e6"
       : "609e1d55f7702074c669e25251ba3afb7cdff9f6",
+    published: 0,
   };
 }
-export const listings: Listing[] = [
+export const seeds: Listing[] = [
   app(
     "every-app/open-seo",
     "OpenSEO",
