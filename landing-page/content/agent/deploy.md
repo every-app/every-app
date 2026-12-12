@@ -7,6 +7,10 @@ description: What everyapp deploy does from its first line to Live, what can sto
 
 The credential is the Cloudflare login (`everyapp login`), or `CLOUDFLARE_API_TOKEN` with `CLOUDFLARE_ACCOUNT_ID` for unattended runs. The Gateway is found through that login; `--gateway` or `--account-id` pick when there are several. With no Gateway yet, `deploy` offers to install one (`--yes` does without asking).
 
+## Older Gateways
+
+If the CLI says `GATEWAY_UPDATE_REQUIRED`, ask the owner to run `everyapp update --gateway https://<gateway host>` once, then retry the original command. Existing app URLs stay the same. You can still deploy code to an already bound app at the same address. Adding an app, renaming it, retiring or restoring an old name, and deleting it require the update first. Neither `--yes` nor `--force-dns` lets an app deploy make that switch.
+
 ## The steps
 
 Each is a `step` event ([json](/docs/agent/json)):
@@ -16,7 +20,7 @@ Each is a `step` event ([json](/docs/agent/json)):
 3. `app.providers`: provider specs the app bundles in `.everyapp/providers/*.json` are registered only with the person's yes (`--register-providers`; `--yes` doesn't cover them).
 4. `app.rename`: only when `previousIds` names the app this one was ([below](#renaming-an-app)): what moves, then a confirmation (`--yes` gives it; unattended without it, `CONFIRMATION_REQUIRED`).
 5. `app.register`: the registry row. The Worker name, hostname and resource names are assigned once and kept. A new app grants nobody: owners and admins open every app, and with `access: "everyone"` it is available to every member.
-6. `app.domain`: a new hostname must not be answered by DNS already (`DNS_RECORD_CONFLICT`; `--force-dns` replaces the record, after asking) or belong to another Gateway.
+6. A new hostname must have no DNS record of its own (`DNS_NAME_TAKEN`). With no DNS read permission, `APP_DNS_UNCHECKED` warns that the name was not checked. Ask the zone owner to check it. `--force-dns` cannot remove a conflicting app record.
 7. `app.lease`: one deploy per app at a time (`LEASE_HELD` waits up to 5 minutes).
 8. Dropped Durable Object classes or Workflows stop the deploy until the person agrees (`--allow-delete-durable-object-data`, `--allow-delete-workflows`).
 9. `app.resources`: creates or reuses every resource the manifest declares, R2 buckets included, recorded as the app's (`RESOURCE_NAME_TAKEN` when a same-named one isn't). The install engine here is the same one a Gateway's browser installs run.
@@ -24,8 +28,8 @@ Each is a `step` event ([json](/docs/agent/json)):
 11. `app.schema`: with drizzle, the schema must match the committed migrations (`SCHEMA_DRIFT`: run `pnpm db:generate`).
 12. `app.migrations`: saves a D1 restore point, then applies migrations before the upload. A failed migration leaves the old version serving.
 13. `app.upload`: `cf deploy --prebuilt` for each Worker. A Worker changed outside everyapp needs a person's confirmation at a terminal (`rerun_interactive`).
-14. `app.bind`: the Gateway is redeployed with a binding to a new app and its hostname, only when something changed.
-15. `app.live`: waits until the app answers (`--no-wait` skips; a new certificate can take minutes). Behind Access it reads the app's row while the Gateway's per-minute cron makes it live.
+14. `app.bind`: the Gateway is redeployed with a binding to a new app, only when something changed. The app's address needs nothing: every name below the Gateway's already reaches it.
+15. `app.live`: waits until the app answers, usually seconds (`--no-wait` skips). Behind Access it reads the app's row while the Gateway's per-minute cron makes it live.
 16. `app.access`: when this deploy changed the app's public routes while Cloudflare Access is on, `access on`'s recipe runs again (`ok`, "Cloudflare Access updated for <app>'s public routes"). If that fails, the deploy still succeeds with `ACCESS_UPDATE_FAILED`: run `everyapp access on`. Otherwise nothing.
 
 The end says the URL, who can open the app and its public routes. A required setting that's unset ends with the warning `APP_NEEDS_SETUP`: run `everyapp configure <app>`.
@@ -46,7 +50,7 @@ The app's `id` names its hostname, Worker and resources, so changing `id` alone 
 export default defineConfig({ id: "scribe", previousIds: ["talk"], name: "Scribe", /* … */ });
 ```
 
-`everyapp deploy` sees that `scribe` isn't registered and `talk` is. Before it asks or writes anything it checks what the rename needs: the live Gateway's release, which publishing the new hostname deploys again (`GATEWAY_RELEASE_UNAVAILABLE`: run `everyapp update`, then deploy again), and that no DNS record answers the new hostname (`DNS_RECORD_CONFLICT`). It then shows the plan (`app.rename`) and asks; `--yes` answers for CI. Then:
+`everyapp deploy` sees that `scribe` isn't registered and `talk` is. It checks the new hostname for a conflicting record (`DNS_NAME_TAKEN`). The existing binding stays in place. It then shows the plan (`app.rename`) and asks; `--yes` answers for CI. Then:
 
 - The registry row takes the new id and the hostname `scribe.<app base domain>`. It keeps its Worker name (`every-<orgKey>-talk`), so the D1, KV, R2 and other resources named after it, the Worker's secrets, and its data stay as they are. Nothing is copied.
 - Everything the Gateway holds for the app stays with it: who can open it, groups, tokens bound to it, AI connections, its access to people's OAuth connections, native sign-ins, caps, usage, events, email setup.

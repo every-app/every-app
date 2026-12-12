@@ -53,8 +53,14 @@ The directory for the new app exists. Pick another name or move it away.
 `create` was given a path inside the EveryApp checkout but outside `apps/`. Use `apps/<name>` or `../<name>`.
 ### APP_DISABLED
 The app is switched off in Admin → Apps; the Gateway serves it once turned on.
+### APP_DNS_FAILED
+Cloudflare could not set up the shared address. Resolve the DNS error shown and retry the update.
+### APP_DNS_UNCHECKED
+This login cannot check the new app name. Ask the zone owner to check for an exact DNS record that could hide the app, or grant DNS Read.
+### APP_DOMAINS_CHANGED
+The attached Custom Domains differ from the recorded list and the CLI could not confirm a completed switch. Check ownership and restore the intended domains before retrying the update.
 ### APP_HOST_OUTSIDE_BASE
-The app's hostname isn't one label below the app base domain, so it isn't published.
+The app's hostname isn't one label below the app base domain, so the Gateway doesn't serve it.
 ### APP_ID_RENAMED
 That id is a previous id of an app that was renamed, and stays that app's (its Worker is named after it). Pick another id, or list it under `previousIds` in the renamed app's config. [Renaming an app](/docs/agent/deploy#renaming-an-app)
 ### APP_ID_REQUIRED
@@ -66,11 +72,13 @@ The Gateway can't bind the app's Worker. `everyapp status` says what to do.
 ### APP_NOT_FOUND
 The Gateway has no app (or MCP app) with that id: never deployed, deleted, or a typo. Deploy it first, or check `everyapp status` / `everyapp mcp list`.
 ### APP_NOT_LIVE
-The deploy uploaded, but the Gateway couldn't reach the app within the wait. Run `everyapp status`, then deploy again.
+The deploy uploaded, but the Gateway couldn't reach the app within the wait, or nothing answered at its address. Run `everyapp status`, then deploy again.
 ### APP_NOT_REGISTERED
 The app row has no Worker or hostname yet. Deploy again.
 ### APP_POLICY
 The app's built Worker breaks the app policy (the message lists each problem). Build it with `everyAppWorker()` in `cloudflare.config.ts` and fix what is listed. [deploy](/docs/agent/deploy)
+### APP_ROUTE_UNVERIFIED
+The CLI could not verify the expected Gateway version over HTTPS or safely manage its temporary check in Access. Check the reported issue and retry `everyapp update`, even on the same release.
 ### APP_SCOPE_MISMATCH
 The app id is a shared app here, or the reverse. Give the app an id of its own.
 ### APP_TIER_MISMATCH
@@ -85,10 +93,8 @@ The person declined a prompt or pressed Ctrl-C. Nothing changed.
 `dev` can't ask the Gateway about a capability outside the catalog; it runs with the id as given.
 ### CAPABILITY_UNKNOWN
 The manifest lists a capability the catalog and this Gateway don't know. Fix the id in `everyapp.config.ts`, or register it with `everyapp provider add <spec>`.
-### CERT_CLEANUP_FAILED
-The deleted app's certificate couldn't be removed. Harmless; it expires.
 ### CERT_PENDING
-The certificate hasn't come yet; usually minutes. `everyapp status` shows when it's ready.
+A new Gateway's address doesn't answer over HTTPS yet: its certificate hasn't come; usually minutes. `everyapp status` shows when it's ready. Apps never wait for one.
 ### CF_ABORTED
 cf asked a question nobody could answer and stopped. Run it in a terminal.
 ### CF_ACCESS_NOT_ENABLED
@@ -163,12 +169,14 @@ The app's dev server exited before it was ready. Read its output above the error
 The app's dev server didn't listen within 90 seconds. Make it listen on the port in `PORT` (`server.port` in `vite.config.ts`).
 ### DEV_WRONG_HOST
 A request for another host was refused (421).
+### DNS_NAME_TAKEN
+A DNS record of someone else's sits where the Gateway needs none: at a new app's own name, or at `*.<gateway host>`, the one record all its apps share. Delete it (Cloudflare → DNS), or use another app id or Gateway address. `--force-dns` doesn't get past it.
 ### DNS_RECORD_CONFLICT
-A DNS record already answers a hostname to publish. Delete it (Cloudflare → DNS) or pick another name; the `rerun` adds `--force-dns`, which replaces it: ask first.
+A DNS record already answers the Gateway's hostname, or a proxied name below it that the Gateway would take over. Delete or move it (Cloudflare → DNS) or pick another address; the `rerun` adds `--force-dns`, which replaces or takes it over: ask first.
 ### DNS_RECORD_REPLACED
-`--force-dns` replaced the DNS records at a new hostname.
+`--force-dns` replaced the DNS records at the Gateway's hostname, or the Gateway now answers proxied names below it.
 ### DNS_UNREADABLE
-The login can't read the zone's DNS records. Give the token Zone → DNS → Read; the `rerun` adds `--force-dns`: ask first.
+The login can't read or change the zone's DNS records. Give the token Zone → DNS → Edit, then run it again.
 ### DOCS_PAGE_NOT_FOUND
 `everyapp docs <page>` names no page, on the site or in the bundled copy. `everyapp docs` lists them; a setup guide is `setup/<name>`.
 ### DOMAIN_CHANGE_UNSUPPORTED
@@ -238,13 +246,19 @@ No Gateway release for this everyapp version; the latest one was used. If it is 
 ### GATEWAY_RELEASE_NOT_SAVED
 A warning from `setup` or `update`: the Gateway is live, but its release couldn't be saved to the account's R2 bucket (`every-app-gateway--releases`; `data.bucket`, `data.key`), which is where a deploy on another machine takes the live Gateway from to bind a new app. `everyapp update` tries again (`data.rerun`; `update --redeploy` when this machine's build isn't the live one). Until then such a deploy may stop on `GATEWAY_RELEASE_UNAVAILABLE`.
 ### GATEWAY_RELEASE_UNAVAILABLE
-The live Gateway's release isn't available to rebind: it isn't saved in the account's R2 bucket (a Gateway last updated by an everyapp before 0.4.0, or a save that failed) and this machine can't get it from where it came. Run `everyapp update` once, from a checkout of the repository when the Gateway was built from one (`rerunNote` says so), then this again; that update saves the release, and every machine can bind after it. A rename is refused with it before anything is written (`data.rename` has `from`); an app that an earlier everyapp renamed without publishing its new hostname gets it with `data.rename.previousHostnames`: the old hostname still serves the app, and `everyapp update`, then the deploy again, finishes the rename.
+The live Gateway's release isn't available to rebind: it isn't saved in the account's R2 bucket (a Gateway last updated by an everyapp before 0.4.0, or a save that failed) and this machine can't get it from where it came. Run `everyapp update` once, from a checkout of the repository when the Gateway was built from one (`rerunNote` says so), then this again; that update saves the release, and every machine can bind after it. A rename that keeps the existing Worker binding can proceed without the release.
+### GATEWAY_ROUTE_FAILED
+Cloudflare could not finish publishing the Gateway addresses. Check its Custom Domains and wildcard route for the reported conflict, keep existing app addresses attached and rerun the update.
 ### GATEWAY_TOOL_ERROR
 The Gateway's tool refused the call; the headline is its message and `data.code` its code (`LAST_OWNER`, `GROUP_NOT_FOUND`, `INVALID_INPUT`, …). A tool the credential can't see answers as unknown: sign in with read & write and all apps. `everyapp call --list` shows what it may call.
 ### GATEWAY_UNREACHABLE
 The Gateway didn't answer yet; the owner link works once it does.
 ### GATEWAY_UPDATED
 An `update` made a newer Gateway live while this command waited for the lease; nothing changed. Run the same command again (retryable).
+### GATEWAY_UPDATE_PERMISSION
+Cloudflare refused the update. Check the token’s Workers Scripts, D1 and Workers Routes edit permissions and retry.
+### GATEWAY_UPDATE_REQUIRED
+Ask the owner to run `everyapp update --gateway https://<gateway>` once to share an address across apps. Existing URLs stay the same. Retry the original command after the update succeeds.
 ### GATEWAY_URL_MISMATCH
 `--gateway` or `EVERYAPP_GATEWAY_URL` names a different host than the Gateway's own. Rerun without it, or fix the variable.
 ### GITHUB_RUN_MISSING
@@ -309,8 +323,6 @@ Linked dev only listens on this machine (`127.0.0.1`, `::1`, `localhost`).
 The Gateway refused linked dev's token for this app: linked dev is off (`everyapp workspace linked-dev on`), or the person isn't an owner or admin, or can't open the app.
 ### LINKED_DEV_REVOKE_FAILED
 The token was forgotten locally, but the Gateway couldn't revoke the grant. Revoke it under Your connections.
-### LOCAL_DNS_STALE
-The app is live, but this machine's DNS still caches the name as missing. Wait or flush DNS.
 ### MANIFEST_NOT_FOUND
 No `everyapp.config.ts` here. Run the command in the app's directory, or name the app.
 ### MCP_APP_BUILTIN
@@ -597,6 +609,8 @@ The recorded Vectorize index has another shape than the manifest declares. Renam
 The Vectorize index name is too long. Shorten the binding name.
 ### VERSION_UNKNOWN
 Cloudflare reported no version after the upload. Deploy again.
+### WILDCARD_RESTORED
+The Gateway's `*.<gateway host>` DNS record had been deleted, so no app loaded; this run put it back. Nothing to do.
 ### WORKERS_PAID_UNVERIFIED
 Workers Paid couldn't be confirmed; setup went on.
 ### WORKER_NAME_MISMATCH
@@ -611,10 +625,6 @@ A Workflow with the app's name for that binding exists already. Delete or rename
 A Workflow's name is over 64 characters. Shorten the binding name.
 ### WORKFLOW_REMOVED
 `everyapp.config.ts` dropped a Workflow, so deploying deletes it and its instances. Declare it again, or, after asking, rerun with `--allow-delete-workflows`.
-### ZONE_CUSTOM_DOMAIN_LIMIT
-The zone would pass Cloudflare's 100 Custom Domains. Delete unused apps, or use a second Gateway on another domain.
-### ZONE_CUSTOM_DOMAIN_LIMIT_NEAR
-The zone is close to Cloudflare's 100 Custom Domains.
 ### ZONE_NOT_ACTIVE
 The zone's nameservers don't point at Cloudflare yet. Finish that in the dashboard, then rerun.
 ### ZONE_NOT_FOUND

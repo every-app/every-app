@@ -77,6 +77,7 @@ interface FakeDnsRecord {
   name: string;
   type: string;
   content: string;
+  proxied?: boolean;
   /** Given when first listed, so a delete finds the record. */
   id?: string;
 }
@@ -351,7 +352,7 @@ export function customDomainsSkipped(
 }
 
 /** The DNS record Cloudflare keeps at a Workers Custom Domain (listed as such, proxied). */
-const PLACEHOLDER_RECORD = { type: "AAAA", content: "100::" } as const;
+const PLACEHOLDER_RECORD = { type: "AAAA", content: "100::", proxied: true } as const;
 
 const isPlaceholderRecord = (record: FakeDnsRecord) =>
   record.type === PLACEHOLDER_RECORD.type && record.content === PLACEHOLDER_RECORD.content;
@@ -468,6 +469,10 @@ export class FakeCloudflare {
   ];
   /** The zones' records: the operator's, and each Custom Domain's own placeholder (`AAAA 100::`). */
   readonly dnsRecords: FakeDnsRecord[] = [];
+  /** A test's refusal of `cf dns records create` (a token without DNS Edit). */
+  dnsWriteRefused?: () => ReturnType<typeof cfError> | undefined;
+  /** Workers routes, by pattern: the Worker each sends its requests to. */
+  readonly routes = new Map<string, string>();
   /**
    * Whether the account has registered its workers.dev subdomain. Without
    * one, cf's deploy puts the version live and publishes its Custom
@@ -547,11 +552,23 @@ export class FakeCloudflare {
             .filter(
               (record) =>
                 record.zoneId === flag(call.args, "-z") &&
-                record.name === flag(call.args, "--name-exact"),
+                // Without a name, the whole zone, on its first page.
+                (flag(call.args, "--name-exact") === undefined
+                  ? (flag(call.args, "--page") ?? "1") === "1"
+                  : record.name === flag(call.args, "--name-exact")),
             )
             .map((record) => ({ ...record, id: (record.id ??= `record-${(this.counter += 1)}`) })),
         ),
       }))
+      .on(["dns", "records", "create"], (call) => {
+        const zoneId = flag(call.args, "-z")!;
+        const refused = this.dnsWriteRefused?.();
+        if (refused) return refused;
+        const body = JSON.parse(flag(call.args, "--body") ?? "{}") as Omit<FakeDnsRecord, "zoneId">;
+        const record = { ...body, zoneId, id: `record-${(this.counter += 1)}` };
+        this.dnsRecords.push(record);
+        return { stdout: JSON.stringify(record) };
+      })
       .on(["dns", "records", "delete"], (call) => {
         const declined = unconfirmed(call, "This permanently deletes the DNS record.");
         if (declined) return declined;
@@ -760,6 +777,10 @@ export class FakeCloudflare {
         if (!this.workers.has(name)) {
           return cfError("This Worker does not exist on your account. [code: 10007]");
         }
+        // Its routes go with it.
+        const dropRoutes = () => {
+          for (const [pattern, worker] of [...this.routes]) if (worker === name) this.routes.delete(pattern);
+        };
         // As the API: a Worker that consumes a queue stays, references or not.
         if (this.consumedBy(name).length > 0) {
           return apiError(
@@ -778,6 +799,7 @@ export class FakeCloudflare {
           );
         }
         this.workers.delete(name);
+        dropRoutes();
         // Its Custom Domains go with it, and their records (their certificate packs stay).
         for (const [host, worker] of [...this.customDomains]) {
           if (worker === name) this.dropCustomDomain(host);
@@ -873,6 +895,30 @@ export class FakeCloudflare {
       .filter(([, worker]) => worker === "every-app-gateway")
       .map(([host]) => host)
       .sort();
+  }
+
+  /**
+   * Make the account what a Gateway installed before the apps' wildcard
+   * address left: no wildcard record and no route, and each of `appHosts` a
+   * Custom Domain on the Gateway Worker next to its own host, with its
+   * placeholder record and certificate pack. The install row is the
+   * test's to write (`appWildcard: false`, `liveDomains` with the hosts).
+   */
+  publishAsBeforeWildcard(
+    base: string,
+    appHosts: readonly string[],
+    gatewayWorker = "every-app-gateway",
+  ): void {
+    for (let i = this.dnsRecords.length - 1; i >= 0; i -= 1) {
+      if (this.dnsRecords[i]!.name === `*.${base}`) this.dnsRecords.splice(i, 1);
+    }
+    for (const [pattern, worker] of [...this.routes]) {
+      if (worker === gatewayWorker) this.routes.delete(pattern);
+    }
+    const own = [...this.customDomains]
+      .filter(([, worker]) => worker === gatewayWorker)
+      .map(([host]) => host);
+    this.publishDomains(gatewayWorker, [...new Set([...own, ...appHosts])]);
   }
 
   /** The app Workers the live gateway binds (a named Gateway's: pass its Worker). */
@@ -2174,6 +2220,7 @@ export class FakeCloudflare {
     const answer = this.afterUpload?.(workerName);
     if (answer) return answer;
     this.publishDomains(workerName, config["domains"]);
+    this.publishRoutes(workerName, config);
     this.putWorkflows(workerName, config);
     const unpublished = this.publishQueueConsumers(workerName, config);
     if (unpublished) return unpublished;
@@ -2181,6 +2228,17 @@ export class FakeCloudflare {
     // here, its version and Custom Domains live.
     if (!this.workersDevSubdomain) return workersDevSubdomainMissing();
     return { stdout: `Current Version ID: ${versionId}` };
+  }
+
+  /** The Worker's routes are its `fetch` triggers, as a whole: one left out goes. */
+  private publishRoutes(workerName: string, config: Record<string, any>): void {
+    const patterns = ((config["triggers"] ?? []) as Array<Record<string, any>>)
+      .filter((trigger) => trigger["type"] === "fetch")
+      .map((trigger) => String(trigger["pattern"]));
+    for (const [pattern, worker] of [...this.routes]) {
+      if (worker === workerName && !patterns.includes(pattern)) this.routes.delete(pattern);
+    }
+    for (const pattern of patterns) this.routes.set(pattern, workerName);
   }
 
   /** A Custom Domain leaves a Worker: its placeholder record goes with it. */

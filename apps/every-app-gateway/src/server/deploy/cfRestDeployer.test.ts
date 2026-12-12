@@ -6,7 +6,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const hoisted = vi.hoisted(() => ({ recorded: [] as unknown[][] }));
+const hoisted = vi.hoisted(() => ({
+  recorded: [] as unknown[][],
+  dnsRecords: [] as Array<{ type: string }>,
+}));
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 vi.mock("./gateway-app-installs", () => ({
@@ -17,13 +20,13 @@ vi.mock("./gateway-app-installs", () => ({
   ) => work(async () => undefined),
   recordInstallerGatewayDeployment: async (...args: unknown[]) =>
     void hoisted.recorded.push(args),
+  requireAppAddressing: async () => ({ zoneId: "zone" }),
 }));
 
 import type { CloudflareRest } from "@/server/deploy/cf-rest";
 import type { AppRow } from "@every-app/perimeter/registry";
 import { CfRestDeployer } from "./cfRestDeployer";
 
-const GATEWAY = "every-app-gateway";
 const APP_WORKER = "every-link-tracker";
 const app = {
   hostname: "link-tracker.gateway.example.com",
@@ -45,11 +48,7 @@ function fakeAccount(staleReads: number) {
   };
   const cf = {
     scripts: {
-      domains: async (hostname: string) =>
-        hostname === "gateway.example.com"
-          ? [{ service: GATEWAY, zone_id: "zone" }]
-          : [],
-      dnsRecords: async () => [],
+      dnsRecords: async () => hoisted.dnsRecords,
       settings: async () => {
         read();
         return { bindings };
@@ -65,7 +64,6 @@ function fakeAccount(staleReads: number) {
         };
         return {};
       },
-      attachDomain: async () => ({}),
       deployments: async () => ({
         deployments: [
           {
@@ -82,6 +80,7 @@ function fakeAccount(staleReads: number) {
 describe("publishBoundApp", () => {
   beforeEach(() => {
     hoisted.recorded = [];
+    hoisted.dnsRecords = [];
     vi.useFakeTimers();
   });
   afterEach(() => vi.useRealTimers());
@@ -95,9 +94,20 @@ describe("publishBoundApp", () => {
     );
     await vi.runAllTimersAsync();
     await done;
-    expect(hoisted.recorded).toEqual([
-      ["v2", APP_WORKER, app.hostname, "user:1"],
-    ]);
+    expect(hoisted.recorded).toEqual([["v2", APP_WORKER, "user:1"]]);
+  });
+
+  it("refuses a hostname with a DNS record of its own, which the wildcard doesn't answer", async () => {
+    hoisted.dnsRecords = [{ type: "TXT" }];
+    const deployer = new CfRestDeployer(fakeAccount(0), null);
+    await expect(
+      deployer.publishBoundApp(
+        app,
+        "https://gateway.example.com",
+        async () => undefined,
+      ),
+    ).rejects.toMatchObject({ code: "HOSTNAME_TAKEN" });
+    expect(hoisted.recorded).toEqual([]);
   });
 
   it("fails when the binding never shows up", async () => {

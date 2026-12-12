@@ -90,7 +90,7 @@ const KEPT: Readonly<Record<LiveWaitVerb, string>> = {
 
 /**
  * Reconcile the gateway when the install row says it doesn't bind this
- * app's Worker yet, or doesn't publish its hostname yet.
+ * app's Worker yet.
  */
 export async function bindIfNeeded({
   cf,
@@ -101,9 +101,7 @@ export async function bindIfNeeded({
   accountId,
   appId,
   workerName,
-  publishHost,
   interactive,
-  forceDns,
   seams,
   verb,
 }: {
@@ -116,21 +114,18 @@ export async function bindIfNeeded({
   accountId: string;
   appId: string;
   workerName: string;
-  /** The app's hostname isn't one of the gateway's Custom Domains yet. */
-  publishHost: boolean;
   interactive: boolean;
-  forceDns?: boolean;
   seams: ReconcileSeams & Required<Pick<ReconcileSeams, "openRelease">>;
   /** The command binding it, to say what's kept when the Gateway is busy. */
   verb: LiveWaitVerb;
 }): Promise<void> {
   const install = await readInstall(db);
-  if (install?.liveAppWorkers.includes(workerName) && !publishHost) return;
+  if (install?.liveAppWorkers.includes(workerName)) return;
   out.emit({
     type: "step",
     step: "app.bind",
     status: "start",
-    message: `Binding ${appBindingName(workerName)} on the Gateway${publishHost ? " and publishing its hostname" : ""}...`,
+    message: `Binding ${appBindingName(workerName)} on the Gateway...`,
     data: { appId },
   });
   // The Gateway this run deploys is the live one (lib/gateway/liveRelease.ts):
@@ -145,7 +140,6 @@ export async function bindIfNeeded({
       interactive,
       cliVersion,
       force: true,
-      forceDns,
       ...seams,
     });
     out.emit({

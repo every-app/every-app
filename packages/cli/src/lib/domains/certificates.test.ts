@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FakeCf } from "@/lib/cf/fakeCf";
-import { createNdjsonSink } from "@/lib/output/events";
-import { deleteHostCertificates } from "./certificates";
+import { deleteCertificatePack, listCertificatePacks, packsToDelete } from "./certificates";
 
 // The shapes Cloudflare lists in a zone with the gateway at its apex
 // (everyapp.team, 2026-10-16): Universal SSL's active pack and its backup,
@@ -43,86 +42,52 @@ function zoneWith(packs: object[]) {
   }));
 }
 
-async function deleteTodo(cf: FakeCf, events: any[] = []) {
-  return deleteHostCertificates({
-    cf,
-    out: createNdjsonSink((line) => events.push(JSON.parse(line))),
-    zoneId: "zone-1",
-    hostname: "todo.example.com",
-  });
+/** The ids of the packs to delete for todo.example.com, from the zone's listing. */
+async function todoPacks(cf: FakeCf): Promise<string[]> {
+  return packsToDelete(await listCertificatePacks(cf, "zone-1"), "todo.example.com").map((pack) => pack.id);
 }
 
-function deletedIds(cf: FakeCf) {
-  return cf.calls
-    .filter((call) => call.args[2] === "delete")
-    .map((call) => call.args[3]);
-}
-
-describe("deleteHostCertificates", () => {
-  it("deletes the app's pack [apex, host, *.host] when Universal SSL covers the apex, confirming cf's prompt", async () => {
-    const events: any[] = [];
+describe("packsToDelete", () => {
+  it("chooses the app's pack [apex, host, *.host] when Universal SSL covers the apex", async () => {
     const cf = zoneWith([universal, universalBackup, todo, chef]);
-
-    await expect(deleteTodo(cf, events)).resolves.toEqual(["todo"]);
-    expect(cf.calls.at(-1)!.args).toEqual([
-      "ssl",
-      "certificate-packs",
-      "delete",
-      "todo",
-      "-z",
-      "zone-1",
-      "--force",
-    ]);
-    expect(deletedIds(cf)).toEqual(["todo"]);
-    expect(events).toEqual([
-      expect.objectContaining({
-        type: "step",
-        step: "app.certificate",
-        status: "ok",
-        message: "Removed todo.example.com's certificate.",
-        data: { hostname: "todo.example.com", certificatePacks: ["todo"] },
-      }),
-    ]);
+    await expect(todoPacks(cf)).resolves.toEqual(["todo"]);
   });
 
-  it("deletes the app's pack when the gateway's own pack covers the apex", async () => {
+  it("chooses the app's pack when the gateway's own pack covers the apex", async () => {
     const cf = zoneWith([gateway, todo]);
-    await expect(deleteTodo(cf)).resolves.toEqual(["todo"]);
+    await expect(todoPacks(cf)).resolves.toEqual(["todo"]);
   });
 
   it("keeps the app's pack when it is the only active one covering the apex", async () => {
-    const events: any[] = [];
     // Universal SSL's backup and a pack still on its way are no cover.
     const cf = zoneWith([
       universalBackup,
       { ...gateway, status: "pending_validation" },
       todo,
     ]);
-    await expect(deleteTodo(cf, events)).resolves.toEqual([]);
-    expect(deletedIds(cf)).toEqual([]);
-    expect(events).toEqual([]);
+    await expect(todoPacks(cf)).resolves.toEqual([]);
   });
 
   it("never lets two of the hostname's packs vouch for each other's apex", async () => {
     const cf = zoneWith([todo, { ...todo, id: "todo-again" }]);
-    await expect(deleteTodo(cf)).resolves.toEqual(["todo"]);
+    await expect(todoPacks(cf)).resolves.toEqual(["todo"]);
   });
 
-  it("deletes all of the hostname's packs when something else covers the apex", async () => {
+  it("chooses all of the hostname's packs when something else covers the apex", async () => {
     const cf = zoneWith([universal, todo, { ...todo, id: "todo-again" }]);
-    await expect(deleteTodo(cf)).resolves.toEqual(["todo", "todo-again"]);
+    await expect(todoPacks(cf)).resolves.toEqual(["todo", "todo-again"]);
   });
 
-  it("never deletes Universal SSL's packs, even one listing the hostname", async () => {
+  it("never chooses Universal SSL's packs, even one listing the hostname", async () => {
     const cf = zoneWith([
       gateway,
       { ...universal, hosts: ["example.com", "todo.example.com"] },
       universalBackup,
     ]);
-    await expect(deleteTodo(cf)).resolves.toEqual([]);
+    await expect(todoPacks(cf)).resolves.toEqual([]);
   });
 
-  it("never deletes another app's pack, nor one listing another app's host that no other pack lists", async () => {
+  it("never chooses another app's pack, nor one listing another app's host that no other pack lists", async () => {
     const cf = zoneWith([
       universal,
       chef,
@@ -134,27 +99,26 @@ describe("deleteHostCertificates", () => {
       },
     ]);
     // Universal SSL's *.example.com answers for workout, but doesn't list it.
-    await expect(deleteTodo(cf)).resolves.toEqual([]);
+    await expect(todoPacks(cf)).resolves.toEqual([]);
   });
 
-  it("never deletes a pack that covers the hostname only through a wildcard", async () => {
+  it("never chooses a pack that covers the hostname only through a wildcard", async () => {
     const cf = zoneWith([universal, gateway]);
-    await expect(deleteTodo(cf)).resolves.toEqual([]);
+    await expect(todoPacks(cf)).resolves.toEqual([]);
   });
 
-  it("still deletes a pack listing exactly the hostname", async () => {
+  it("still chooses a pack listing exactly the hostname", async () => {
     const cf = zoneWith([{ id: "own", hosts: ["TODO.example.com"] }]);
-    await expect(deleteTodo(cf)).resolves.toEqual(["own"]);
+    await expect(todoPacks(cf)).resolves.toEqual(["own"]);
   });
+});
 
-  it("warns and deletes nothing when the packs can't be read", async () => {
-    const events: any[] = [];
-    const cf = new FakeCf().on(["ssl"], {
-      exitCode: 1,
-      stderr: "┌ Error\n│ Authentication error [code: 10000]\n└\n",
-    });
-    await expect(deleteTodo(cf, events)).resolves.toEqual([]);
-    expect(deletedIds(cf)).toEqual([]);
-    expect(events).toEqual([expect.objectContaining({ code: "CERT_CLEANUP_FAILED" })]);
+describe("deleteCertificatePack", () => {
+  it("deletes one pack, confirming cf's prompt", async () => {
+    const cf = new FakeCf().on(["ssl", "certificate-packs", "delete"], { stdout: "{}" });
+    await deleteCertificatePack(cf, "zone-1", "todo");
+    expect(cf.calls.map((call) => call.args)).toEqual([
+      ["ssl", "certificate-packs", "delete", "todo", "-z", "zone-1", "--force"],
+    ]);
   });
 });

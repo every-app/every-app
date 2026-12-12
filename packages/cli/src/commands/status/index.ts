@@ -205,11 +205,13 @@ export async function reportStatus({
   ]);
 
   const gatewayUrl = `https://${install.gatewayHost}`;
+  // The Worker's Custom Domains: its own host, and (only on a Gateway from
+  // before the apps' wildcard address) one per app.
   const wanted = gatewayDomains({
     gatewayHost: install.gatewayHost,
-    appHosts: desired.appHosts.filter((host) =>
-      isOneLabelBelow(host, install.appBaseDomain),
-    ),
+    appHosts: install.appWildcard
+      ? []
+      : desired.appHosts.filter((host) => isOneLabelBelow(host, install.appBaseDomain)),
   });
   const unpublished = wanted.filter((host) => !install.liveDomains.includes(host));
   const stale = install.liveDomains.filter((host) => !wanted.includes(host));

@@ -301,10 +301,9 @@ export function createHumanSink(options: HumanSinkOptions = {}): EventSink {
         return;
       case "warning": {
         if (QUIET_WARNINGS.has(event.code) && !verbose) return;
-        const note = NOTE_WARNINGS.has(event.code);
-        if (!note) warned += 1;
+        warned += 1;
         problem([
-          ...headed(note ? chalk.dim("i") : chalk.yellow("!"), event.message),
+          ...headed(chalk.yellow("!"), event.message),
           ...nextCommand(event.data, { url: true }),
         ]);
         return;
@@ -552,6 +551,11 @@ const MILESTONES: Readonly<Record<string, Milestone>> =
     },
     "gateway.reconcile": (event) =>
       event.status === "skip" && event.message ? { line: event.message } : null,
+    // A Gateway from before the apps' wildcard address, moved to it.
+    "gateway.wildcard": (event) =>
+      event.status === "ok"
+        ? { done: `Apps now share one address, ${text(event.data?.["wildcard"])}`, detail: "" }
+        : null,
     // A deploy's first line: what goes to which Gateway, and whose it is.
     "app.deploy": (event) => {
       if (event.status !== "ok") return null;
@@ -735,9 +739,7 @@ const MILESTONES: Readonly<Record<string, Milestone>> =
       if (event.status !== "ok") return null;
       const live = { fact: { label: "Live", value: chalk.cyan(url) }, lead: true };
       // The wait it took, when there was one.
-      const waited = text(data["waited"]);
-      if (!waited) return live;
-      return [{ done: waited === "certificate" ? "Certificate issued" : "Live" }, live];
+      return data["waited"] ? [{ done: "Live" }, live] : live;
     },
     "app.delete": (event) => {
       const appId = text(event.data?.["appId"]);
@@ -747,10 +749,6 @@ const MILESTONES: Readonly<Record<string, Milestone>> =
         ? { line: `${appId} was already removed from the Gateway` }
         : { done: `Removed ${appId} from the Gateway` };
     },
-    "app.certificate": (event) =>
-      event.status === "ok"
-        ? { done: `Removed ${text(event.data?.["hostname"])}'s certificate` }
-        : null,
     "app.purge": (event) => {
       const appId = text(event.data?.["appId"]);
       if (event.status === "start") return { spin: `Deleting ${appId}'s Worker and data...` };
@@ -925,13 +923,6 @@ const MILESTONES: Readonly<Record<string, Milestone>> =
  */
 const QUIET_WARNINGS = new Set(["CUSTOM_DOMAIN_OWNER_UNCHECKED"]);
 
-/**
- * Warnings a person reads as a note: shown with `i`, not counted in the
- * run's "with N warnings", since nothing went wrong. LOCAL_DNS_STALE: the
- * app is live; this computer's DNS cache catches up by itself.
- */
-const NOTE_WARNINGS = new Set(["LOCAL_DNS_STALE"]);
-
 /** A lease came free after a wait (lib/gateway/lease.ts): "✓ Other deploy finished · 41s". */
 function leaseWaited(event: StepEvent): Shown | null {
   return event.status === "ok"
@@ -948,8 +939,8 @@ const waiting = (data: EventData) => data["host"] === undefined;
 
 /**
  * Progress a person sees without --verbose, by step: the waits (a lease,
- * a deploy `db restore` waits out, an app going live with its certificate,
- * the gateway's certificates).
+ * a deploy `db restore` waits out, an app going live, a new gateway's
+ * certificates).
  */
 const SHOWN_PROGRESS: Readonly<Record<string, (data: EventData) => boolean>> = {
   "app.release": always,
@@ -995,12 +986,7 @@ function notLiveYet(data: EventData, url: string): Shown[] {
   if (data["reason"] === "outside-base") {
     return [{ fact: { label: "Live", value: chalk.yellow("Not routed") }, lead: true }];
   }
-  const status =
-    data["reason"] === "certificate"
-      ? "Goes live on its first visit, once its certificate comes (a few minutes)"
-      : data["reason"] === "first-visit"
-        ? "Goes live on its first visit"
-        : undefined;
+  const status = data["reason"] === "first-visit" ? "Goes live on its first visit" : undefined;
   return [
     { fact: { label: "URL", value: chalk.cyan(url) }, lead: true },
     ...(status ? [{ fact: { label: "Status", value: status }, lead: true }] : []),

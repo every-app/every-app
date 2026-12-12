@@ -2,7 +2,7 @@ import { DEFAULT_GATEWAY_NAMES } from "@every-app/perimeter/manifest";
 import { describe, expect, it } from "vitest";
 import { FakeCf } from "@/lib/cf/fakeCf";
 import { createNdjsonSink } from "@/lib/output/events";
-import { preflightDomains } from "./preflight";
+import { checkAppHost, preflightDomains } from "./preflight";
 
 const ZONE = { id: "zone-1", name: "example.com" };
 
@@ -25,8 +25,7 @@ function run(cf: FakeCf, options: Partial<Parameters<typeof preflightDomains>[0]
     out: createNdjsonSink((line) => events.push(JSON.parse(line))),
     step: "test",
     zone: ZONE,
-    domains: ["apps.example.com", "todo.apps.example.com"],
-    liveDomains: ["apps.example.com"],
+    domains: ["todo.apps.example.com"],
     cfAsks: true,
     ...options,
   });
@@ -34,7 +33,7 @@ function run(cf: FakeCf, options: Partial<Parameters<typeof preflightDomains>[0]
 }
 
 describe("preflightDomains", () => {
-  it("checks only the hostnames a deploy adds", async () => {
+  it("checks exactly the hostnames it is given", async () => {
     const cf = new FakeCf().on(["dns", "records", "list"], { stdout: "[]" });
     await expect(run(cf).result).resolves.toEqual(["todo.apps.example.com"]);
     expect(cf.calls.map((call) => call.args)).toEqual([
@@ -44,8 +43,20 @@ describe("preflightDomains", () => {
     ]);
 
     const none = new FakeCf();
-    await expect(run(none, { domains: ["apps.example.com"] }).result).resolves.toEqual([]);
+    await expect(run(none, { domains: [] }).result).resolves.toEqual([]);
     expect(none.calls).toEqual([]);
+
+    // Nothing is taken for published already: the Gateway's own host is checked like any other.
+    const both = new FakeCf().on(["dns", "records", "list"], { stdout: "[]" });
+    await expect(
+      run(both, { domains: ["apps.example.com", "todo.apps.example.com", "apps.example.com"] }).result,
+    ).resolves.toEqual(["apps.example.com", "todo.apps.example.com"]);
+    expect(both.calls.map((call) => call.args[call.args.indexOf("--name-exact") + 1])).toEqual([
+      "apps.example.com",
+      "*.example.com",
+      "todo.apps.example.com",
+      "*.apps.example.com",
+    ]);
   });
 
   it("refuses records a Custom Domain would replace, and leaves mail and TXT records be", async () => {
@@ -82,7 +93,7 @@ describe("preflightDomains", () => {
           };
         })
         .on(["workers", "list"], gatewayHolding("apps.example.com"));
-    const domains = ["apps.example.com", "todo.apps.example.com", "notes.apps.example.com", "chef.apps.example.com"];
+    const domains = ["todo.apps.example.com", "notes.apps.example.com", "chef.apps.example.com"];
 
     const refused = cf();
     await expect(run(refused, { domains }).result).rejects.toMatchObject({
@@ -138,7 +149,6 @@ describe("preflightDomains", () => {
 
     const { result, events } = run(cf, {
       domains: ["apps.example.com", "todo.apps.example.com"],
-      liveDomains: [],
       cfAsks: false,
     });
 
@@ -166,7 +176,7 @@ describe("preflightDomains", () => {
             : { stdout: "[]" },
         )
         .on(["workers", "list"], gatewayHolding("apps.example.com")),
-      { domains: ["apps.example.com", "todo.apps.example.com"], liveDomains: [], cfAsks: false },
+      { domains: ["apps.example.com", "todo.apps.example.com"], cfAsks: false },
     );
     await partly.result;
     expect(partly.events).toContainEqual(
@@ -241,5 +251,84 @@ describe("preflightDomains", () => {
     expect(unattended.events).toContainEqual(
       expect.objectContaining({ code: "CUSTOM_DOMAIN_OWNER_UNCHECKED", data: { hosts: ["todo.apps.example.com"] } }),
     );
+  });
+});
+
+describe("checkAppHost", () => {
+  const INSTALL = {
+    appBaseDomain: "apps.example.com",
+    liveDomains: ["apps.example.com", "old.apps.example.com"],
+    zoneId: "zone-1",
+    zoneName: "example.com",
+  };
+  const AUTH_ERROR = { exitCode: 1, stderr: "┌ Error\n│ Authentication error [code: 10000]\n└\n" };
+  const recordsAt = (rows: Array<{ type: string; content: string }>) =>
+    new FakeCf().on(["dns", "records", "list"], (call) => {
+      const name = call.args[call.args.indexOf("--name-exact") + 1]!;
+      return { stdout: JSON.stringify(rows.map((row, i) => ({ id: `r${i}`, name, ...row }))) };
+    });
+  const check = (cf: FakeCf, hostname = "todo.apps.example.com", known = false) =>
+    checkAppHost({ cf, install: INSTALL, hostname, known });
+
+  it("passes a new app hostname with no DNS record of its own, reading only that name", async () => {
+    const cf = recordsAt([]);
+    await expect(check(cf)).resolves.toEqual({ outsideBase: false });
+    expect(cf.calls.map((call) => call.args)).toEqual([
+      ["dns", "records", "list", "-z", "zone-1", "--name-exact", "todo.apps.example.com", "--per-page", "100"],
+    ]);
+  });
+
+  it("refuses a new app hostname with a record of its own, whatever its type", async () => {
+    await expect(check(recordsAt([{ type: "CNAME", content: "site.example.net" }]))).rejects.toMatchObject({
+      code: "DNS_NAME_TAKEN",
+      message:
+        "todo.apps.example.com has a DNS record of its own (CNAME site.example.net)\nSo the Gateway's address for its apps, *.apps.example.com, doesn't answer that name.",
+      fix: "delete the record in Cloudflare (example.com → DNS), or give the app another id",
+    });
+    // A wildcard answers only a name with no records at all: a TXT or MX record hides it too.
+    for (const type of ["A", "AAAA", "NS", "TXT", "MX"]) {
+      await expect(check(recordsAt([{ type, content: "x" }])), type).rejects.toMatchObject({
+        code: "DNS_NAME_TAKEN",
+      });
+    }
+    await expect(
+      check(recordsAt([{ type: "TXT", content: "v=spf1 -all" }, { type: "MX", content: "mx.example.net" }])),
+    ).rejects.toMatchObject({ message: expect.stringContaining("(TXT v=spf1 -all, MX mx.example.net)") });
+  });
+
+  it("offers no --force-dns, which wouldn't get past the record", async () => {
+    const error = await check(recordsAt([{ type: "A", content: "192.0.2.1" }])).catch((caught: unknown) => caught);
+    expect((error as { rerun?: string }).rerun ?? "").not.toContain("--force-dns");
+  });
+
+  it("checks nothing for a hostname the Gateway already serves", async () => {
+    const cf = recordsAt([{ type: "A", content: "192.0.2.1" }]);
+    // An app the registry knows at this hostname.
+    await expect(check(cf, "todo.apps.example.com", true)).resolves.toEqual({ outsideBase: false });
+    // An app from before the wildcard, still one of the Gateway's Custom Domains.
+    await expect(check(cf, "old.apps.example.com")).resolves.toEqual({ outsideBase: false });
+    expect(cf.calls).toEqual([]);
+  });
+
+  it("says a hostname not one label below the base is outside it, and checks nothing", async () => {
+    const cf = recordsAt([{ type: "A", content: "192.0.2.1" }]);
+    for (const hostname of ["todo.example.com", "a.todo.apps.example.com", "apps.example.com", "todo.example.org"]) {
+      await expect(check(cf, hostname), hostname).resolves.toEqual({ outsideBase: true });
+    }
+    await expect(check(cf, "todo.example.com", true)).resolves.toEqual({ outsideBase: true });
+    expect(cf.calls).toEqual([]);
+  });
+
+  it("reports an unchecked name without DNS permission and passes any other failure on", async () => {
+    await expect(
+      check(new FakeCf().on(["dns", "records", "list"], AUTH_ERROR)),
+    ).resolves.toEqual({ outsideBase: false, unchecked: true });
+
+    await expect(
+      check(new FakeCf().on(["dns", "records", "list"], {
+        exitCode: 1,
+        stderr: "┌ Error\n│ Internal server error [code: 1000]\n└\n",
+      })),
+    ).rejects.not.toMatchObject({ code: "DNS_RECORD_CONFLICT" });
   });
 });

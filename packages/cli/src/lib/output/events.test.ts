@@ -700,10 +700,10 @@ describe("createHumanSink", () => {
       sink.emit({ type: "done" });
       return lines();
     };
-    expect(end({ url: "https://todo.example.com", reason: "certificate" })).toEqual([
+    expect(end({ url: "https://todo.example.com", reason: "first-visit" })).toEqual([
       "",
       "URL     https://todo.example.com",
-      "Status  Goes live on its first visit, once its certificate comes (a few minutes)",
+      "Status  Goes live on its first visit",
     ]);
     expect(end({ url: "https://todo.example.com", reason: "outside-base" })).toEqual([
       "",
@@ -915,8 +915,7 @@ describe("createHumanSink", () => {
       sink.emit({
         type: "progress",
         step: "app.live",
-        message:
-          "Waiting for a certificate: todo.apps.example.com (15s so far)...",
+        message: "Waiting for todo to go live",
       });
       sink.emit({
         type: "step",
@@ -929,7 +928,7 @@ describe("createHumanSink", () => {
     emitAll(quiet.sink);
     expect(quiet.lines()).toEqual([
       "Waiting for another deploy of todo to finish: laptop:42...",
-      "Waiting for a certificate: todo.apps.example.com (15s so far)...",
+      "Waiting for todo to go live",
     ]);
 
     const verbose = human({ verbose: true });
@@ -937,24 +936,70 @@ describe("createHumanSink", () => {
     expect(verbose.lines()).toEqual([
       "Created KV namespace every-acme-todo.",
       "Waiting for another deploy of todo to finish: laptop:42...",
-      "Waiting for a certificate: todo.apps.example.com (15s so far)...",
+      "Waiting for todo to go live",
       "Using the Gateway 0.4.0 built from this checkout before (3f9c1a2e0b4d).",
     ]);
   });
 
-  it("shows a stale DNS cache as a note, not counted among the run's warnings", () => {
-    const { sink, lines, problems } = human();
+  it("shows every warning with !, counted in the run's last line: none is a note", () => {
+    let now = 0;
+    const { sink, lines, problems } = human({ now: () => now });
     sink.emit({ type: "step", step: "app.deploy", status: "ok", data: { appId: "todo", gatewayHost: "apps.example.com" } });
     sink.emit({
       type: "warning",
-      code: "LOCAL_DNS_STALE",
+      code: "ACCESS_IN_FRONT",
       step: "app.live",
-      message: "todo is live at https://todo.apps.example.com, but this computer doesn't see it yet.",
+      message: "Cloudflare Access answers before the Gateway.",
     });
+    sink.emit({
+      type: "warning",
+      code: "CERT_PENDING",
+      step: "gateway.tls",
+      message: "*.apps.example.com doesn't answer over HTTPS after 10m 00s",
+    });
+    now = 12_000;
     sink.emit({ type: "done" });
 
-    expect(problems()).toEqual(["i todo is live at https://todo.apps.example.com, but this computer doesn't see it yet."]);
-    expect(lines().join("\n")).not.toContain("warning");
+    expect(problems()).toEqual([
+      "! Cloudflare Access answers before the Gateway.",
+      "! *.apps.example.com doesn't answer over HTTPS after 10m 00s",
+    ]);
+    expect(lines().at(-1)).toBe("Done in 12s with 2 warnings");
+  });
+
+  it("ticks a deploy that waited to go live, and one that didn't only says where it is", () => {
+    const end = (data: Record<string, unknown>) => {
+      const { sink, lines } = human();
+      sink.emit({
+        type: "step",
+        step: "app.live",
+        status: "ok",
+        data: { hostname: "todo.apps.example.com", url: "https://todo.apps.example.com", ...data },
+      });
+      sink.emit({ type: "done" });
+      return lines();
+    };
+    expect(end({ waited: true })).toEqual(["✓ Live", "", "Live  https://todo.apps.example.com"]);
+    expect(end({})).toEqual(["", "Live  https://todo.apps.example.com"]);
+    // Nothing waits for a certificate any more: no such line.
+    expect(end({ waited: true }).join("\n")).not.toMatch(/certificate/i);
+  });
+
+  it("says once that a Gateway's apps moved to one shared address", () => {
+    const { sink, lines } = human();
+    const wildcard = (status: "start" | "ok" | "skip") =>
+      sink.emit({
+        type: "step",
+        step: "gateway.wildcard",
+        status,
+        message: "The apps share *.apps.example.com.",
+        data: { wildcard: "*.apps.example.com" },
+      });
+    wildcard("start");
+    wildcard("skip");
+    expect(lines()).toEqual([]);
+    wildcard("ok");
+    expect(lines()).toEqual(["✓ Apps now share one address, *.apps.example.com"]);
   });
 
   it("puts problems on stderr: a headline, its detail, then what to do", () => {

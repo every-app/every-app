@@ -624,10 +624,19 @@ describe("the live wait", () => {
       },
     });
 
-    await expect(wait(id, { fetch: live.fetch })).resolves.toMatchObject({ outcome: "live" });
+    // It took a second request: the wait showed.
+    await expect(wait(id, { fetch: live.fetch })).resolves.toEqual({ outcome: "live", waited: true });
 
     expect(live.requests).toEqual([`https://todo.${BASE}/`, `https://todo.${BASE}/`]);
     expect(app("todo")).toMatchObject({ status: "active" });
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: "progress",
+        step: "app.live",
+        message: "Waiting for todo to go live",
+        data: { hostname: `todo.${BASE}`, waitedMs: expect.any(Number), answered: true },
+      }),
+    ]);
   });
 
   it("sends the first request at once, with no pause for DNS", async () => {
@@ -645,58 +654,10 @@ describe("the live wait", () => {
           order.push("sleep");
         },
       }),
-    ).resolves.toMatchObject({ outcome: "live" });
+    ).resolves.toEqual({ outcome: "live", waited: undefined });
     expect(order).toEqual(["request"]);
-  });
-
-  it("warns, once live, when this computer still remembers the hostname as missing", async () => {
-    const id = await uploaded();
-    const asked: string[] = [];
-
-    await expect(
-      wait(id, {
-        fetch: gateway().fetch,
-        localDns: {
-          lookup: async (hostname) => {
-            asked.push(hostname);
-            throw Object.assign(new Error(`getaddrinfo ENOTFOUND ${hostname}`), { code: "ENOTFOUND" });
-          },
-          negativeCacheTtlSeconds: async () => 1800,
-        },
-      }),
-    ).resolves.toMatchObject({ outcome: "live" });
-    expect(asked).toEqual([`todo.${BASE}`]);
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        type: "warning",
-        code: "LOCAL_DNS_STALE",
-        step: "app.live",
-        message: expect.stringMatching(
-          /^todo is live at https:\/\/todo\.apps\.example\.com, but this computer's DNS resolver.*within 30 minutes; a browser with its own DNS, such as Chrome, works now\./,
-        ),
-      }),
-    );
-  });
-
-  it("asks this computer nothing for an app that was live already", async () => {
-    const id = await uploaded();
-    sqlite.sqlite.exec("UPDATE apps SET status = 'active'");
-    const asked: string[] = [];
-
-    await expect(
-      wait(id, {
-        fetch: gateway().fetch,
-        localDns: {
-          lookup: async (hostname) => {
-            asked.push(hostname);
-            throw Object.assign(new Error("ENOTFOUND"), { code: "ENOTFOUND" });
-          },
-          negativeCacheTtlSeconds: async () => null,
-        },
-      }),
-    ).resolves.toMatchObject({ outcome: "live" });
-    expect(asked).toEqual([]);
-    expect(events.filter((event) => event["type"] === "warning")).toEqual([]);
+    // Nothing to wait for, so nothing said.
+    expect(events).toEqual([]);
   });
 
   it("never takes an answer for activation: only D1 says live", async () => {
@@ -713,7 +674,13 @@ describe("the live wait", () => {
           now += ms;
         },
       }),
-    ).rejects.toMatchObject({ code: "APP_NOT_LIVE", retryable: true });
+    ).rejects.toMatchObject({
+      code: "APP_NOT_LIVE",
+      retryable: true,
+      message: "todo isn't live after 12s: the Gateway can't reach its Worker yet\ntodo stays uploaded and bound.",
+      rerun: expect.stringMatching(/ status$/),
+      rerunNote: "then deploy again",
+    });
     expect(app("todo")).toMatchObject({ status: "binding" });
   });
 
@@ -737,7 +704,7 @@ describe("the live wait", () => {
           if (sleeps === 2) sqlite.sqlite.exec("UPDATE apps SET status = 'active' WHERE status = 'binding'");
         },
       }),
-    ).resolves.toMatchObject({ outcome: "live", waited: "live" });
+    ).resolves.toEqual({ outcome: "live", waited: true });
 
     expect(behindAccess.requests).toHaveLength(1);
     expect(sleeps).toBe(2);
@@ -784,10 +751,12 @@ describe("the live wait", () => {
     );
   });
 
-  it("gives up on a certificate that doesn't come, with a warning, not an error", async () => {
+  it("fails when nothing ever answers at the hostname, saying why", async () => {
     const id = await uploaded();
     let now = 0;
+    let requests = 0;
     const noTls = (async () => {
+      requests += 1;
       throw new TypeError("fetch failed", { cause: new Error("handshake failure") });
     }) as typeof fetch;
 
@@ -800,13 +769,26 @@ describe("the live wait", () => {
           now += ms;
         },
       }),
-    ).resolves.toMatchObject({ outcome: "first_visit" });
+    ).rejects.toMatchObject({
+      code: "APP_NOT_LIVE",
+      retryable: true,
+      message: `todo isn't live after 1m 00s: https://todo.${BASE}/ doesn't answer (handshake failure)\ntodo stays uploaded and bound.`,
+      rerun: expect.stringMatching(/ status$/),
+      rerunNote: "then deploy again",
+    });
+    // It kept asking to the end, and said it was waiting, never for a certificate.
+    expect(requests).toBeGreaterThan(1);
+    expect(app("todo")).toMatchObject({ status: "binding" });
+    expect(events.filter((event) => event["type"] === "warning")).toEqual([]);
     expect(events).toContainEqual(
-      expect.objectContaining({ type: "warning", code: "CERT_PENDING" }),
+      expect.objectContaining({
+        type: "progress",
+        step: "app.live",
+        message: "Waiting for todo to go live",
+        data: expect.objectContaining({ answered: false }),
+      }),
     );
-    expect(events).toContainEqual(
-      expect.objectContaining({ type: "progress", step: "app.live" }),
-    );
+    expect(JSON.stringify(events)).not.toMatch(/certificate/i);
   });
 
   it("needs no request for an app that is live already", async () => {
@@ -814,8 +796,9 @@ describe("the live wait", () => {
     sqlite.sqlite.exec("UPDATE apps SET status = 'active'");
     const live = gateway();
 
-    await expect(wait(id, { fetch: live.fetch })).resolves.toMatchObject({ outcome: "live" });
+    await expect(wait(id, { fetch: live.fetch })).resolves.toEqual({ outcome: "live", waited: undefined });
     expect(live.requests).toEqual([]);
+    expect(events).toEqual([]);
   });
 });
 

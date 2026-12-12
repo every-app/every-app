@@ -73,7 +73,7 @@ export const yesFlag = {
 export const forceDnsFlag = {
   kind: "boolean",
   brief:
-    "Publish new hostnames even where a DNS record answers them (one at a hostname is replaced)",
+    "Take the Gateway's hostname, and proxied names below it, even where a DNS record answers them (the one at the hostname is replaced)",
   optional: true,
 } as const;
 
@@ -112,7 +112,7 @@ export const appTakeoverFlags = {
   "force-dns": {
     ...forceDnsFlag,
     brief:
-      "Publish the app's new hostname even where a DNS record answers it (one at the hostname is replaced)",
+      "Only when installing a new Gateway, take its hostname and proxied names below it even where a DNS record answers them",
   },
   "enable-email-routing": {
     kind: "boolean",

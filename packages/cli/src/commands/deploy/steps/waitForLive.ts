@@ -6,33 +6,24 @@
  * D1 after each one. The request is the trigger, D1 is the truth: no HTTP
  * status says an app is live by itself.
  *
- * Until the hostname has its certificate (a new one usually within five
- * minutes) and the gateway version with the binding serves (seconds),
- * nothing answers or the gateway answers 503; the wait goes on.
+ * The hostname needs nothing of its own: the Gateway's wildcard record and
+ * certificate answer it at once. Until the gateway version with the binding
+ * serves (seconds), the gateway answers 503; the wait goes on.
  *
  * Behind Cloudflare Access the request never reaches the gateway: Access
  * answers first, with a redirect to its login. The gateway's per-minute
  * sweep makes the app live instead (it probes every `binding` app over
  * its service binding), so from that answer on this step sends nothing
- * more and only
- * reads D1, which it can read through the Cloudflare API whatever stands
- * in front of the gateway. Running out of time with no certificate yet
- * ends the wait with a warning: it goes live on its first visit, once it
- * has one. Running out of time while the gateway answers is an error: it
- * can't reach the app. Running out of time behind Access is the same
- * stall, as a warning (ACCESS_IN_FRONT) naming `status` and the visit
- * that finishes it, since this run can't tell the two apart.
- *
- * The request resolves the hostname at its zone's nameservers, which serve
- * a new record at once, so it goes out with no pause first. An app that
- * goes live while this computer's resolver still has no address for its
- * hostname gets a LOCAL_DNS_STALE warning: it is live, but this computer's
- * browser may not reach it yet.
+ * more and only reads D1, which it can read through the Cloudflare API
+ * whatever stands in front of the gateway. Running out of time is an
+ * error: the gateway can't reach the app, or nothing answers at its
+ * hostname. Running out of time behind Access is the same stall, as a
+ * warning (ACCESS_IN_FRONT) naming `status` and the visit that finishes
+ * it, since this run can't tell the two apart.
  */
 import { DELETED_APP_STATUS } from "@every-app/perimeter/registry";
 import type { D1Database } from "@/lib/cf/d1";
 import { probeHttps } from "@/lib/domains/https";
-import { osLocalDns, warnIfLocalDnsStale, type LocalDns } from "@/lib/domains/localDns";
 import { EveryAppError } from "@/lib/errors";
 import { readAppById } from "@/lib/gateway/registry";
 import { CLI } from "@/lib/output/command";
@@ -47,11 +38,6 @@ const PROGRESS_EVERY_MS = 15_000;
 /** How the wait reaches the app, sleeps, and how long it waits (tests). */
 export interface LiveWaitSeams {
   fetch?: typeof fetch;
-  /**
-   * This computer's resolver, asked once the app is live. None with a fake
-   * fetch: the computer knows nothing of a fake network's names.
-   */
-  localDns?: LocalDns;
   sleep?: (ms: number) => Promise<void>;
   maxWaitMs?: number;
   intervalMs?: number;
@@ -69,13 +55,9 @@ const LEFT: Readonly<Record<LiveWaitVerb, string>> = {
 
 /**
  * `live`: the registry says active. `first_visit`: it will be once a person
- * opens it (no certificate yet, or stalled behind Access). `disabled`: an
- * admin switched it off.
+ * opens it (stalled behind Access). `disabled`: an admin switched it off.
  */
 type LiveOutcome = "live" | "first_visit" | "disabled";
-
-/** What a person waited for, when the wait showed: its certificate, or the app itself. */
-type Waited = "certificate" | "live";
 
 export async function waitForLive({
   db,
@@ -85,7 +67,6 @@ export async function waitForLive({
   out,
   verb,
   fetch: fetchImpl,
-  localDns = fetchImpl ? undefined : osLocalDns,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   maxWaitMs = DEFAULT_MAX_WAIT_MS,
   intervalMs = DEFAULT_INTERVAL_MS,
@@ -97,27 +78,16 @@ export async function waitForLive({
   hostname: string;
   out: EventSink;
   verb: LiveWaitVerb;
-} & LiveWaitSeams): Promise<{ outcome: LiveOutcome; waited?: Waited }> {
+} & LiveWaitSeams): Promise<{ outcome: LiveOutcome; /** The wait showed: it took a while. */ waited?: true }> {
   const url = `https://${hostname}/`;
   const started = now();
-  let answered = false;
+  /** Why the last request got no answer; null once one did. */
+  let unanswered: string | null = "no request was sent";
   /** Access answered the request: nothing of this run's reaches the gateway; the sweep makes it live. */
   let accessInFront = false;
   let lastProgress: number | null = null;
-  let waitedFor: Waited | undefined;
-  const live = async () => {
-    // Only a request this run made says the hostname resolves at its zone.
-    if (answered && localDns) {
-      await warnIfLocalDnsStale({
-        host: hostname,
-        lead: `${appId} is live at https://${hostname}`,
-        out,
-        step: STEP,
-        localDns,
-      });
-    }
-    return { outcome: "live" as const, waited: waitedFor };
-  };
+  let waited: true | undefined;
+  const live = () => ({ outcome: "live" as const, waited });
 
   for (;;) {
     const status = await appStatus(db, appRowId, appId);
@@ -134,8 +104,8 @@ export async function waitForLive({
 
     if (!accessInFront) {
       const answer = await probeHttps(url, fetchImpl);
+      unanswered = answer.answered ? null : answer.reason;
       if (answer.answered) {
-        answered = true;
         if (answer.access) {
           // Say so at once, then only read D1: the gateway's sweep does
           // what this request would have.
@@ -148,48 +118,35 @@ export async function waitForLive({
       }
     }
 
-    const waited = now() - started;
-    if (waited >= maxWaitMs) {
-      if (!answered) {
-        out.emit({
-          type: "warning",
-          code: "CERT_PENDING",
-          step: STEP,
-          message: `No certificate for ${hostname} after ${elapsed(waited)}\nIt usually comes within 5 minutes; ${appId} goes live on its first visit once it has one.`,
-          data: {
-            hostname,
-            fix: "if it never comes, check the zone's CAA records allow Cloudflare's certificate authorities",
-          },
-        });
-        return { outcome: "first_visit" };
-      }
+    const waitedMs = now() - started;
+    if (waitedMs >= maxWaitMs) {
       if (accessInFront) {
         out.emit({
           type: "warning",
           code: "ACCESS_IN_FRONT",
           step: STEP,
-          message: `Cloudflare Access answers before the Gateway, and the Gateway hasn't made ${appId} live after ${elapsed(waited)}\nThe deploy stalled: the Gateway should have reached ${appId}'s Worker within a minute of the upload. ${appId} stays ${LEFT[verb]}; opening https://${hostname} signed in through Access finishes it when the Gateway can reach it.`,
+          message: `Cloudflare Access answers before the Gateway, and the Gateway hasn't made ${appId} live after ${elapsed(waitedMs)}\nThe deploy stalled: the Gateway should have reached ${appId}'s Worker within a minute of the upload. ${appId} stays ${LEFT[verb]}; opening https://${hostname} signed in through Access finishes it when the Gateway can reach it.`,
           data: { hostname, rerun: `${CLI} status`, rerunNote: `then ${verb} again` },
         });
         return { outcome: "first_visit" };
       }
       throw new EveryAppError(
         "APP_NOT_LIVE",
-        `${appId} isn't live after ${elapsed(waited)}: the Gateway can't reach its Worker yet\n${appId} stays ${LEFT[verb]}.`,
+        unanswered
+          ? `${appId} isn't live after ${elapsed(waitedMs)}: ${url} doesn't answer (${unanswered})\n${appId} stays ${LEFT[verb]}.`
+          : `${appId} isn't live after ${elapsed(waitedMs)}: the Gateway can't reach its Worker yet\n${appId} stays ${LEFT[verb]}.`,
         { retryable: true, rerun: `${CLI} status`, rerunNote: `then ${verb} again` },
       );
     }
     if (lastProgress === null || now() - lastProgress >= PROGRESS_EVERY_MS) {
-      waitedFor = answered ? "live" : "certificate";
+      waited = true;
       out.emit({
         type: "progress",
         step: STEP,
         message: accessInFront
           ? `Waiting for the Gateway to make ${appId} live`
-          : answered
-            ? `Waiting for ${appId} to go live`
-            : `Waiting for the certificate for ${hostname} (usually under 5m)`,
-        data: { hostname, waitedMs: waited, answered, ...(accessInFront ? { access: true } : {}) },
+          : `Waiting for ${appId} to go live`,
+        data: { hostname, waitedMs, answered: unanswered === null, ...(accessInFront ? { access: true } : {}) },
       });
       lastProgress = now();
     }

@@ -93,7 +93,7 @@ export const setupCommand = buildCommand({
       "     the login's accounts; with none, picks the account to install it in",
       "  2. Picks where the Gateway lives (--domain, or asked): any hostname under one of the",
       "     account's domains, apps.example.com; apps get one each below it, todo.apps.example.com",
-      "  3. Installs the Gateway, or repairs it, and waits for its certificate",
+      "  3. Installs the Gateway, or repairs it, and waits until its address answers",
       "  4. Opens a one-time link to create the owner account and waits up to 15 minutes for it;",
       "     in CI there is no link, and the run ends with a warning to run setup at a terminal",
       "  5. Puts Cloudflare Access in front of the Gateway (asked at a terminal, Yes by default;",

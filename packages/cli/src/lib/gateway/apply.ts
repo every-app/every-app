@@ -25,16 +25,16 @@
  *      that is serving untouched;
  *   5. read which app Workers the registry says to bind, and their hosts;
  *   6. patch a private copy of the release's Build Output with them and
- *      this install's ids and domains (each app host a Workers Custom
- *      Domain), validated with cf's schema;
- *   7. check every hostname it adds (lib/domains/preflight.ts: DNS
- *      records that answer it, the zone's limit), before the database
- *      changes when it can, and always before the upload;
+ *      this install's ids, its own host (a Workers Custom Domain) and the
+ *      apps' wildcard route, validated with cf's schema;
+ *   7. before the database changes, check the Gateway host and ensure
+ *      the apps' wildcard record. Only an explicit update can change an
+ *      existing Gateway from individual addresses to the wildcard;
  *   8. save the release in the account's R2 (./releaseStore.ts), unless it
  *      came from there: before the upload, so the release the install row
  *      names is there however the upload ends. A save that fails is a
  *      warning, and the deploy goes on;
- *   9. `cf deploy --prebuilt`, once: with the secrets file on a first
+ *   9. `cf deploy --prebuilt` (twice for the one-time switch): with the secrets file on a first
  *      upload (no Worker yet, or none the row recorded), and the install
  *      row recorded as soon as the upload is known
  *      (on the way out of a Ctrl+C too), with the public half of any
@@ -44,21 +44,32 @@
  *      by its own deploy's rebind, which waits for this lease;
  *  10. remove the saved releases beyond the live one and the last two.
  *
- * Nothing is asked of the gateway over HTTPS: what cf deployed and the
- * install row are the record. The caller waits for the new hostnames'
- * certificates once the lease is free (`newHosts`).
+ * During the switch only, stage the route alongside the existing domains,
+ * verify the staged Worker version over HTTPS, then remove the individual
+ * domains. A new install waits for certificates once the lease is free.
  */
+import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { DEFAULT_GATEWAY_NAMES, type GatewayNames } from "@every-app/perimeter/manifest";
+import { withMigrationProbe } from "@/lib/access/migrationProbe";
 import type { D1Database } from "@/lib/cf/d1";
 import { assertReplaceable, cfDeploy } from "@/lib/cf/deploy";
+import { CfError } from "@/lib/cf/errors";
 import { privateTempDir } from "@/lib/cf/privateDir";
 import type { CfRunner } from "@/lib/cf/runner";
 import { getWorkerDeployment, workerCustomDomains } from "@/lib/cf/workers";
+import { verifyAppRoute } from "@/lib/domains/certWait";
 import { publishedAppHosts } from "@/lib/domains/hostnames";
+import { dnsRecordsAt } from "@/lib/domains/records";
 import { preflightDomains } from "@/lib/domains/preflight";
+import {
+  appWildcardName,
+  ensureAppWildcard,
+  isAppWildcardRecord,
+  wildcardBlockedError,
+} from "@/lib/domains/wildcard";
 import { afterMigration, EveryAppError, type Rollback } from "@/lib/errors";
 import type { Confirm } from "@/lib/output/prompt";
 import {
@@ -75,9 +86,9 @@ import {
   workerExistence,
   type DesiredState,
 } from "./desiredState";
-import { readInstall, writeInstall, type InstallRecord } from "./install";
+import { appAddressUpdateRequired, needsAppAddressUpdate, readInstall, writeInstall, type InstallRecord } from "./install";
 import { acquireGatewayLease, LeasePurpose, type Lease } from "./lease";
-import { gatewayDomains, patchGatewayBuildOutput } from "./patchBuildOutput";
+import { patchGatewayBuildOutput } from "./patchBuildOutput";
 import {
   compareReleaseOrder,
   describeOrigin,
@@ -86,13 +97,13 @@ import {
   type GatewayRelease,
 } from "./release";
 import { pruneSavedReleases, saveRelease } from "./releaseStore";
-import type { GatewayResources } from "./resources";
+import { removeLeftoverActivationQueue, type GatewayResources } from "./resources";
 import { newGatewaySecrets, type DeploymentMode } from "./secretsFile";
 
 type ApplyReason = "deploy" | "upgrade" | "reconcile";
 
-/** The hostnames the install row says the gateway is published under. */
-type Publication = Pick<InstallRecord, "liveDomains">;
+/** How the install row says the gateway is published: its Custom Domains, and whether the apps share the wildcard. */
+type Publication = Pick<InstallRecord, "liveDomains" | "appWildcard" | "wildcardMigration">;
 
 /** What the install row recorded before this run: its publication, and whether an upload ever was. */
 type Recorded = Publication & Pick<InstallRecord, "liveVersionId">;
@@ -144,6 +155,7 @@ export interface ApplyGatewayOptions {
   deploymentMode?: DeploymentMode;
   /** The gateway lease the caller holds (a reconcile picks its release under it). */
   heldLease?: Lease;
+  migrationProbe?: Parameters<typeof verifyAppRoute>[4];
   sleep?: (ms: number) => Promise<void>;
   /** How long to wait for another deploy's lease. */
   leaseWaitMs?: number;
@@ -153,10 +165,12 @@ export interface ApplyGatewayResult {
   versionId: string | null;
   firstDeploy: boolean;
   appWorkers: string[];
-  /** Every hostname the gateway is published under now. */
+  /** The Gateway Worker's Custom Domains now: its own host, and no app's once they share the wildcard. */
   domains: string[];
   /** Hostnames this run published for the first time: they wait for certificates. */
   newHosts: string[];
+  /** This run gave the apps their wildcard address: a new Gateway waits until it answers. */
+  newWildcard: boolean;
 }
 
 /** The Worker this deploy uploads: the Gateway's own (the default's unless named). */
@@ -309,51 +323,85 @@ export function checkCheckout(release: CandidateRelease, allowUnmerged = false):
 }
 
 /**
- * The hostnames a deploy checks before publishing them: each one once per
- * run, and never one the install already serves.
+ * Check the Gateway's own host before it is first published (DNS records
+ * that answer it, who may hold it), unless the install already serves it
+ * or the caller checked.
  */
-class DomainChecks {
-  private readonly checked: Set<string>;
-  private readonly warned = new Set<string>();
+async function checkGatewayHost(options: ApplyGatewayOptions, liveDomains: readonly string[]): Promise<void> {
+  const { gatewayHost } = options;
+  if (liveDomains.includes(gatewayHost) || options.checkedDomains?.includes(gatewayHost)) return;
+  await preflightDomains({
+    cf: options.cf,
+    names: options.names ?? DEFAULT_GATEWAY_NAMES,
+    out: options.out,
+    step: "gateway.domains",
+    zone: options.zone,
+    domains: [gatewayHost],
+    forceDns: options.forceDns,
+    cfAsks: options.interactive && options.out.verbose,
+  });
+}
 
-  constructor(
-    private readonly options: ApplyGatewayOptions,
-    readonly liveDomains: readonly string[],
-  ) {
-    this.checked = new Set(options.checkedDomains);
-  }
-
-  /** The domains the gateway publishes for these app hosts. */
-  domainsFor(appHosts: readonly string[]): string[] {
-    const { appBaseDomain, gatewayHost, out } = this.options;
-    const published = publishedAppHosts(appHosts, appBaseDomain);
-    const stray = appHosts.filter((host) => !published.includes(host));
-    const unwarned = stray.filter((host) => !this.warned.has(host));
-    if (unwarned.length > 0) {
-      out.emit({
-        type: "warning",
-        code: "APP_HOST_OUTSIDE_BASE",
-        message: `Skipping ${unwarned.join(", ")}: ${unwarned.length === 1 ? "it isn't" : "they aren't"} under ${appBaseDomain}\nApps live one level below the Gateway's domain (<name>.${appBaseDomain}).`,
-        data: { hosts: unwarned },
+/** A missing record can be restored, but an update never proceeds on a conflict. */
+async function ensureAddressing(
+  options: ApplyGatewayOptions,
+  install: InstallRecord | null,
+  probeHost?: string,
+): Promise<void> {
+  const { cf, out, zone, appBaseDomain: base, forceDns } = options;
+  const step = "gateway.domains";
+  let result: Awaited<ReturnType<typeof ensureAppWildcard>>;
+  try {
+    if (probeHost && (await dnsRecordsAt(cf, zone.id, probeHost)).length > 0) {
+      throw new EveryAppError("DNS_NAME_TAKEN", `${probeHost} has its own DNS record`, {
+        fix: "move that record before testing the shared address", rerun: thisCommand(),
       });
-      for (const host of unwarned) this.warned.add(host);
     }
-    return gatewayDomains({ gatewayHost, appHosts: published });
-  }
-
-  async check(domains: readonly string[]): Promise<void> {
-    await preflightDomains({
-      cf: this.options.cf,
-      names: this.options.names ?? DEFAULT_GATEWAY_NAMES,
-      out: this.options.out,
-      step: "gateway.domains",
-      zone: this.options.zone,
-      domains,
-      liveDomains: [...this.liveDomains, ...this.checked],
-      forceDns: this.options.forceDns,
-      cfAsks: this.options.interactive && this.options.out.verbose,
+    result = await ensureAppWildcard({
+      cf, zone, base, forceDns, out, step,
+      ownHosts: install?.liveDomains,
+      checkConflicts: probeHost !== undefined,
     });
-    for (const host of domains) this.checked.add(host);
+  } catch (error) {
+    // A rebind on an already migrated Gateway needs no DNS permissions.
+    if (
+      install?.appWildcard && options.reason === "reconcile" &&
+      error instanceof EveryAppError && error.code === "DNS_UNREADABLE" && !error.data?.["missing"]
+    ) return;
+    if (error instanceof CfError && error.kind === "auth") {
+      throw new EveryAppError("DNS_UNREADABLE", `Can't check the shared address in ${zone.name}`, {
+        fix: "give the API token Zone → DNS → Edit", rerun: thisCommand(), authorize: false,
+      });
+    }
+    if (error instanceof CfError) {
+      throw new EveryAppError("APP_DNS_FAILED", `Cloudflare could not set up ${appWildcardName(base)}\n${error.message}`, {
+        fix: `check DNS in ${zone.name} and resolve the Cloudflare error above`, rerun: thisCommand(),
+      });
+    }
+    throw error;
+  }
+  if (result.blocked) throw wildcardBlockedError(result.blocked);
+  if (install?.appWildcard && result.created) {
+    out.emit({
+      type: "warning",
+      code: "WILDCARD_RESTORED",
+      step,
+      message: `Put back the apps' DNS record, ${appWildcardName(base)}`,
+    });
+  }
+}
+
+function warnOutsideBase(options: ApplyGatewayOptions, appHosts: readonly string[]): void {
+  const { appBaseDomain, out } = options;
+  const published = publishedAppHosts(appHosts, appBaseDomain);
+  const stray = appHosts.filter((host) => !published.includes(host));
+  if (stray.length > 0) {
+    out.emit({
+      type: "warning",
+      code: "APP_HOST_OUTSIDE_BASE",
+      message: `Skipping ${stray.join(", ")}: ${stray.length === 1 ? "it isn't" : "they aren't"} under ${appBaseDomain}\nApps live one level below the Gateway's domain (<name>.${appBaseDomain}).`,
+      data: { hosts: stray },
+    });
   }
 }
 
@@ -371,6 +419,8 @@ export async function applyGateway(
     // Only now is the install record the last deploy's for sure: another
     // upgrade may have finished while this one waited for the lease.
     const install = await readInstall(db);
+    const moving = install && needsAppAddressUpdate(install);
+    if (moving && reason !== "upgrade") throw appAddressUpdateRequired(install);
     if (install?.liveVersionId) {
       checkDowngrade(options.out, reason, candidate(release), install, options.allowDowngrade);
       if (options.checkoutGuard) checkCheckout(options.checkoutGuard.source, options.checkoutGuard.allowUnmerged);
@@ -398,26 +448,74 @@ export async function applyGateway(
         installRecord(options, {
           liveVersionId: null,
           liveDomains: [],
+          appWildcard: false,
           liveAppWorkers: [],
           jwtPublicKey: null,
           deploymentMode: null,
         }),
       );
     }
-    const domainChecks = new DomainChecks(options, install?.liveDomains ?? []);
+    const recorded: Recorded = {
+      liveDomains: install?.liveDomains ?? [],
+      appWildcard: install?.appWildcard ?? false,
+      liveVersionId: install?.liveVersionId ?? null,
+    };
+    // Before the database changes: what could refuse this Gateway its addresses.
+    await checkGatewayHost(options, recorded.liveDomains);
+    let probeHost: string | undefined;
+    if (moving) {
+      // Scope the Access destination and the final upload to this migration.
+      const id = install.wildcardMigration ?? randomBytes(16).toString("hex");
+      probeHost = `everyapp-check--${id}.${options.appBaseDomain}`;
+      recorded.wildcardMigration = id;
+      // A stale install row must never make us recreate a domain someone
+      // moved, or omit one cf would silently drop during staging.
+      const attached = await workerCustomDomains(cf, gatewayWorker(options));
+      const changed = attached.sort().join("\n") !== [...recorded.liveDomains].sort().join("\n");
+      if (changed) {
+        // cf replaces all domains in one operation. If that succeeded but
+        // its D1 write was lost, verify the exact final upload before
+        // repairing the row. Never recreate old domains or adopt other drift.
+        const current = await getWorkerDeployment(cf, gatewayWorker(options));
+        if (!install.wildcardMigration || attached.length !== 1 || attached[0] !== options.gatewayHost ||
+          !recorded.liveDomains.includes(options.gatewayHost) || !current?.versionId ||
+          !current.message?.endsWith(cutoverMarker(id)) ||
+          !(await dnsRecordsAt(cf, options.zone.id, appWildcardName(options.appBaseDomain))).some(isAppWildcardRecord)) {
+          throw new EveryAppError(
+            "APP_DOMAINS_CHANGED",
+            `The addresses on ${gatewayWorker(options)} differ from this Gateway's last deployment`,
+            {
+              fix: `check its Custom Domains in Cloudflare and restore the recorded list (${recorded.liveDomains.join(", ")})`,
+              rerun: thisCommand(),
+              data: { attached, recorded: recorded.liveDomains },
+            },
+          );
+        }
+        await ensureAddressing(options, install, probeHost);
+        await lease.check();
+        await checkSharedRoute(options, probeHost, current.versionId);
+        await lease.check();
+        recorded.liveDomains = attached;
+        recorded.appWildcard = true;
+        recorded.liveVersionId = current.versionId;
+        delete recorded.wildcardMigration;
+        await writeInstall(db, { ...install, ...recorded });
+        probeHost = undefined;
+      }
+    }
+    if (!moving || probeHost) await ensureAddressing(options, install, probeHost);
     const workerExists = workerExistence(cf);
     // A reconcile with the release that is live only rebinds; any other
     // deploy brings the database up to this release first.
     const sameRelease = install !== null && isLiveRelease(release, install);
     if (reason !== "reconcile" || !sameRelease) {
       // Before migrating: the registry's newest columns may not exist yet,
-      // so no app is bound in this check, and only the hosts a migrated
-      // registry already lists are checked.
-      await withPatchedRelease(options, { appWorkers: [], appHosts: [] }, async () => undefined);
-      const registered = await readDesiredState(db, workerExists, options.names ?? DEFAULT_GATEWAY_NAMES).catch(
-        () => null,
+      // so no app is bound in this check.
+      await withPatchedRelease(
+        options,
+        { appWorkers: [], domains: [options.gatewayHost] },
+        async () => undefined,
       );
-      await domainChecks.check(domainChecks.domainsFor(registered?.appHosts ?? []));
       if (ownUpload) {
         options.out.emit({
           type: "step",
@@ -431,7 +529,7 @@ export async function applyGateway(
           cf,
           workerName: gatewayWorker(options),
           shownAs: "the Gateway",
-          recordedVersionIds: [install?.liveVersionId],
+          recordedVersionIds: [recorded.liveVersionId],
           interactive: options.interactive,
           confirm: options.confirm,
           // Who changed it says when it is an upgrade that stopped before
@@ -441,17 +539,43 @@ export async function applyGateway(
         });
       }
       await lease.check();
+      // Leave even old queue consumers alone until DNS preflight succeeds.
+      if (reason !== "reconcile") {
+        const leftover = await removeLeftoverActivationQueue(cf, options.names);
+        if (leftover) {
+          options.out.emit({ type: "progress", step: "gateway.leftover", message: `Removed the old activation queue ${leftover}` });
+        }
+      }
       rollback = await migrate(options);
       await options.afterMigrations?.(db);
     }
     // A mode the install row records is the gateway's for good: a Worker
     // that comes back (deleted by hand) gets the one it was installed with.
     const deploymentMode = install?.deploymentMode ?? options.deploymentMode;
-    return await deploy({ ...options, deploymentMode }, domainChecks, workerExists, {
-      liveDomains: install?.liveDomains ?? [],
-      liveVersionId: install?.liveVersionId ?? null,
-    }, lease);
+    return await deploy({ ...options, deploymentMode }, probeHost, workerExists, recorded, lease);
   } catch (error) {
+    if (error instanceof CfError && error.kind === "auth" && reason === "upgrade") {
+      const permission = new EveryAppError(
+        "GATEWAY_UPDATE_PERMISSION",
+        `Cloudflare refused the Gateway update at ${options.gatewayHost}\n${error.message}`,
+        {
+          fix: `check the token's Workers Scripts Edit, D1 Edit and Workers Routes Edit for ${options.zone.name}`,
+          rerun: thisCommand(),
+        },
+      );
+      throw afterMigration(permission, rollback);
+    }
+    if (reason === "upgrade" && error instanceof CfError && /trigger configuration|custom domain|worker route/i.test(error.message)) {
+      const publication = new EveryAppError(
+        "GATEWAY_ROUTE_FAILED",
+        `Cloudflare could not finish publishing the Gateway addresses\n${error.message}`,
+        {
+          fix: `check Custom Domains and the route ${appWildcardName(options.appBaseDomain)}/* on ${gatewayWorker(options)} for the conflict above. Keep the existing app addresses attached`,
+          rerun: thisCommand(),
+        },
+      );
+      throw afterMigration(publication, rollback);
+    }
     throw afterMigration(error, rollback);
   } finally {
     await ownLease?.release();
@@ -497,14 +621,13 @@ async function migrate({
 }
 
 /**
- * One upload, binding what the registry says now. No second one follows
- * when the registry changes meanwhile: whatever changes it (an app's deploy
+ * Bind what the registry says now. Whatever changes it (an app's deploy
  * or delete) rebinds the gateway itself, under this same lease, once this
  * deploy frees it.
  */
 async function deploy(
   options: ApplyGatewayOptions,
-  domainChecks: DomainChecks,
+  probeHost: string | undefined,
   workerExists: (workerName: string) => Promise<boolean>,
   /** What the install row records before this run. */
   recorded: Recorded,
@@ -542,8 +665,8 @@ async function deploy(
       },
     });
   }
-  const domains = domainChecks.domainsFor(desired.appHosts);
-  await domainChecks.check(domains);
+  warnOutsideBase(options, desired.appHosts);
+  const domains = [gatewayHost];
   await lease.check();
   out.emit({
     type: "step",
@@ -569,13 +692,44 @@ async function deploy(
         deploymentMode,
       })
     : null;
-  const deployed = await upload(options, desired, domains, {
-    before: recorded,
+  const credentials = {
     secrets: { ...keys?.secrets, ...options.stagedSecrets },
     jwtPublicKey: keys?.jwtPublicKey ?? null,
     deploymentMode: keys ? deploymentMode : null,
+  };
+  let before = recorded;
+  if (probeHost) {
+    // Both uploads include the wildcard. The first retains exactly the
+    // domains already attached and records the new version, but leaves the
+    // migration pending. Even a partial second upload is safe to retry.
+    await lease.check();
+    const staged = await upload(options, desired, recorded, { before, ...credentials });
+    if (!staged.versionId) {
+      throw new EveryAppError(
+        "APP_ROUTE_UNVERIFIED",
+        "Cloudflare did not report the Gateway version to check",
+        { rerun: thisCommand() },
+      );
+    }
+    await lease.check();
+    await checkSharedRoute(options, probeHost, staged.versionId);
+    before = { ...recorded, liveVersionId: staged.versionId };
+    await lease.check();
+  }
+  const deployed = await upload(options, desired, { liveDomains: domains, appWildcard: true }, {
+    before, ...credentials,
   });
-  const newHosts = domains.filter((host) => !domainChecks.liveDomains.includes(host));
+  if (probeHost) {
+    const wildcard = appWildcardName(options.appBaseDomain);
+    out.emit({
+      type: "step",
+      step: "gateway.wildcard",
+      status: "ok",
+      message: `Apps now share one address, ${wildcard}\nExisting URLs still work. New apps no longer need their own DNS record or certificate.`,
+      data: { wildcard, removed: recorded.liveDomains.filter((host) => host !== gatewayHost).length },
+    });
+  }
+  const newHosts = domains.filter((host) => !recorded.liveDomains.includes(host));
   out.emit({
     type: "step",
     step: "gateway.deploy",
@@ -592,13 +746,23 @@ async function deploy(
     appWorkers: desired.appWorkers,
     domains,
     newHosts,
+    newWildcard: !recorded.appWildcard,
   };
+}
+
+/** The final upload alone carries the move ID stored by the staged upload. */
+const cutoverMarker = (id: string) => ` switch:${id}`;
+
+function checkSharedRoute(options: ApplyGatewayOptions, host: string, version: string) {
+  const { cf, names = DEFAULT_GATEWAY_NAMES, appBaseDomain, out } = options;
+  return withMigrationProbe(cf, names, appBaseDomain, host, (accessPending) =>
+    verifyAppRoute(appBaseDomain, host, version, out, { ...options.migrationProbe, accessPending }));
 }
 
 function upload(
   options: ApplyGatewayOptions,
   desired: DesiredState,
-  domains: string[],
+  publication: Publication,
   {
     before,
     secrets,
@@ -617,13 +781,18 @@ function upload(
     deploymentMode: DeploymentMode | null;
   },
 ): Promise<{ versionId: string | null; output: string }> {
-  return withPatchedRelease(options, desired, (workdir) =>
+  const marker = publication.appWildcard && before.wildcardMigration ? cutoverMarker(before.wildcardMigration) : "";
+  const patch = {
+    appWorkers: desired.appWorkers,
+    domains: publication.liveDomains,
+  };
+  return withPatchedRelease(options, patch, (workdir) =>
     cfDeploy({
       cf: options.cf,
       cwd: workdir,
       workerName: gatewayWorker(options),
       accountId: options.accountId,
-      message: `everyapp ${options.cliVersion} gateway ${options.release.manifest.version} (${options.reason})`,
+      message: `everyapp ${options.cliVersion} gateway ${options.release.manifest.version} (${options.reason})${marker}`,
       secrets,
       interactive: options.interactive,
       attach: options.out.verbose,
@@ -637,7 +806,7 @@ function upload(
           options,
           desired,
           versionId,
-          finished ? { liveDomains: domains } : before,
+          finished ? publication : before,
           { jwtPublicKey, deploymentMode },
         ),
     }),
@@ -647,7 +816,8 @@ function upload(
 /** A private copy of the release, patched for this install and these apps. */
 async function withPatchedRelease<T>(
   options: ApplyGatewayOptions,
-  apps: Pick<DesiredState, "appWorkers" | "appHosts">,
+  /** Only staging keeps the existing per-app domains. */
+  apps: Pick<DesiredState, "appWorkers"> & { domains: readonly string[] },
   use: (workdir: string) => Promise<T>,
 ): Promise<T> {
   // cf runs in this copy, so it lives where no one else can plant a
@@ -669,8 +839,8 @@ async function withPatchedRelease<T>(
       gatewayHost: options.gatewayHost,
       appBaseDomain: options.appBaseDomain,
       appWorkers: apps.appWorkers,
-      // Only hosts one label below the base: see DomainChecks.domainsFor.
-      appHosts: publishedAppHosts(apps.appHosts, options.appBaseDomain),
+      wildcardZone: options.zone.name,
+      appHosts: apps.domains.filter((host) => host !== options.gatewayHost),
     });
     return await use(workdir);
   } finally {
@@ -680,12 +850,11 @@ async function withPatchedRelease<T>(
 
 /**
  * Record the version that went live: its release and the apps it binds,
- * and `publication`, the hostnames the gateway is published under. That is
- * this deploy's once cf finished. When cf stopped after the upload (it
- * couldn't publish a hostname: a move from another Worker declined, the
- * zone's limit, an API error; or Ctrl+C), it is what was recorded before:
- * the next deploy then checks this one's new hostnames again (DNS records,
- * who may hold them). The identity key's public half and the deployment
+ * and `publication`, how the gateway is published. That is this deploy's
+ * once cf finished. When cf stopped after the upload (it couldn't publish
+ * the hostname or the route: a move from another Worker declined, an API
+ * error; or Ctrl+C), it is what was recorded before: the next deploy then
+ * checks and publishes again. The identity key's public half and the deployment
  * mode only when this upload set them (a first one); otherwise the row
  * keeps the ones it has.
  */
@@ -701,6 +870,8 @@ function record(
     installRecord(options, {
       liveVersionId: versionId,
       liveDomains: publication.liveDomains,
+      appWildcard: publication.appWildcard,
+      wildcardMigration: publication.wildcardMigration,
       liveAppWorkers: desired.appWorkers,
       ...firstSecrets,
     }),
@@ -714,6 +885,8 @@ function installRecord(
     InstallRecord,
     | "liveVersionId"
     | "liveDomains"
+    | "appWildcard"
+    | "wildcardMigration"
     | "liveAppWorkers"
     | "jwtPublicKey"
     | "deploymentMode"

@@ -26,11 +26,10 @@ import { deleteVectorizeIndex, getVectorizeIndex } from "@/lib/cf/vectorize";
 import type { CfRunner } from "@/lib/cf/runner";
 import { deleteWorker, getWorkerDeployment } from "@/lib/cf/workers";
 import { deleteWorkflowIfExists, listWorkflows } from "@/lib/cf/workflows";
-import { deleteHostCertificates } from "@/lib/domains/certificates";
 import { isOneLabelBelow } from "@/lib/domains/hostnames";
 import { CancelledError } from "@/lib/errors";
 import { connectToGateway, requestedGatewayUrl } from "@/lib/gateway/connect";
-import { readInstall } from "@/lib/gateway/install";
+import { appAddressUpdateRequired, readInstall } from "@/lib/gateway/install";
 import { reconcileGateway } from "@/lib/gateway/reconcile";
 import { publicSurfaceKey } from "@/lib/access/settings";
 import { updateAccessIfOn } from "@/commands/access";
@@ -85,9 +84,8 @@ type RemovedApp = RegisteredAppInfo & { alreadyDeleted: boolean; purged?: PurgeR
 /**
  * `everyapp delete`: tombstone the app in the gateway's D1 registry
  * (its names stay reserved to its organization; everyone's access to it,
- * its tokens, tools and place in AI connections go), drop its binding and
- * its Custom Domain with a reconcile, delete the certificate Cloudflare
- * keeps for that hostname, and with `purge` delete its Worker, D1
+ * its tokens, tools and place in AI connections go), drop its binding
+ * with a reconcile, and with `purge` delete its Worker, D1
  * databases and KV namespaces: only those the registry recorded as created
  * by the app, never whatever has its names; the Workflows that run on
  * its Worker; and its Email Routing routes (a catch-all drops mail
@@ -130,6 +128,7 @@ export async function removeApp({
     createCf,
   });
   const { cf, db: registry } = connection;
+  if (!connection.install.appWildcard) throw appAddressUpdateRequired(connection.install);
   // The live Gateway again, without the app's binding: refused before the
   // registry changes when it can't be had (GATEWAY_RELEASE_UNAVAILABLE).
   const newGateway = gatewayFor(reconcile, connection.install, out, undefined, { cf, names: connection.names });
@@ -186,23 +185,6 @@ export async function removeApp({
       },
       { what: `${appId}'s public routes`, data: { appId } },
     );
-  }
-
-  // Cloudflare keeps a removed Custom Domain's certificate. A hostname
-  // outside the base was never the gateway's: whatever has a certificate
-  // for it keeps it.
-  const install = await readInstall(registry);
-  if (
-    install &&
-    isOneLabelBelow(deleted.hostname, install.appBaseDomain) &&
-    !install.liveDomains.includes(deleted.hostname)
-  ) {
-    await deleteHostCertificates({
-      cf,
-      out,
-      zoneId: install.zoneId,
-      hostname: deleted.hostname,
-    });
   }
 
   if (!purge) return deleted;

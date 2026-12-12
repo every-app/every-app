@@ -1,17 +1,15 @@
 /**
- * Checks before a deploy publishes new Workers Custom Domains on the gateway.
+ * Checks before a hostname becomes the Gateway's.
  *
- * cf publishes a Worker's Custom Domains as one list, and when nobody is at
- * a terminal it replaces any DNS record that holds a hostname, and moves a
- * hostname another Worker serves to this one, without asking. So before a
- * deploy adds a hostname:
- *   1. no A, AAAA, CNAME or NS record may answer it (unless --force-dns):
- *      not one at the name, which cf would replace along with whatever it
- *      served (mail and TXT records stay, next to the Custom Domain), and
- *      not a wildcard (`*.<parent>`) over a name with no records of its
- *      own, whose answer for that name publishing takes over;
- *   2. the zone must have room: Cloudflare allows 100 Custom Domains in a
- *      zone.
+ * The Gateway's own host is a Workers Custom Domain. cf publishes it, and
+ * when nobody is at a terminal it replaces any DNS record that holds the
+ * hostname, and moves a hostname another Worker serves to this one, without
+ * asking. So before a deploy first publishes it, no A, AAAA, CNAME or NS
+ * record may answer it (unless --force-dns): not one at the name, which cf
+ * would replace along with whatever it served (mail and TXT records stay,
+ * next to the Custom Domain), and not a wildcard (`*.<parent>`) over a name
+ * with no records of its own, whose answer for that name publishing takes
+ * over.
  * A Custom Domain has a DNS record of its own (Cloudflare's placeholder,
  * `AAAA 100::`, proxied), and `cf workers list` says which Worker each
  * belongs to (`references.domains`). So a hostname whose record is the
@@ -21,13 +19,18 @@
  * a record like any other: this refuses it, and cf attached to a terminal
  * (--verbose) asks before moving one; otherwise this warns that a hostname
  * with no record may be moved from a Worker without asking.
+ *
+ * An app has no address of its own: the Gateway's wildcard record answers
+ * its name (./wildcard.ts). The one thing that can be in its way is a
+ * record at that very name, which the wildcard then doesn't answer
+ * (`checkAppHost`).
  */
 import { belongsToGateway, gatewayNameOf, type GatewayNames } from "@every-app/perimeter/manifest";
 import { CfError, isCfError } from "@/lib/cf/errors";
 import type { CfRunner } from "@/lib/cf/runner";
 import { listWorkers, workerCustomDomains } from "@/lib/cf/workers";
 import { EveryAppError } from "@/lib/errors";
-import { CLI, thisCommand } from "@/lib/output/command";
+import { thisCommand } from "@/lib/output/command";
 import type { EventSink } from "@/lib/output/events";
 import type { InstallRecord } from "@/lib/gateway/install";
 import { isOneLabelBelow } from "./hostnames";
@@ -37,9 +40,6 @@ import type { Zone } from "./zones";
 /** Records a Custom Domain replaces, or (NS: a delegation) can't live next to. */
 const CONFLICTING_TYPES = new Set(["A", "AAAA", "CNAME", "NS"]);
 
-const ZONE_CUSTOM_DOMAIN_LIMIT = 100;
-const ZONE_CUSTOM_DOMAIN_WARN_AT = 95;
-
 interface DomainPreflightOptions {
   cf: CfRunner;
   /** The Gateway's names: its Worker's own Custom Domains are no conflict; another Gateway's are never taken, even with --force-dns. */
@@ -47,52 +47,21 @@ interface DomainPreflightOptions {
   out: EventSink;
   step: string;
   zone: Zone;
-  /**
-   * Every hostname the gateway is published under after the deploy (the
-   * whole list: cf removes the rest).
-   */
+  /** The hostnames to check: ones the gateway doesn't publish yet. */
   domains: readonly string[];
-  /** Hostnames already published on the gateway, or checked: never a conflict. */
-  liveDomains: readonly string[];
   /** Publish new hostnames over the DNS records that answer them. */
   forceDns?: boolean;
   /** cf runs attached to a person's terminal, where it asks before taking a hostname. */
   cfAsks: boolean;
 }
 
-/**
- * Check the hostnames `domains` adds to `liveDomains`; returns them. Throws
- * DNS_RECORD_CONFLICT or ZONE_CUSTOM_DOMAIN_LIMIT.
- */
+/** Check the hostnames; returns them. Throws DNS_RECORD_CONFLICT. */
 export async function preflightDomains(
   options: DomainPreflightOptions,
 ): Promise<string[]> {
-  const live = new Set(options.liveDomains);
-  const added = [...new Set(options.domains)].filter((host) => !live.has(host));
+  const added = [...new Set(options.domains)];
   if (added.length === 0) return [];
-  const { out, step, zone } = options;
-
-  // Other Workers' Custom Domains in the zone count too; this only counts the Gateway's.
-  const total = new Set(options.domains).size;
-  if (total > ZONE_CUSTOM_DOMAIN_LIMIT) {
-    throw new EveryAppError(
-      "ZONE_CUSTOM_DOMAIN_LIMIT",
-      `${zone.name} would go over Cloudflare's ${ZONE_CUSTOM_DOMAIN_LIMIT} Custom Domains per zone\nThe Gateway alone needs ${total} there, before other Workers' domains.`,
-      {
-        fix: `delete apps you no longer use (${CLI} delete <app>), or install a second Gateway on another domain`,
-        data: { total, limit: ZONE_CUSTOM_DOMAIN_LIMIT },
-      },
-    );
-  }
-  if (total >= ZONE_CUSTOM_DOMAIN_WARN_AT) {
-    out.emit({
-      type: "warning",
-      code: "ZONE_CUSTOM_DOMAIN_LIMIT_NEAR",
-      step,
-      message: `${zone.name} is close to Cloudflare's ${ZONE_CUSTOM_DOMAIN_LIMIT} Custom Domains per zone\nIt will hold at least ${total}, and other Workers' domains there count too.`,
-      data: { total, limit: ZONE_CUSTOM_DOMAIN_LIMIT },
-    });
-  }
+  const { out, step } = options;
 
   const own = await checkDnsRecords(options, added);
 
@@ -265,41 +234,40 @@ async function checkDnsRecords(
 
 /**
  * An app's hostname against the Gateway's: one not one label below the base
- * is never published (`outsideBase`); a new one is checked like any new
- * hostname before anything is created or uploaded (`newHost`).
+ * is never served (`outsideBase`); one the Gateway doesn't serve yet must
+ * have no DNS record of its own, since the wildcard answers only names
+ * without any (DNS_NAME_TAKEN; the Gateway never deletes a record, so
+ * --force-dns is no way past it).
  */
-export async function preflightAppHost({
+export async function checkAppHost({
   cf,
-  names,
-  out,
   install,
   hostname,
-  forceDns,
-  cfAsks,
+  known,
 }: {
   cf: CfRunner;
-  /** The Gateway's names. */
-  names: GatewayNames;
-  out: EventSink;
   install: Pick<InstallRecord, "appBaseDomain" | "liveDomains" | "zoneId" | "zoneName">;
   hostname: string;
-  forceDns?: boolean;
-  cfAsks: boolean;
-}): Promise<{ outsideBase: boolean; newHost: boolean }> {
+  /** The Gateway already serves an app at this hostname: nothing to check. */
+  known: boolean;
+}): Promise<{ outsideBase: boolean; unchecked?: true }> {
   const outsideBase = !isOneLabelBelow(hostname, install.appBaseDomain);
-  const newHost = !outsideBase && !install.liveDomains.includes(hostname);
-  if (newHost) {
-    await preflightDomains({
-      cf,
-      names,
-      out,
-      step: "app.domain",
-      zone: { id: install.zoneId, name: install.zoneName },
-      domains: [...install.liveDomains, hostname],
-      liveDomains: install.liveDomains,
-      forceDns,
-      cfAsks,
-    });
+  if (outsideBase || known || install.liveDomains.includes(hostname)) return { outsideBase };
+  let records;
+  try {
+    records = await dnsRecordsAt(cf, install.zoneId, hostname);
+  } catch (error) {
+    // A normal app deploy has no DNS permission requirement. Distinguish
+    // an unchecked name from a verified one so the caller can say so.
+    if (isCfError(error, "auth")) return { outsideBase, unchecked: true };
+    throw error;
   }
-  return { outsideBase, newHost };
+  if (records.length > 0) {
+    throw new EveryAppError(
+      "DNS_NAME_TAKEN",
+      `${hostname} has a DNS record of its own (${records.map(describeRecord).join(", ")})\nSo the Gateway's address for its apps, *.${install.appBaseDomain}, doesn't answer that name.`,
+      { fix: `delete the record in Cloudflare (${install.zoneName} → DNS), or give the app another id` },
+    );
+  }
+  return { outsideBase };
 }

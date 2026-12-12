@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createNdjsonSink } from "@/lib/output/events";
-import { waitForCertificates } from "./certWait";
+import { verifyAppRoute, waitForCertificates } from "./certWait";
 import type { HttpsAnswer, NoAnswerKind } from "./https";
-import type { LocalDns } from "./localDns";
 
 function clock() {
   let now = 0;
@@ -24,22 +23,6 @@ function recorder() {
 
 const waitingLines = (events: any[]) =>
   events.filter((e) => e.type === "progress" && e.message.startsWith("Waiting"));
-
-/** This computer's resolver: `missing` hostnames fail the way `code` says. */
-function localDns(missing: string[], code = "ENOTFOUND", ttl: number | null = 1800): LocalDns & { asked: string[] } {
-  const asked: string[] = [];
-  return {
-    asked,
-    lookup: async (hostname) => {
-      asked.push(hostname);
-      if (missing.includes(hostname)) {
-        throw Object.assign(new Error(`getaddrinfo ${code} ${hostname}`), { code });
-      }
-      return [{ address: "104.21.21.211", family: 4 }];
-    },
-    negativeCacheTtlSeconds: async () => ttl,
-  };
-}
 
 describe("waitForCertificates", () => {
   it("probes at once and waits for every new hostname, saying so every 15 seconds", async () => {
@@ -65,7 +48,6 @@ describe("waitForCertificates", () => {
     expect(result).toEqual({
       ready: ["a.apps.example.com", "b.apps.example.com"],
       pending: [],
-      staleLocally: [],
     });
     // No pause before the first probe: the zone's nameservers serve the new
     // record at once. (This replaced a 3 s pause, and progress at 3 s, 18 s, ...)
@@ -78,7 +60,7 @@ describe("waitForCertificates", () => {
     expect(waitingLines(events).at(-1).message).toBe(
       "Waiting for a certificate: b.apps.example.com (usually under five minutes)...",
     );
-    expect(events.filter((e) => e.message?.endsWith("has its certificate."))).toHaveLength(2);
+    expect(events.filter((e) => e.message?.endsWith("answers over HTTPS."))).toHaveLength(2);
   });
 
   it("says what each hostname waits for, from its last probe", async () => {
@@ -100,7 +82,7 @@ describe("waitForCertificates", () => {
 
     expect(waitingLines(events)[0]).toMatchObject({
       message:
-        "Waiting for a certificate: todo.apps.example.com; Waiting for DNS: gw.example.com has no record at the zone's nameservers yet; Waiting for https://chef.apps.example.com to answer (usually under five minutes)...",
+        "Waiting for a certificate: todo.apps.example.com; Waiting for DNS: gw.example.com has no record at the zone's nameservers yet; Waiting for chef.apps.example.com to answer (usually under five minutes)...",
       data: {
         waitingFor: {
           "gw.example.com": "dns",
@@ -122,98 +104,18 @@ describe("waitForCertificates", () => {
       ...clock(),
     });
 
-    expect(result).toEqual({ ready: [], pending: ["todo.apps.example.com"], staleLocally: [] });
+    expect(result).toEqual({ ready: [], pending: ["todo.apps.example.com"] });
     expect(events.at(-1)).toMatchObject({
       type: "warning",
       code: "CERT_PENDING",
-      message: expect.stringContaining("10m 00s"),
+      message:
+        "todo.apps.example.com doesn't answer over HTTPS after 10m 00s\nThe certificate usually comes within five minutes; the Gateway serves it as soon as it does. If it never comes, check the zone's CAA records allow Cloudflare's certificate authorities.",
+      data: { hosts: ["todo.apps.example.com"], rerun: expect.stringMatching(/ status$/), rerunNote: "to check later" },
     });
     expect(out.exitCode).toBe(0);
   });
 
-  it("warns when this computer still remembers a ready hostname as missing, failing nothing", async () => {
-    const { events, out } = recorder();
-    const dns = localDns(["everyapp.example.com"]);
-
-    const result = await waitForCertificates({
-      hosts: ["everyapp.example.com", "todo.everyapp.example.com"],
-      out,
-      step: "gateway.tls",
-      probe: async () => ANSWERS,
-      localDns: dns,
-      ...clock(),
-    });
-
-    expect(result).toEqual({
-      ready: ["everyapp.example.com", "todo.everyapp.example.com"],
-      pending: [],
-      staleLocally: ["everyapp.example.com"],
-    });
-    expect(dns.asked).toEqual(["everyapp.example.com", "todo.everyapp.example.com"]);
-    const stale = events.filter((e) => e.code === "LOCAL_DNS_STALE");
-    expect(stale).toEqual([
-      expect.objectContaining({
-        type: "warning",
-        step: "gateway.tls",
-        data: { host: "everyapp.example.com", negativeCacheTtlSeconds: 1800 },
-      }),
-    ]);
-    expect(stale[0].message).toBe(
-      "https://everyapp.example.com has its certificate and the Gateway serves it, but this computer's DNS resolver, or this network's, still remembers everyapp.example.com as missing from before it existed. That clears by itself within 30 minutes; a browser with its own DNS, such as Chrome, works now. On macOS, `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder` clears this computer's own cache, but not the network's.",
-    );
-    expect(out.exitCode).toBe(0);
-  });
-
-  it.each([
-    [1801, "within 31 minutes"],
-    [45, "within a minute"],
-    [null, "within half an hour"],
-  ])("rounds the remembered answer's lifetime up to minutes: %s s", async (ttl, says) => {
-    const { events, out } = recorder();
-
-    await waitForCertificates({
-      hosts: ["everyapp.example.com"],
-      out,
-      step: "gateway.tls",
-      probe: async () => ANSWERS,
-      localDns: localDns(["everyapp.example.com"], "ENOTFOUND", ttl),
-      ...clock(),
-    });
-
-    expect(events.find((e) => e.code === "LOCAL_DNS_STALE").message).toContain(`clears by itself ${says};`);
-  });
-
-  it.each(["ENODATA", "EAI_AGAIN", "EAI_NONAME"])("takes %s from this computer's resolver for a remembered miss", async (code) => {
-    const { events, out } = recorder();
-
-    await waitForCertificates({
-      hosts: ["everyapp.example.com"],
-      out,
-      step: "gateway.tls",
-      probe: async () => ANSWERS,
-      localDns: localDns(["everyapp.example.com"], code),
-      ...clock(),
-    });
-
-    expect(events.map((e) => e.code)).toContain("LOCAL_DNS_STALE");
-  });
-
-  it("doesn't warn when this computer resolves it, or fails for another reason", async () => {
-    const { events, out } = recorder();
-
-    await waitForCertificates({
-      hosts: ["everyapp.example.com", "todo.everyapp.example.com"],
-      out,
-      step: "gateway.tls",
-      probe: async () => ANSWERS,
-      localDns: localDns(["todo.everyapp.example.com"], "ECONNREFUSED"),
-      ...clock(),
-    });
-
-    expect(events.filter((e) => e.type === "warning")).toEqual([]);
-  });
-
-  it("asks this computer nothing with a fake probe and no resolver", async () => {
+  it("says nothing but progress once every hostname answers", async () => {
     const { events, out } = recorder();
 
     await expect(
@@ -224,8 +126,101 @@ describe("waitForCertificates", () => {
         probe: async () => ANSWERS,
         ...clock(),
       }),
-    ).resolves.toEqual({ ready: ["everyapp.example.com"], pending: [], staleLocally: [] });
-    expect(events.filter((e) => e.type === "warning")).toEqual([]);
+    ).resolves.toEqual({ ready: ["everyapp.example.com"], pending: [] });
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: "progress",
+        step: "gateway.tls",
+        message: "everyapp.example.com answers over HTTPS.",
+        data: { host: "everyapp.example.com" },
+      }),
+    ]);
+  });
+
+  it("asks the apps' wildcard through a name no app has, and calls it *.<base>", async () => {
+    const { events, out } = recorder();
+    const time = clock();
+    const probed = new Set<string>();
+
+    const result = await waitForCertificates({
+      hosts: ["apps.example.com"],
+      wildcard: "apps.example.com",
+      out,
+      step: "gateway.tls",
+      probe: async (url) => {
+        probed.add(url);
+        if (url === "https://apps.example.com/") return ANSWERS;
+        return time.now() >= 6_000 ? ANSWERS : noAnswer("tls");
+      },
+      ...time,
+    });
+
+    expect([...probed]).toEqual(["https://apps.example.com/", "https://everyapp-check.apps.example.com/"]);
+    expect(result).toEqual({ ready: ["apps.example.com", "*.apps.example.com"], pending: [] });
+    expect(waitingLines(events)).toEqual([
+      expect.objectContaining({
+        message: "Waiting for a certificate: *.apps.example.com (usually under five minutes)...",
+        data: { hosts: ["*.apps.example.com"], waitedMs: 0, waitingFor: { "*.apps.example.com": "tls" } },
+      }),
+    ]);
+    expect(events.at(-1)).toMatchObject({
+      type: "progress",
+      message: "*.apps.example.com answers over HTTPS.",
+      data: { host: "*.apps.example.com" },
+    });
+    // The probe's own name is never said.
+    expect(JSON.stringify(events)).not.toContain("everyapp-check");
+  });
+
+  it("names a paid certificate only when the wildcard alone has none", async () => {
+    const PAID =
+      " If only *.apps.example.com never gets one, order an advanced certificate for it in Cloudflare (SSL/TLS → Edge Certificates; a paid add-on, https://www.cloudflare.com/plans/).";
+    const stuck = async (kinds: Record<string, NoAnswerKind>, wildcard: string | null = "apps.example.com") => {
+      const { events, out } = recorder();
+      const result = await waitForCertificates({
+        hosts: ["apps.example.com"],
+        wildcard: wildcard ?? undefined,
+        out,
+        step: "gateway.tls",
+        probe: async (url) => (kinds[url] ? noAnswer(kinds[url]) : ANSWERS),
+        ...clock(),
+      });
+      return { result, warning: events.at(-1) };
+    };
+
+    const alone = await stuck({ "https://everyapp-check.apps.example.com/": "tls" });
+    expect(alone.result).toEqual({ ready: ["apps.example.com"], pending: ["*.apps.example.com"] });
+    expect(alone.warning).toMatchObject({
+      type: "warning",
+      code: "CERT_PENDING",
+      message: `*.apps.example.com doesn't answer over HTTPS after 10m 00s\nThe certificate usually comes within five minutes; the Gateway serves it as soon as it does. If it never comes, check the zone's CAA records allow Cloudflare's certificate authorities.${PAID}`,
+      data: { hosts: ["*.apps.example.com"] },
+    });
+
+    // The Gateway's own host has none either: the certificate is still on its way.
+    const both = await stuck({
+      "https://apps.example.com/": "tls",
+      "https://everyapp-check.apps.example.com/": "tls",
+    });
+    expect(both.result).toEqual({ ready: [], pending: ["apps.example.com", "*.apps.example.com"] });
+    expect(both.warning).toMatchObject({
+      code: "CERT_PENDING",
+      message: expect.stringMatching(/^apps\.example\.com, \*\.apps\.example\.com don't answer over HTTPS after 10m 00s\n.* serves them as soon as it does\./),
+      data: { hosts: ["apps.example.com", "*.apps.example.com"] },
+    });
+    expect(both.warning.message).not.toContain("paid");
+
+    // Stuck on something other than its certificate.
+    for (const kind of ["dns", "other"] as const) {
+      const other = await stuck({ "https://everyapp-check.apps.example.com/": kind });
+      expect(other.warning.code, kind).toBe("CERT_PENDING");
+      expect(other.warning.message, kind).not.toContain("paid");
+    }
+
+    // Without a wildcard, a lone hostname is only a hostname.
+    const host = await stuck({ "https://apps.example.com/": "tls" }, null);
+    expect(host.result).toEqual({ ready: [], pending: ["apps.example.com"] });
+    expect(host.warning.message).not.toContain("paid");
   });
 
   it("does nothing without new hostnames", async () => {
@@ -239,7 +234,28 @@ describe("waitForCertificates", () => {
           slept = true;
         },
       }),
-    ).resolves.toEqual({ ready: [], pending: [], staleLocally: [] });
+    ).resolves.toEqual({ ready: [], pending: [] });
     expect(slept).toBe(false);
+  });
+});
+
+describe("verifyAppRoute", () => {
+  const host = "everyapp-check-123.apps.example.com";
+  it("waits through propagation until the staged Gateway answers", async () => {
+    const time = clock();
+    const staged = { answered: true, status: 204, access: false, gatewayVersion: "v2" } as const;
+    const replies: HttpsAnswer[] = [noAnswer("dns"), noAnswer("tls"), { ...staged, gatewayVersion: "v1" }, staged];
+    await verifyAppRoute("apps.example.com", host, "v2", recorder().out, {
+      ...time, probe: async () => replies.shift()!,
+    });
+    expect(time.now()).toBe(9000);
+  });
+
+  it("stops at the timeout instead of warning and continuing", async () => {
+    const time = clock();
+    await expect(verifyAppRoute("apps.example.com", host, "v2", recorder().out, {
+      ...time, probe: async () => noAnswer("tls"), maxWaitMs: 5000,
+    })).rejects.toMatchObject({ code: "APP_ROUTE_UNVERIFIED", fix: expect.stringContaining("Edge Certificates") });
+    expect(time.now()).toBe(5000);
   });
 });

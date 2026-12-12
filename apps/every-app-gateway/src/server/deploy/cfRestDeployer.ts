@@ -13,6 +13,7 @@ import { gatewayNamesOf } from "@/server/gateway-name";
 import type { AppRow } from "@every-app/perimeter/registry";
 import { env } from "cloudflare:workers";
 import {
+  requireAppAddressing,
   recordInstallerGatewayDeployment,
   withInstallLease,
 } from "./gateway-app-installs";
@@ -225,30 +226,15 @@ export class CfRestDeployer implements DeployerPort {
         await renew();
         // This Gateway's own Worker (a named Gateway binds apps on its own, never the default's).
         const gatewayWorker = gatewayNamesOf(env).worker;
-        const primary = (await this.cf.scripts.domains(gatewayHost)).find(
-          (domain) => domain.service === gatewayWorker,
-        );
-        if (!primary)
-          throw new DeployError(
-            "DEPLOYER_NOT_CONFIGURED",
-            503,
-            "This account has no Custom Domain for the Gateway.",
-          );
-        const domains = await this.cf.scripts.domains(hostname);
-        if (domains.some((domain) => domain.service !== gatewayWorker))
-          throw new DeployError(
-            "HOSTNAME_TAKEN",
-            409,
-            "Another Worker owns the app's hostname.",
-          );
+        // Every name below the Gateway's reaches it through one wildcard
+        // record and route, which the CLI sets up (`everyapp setup`, or
+        // the next `everyapp update` of a Gateway from before them): an
+        // app needs no address of its own, only a name with no DNS record
+        // of its own, which would answer instead of the wildcard.
+        const addressing = await requireAppAddressing(gatewayHost);
         if (
-          !domains.length &&
-          (await this.cf.scripts.dnsRecords(primary.zone_id, hostname)).some(
-            (record) =>
-              ["A", "AAAA", "CNAME", "NS", "HTTPS", "SVCB"].includes(
-                record.type,
-              ),
-          )
+          (await this.cf.scripts.dnsRecords(addressing.zoneId, hostname))
+            .length > 0
         )
           throw new DeployError(
             "HOSTNAME_TAKEN",
@@ -296,12 +282,6 @@ export class CfRestDeployer implements DeployerPort {
           });
         }
         await renew();
-        if (!domains.length)
-          await this.cf.scripts.attachDomain({
-            hostname,
-            service: gatewayWorker,
-            zone_id: primary.zone_id,
-          });
         let versionId: string | null = null;
         for (const wait of PATCH_SETTLE_WAITS_MS) {
           await renew();
@@ -329,7 +309,6 @@ export class CfRestDeployer implements DeployerPort {
         await recordInstallerGatewayDeployment(
           versionId,
           workerName,
-          hostname,
           app.deployedByActor,
         );
       },

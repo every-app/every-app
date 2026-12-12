@@ -87,13 +87,14 @@ import {
   type NoAnswerKind,
 } from "@/lib/domains/https";
 import { preflightDomains } from "@/lib/domains/preflight";
+import { ensureAppWildcard, wildcardBlockedError } from "@/lib/domains/wildcard";
 import { listZones, registerDomainUrl, zoneUrl } from "@/lib/domains/zones";
 import { ActionRequiredError, CancelledError, errorMessage, EveryAppError } from "@/lib/errors";
 import { checkCheckout, checkDowngrade, isLiveRelease } from "@/lib/gateway/apply";
 import { GatewayChange } from "@/lib/gateway/change";
 import { requestedGatewayUrl } from "@/lib/gateway/connect";
 import { discoverGateway, refuseUnchecked, requireGateway, type Discovery } from "@/lib/gateway/discover";
-import { notDeployedByEveryapp, type InstallRecord } from "@/lib/gateway/install";
+import { appAddressUpdateRequired, needsAppAddressUpdate, notDeployedByEveryapp, type InstallRecord } from "@/lib/gateway/install";
 import type { DeploymentMode } from "@/lib/gateway/secretsFile";
 import { reconcileGateway, registryDrift } from "@/lib/gateway/reconcile";
 import { ensureLiveReleaseSaved } from "@/lib/gateway/releaseStore";
@@ -418,6 +419,7 @@ export async function installGateway({
   const cf = found?.cf ?? deps.createCf(account.id);
   const install = found?.install ?? null;
   const gatewayNamesHere = found?.names ?? names;
+  if (!updateOnly && install && needsAppAddressUpdate(install)) throw appAddressUpdateRequired(install);
   // An install that stopped before its first upload isn't live yet.
   const live = install?.liveVersionId ? install : null;
   out.emit({
@@ -462,10 +464,24 @@ export async function installGateway({
       step: "gateway.domains",
       zone: target.zone,
       domains: [target.domain],
-      liveDomains: [],
       forceDns: flags["force-dns"],
       cfAsks: deps.interactive && out.verbose,
     });
+  }
+  // A new Gateway's first change: the one DNS record all its apps share,
+  // so every app name resolves long before anyone asks for one. A live
+  // Gateway from before it moves under the deploy's lease (lib/gateway/apply.ts).
+  if (!live) {
+    const wildcard = await ensureAppWildcard({
+      cf,
+      zone: target.zone,
+      base: target.appBaseDomain,
+      checkConflicts: true,
+      forceDns: flags["force-dns"],
+      out,
+      step: "gateway.domains",
+    });
+    if (wildcard.blocked) throw wildcardBlockedError(wildcard.blocked);
   }
   out.emit({
     type: "step",
@@ -919,10 +935,12 @@ async function deployOrRepairGateway({
     });
   };
   if (live && databaseId) {
+    // Addressing can lag behind the release, including after a failed probe.
     // Before building: a minute or two, for nothing, on a fresh machine.
     if (
-      (source.treeSha256 && source.treeSha256 === live.sourceTreeSha256) ||
-      (source.sha256 && source.sha256 === live.releaseSha256)
+      !needsAppAddressUpdate(live) &&
+      ((source.treeSha256 && source.treeSha256 === live.sourceTreeSha256) ||
+        (source.sha256 && source.sha256 === live.releaseSha256))
     ) {
       return repair(deps.openRelease);
     }
@@ -964,7 +982,7 @@ async function deployOrRepairGateway({
   const release = await deps.openRelease();
   try {
     const manifest = release.manifest;
-    if (live && databaseId && isLiveRelease(release, live)) {
+    if (live && databaseId && !needsAppAddressUpdate(live) && isLiveRelease(release, live)) {
       return await repair(async () => release);
     }
     const { result, db } = await deployGatewayRelease({
@@ -1110,6 +1128,7 @@ async function repairGateway({
   });
   await waitForCertificates({
     hosts: result.newHosts,
+    ...(result.newWildcard ? { wildcard: install.appBaseDomain } : {}),
     out,
     step: "gateway.tls",
     ...deps.seams?.certificates,

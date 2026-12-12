@@ -7,7 +7,7 @@
  */
 import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readInstall } from "@/lib/gateway/install";
+import { readInstall, writeInstall } from "@/lib/gateway/install";
 import { markDeployed, register } from "@/lib/gateway/registry";
 import { openRelease, RELEASE_TARBALL, type CandidateRelease } from "@/lib/gateway/release";
 import { gatewayReleaseSource } from "@/lib/gateway/source";
@@ -15,6 +15,7 @@ import { gatewayNames } from "@every-app/perimeter/manifest";
 import { ensureGatewayResources, removeLeftoverActivationQueue } from "@/lib/gateway/resources";
 import { mintSetupLink } from "@/lib/gateway/setup-link";
 import { readAccessOffChoice } from "@/lib/access/record";
+import { probeHttps } from "@/lib/domains/https";
 import { cfD1Database } from "@/lib/cf/d1";
 import { CancelledError } from "@/lib/errors";
 import { createHumanSink, createNdjsonSink, type EventSink } from "@/lib/output/events";
@@ -35,6 +36,8 @@ let tarball: string;
 let home: string;
 let events: any[];
 let opened: string[];
+/** Every URL a certificate wait asked, in order. */
+let probed: string[];
 
 beforeEach(async () => {
   home = makeTestHome();
@@ -48,6 +51,7 @@ beforeEach(async () => {
   tarball = await buildGatewayRelease();
   events = [];
   opened = [];
+  probed = [];
 });
 
 afterEach(() => {
@@ -94,7 +98,11 @@ function deps(overrides: Partial<SetupDeps> = {}): SetupDeps {
       sleep: async () => undefined,
       leaseWaitMs: 0,
       certificates: {
-        probe: async () => ({ answered: true, status: 200, access: false }),
+        probe: async (url) => {
+          probed.push(url);
+          if (url.endsWith("/.well-known/everyapp-gateway")) return probeHttps(url, worker.fetch);
+          return { answered: true, status: 200, access: false };
+        },
         sleep: async () => undefined,
       },
       fetch: worker.fetch,
@@ -137,6 +145,64 @@ const mintElsewhere = () => mintSetupLink({ db: gatewayD1(), gatewayUrl: `https:
 
 const links = () => events.filter((event) => event.action === "claim_owner");
 
+const WILDCARD = `*.${GW}`;
+const ROUTE = `*.${GW}/*`;
+/** The apps' wildcard record, as everyapp creates it. */
+const wildcardRecord = () =>
+  expect.objectContaining({ zoneId: "zone-1", name: WILDCARD, type: "AAAA", content: "100::", proxied: true });
+/** The record Cloudflare keeps at a Custom Domain. */
+const placeholder = (name: string) => ({ zoneId: "zone-1", name, type: "AAAA", content: "100::", proxied: true });
+const dnsCreates = () =>
+  account.cf.calls.filter((call) => call.args.slice(0, 3).join(" ") === "dns records create");
+const warnings = (code: string) => events.filter((event) => event.type === "warning" && event.code === code);
+
+/** An app registered and uploaded whose rebind never ran (a deploy that stopped, a row written by hand). */
+async function registerApp(slug: string) {
+  const { plan } = await register(gatewayD1(), {
+    appSlug: slug,
+    name: slug,
+    description: slug,
+    manifest: { id: slug },
+    appBaseDomain: GW,
+    deployer: { actor: "dev@example.com", email: "dev@example.com" },
+    organizationName: "Acme",
+  });
+  await markDeployed(gatewayD1(), plan.app.id, {
+    versionId: `${slug}-v1`,
+    manifest: { id: slug },
+    actor: "dev@example.com",
+  });
+  account.workers.set(plan.app.workerName!, {
+    versions: [`${slug}-v1`],
+    config: { name: plan.app.workerName, env: {} },
+    secrets: {},
+  });
+  return plan;
+}
+
+const OLD_HOSTS = [`chef.${GW}`, `todo.${GW}`];
+/**
+ * A Gateway installed before the apps' wildcard address, with two apps:
+ * each a Custom Domain on the Gateway Worker, no wildcard record or route,
+ * and the install row as that CLI wrote it.
+ */
+async function installedBeforeWildcard(): Promise<void> {
+  await setup({ domain: GW });
+  await registerApp("todo");
+  await registerApp("chef");
+  await setup();
+  account.publishAsBeforeWildcard(GW, OLD_HOSTS);
+  await writeInstall(gatewayD1(), {
+    ...(await readInstall(gatewayD1()))!,
+    appWildcard: false,
+    liveDomains: [GW, ...OLD_HOSTS],
+  });
+  expect(account.gatewayDomains()).toEqual([GW, ...OLD_HOSTS]);
+  expect(account.routes.size).toBe(0);
+  events = [];
+  probed = [];
+}
+
 describe("everyapp setup", () => {
   it("persists the reporting choice even if the first upload fails", async () => {
     account.failNextDeploy = "Your account must be on the Workers Paid plan to use this feature.";
@@ -152,8 +218,18 @@ describe("everyapp setup", () => {
       stdout: JSON.stringify([{ state: "Paid", rate_plan: { id: "workers_paid", public_name: "Workers Paid" } }]),
     });
     account.dnsRecords.push({ zoneId: "zone-1", name: "www.example.com", type: "CNAME", content: "site.example.net" });
+    // What the zone held when the release was opened (a checkout builds it then).
+    let recordsAtOpen: string[] | undefined;
 
-    const { result, exitCode } = await setup({ domain: GW });
+    const { result, exitCode } = await setup(
+      { domain: GW },
+      {
+        openRelease: () => {
+          recordsAtOpen ??= account.dnsRecords.map((record) => record.name);
+          return openRelease(tarball);
+        },
+      },
+    );
 
     expect(exitCode).toBe(0);
     expect(steps()).toEqual([
@@ -206,18 +282,40 @@ describe("everyapp setup", () => {
     );
 
     // The gateway, its own Custom Domain in the zone (with Cloudflare's
-    // placeholder record at the name); no app yet.
+    // placeholder record at the name), and the one address every app will
+    // share: the wildcard record and the route; no app yet.
     expect(account.gatewayDomains()).toEqual([GW]);
     expect(account.gatewayBindings()).toEqual([]);
     expect(account.dnsRecords).toEqual([
       expect.objectContaining({ name: "www.example.com" }),
-      { zoneId: "zone-1", name: GW, type: "AAAA", content: "100::" },
+      wildcardRecord(),
+      placeholder(GW),
     ]);
+    expect(dnsCreates()).toHaveLength(1);
+    // The record is the install's first change: there before the release
+    // was opened, so before anything was built, created or uploaded.
+    expect(recordsAtOpen).toEqual(["www.example.com", WILDCARD]);
+    expect(account.deploys).toHaveLength(1);
+    expect(account.deploys[0]!.config["domains"]).toEqual([GW]);
+    expect(account.deploys[0]!.config["triggers"]).toContainEqual({
+      type: "fetch",
+      pattern: ROUTE,
+      zone: "example.com",
+    });
+    expect([...account.routes]).toEqual([[ROUTE, "every-app-gateway"]]);
     await expect(readInstall(gatewayD1())).resolves.toMatchObject({
       gatewayHost: GW,
       appBaseDomain: GW,
+      appWildcard: true,
+      liveDomains: [GW],
       jwtPublicKey: expect.stringContaining("BEGIN PUBLIC KEY"),
     });
+    // The wait asked both addresses: the Gateway's own, and the wildcard
+    // through a name no app has.
+    expect(probed).toEqual([`https://${GW}/`, `https://everyapp-check.${GW}/`]);
+    expect(
+      events.filter((event) => event.step === "gateway.tls").map((event) => event.message),
+    ).toEqual([`${GW} answers over HTTPS.`, `${WILDCARD} answers over HTTPS.`]);
 
     // The owner link was handed out to the agent reading the events (never
     // opened by an unattended run, and never put in a CI log: see below),
@@ -276,7 +374,8 @@ describe("everyapp setup", () => {
     expect(first.exitCode).toBe(2);
     expect(events.at(-1)).toMatchObject({ action: "register_workers_subdomain" });
     expect(account.gatewayDomains()).toEqual([GW]);
-    expect(account.dnsRecords).toEqual([{ zoneId: "zone-1", name: GW, type: "AAAA", content: "100::" }]);
+    expect(account.dnsRecords).toEqual([wildcardRecord(), placeholder(GW)]);
+    expect([...account.routes]).toEqual([[ROUTE, "every-app-gateway"]]);
     const deploys = account.deploys.length;
 
     // The person registers it, then runs the same command: the record at
@@ -314,9 +413,12 @@ describe("everyapp setup", () => {
     );
     expect(steps()).toContain("setup.owner ok");
     expect(account.deploys).toHaveLength(deploys + 1);
+    // The wildcard record the first run made is the Gateway's own: not made again.
+    expect(dnsCreates()).toHaveLength(1);
     await expect(readInstall(gatewayD1())).resolves.toMatchObject({
       liveVersionId: account.workers.get("every-app-gateway")!.versions.at(-1),
       liveDomains: [GW],
+      appWildcard: true,
       jwtPublicKey: expect.stringContaining("BEGIN PUBLIC KEY"),
     });
   });
@@ -443,31 +545,14 @@ describe("everyapp setup", () => {
     );
   });
 
-  it("binds and publishes the registered apps a Gateway that is up to date doesn't", async () => {
+  it("binds the registered apps a Gateway that is up to date doesn't, with no address of their own", async () => {
     await setup({ domain: GW });
-    // An app registered and uploaded whose rebind never ran (a deploy that
-    // stopped, a row written by hand).
-    const { plan } = await register(gatewayD1(), {
-      appSlug: "todo",
-      name: "todo",
-      description: "todo",
-      manifest: { id: "todo" },
-      appBaseDomain: GW,
-      deployer: { actor: "dev@example.com", email: "dev@example.com" },
-      organizationName: "Acme",
-    });
-    await markDeployed(gatewayD1(), plan.app.id, {
-      versionId: "todo-v1",
-      manifest: { id: "todo" },
-      actor: "dev@example.com",
-    });
-    account.workers.set(plan.app.workerName!, {
-      versions: ["todo-v1"],
-      config: { name: plan.app.workerName, env: {} },
-      secrets: {},
-    });
+    const plan = await registerApp("todo");
     const deploys = account.deploys.length;
+    const records = [...account.dnsRecords];
+    const packs = [...account.certificatePacks];
     events = [];
+    probed = [];
 
     const { exitCode, result } = await setup();
 
@@ -475,7 +560,14 @@ describe("everyapp setup", () => {
     expect(result).toMatchObject({ gateway: "repaired" });
     expect(account.deploys).toHaveLength(deploys + 1);
     expect(account.gatewayBindings()).toEqual([plan.app.workerName]);
-    expect(account.gatewayDomains().sort()).toEqual([GW, `todo.${GW}`].sort());
+    // The app comes through the wildcard: no Custom Domain, record,
+    // certificate or wait of its own.
+    expect(account.gatewayDomains()).toEqual([GW]);
+    expect(account.dnsRecords).toEqual(records);
+    expect(account.certificatePacks).toEqual(packs);
+    expect([...account.routes]).toEqual([[ROUTE, "every-app-gateway"]]);
+    expect(probed).toEqual([]);
+    expect(events.filter((event) => event.step === "gateway.tls" || event.step === "gateway.wildcard")).toEqual([]);
     expect(events).toContainEqual(
       expect.objectContaining({
         step: "setup.gateway",
@@ -489,6 +581,139 @@ describe("everyapp setup", () => {
     const again = await setup();
     expect(again.result).toMatchObject({ gateway: "up-to-date" });
     expect(account.deploys).toHaveLength(deploys + 1);
+  });
+
+  describe("a Gateway from before the apps' wildcard address", () => {
+    const update = async (flags: SetupFlags = {}) => {
+      const newer = await buildGatewayRelease({ builtAt: "2026-10-13T00:00:00.000Z" });
+      const out: EventSink = createNdjsonSink((line) => events.push(JSON.parse(line)));
+      try {
+        await runGatewayDeploy(
+          { json: true, ...flags },
+          out,
+          deps({ openRelease: () => openRelease(newer), source: () => releaseSource(newer) }),
+        );
+        out.emit({ type: "done" });
+      } catch (error) {
+        reportFailure(out, error);
+      }
+      return out.exitCode;
+    };
+
+    it.each([true, false])("requires update even on setup with redeploy=%s", async (redeploy) => {
+      await installedBeforeWildcard();
+      const uploads = account.deploys.length;
+      expect((await setup({ redeploy })).exitCode).toBe(1);
+      expect(events.at(-1)).toMatchObject({ code: "GATEWAY_UPDATE_REQUIRED" });
+      expect(account.deploys).toHaveLength(uploads);
+      expect(account.gatewayDomains()).toEqual([GW, ...OLD_HOSTS]);
+    });
+
+    it("moves even with the identical release, then skips the next update", async () => {
+      await installedBeforeWildcard();
+      const out = createNdjsonSink((line) => events.push(JSON.parse(line)));
+      await runGatewayDeploy({ json: true }, out, deps());
+      await expect(readInstall(gatewayD1())).resolves.toMatchObject({ appWildcard: true });
+      const uploads = account.deploys.length;
+      await runGatewayDeploy({ json: true }, out, deps());
+      expect(account.deploys).toHaveLength(uploads);
+      expect(probed).toHaveLength(1);
+    });
+
+    it("waits for the shared address to reach the staged version before switching on `update`", async () => {
+      await installedBeforeWildcard();
+
+      expect(await update()).toBe(0);
+
+      expect(account.dnsRecords).toContainEqual(wildcardRecord());
+      expect(account.dnsRecords.map((record) => record.name).sort()).toEqual([WILDCARD, GW]);
+      expect(account.gatewayDomains()).toEqual([GW]);
+      expect([...account.routes]).toEqual([[ROUTE, "every-app-gateway"]]);
+      expect(account.gatewayBindings()).toHaveLength(2);
+      expect(events.filter((event) => event.step === "gateway.wildcard")).toEqual([
+        expect.objectContaining({
+          type: "step",
+          status: "ok",
+          message: expect.stringMatching(/^Apps now share one address, \*\.apps\.example\.com\n/),
+          data: { wildcard: WILDCARD, removed: 2 },
+        }),
+      ]);
+      await expect(readInstall(gatewayD1())).resolves.toMatchObject({ appWildcard: true, liveDomains: [GW] });
+      expect(probed).toEqual([expect.stringContaining("/.well-known/everyapp-gateway")]);
+      expect(account.deploys.at(-2)!.config["domains"]).toEqual([GW, ...OLD_HOSTS]);
+    });
+
+    it("blocks an update on a conflicting wildcard before upload", async () => {
+      await installedBeforeWildcard();
+      account.dnsRecords.push({ zoneId: "zone-1", name: WILDCARD, type: "CNAME", content: "site.example.net" });
+      const deploys = account.deploys.length;
+
+      expect(await update()).toBe(1);
+      expect(account.deploys).toHaveLength(deploys);
+      expect(account.gatewayDomains()).toEqual([GW, ...OLD_HOSTS]);
+      expect(account.routes.size).toBe(0);
+      expect(events.at(-1)).toMatchObject({ code: "DNS_NAME_TAKEN", data: { rerun: expect.any(String) } });
+      expect(events.some((event) => event.step === "gateway.wildcard")).toBe(false);
+      await expect(readInstall(gatewayD1())).resolves.toMatchObject({
+        appWildcard: false,
+        liveDomains: [GW, ...OLD_HOSTS],
+      });
+      // Nothing new to wait for.
+      expect(probed).toEqual([]);
+    });
+  });
+
+  describe("a new install whose apps' address is taken", () => {
+    it("stops before anything is created when a record holds the wildcard's name, whatever --force-dns", async () => {
+      account.dnsRecords.push({ zoneId: "zone-1", name: WILDCARD, type: "CNAME", content: "site.example.net" });
+
+      for (const flags of [{ domain: GW }, { domain: GW, "force-dns": true }]) {
+        events = [];
+        const { exitCode } = await setup(flags);
+
+        expect(exitCode).toBe(1);
+        expect(events.at(-1)).toMatchObject({
+          type: "error",
+          code: "DNS_NAME_TAKEN",
+          message: `${WILDCARD} already points somewhere else (CNAME site.example.net)\nThe Gateway answers every app through that one name.`,
+        });
+        expect(JSON.stringify(events.at(-1))).not.toContain("--force-dns");
+        expect(events.some((event) => event.step === "setup.gateway")).toBe(false);
+      }
+      expect(account.databases.size).toBe(0);
+      expect(account.deploys).toEqual([]);
+      expect(account.workers.has("every-app-gateway")).toBe(false);
+      expect(account.dnsRecords).toHaveLength(1);
+      expect(probed).toEqual([]);
+    });
+
+    it("stops over a proxied name below the base, and takes it over with --force-dns, warning once", async () => {
+      account.dnsRecords.push({ zoneId: "zone-1", name: `blog.${GW}`, type: "A", content: "192.0.2.7", proxied: true });
+
+      const refused = await setup({ domain: GW });
+
+      expect(refused.exitCode).toBe(1);
+      expect(events.at(-1)).toMatchObject({
+        type: "error",
+        code: "DNS_RECORD_CONFLICT",
+        message: expect.stringContaining(`blog.${GW} is proxied to something else`),
+        data: { rerun: expect.stringContaining("--force-dns"), authorize: true },
+      });
+      expect(account.databases.size).toBe(0);
+      expect(account.deploys).toEqual([]);
+      expect(dnsCreates()).toEqual([]);
+
+      events = [];
+      const { exitCode } = await setup({ domain: GW, "force-dns": true });
+
+      expect(exitCode).toBe(0);
+      expect(warnings("DNS_RECORD_REPLACED")).toEqual([
+        expect.objectContaining({ step: "gateway.domains", data: { hosts: [`blog.${GW}`] } }),
+      ]);
+      expect(account.dnsRecords.map((record) => record.name).sort()).toEqual([WILDCARD, GW, `blog.${GW}`].sort());
+      expect([...account.routes]).toEqual([[ROUTE, "every-app-gateway"]]);
+      await expect(readInstall(gatewayD1())).resolves.toMatchObject({ appWildcard: true, liveDomains: [GW] });
+    });
   });
 
   it("uploads a Gateway that is up to date with --redeploy (the key-rotation runbook)", async () => {

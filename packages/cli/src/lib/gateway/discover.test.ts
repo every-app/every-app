@@ -54,6 +54,7 @@ async function addGateway(entry: TestAccount, database: string, gatewayHost: str
     zoneName: "example.com",
     gatewayHost,
     appBaseDomain: gatewayHost,
+    appWildcard: true,
     oauthKvId: "kv",
     sourceTreeSha256: null,
     releaseOrigin: null,

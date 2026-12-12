@@ -20,10 +20,17 @@ First run `everyapp status --json` and work through `data.fixes` ([status](/docs
 
 ## Domains and TLS
 
-- **`DNS_RECORD_CONFLICT`**: a record already answers the hostname. Delete it in Cloudflare → DNS, pick another name, or (with the person's yes) rerun with `--force-dns`.
-- **The certificate never comes** (`CERT_PENDING` for more than an hour): check the zone's CAA records allow Cloudflare's authorities.
-- **A new address doesn't load right after a deploy**: the local DNS cache still says it's missing (`LOCAL_DNS_STALE`); wait a few minutes or flush DNS. "Goes live on its first visit" means open it once.
-- **`ZONE_CUSTOM_DOMAIN_LIMIT`**: Cloudflare allows 100 Custom Domains per zone; delete unused apps or use a second Gateway on another domain.
+Every app of a Gateway shares one address: a DNS record `*.<gateway host>` and the Gateway's own certificate, both made at setup. A new app needs neither, so it loads as soon as its deploy ends.
+
+- **`DNS_RECORD_CONFLICT`**: a record already answers the Gateway's hostname, or a proxied name below it. Delete or move it in Cloudflare → DNS, pick another address, or (with the person's yes) rerun with `--force-dns`.
+- **`DNS_NAME_TAKEN`**: a record of someone else's sits at a new app's name, or at `*.<gateway host>`. Delete it in Cloudflare → DNS, or use another app id.
+- **The Gateway's certificate never comes** (`CERT_PENDING` at setup for more than an hour): check the zone's CAA records allow Cloudflare's authorities. A domain that is new to Cloudflare can take up to a day.
+- **`GATEWAY_UPDATE_REQUIRED`**. Ask the owner to run `everyapp update --gateway https://<gateway host>` and retry the original command. A pending switch also blocks later Gateway updates, including security fixes.
+- **`APP_ROUTE_UNVERIFIED`**. The CLI could not confirm the expected Gateway version on the shared address. Check the proxied `AAAA` record at `*.<gateway host>`, certificate coverage and the Worker route `*.<gateway host>/*`. With Every App managing Access, the CLI temporarily allows one check path on an unused hostname and removes it before dropping individual domains. Use a login that can edit the Access application. A sign-in page alone never confirms the route. Fix the reported issue and rerun `everyapp update`, even if the release is current.
+- **`APP_DOMAINS_CHANGED`**. Compare the Custom Domains in Cloudflare with the recorded list before retrying. If the final switch finished but saving its result failed, `everyapp update` verifies the same deployment and shared address before repairing the record automatically. Other differences need inspection. Avoid reattaching domains that now belong to another service.
+- **`APP_DNS_UNCHECKED`**. This login cannot check a new name on a Gateway that already shares addresses. Ask the zone owner to check for a DNS record at the exact app name.
+- **"No app here"**: the name is below the Gateway's but no app has it. Check the app id; `everyapp status` lists each app's address.
+- **"Goes live on its first visit"** means open it once.
 
 ## Deploys
 

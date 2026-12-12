@@ -75,8 +75,10 @@ beforeEach(async () => {
 
   tarball = await buildGatewayRelease();
   release = await openRelease(tarball);
-  // The default Gateway at the apex, and Gateway demo beside it.
-  await installGateway(undefined, "example.com");
+  // The default Gateway and Gateway demo side by side in one zone, neither
+  // below the other: a Gateway answers every name below its own host
+  // (its apps' wildcard), so a second one can't live there.
+  await installGateway(undefined, "apps.example.com");
   await installGateway(DEMO, "demo.example.com");
 
   appDir = fs.mkdtempSync(path.join(os.tmpdir(), "everyapp-app-"));
@@ -137,6 +139,22 @@ describe("deploy to a named Gateway", () => {
     const gatewayUpload = account.deploys.filter((d) => d.workerName === DEMO.worker).at(-1)!;
     expect(gatewayUpload.config["env"]["EVERYAPP_GATEWAY_NAME"]).toEqual({ type: "text", value: "demo" });
     expect(account.gatewayBindings(DEMO.worker)).toEqual([workerName]);
+    // The app came through Gateway demo's own wildcard: each Gateway has
+    // its one record and one route, and the app nothing of its own.
+    expect([...account.routes].sort()).toEqual([
+      ["*.apps.example.com/*", "every-app-gateway"],
+      ["*.demo.example.com/*", DEMO.worker],
+    ]);
+    expect(account.dnsRecords.map((record) => record.name).sort()).toEqual([
+      "*.apps.example.com",
+      "*.demo.example.com",
+      "apps.example.com",
+      "demo.example.com",
+    ]);
+    expect([...account.customDomains].sort()).toEqual([
+      ["apps.example.com", "every-app-gateway"],
+      ["demo.example.com", DEMO.worker],
+    ]);
 
     // The default Gateway: no new version, nothing bound, no row.
     expect(account.workers.get("every-app-gateway")!.versions).toHaveLength(defaultVersions);

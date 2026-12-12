@@ -46,6 +46,7 @@ import { D1DatabaseListOutput, KvNamespaceListOutput } from "@/lib/cf/schemas";
 import { listWorkers } from "@/lib/cf/workers";
 import { listWorkflows } from "@/lib/cf/workflows";
 import { listCertificatePacks, packsToDelete, type CertificatePack } from "@/lib/domains/certificates";
+import { appWildcardName } from "@/lib/domains/wildcard";
 import { dnsRecordsAt } from "@/lib/domains/records";
 import { listZones, type Zone } from "@/lib/domains/zones";
 import { errorMessage } from "@/lib/errors";
@@ -322,6 +323,8 @@ export async function inventoryAccount({
   if (install) {
     hostnames.add(install.gatewayHost.toLowerCase());
     for (const host of install.liveDomains) hostnames.add(host.toLowerCase());
+    // The apps' wildcard record, which everyapp created (lib/domains/wildcard.ts).
+    if (install.appWildcard) hostnames.add(appWildcardName(install.appBaseDomain.toLowerCase()));
   }
   for (const row of appRows) if (row.hostname) hostnames.add(row.hostname.toLowerCase());
   for (const worker of workers) for (const host of worker.domains) hostnames.add(host);
@@ -406,7 +409,8 @@ export async function inventoryAccount({
 
   // 12. DNS at exactly those names: only what a Workers Custom Domain
   // creates (A, AAAA, CNAME), read again after the Workers go, since a
-  // Custom Domain's record goes with it. everyapp writes no other record,
+  // Custom Domain's record goes with it, and the apps' wildcard record,
+  // which is everyapp's own. everyapp writes no other record,
   // so a zone's MX, TXT, CAA and the rest at the same names (mail, a
   // verification, next to the Custom Domain) are someone else's and kept;
   // Email Routing's own go when it is turned off.

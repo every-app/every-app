@@ -13,7 +13,7 @@ import { recordOwnedResource } from "@/lib/app/ownership";
 import { cfD1Database } from "@/lib/cf/d1";
 import { applyGateway } from "@/lib/gateway/apply";
 import { discoverGateway } from "@/lib/gateway/discover";
-import { readInstall } from "@/lib/gateway/install";
+import { readInstall, writeInstall } from "@/lib/gateway/install";
 import { addProvider } from "@/lib/gateway/providers";
 import { LeasePurpose } from "@/lib/gateway/lease";
 import { holdLease } from "@/test/holdLease";
@@ -189,11 +189,13 @@ describe("everyapp status", () => {
             deployedBy: "dev@example.com",
           },
         ],
+        // The Gateway's one Custom Domain and its certificate: todo has
+        // neither, it comes through the wildcard.
+        appBaseDomain: "example.com",
+        domains: ["example.com"],
+        liveDomains: ["example.com"],
         tls: true,
-        certificates: [
-          { host: "example.com", ready: true },
-          { host: "todo.example.com", ready: true },
-        ],
+        certificates: [{ host: "example.com", ready: true }],
         leases: [],
       },
     });
@@ -218,6 +220,43 @@ describe("everyapp status", () => {
         "  Run: pnpm everyapp setup",
       ].join("\n"),
     );
+  });
+
+  it("reports a Gateway from before the apps' wildcard address by the Custom Domain each app still has", async () => {
+    await deployed("todo");
+    await deployed("chef");
+    const hosts = ["chef.example.com", "todo.example.com"];
+    account.publishAsBeforeWildcard("example.com", hosts);
+    await writeInstall(db(), {
+      ...(await readInstall(db()))!,
+      appWildcard: false,
+      liveDomains: ["example.com", ...hosts],
+    });
+
+    const done = await status();
+
+    expect(done["data"]).toMatchObject({
+      inSync: true,
+      domains: ["example.com", ...hosts],
+      liveDomains: ["example.com", ...hosts],
+      certificates: ["example.com", ...hosts].map((host) => ({ host, ready: true })),
+    });
+
+    // One of them unpublished (a row from a deploy that stopped): not in sync.
+    await writeInstall(db(), { ...(await readInstall(db()))!, liveDomains: ["example.com", hosts[0]!] });
+    expect((await status())["data"]).toMatchObject({
+      inSync: false,
+      domains: ["example.com", ...hosts],
+      liveDomains: ["example.com", hosts[0]],
+    });
+
+    // Moved to the wildcard, the same row would be the one in sync.
+    await writeInstall(db(), { ...(await readInstall(db()))!, appWildcard: true, liveDomains: ["example.com"] });
+    expect((await status())["data"]).toMatchObject({
+      inSync: true,
+      domains: ["example.com"],
+      liveDomains: ["example.com"],
+    });
   });
 
   it("shows an API token's deploys as such, and an empty Gateway as one with an app to create", async () => {

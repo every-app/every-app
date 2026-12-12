@@ -179,6 +179,7 @@ export const DnsRecordListOutput = z.array(
     name: z.string(),
     type: z.string(),
     content: z.string().nullish(),
+    proxied: z.boolean().nullish(),
   }),
 );
 

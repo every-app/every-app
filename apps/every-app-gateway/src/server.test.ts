@@ -233,6 +233,34 @@ describe("gateway-generated errors", () => {
     expect(mocks.controlPlaneFetch).not.toHaveBeenCalled();
   });
 
+  it("identifies this version on the unregistered HTTPS check only", async () => {
+    mocks.findByHostname.mockResolvedValue(null);
+    mocks.env.CF_VERSION_METADATA = { id: "staged-version" };
+    try {
+      const probe = await server.fetch(
+        new Request(
+          "https://everyapp-check-123.example.com/.well-known/everyapp-gateway",
+          { headers: { host: "everyapp-check-123.example.com" } },
+        ),
+      );
+      expect(probe.status).toBe(204);
+      expect(probe.headers.get("everyapp-gateway-version")).toBe(
+        "staged-version",
+      );
+      expect(probe.headers.get("cache-control")).toBe("no-store");
+      expectSecurityHeaders(probe);
+      const other = await server.fetch(
+        new Request("https://everyapp-check-123.example.com/", {
+          headers: { host: "everyapp-check-123.example.com" },
+        }),
+      );
+      expect(other.headers.has("everyapp-gateway-version")).toBe(false);
+      expect(mocks.controlPlaneFetch).not.toHaveBeenCalled();
+    } finally {
+      delete mocks.env.CF_VERSION_METADATA;
+    }
+  });
+
   it("stamps security headers on an unknown app host 404", async () => {
     mocks.findByHostname.mockResolvedValue(null);
 
@@ -245,6 +273,46 @@ describe("gateway-generated errors", () => {
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "unknown_app_host" });
     expectSecurityHeaders(response);
+  });
+
+  it("tells a browser that opens a name no app has that there is no app there", async () => {
+    vi.stubEnv("DEV", false);
+    try {
+      mocks.findByHostname.mockResolvedValue(null);
+      const response = await server.fetch(
+        new Request("https://missing.example.com/some/page", {
+          headers: {
+            host: "missing.example.com",
+            accept: "text/html,application/xhtml+xml",
+            "sec-fetch-mode": "navigate",
+          },
+        }),
+      );
+      expect(response.status).toBe(404);
+      expect(response.headers.get("content-type")).toBe(
+        "text/html; charset=utf-8",
+      );
+      const html = await response.text();
+      expect(html).toContain("<h1>No app here</h1>");
+      expect(html).toContain("There is no app at missing.example.com.");
+      expect(html).toContain('<a href="https://example.com">');
+      expectSecurityHeaders(response);
+      expect(mocks.controlPlaneFetch).not.toHaveBeenCalled();
+
+      // A page's own fetch still gets JSON.
+      const fetched = await server.fetch(
+        new Request("https://missing.example.com/api", {
+          headers: {
+            host: "missing.example.com",
+            accept: "text/html",
+            "sec-fetch-mode": "cors",
+          },
+        }),
+      );
+      expect(await fetched.json()).toEqual({ error: "unknown_app_host" });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("serves registered app hosts below APP_BASE_DOMAIN and 404s the rest there", async () => {

@@ -45,7 +45,7 @@ On `error` and `action_required` events, `data` may carry:
 - `fix`: a remedy in words. Do it; there is no command.
 - `rerun`: the exact command to run next, `--json` kept when this run had it. Run it as it is; never rebuild it. `rerunNote` says when ("once it's done", "in a terminal").
 - `authorize: true`: `rerun` adds a flag that takes something over. Show the error to the person and ask before running it. Never add these flags on your own:
-  - `--force-dns` for `DNS_RECORD_CONFLICT`, `DNS_UNREADABLE` and `CAA_BLOCKS_ISSUANCE`;
+  - `--force-dns` for `DNS_RECORD_CONFLICT` and `DNS_UNREADABLE`;
   - `--allow-delete-durable-object-data` for `DURABLE_OBJECT_REMOVED`;
   - `--allow-delete-workflows` for `WORKFLOW_REMOVED`;
   - `--enable-email-routing` for `EMAIL_ROUTING_DISABLED`;
