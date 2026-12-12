@@ -84,7 +84,9 @@ describe("SearchScreen", () => {
         onOpen={() => {}}
       />,
     );
-    expect(screen.getByText("Search your meetings")).toBeTruthy();
+    expect(
+      screen.getByText("Every word has to match, from the start of a word."),
+    ).toBeTruthy();
     rerender(
       <SearchScreen
         query="zzz"

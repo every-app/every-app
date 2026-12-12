@@ -13,6 +13,8 @@ export interface TrayActions {
   stop(): void;
   quit(): void;
   installUpdate(): void;
+  copyLastDictation(): void;
+  retryDictation(): void;
 }
 
 function icon(name: string): NativeImage {
@@ -21,8 +23,11 @@ function icon(name: string): NativeImage {
   return image;
 }
 
-export function trayStateFor(s: Pick<AppSnapshot, "auth" | "helper" | "recording">): TrayState {
+export function trayStateFor(s: Pick<AppSnapshot, "auth" | "helper" | "recording"> & { dictation?: Pick<AppSnapshot["dictation"], "session"> }): TrayState {
   if (s.recording.state === "recording" || s.recording.state === "starting" || s.recording.state === "stopping") return "recording";
+  // Dictating: the same icon as a meeting recording.
+  const phase = s.dictation?.session.phase;
+  if (phase === "recording" || phase === "processing") return "recording";
   const helperDown = s.helper.status === "unavailable" || s.helper.status === "restarting";
   const micDenied = s.helper.permissions?.mic === "denied";
   if (s.auth.status === "signedOut" || s.auth.needsEveryAppSignIn || helperDown || micDenied || s.recording.error) return "attention";
@@ -45,7 +50,7 @@ export class TrayController {
   update(s: AppSnapshot): void {
     const tray = this.tray;
     if (!tray || !this.icons) return;
-    const key = JSON.stringify([s.tray, s.auth.status, s.auth.email, s.recording.state, s.recording.title, s.recording.lastLine, s.recording.warning, s.recording.error, s.helper.status, s.selfTest.running, s.updater.state, s.updater.version]);
+    const key = JSON.stringify([s.tray, s.auth.status, s.auth.email, s.recording.state, s.recording.title, s.recording.lastLine, s.recording.warning, s.recording.error, s.helper.status, s.selfTest.running, s.updater.state, s.updater.version, s.dictation.session, s.dictation.hasLast]);
     if (key === this.lastKey) return;
     this.lastKey = key;
     tray.setImage(this.icons[s.tray]);
@@ -70,6 +75,13 @@ export class TrayController {
       { label: "Start Recording", enabled: signedIn && !busy && s.helper.status === "ready" && !s.selfTest.running, click: () => this.actions.start() },
       { label: "Stop Recording", enabled: r.state === "recording" || r.state === "starting", click: () => this.actions.stop() },
     );
+    const d = s.dictation.session;
+    if (d.phase === "recording") items.unshift({ label: "● Dictating…", enabled: false });
+    else if (d.phase === "processing") items.unshift({ label: "Dictation: processing…", enabled: false });
+    if (s.dictation.enabled || s.dictation.hasLast) {
+      items.push({ type: "separator" }, { label: "Copy Last Dictation", enabled: s.dictation.hasLast, click: () => this.actions.copyLastDictation() });
+      if (d.phase === "error" && d.canRetry) items.push({ label: "Try Last Dictation Again", click: () => this.actions.retryDictation() });
+    }
     const restart = restartItem(s.updater, r.state);
     if (restart) items.push({ type: "separator" }, { label: restart.label, enabled: restart.enabled, click: () => this.actions.installUpdate() });
     items.push(

@@ -76,11 +76,12 @@ describe("diagnostics", () => {
       updater: { enabled: false, state: "idle" },
       recordShortcut: "off",
       selfTest: { running: false },
-      settings: { ...DEFAULT_SETTINGS, ownTranscription: true, transcriptionBaseUrl: "http://studio.local:9000/v1", transcriptionModel: "large-v3" },
+      settings: { ...DEFAULT_SETTINGS, transcriber: "server", transcriptionBaseUrl: "http://studio.local:9000/v1", transcriptionModel: "large-v3" },
       transcriptionKey: { saved: true },
       connection: "signin-needed",
       permissions: { mic: "granted", systemAudio: "verified", notifications: "unknown" },
       loginItem: { status: "unsupported" },
+      dictation: { enabled: true, tap: "noAccess", engine: { id: "local", label: "On this Mac" }, session: { phase: "note", message: "Copied." }, hasLast: true, history: { count: 2, revision: 4 } },
     };
     const text = buildDiagnostics({
       snapshot,
@@ -92,10 +93,11 @@ describe("diagnostics", () => {
     expect(text).toContain("Connection: signin-needed");
     expect(text).toContain("crashes 2, recordings cut short 1");
     expect(text).toContain("Pending uploads: 3");
+    expect(text).toContain("Dictation: on, key tap noAccess, engine local");
     expect(text).toContain("app talk.example.com, expired");
     expect(text).toContain("transcription reconnecting");
     expect(text).toContain('"recordShortcut":false');
-    expect(text).toContain('"ownTranscription":true,"transcriptionBaseUrl":"(set)"'); // on, but not where
+    expect(text).toContain('"transcriber":"server","localModel":"","transcriptionBaseUrl":"(set)"'); // on, but not where
     for (const privateBit of ["ben@example.com", "layoffs", "secret plans", "epat_leaked12345", "studio.local"]) expect(text).not.toContain(privateBit);
   });
 });

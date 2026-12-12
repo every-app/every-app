@@ -25,6 +25,8 @@ public struct HelperEnvironment: Sendable {
   /// How long `record.start` waits for the person's own transcription server to answer a check
   /// before it starts anyway (a model still loading); a refusal or nothing listening fails at once.
   public var ownServerStartCheck: Duration = .seconds(8)
+  /// The dictation key, Accessibility and the paste.
+  public var dictation: DictationEnvironment = .live
 
   public init(
     version: String, macos: String, micStatus: @escaping @Sendable () -> CapturePermission.Status,
@@ -83,6 +85,11 @@ public final class HelperServer {
   private var catchingUp = false
   private var detectTask: Task<Void, Never>?
   private var selfTest: Task<SelfTest.Report, Never>?
+  // Dictation (voice typing): the key tap, the clip being recorded, finished clips in memory.
+  private var keyTap: (any KeyTapping)?
+  private var dictationCapture: DictationCapture?
+  private var dictationStarting = false
+  private var clips = DictationClips()
 
   public init(environment: HelperEnvironment, write: @escaping @Sendable (String) -> Void, log: @escaping @Sendable (String) -> Void = { _ in }) {
     self.env = environment
@@ -124,6 +131,9 @@ public final class HelperServer {
   public func shutdown() async {
     closing = true
     setDetection(false)
+    keyTap?.configure(nil)
+    _ = dictationCapture?.stop()
+    dictationCapture = nil
     selfTest?.cancel()
     await auth?.close()
     if stopping {
@@ -174,6 +184,26 @@ public final class HelperServer {
       return await stopSelfTest()
     case "transcribe.test":
       return try await testTranscriptionServer(p)
+    case "accessibility.status":
+      return ["trusted": .bool(env.dictation.accessibility())]
+    case "accessibility.request":
+      return ["trusted": .bool(env.dictation.promptAccessibility())]
+    case "dictation.key.set":
+      return try setDictationKey(p)
+    case "dictation.start":
+      return try await startDictation()
+    case "dictation.stop":
+      return try stopDictation()
+    case "dictation.cancel":
+      return cancelDictation()
+    case "dictation.transcribe":
+      return try await transcribeDictation(p)
+    case "dictation.discard":
+      guard let id = p["clipId"]?.string else { throw HelperError.badParams("clipId is required") }
+      clips.remove(id)
+      return [:]
+    case "dictation.paste":
+      return ["pasted": .bool(await env.dictation.paste())]
     case "detect.set":
       guard let enabled = p["enabled"]?.bool else { throw HelperError.badParams("enabled must be true or false") }
       setDetection(enabled)
@@ -461,6 +491,105 @@ public final class HelperServer {
 
   private func emit(_ name: String, _ fields: [String: JSONValue] = [:]) {
     write(HelperCodec.event(name, fields))
+  }
+
+  // MARK: Dictation
+
+  /// `dictation.key.set { key: null | { kind, keyCode?, modifiers? } }`: the key to watch, or none
+  /// (the tap is removed). Answers the tap's status now; `dictation.tap` events follow changes.
+  private func setDictationKey(_ p: JSONValue) throws -> JSONValue {
+    var key: DictationKey?
+    if let value = p["key"], value != .null {
+      let modifiers: [String] = {
+        if case .array(let a) = value["modifiers"] ?? .null { return a.compactMap(\.string) }
+        return []
+      }()
+      guard let kind = value["kind"]?.string, let parsed = DictationKey(kind: kind, keyCode: value["keyCode"]?.int, modifiers: modifiers) else {
+        throw HelperError.badParams("key must be rightCommand, rightOption, fn, or custom with a keyCode and ⌘, ⌃ or ⌥")
+      }
+      key = parsed
+    }
+    if key == nil, keyTap == nil { return ["status": .string(KeyTapStatus.off.rawValue)] }
+    if keyTap == nil {
+      let write = self.write
+      keyTap = env.dictation.makeKeyTap(
+        { action in write(HelperCodec.event("dictation.key", ["action": .string(action.rawValue)])) },
+        { status in write(HelperCodec.event("dictation.tap", ["status": .string(status.rawValue)])) },
+        log)
+    }
+    keyTap?.configure(key)
+    return ["status": .string(keyTap?.status.rawValue ?? KeyTapStatus.off.rawValue)]
+  }
+
+  /// `dictation.start`: the mic into memory, with `dictation.level` events. Refused during a
+  /// meeting recording or an audio check.
+  private func startDictation() async throws -> JSONValue {
+    guard !closing else { throw HelperError("shutting_down", "The helper is exiting") }
+    guard pipeline == nil, !starting else { throw HelperError("meeting", "Scribe is recording a meeting") }
+    guard selfTest == nil else { throw HelperError("busy", "An audio check is running") }
+    guard dictationCapture == nil, !dictationStarting else { throw HelperError("busy", "Already dictating") }
+    dictationStarting = true
+    defer { dictationStarting = false }
+    let target = env.dictation.frontApp()
+    guard await env.requestMic() else {
+      throw HelperError("mic_denied", "Every App needs the microphone. Allow it in System Settings → Privacy & Security → Microphone.")
+    }
+    let capture = DictationCapture()
+    let write = self.write
+    do {
+      try capture.start(makeMic: env.pipeline.makeMic) { level in
+        write(HelperCodec.event("dictation.level", ["level": .double((level * 1000).rounded() / 1000)]))
+      }
+    } catch {
+      throw HelperError("capture_failed", error.localizedDescription)
+    }
+    dictationCapture = capture
+    keyTap?.setCapturing(true)
+    var answer: [String: JSONValue] = ["startedAt": .string(env.now().formatted(.iso8601))]
+    if let target { answer["target"] = ["bundleId": .string(target.bundleId), "app": .string(target.name)] }
+    return .object(answer)
+  }
+
+  /// `dictation.stop`: ends the capture and keeps the clip in memory; answers its id, length and
+  /// loudest sample (0–1).
+  private func stopDictation() throws -> JSONValue {
+    guard let capture = dictationCapture else { throw HelperError("not_dictating", "Not dictating") }
+    dictationCapture = nil
+    keyTap?.setCapturing(false)
+    let (pcm, loudest) = capture.stop()
+    let id = Random.token(bytes: 9)
+    clips.add(id, pcm)
+    return ["clipId": .string(id), "durationMs": .int(DictationCapture.durationMs(pcm)), "peak": .double((loudest * 1000).rounded() / 1000)]
+  }
+
+  private func cancelDictation() -> JSONValue {
+    keyTap?.setCapturing(false)
+    guard let capture = dictationCapture else { return ["cancelled": false] }
+    dictationCapture = nil
+    _ = capture.stop()
+    return ["cancelled": true]
+  }
+
+  /// `dictation.transcribe { clipId, transcription: { baseUrl, model, apiKey? }, language? }`:
+  /// the clip to that server (On this Mac's local server, or the person's own). The clip is
+  /// dropped once it transcribes; after a failure it's kept for another try.
+  private func transcribeDictation(_ p: JSONValue) async throws -> JSONValue {
+    guard let id = p["clipId"]?.string else { throw HelperError.badParams("clipId is required") }
+    guard let server = try Self.transcriptionServer(p["transcription"]) else { throw HelperError.badParams("transcription is required") }
+    guard let pcm = clips.get(id) else { throw HelperError("no_clip", "That recording is gone. Dictate it again.") }
+    let language = p["language"]?.string ?? env.defaultLanguage
+    let client = TranscriptionServerClient(server: server, transport: env.transport)
+    let began = ContinuousClock.now
+    do {
+      let text = try await client.transcribe(wav: TranscriptionServerClient.wav(pcm24k: pcm), language: language)
+      let elapsed = ContinuousClock.now - began
+      let ms = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
+      clips.remove(id)
+      log("dictation transcribed in \(ms) ms")
+      return ["text": .string(text), "ms": .int(ms)]
+    } catch let error as TranscriptionServerError {
+      throw HelperError("transcription_server", error.localizedDescription)
+    }
   }
 
   // MARK: Call detection

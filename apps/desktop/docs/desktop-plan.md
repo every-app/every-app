@@ -62,6 +62,14 @@ Newline-delimited JSON on stdin/stdout, with logs on stderr. Requests carry an `
 | `selftest.run` | `{ seconds?: 1–60 (60) }` | `{ seconds, passed, mic, system }`, each `{ status: "ok" \| "silent" \| "denied" \| "error", peak, sampleRate?, device?, clipping, clippedSamples, dropouts, message? }`. `seconds`: whole seconds heard. `device`: the mic's input device; for `system`, the default output device (where the Mac's sound plays). Captures both sides locally (no network, nothing saved) until `selftest.stop` or `seconds`, streaming `levels` at 10 Hz and `selftest.progress` meanwhile; `busy` while recording, and `record.start` is `busy` during it |
 | `selftest.stop` | none | `{ stopped }`: ends a running self-test, whose `selftest.run` then answers with the report so far (`stopped: false` when none ran) |
 | `transcribe.test` | `{ baseUrl, model, apiKey? }` | `{ ms, text, endpoint }`: one second of silence posted to the person's own transcription server as a recording would post it; error `transcription_server` with the reason when it doesn't answer with a transcript |
+| `accessibility.status` / `accessibility.request` | none | `{ trusted }`: Accessibility for Every App (the helper's responsible app); `request` shows macOS's prompt if it was never answered |
+| `dictation.key.set` | `{ key: null \| { kind: "rightCommand" \| "rightOption" \| "fn" } \| { kind: "custom", keyCode, modifiers: ("cmd" \| "ctrl" \| "alt" \| "shift")[] } }` | `{ status: "off" \| "live" \| "noAccess" \| "failed" }`: the key the event tap watches (null removes the tap) |
+| `dictation.start` | none | `{ startedAt, target?: { bundleId, app } }`: the mic into memory (never disk), `dictation.level` meanwhile. Errors `meeting` (recording), `busy`, `mic_denied` |
+| `dictation.stop` | none | `{ clipId, durationMs, peak }`: the clip stays in the helper's memory |
+| `dictation.cancel` | none | `{ cancelled }` |
+| `dictation.transcribe` | `{ clipId, transcription: { baseUrl, model, apiKey? }, language? }` | `{ text, ms }`: the clip to that server; dropped once transcribed, kept after a failure (`transcription_server`); `no_clip` when gone |
+| `dictation.discard` | `{ clipId }` | `{}` |
+| `dictation.paste` | none | `{ pasted }`: ⌘V into the app in front once the modifiers are up; `false` without Accessibility |
 
 | Event `event` | Fields |
 | --- | --- |
@@ -74,6 +82,9 @@ Newline-delimited JSON on stdin/stdout, with logs on stderr. Requests carry an `
 | `call.started` / `call.ended` | `{ bundleId, appName }`: a known call app started or stopped using the mic |
 | `device.changed` | `{ input?, output? }` |
 | `error` | `{ code, message, fatal }` |
+| `dictation.key` | `{ action: "down" \| "up" \| "other" \| "escape" }`: `other` and `escape` only while the key is held or a dictation records; never which key |
+| `dictation.tap` | `{ status }`: the tap's status changed (Accessibility turned on or off) |
+| `dictation.level` | `{ level }`, 0–1, about 20 Hz while dictating |
 
 ## Repo layout
 

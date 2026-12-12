@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MeetingDetail } from "../types";
 import { AppFrame, Sidebar, SidebarSection, type FrameRecorder, type SidebarProps } from "./AppFrame";
 import { MeetingScreen } from "./MeetingScreen";
+import type { LocalModelsProps, LocalModelView } from "./LocalModels";
 import { SettingsScreen } from "./SettingsScreen";
 import { Transcript } from "./Transcript";
 
@@ -684,6 +685,41 @@ describe("SettingsScreen", () => {
     expect(screen.queryByLabelText("Echo cancellation")).toBeNull();
   });
 
+  it("makes only the first missing permission's Grant the primary", () => {
+    const props = {
+      account: { status: "loading" },
+      calendar: { status: "loading" },
+      launchAtLogin: true,
+      detectCalls: true,
+      theme: "system",
+    } as const;
+    const { rerender } = render(
+      <SettingsScreen
+        {...props}
+        permissions={{
+          status: "ready",
+          data: { mic: "undetermined", systemAudio: "unknown", notifications: "undetermined" },
+        }}
+        accessibility="unknown"
+      />,
+    );
+    const grants = screen.getAllByRole("button", { name: "Grant" });
+    expect(grants).toHaveLength(3);
+    expect(grants.map((b) => b.classList.contains("o-btn-primary"))).toEqual([true, false, false]);
+    // With the others allowed, Accessibility's Grant is the primary.
+    rerender(
+      <SettingsScreen
+        {...props}
+        permissions={{
+          status: "ready",
+          data: { mic: "granted", systemAudio: "unknown", notifications: "granted" },
+        }}
+        accessibility="unknown"
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Grant" }).classList.contains("o-btn-primary")).toBe(true);
+  });
+
   it("after: the tab follows the caller (a ?tab= link on the meeting already open)", () => {
     const base = {
       meeting,
@@ -787,32 +823,53 @@ describe("SettingsScreen transcription", () => {
     theme: "system",
   } as const;
   const server = {
-    enabled: true,
+    transcriber: "server",
     baseUrl: "http://localhost:50060/v1",
     model: "large-v3",
     keySaved: false,
     test: { kind: "idle" },
   } as const;
 
-  it("is off by default, and says where audio and text go", () => {
-    (window as unknown as { PointerEvent?: unknown }).PointerEvent ??= window.MouseEvent;
-    const onEnabledChange = vi.fn();
+  it("offers three ways, and says where audio and text go for each", () => {
+    (window as unknown as { PointerEvent?: unknown }).PointerEvent ??=
+      window.MouseEvent;
+    const onTranscriberChange = vi.fn();
     const { rerender } = render(
       <SettingsScreen
         {...settings}
-        transcription={{ ...server, enabled: false, baseUrl: "", model: "", onEnabledChange }}
+        transcription={{
+          ...server,
+          transcriber: "openai",
+          baseUrl: "",
+          model: "",
+          onTranscriberChange,
+        }}
+      />,
+    );
+    expect(
+      screen
+        .getByRole("radio", { name: "OpenAI through your Gateway" })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    expect(
+      screen.getByText(/For meetings and dictation\. Audio goes to OpenAI through your Gateway/),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Server address")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "My own server" }));
+    expect(onTranscriberChange).toHaveBeenLastCalledWith("server");
+    fireEvent.click(screen.getByRole("radio", { name: "On this Mac" }));
+    expect(onTranscriberChange).toHaveBeenLastCalledWith("local");
+    rerender(
+      <SettingsScreen
+        {...settings}
+        transcription={{ ...server, baseUrl: "", model: "" }}
       />,
     );
     expect(
       screen.getByText(
-        "With your own server, meeting audio goes only to it, never to OpenAI or to Scribe. The transcript text still goes to Scribe, and Scribe's AI model writes the notes from it. The transcript arrives every 20 to 30 seconds instead of word by word.",
+        "For meetings and dictation. Audio goes only to your server.",
       ),
     ).toBeTruthy();
-    expect(screen.queryByLabelText("Server address")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("switch", { name: "Use my own transcription server" }),
-    );
-    expect(onEnabledChange).toHaveBeenCalledWith(true);
     // On, but nothing filled in: Test is off and the person is told a recording won't start.
     rerender(
       <SettingsScreen
@@ -881,5 +938,185 @@ describe("SettingsScreen transcription", () => {
     expect(
       screen.getByText("Your transcription server at localhost:50060 isn't answering."),
     ).toBeTruthy();
+  });
+});
+
+describe("SettingsScreen transcription on this Mac", () => {
+  const settings = {
+    account: { status: "loading" },
+    permissions: { status: "loading" },
+    calendar: { status: "loading" },
+    launchAtLogin: false,
+    detectCalls: true,
+    theme: "system",
+  } as const;
+  const model = (patch: Partial<LocalModelView>): LocalModelView => ({
+    id: "cohere-transcribe-2.0-nano",
+    name: "Cohere Transcribe 2 Nano",
+    description: "Fast, accurate dictation in 14 languages on any hardware",
+    license: "apache-2.0",
+    pageUrl:
+      "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf",
+    sizeBytes: 527_797_280,
+    languages: [
+      "en",
+      "fr",
+      "de",
+      "it",
+      "es",
+      "pt",
+      "el",
+      "nl",
+      "pl",
+      "zh",
+      "ja",
+      "ko",
+      "vi",
+      "ar",
+    ],
+    recommended: true,
+    picks: [],
+    grade: "A-",
+    hints: [],
+    status: { state: "absent" },
+    ...patch,
+  });
+  const nano = model({});
+  const parakeet = model({
+    id: "parakeet-unified-en-0.6b",
+    name: "Parakeet Unified English 0.6B",
+    license: "other",
+    languages: ["en"],
+    recommended: false,
+    picks: ["best", "fast"],
+    hints: ["English only"],
+    sizeBytes: 731_357_568,
+  });
+  const voxtral = model({
+    id: "Voxtral-Mini-4B-Realtime-2602",
+    name: "Voxtral Mini 4B Realtime",
+    recommended: false,
+    hints: ["Too slow for meetings on this Mac"],
+    sizeBytes: 4_731_791_648,
+  });
+  const transcription = (local: LocalModelsProps) => ({
+    transcriber: "local" as const,
+    baseUrl: "",
+    model: "",
+    keySaved: false,
+    test: { kind: "idle" } as const,
+    local,
+  });
+
+  it("suggests Cohere Transcribe 2 Nano, shows each licence, and folds the rest away", () => {
+    const onDownload = vi.fn();
+    const onChoose = vi.fn();
+    render(
+      <SettingsScreen
+        {...settings}
+        transcription={transcription({
+          models: [nano, parakeet, voxtral],
+          chosenId: nano.id,
+          onDownload,
+          onChoose,
+        })}
+      />,
+    );
+    expect(
+      screen.getByText(/Audio never leaves this Mac/),
+    ).toBeTruthy();
+    expect(screen.getByText("Recommended")).toBeTruthy();
+    expect(screen.queryByText("Best for your languages")).toBeNull();
+    expect(screen.getByText(/528 MB/)).toBeTruthy();
+    const licence = screen.getByRole("link", { name: /Apache 2.0/ });
+    expect(licence.getAttribute("href")).toBe(nano.pageUrl);
+    expect(licence.getAttribute("target")).toBe("_blank");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Download Cohere Transcribe 2 Nano to transcribe on this Mac. Until then a recording won't start.",
+    );
+    expect(screen.queryByText("Parakeet Unified English 0.6B")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Other models (2)" }));
+    expect(screen.getByRole("link", { name: /Own licence/ })).toBeTruthy();
+    expect(screen.getByText(/Too slow for meetings on this Mac/)).toBeTruthy();
+    fireEvent.click(
+      within(
+        screen.getByRole("radiogroup", { name: "Speech model" }),
+      ).getAllByRole("button", { name: "Download" })[0]!,
+    );
+    expect(onDownload).toHaveBeenCalledWith(nano.id);
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Parakeet Unified English 0.6B" }),
+    );
+    expect(onChoose).toHaveBeenCalledWith(parakeet.id);
+  });
+
+  it("shows a download's progress, lets it be cancelled, and asks before deleting", () => {
+    const onCancel = vi.fn();
+    const onDelete = vi.fn();
+    const { rerender } = render(
+      <SettingsScreen
+        {...settings}
+        transcription={transcription({
+          models: [
+            model({
+              status: {
+                state: "downloading",
+                receivedBytes: 211_118_912,
+                totalBytes: 527_797_280,
+              },
+            }),
+          ],
+          chosenId: nano.id,
+          onCancel,
+          onDelete,
+        })}
+      />,
+    );
+    expect(screen.getByText("40%")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toMatch(
+      /is downloading\. A recording can start once it's done\./,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onCancel).toHaveBeenCalledWith(nano.id);
+    rerender(
+      <SettingsScreen
+        {...settings}
+        transcription={transcription({
+          models: [
+            model({
+              status: {
+                state: "failed",
+                error: "Couldn't download it. Hugging Face answered HTTP 503.",
+                receivedBytes: 0,
+                totalBytes: 1,
+              },
+            }),
+          ],
+          chosenId: nano.id,
+          onCancel,
+          onDelete,
+        })}
+      />,
+    );
+    expect(screen.getByRole("alert").textContent).toMatch(/HTTP 503/);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    rerender(
+      <SettingsScreen
+        {...settings}
+        transcription={transcription({
+          models: [model({ status: { state: "ready" } })],
+          chosenId: nano.id,
+          engine: { state: "ready", modelId: nano.id, backend: "Metal" },
+          onCancel,
+          onDelete,
+        })}
+      />,
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("In use")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Delete 528 MB" }));
+    expect(onDelete).toHaveBeenCalledWith(nano.id);
   });
 });

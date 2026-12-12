@@ -229,6 +229,11 @@ for tool in node pnpm swift xcrun codesign lipo hdiutil git; do
   command -v "${tool}" > /dev/null || problem "Missing tool: ${tool}."
 done
 [[ -d "${DESKTOP}/node_modules" ]] || problem "${DESKTOP_REL}/ has no node_modules: run \`pnpm install\` at the repo root."
+# Transcription on this Mac: both architectures' speech engine library (pnpm installs only this Mac's).
+for pkg in "@transcribe-cpp/darwin-arm64-metal" "@transcribe-cpp/darwin-x64-cpu" "@koromix/koffi-darwin-arm64" "@koromix/koffi-darwin-x64"; do
+  compgen -G "${ROOT}/node_modules/.pnpm/${pkg/\//+}@*" > /dev/null \
+    || problem "${pkg} isn't installed: run \`pnpm install --os=darwin --cpu=arm64 --cpu=x64\` at the repo root."
+done
 
 IDENTITY=""
 NOTARY_ARGS=()

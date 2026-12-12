@@ -37,7 +37,7 @@ describe("OnboardingScreen: connect your Gateway", () => {
     render(
       <OnboardingScreen step="gateway" appName="Scribe" setupCommands={commands} onCopyCommand={onCopyCommand} />,
     );
-    expect(screen.getByText("Step 1 of 2")).toBeTruthy();
+    expect(screen.getByText("Step 1 of 4")).toBeTruthy();
     expect(screen.queryByText("Add Scribe to it")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /No Gateway yet\?/ }));
     expect(screen.getByText("Add Scribe to it")).toBeTruthy();

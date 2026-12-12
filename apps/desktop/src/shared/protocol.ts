@@ -78,10 +78,35 @@ export interface HelperCommands {
   "selftest.run": { params: SelfTestRequest; result: SelfTestReport };
   /** Ends a running self-test (its selftest.run then answers). `stopped: false` if none ran. */
   "selftest.stop": { params: undefined; result: { stopped: boolean } };
-  /** Settings → Transcription → Test: one second of silence to the person's server, sent as a
+  /** Settings → Speech to text → Test: one second of silence to the person's server, sent as a
    * recording would send it. Error `transcription_server` says why it didn't answer. */
   "transcribe.test": { params: TranscriptionServerParams; result: TranscriptionTestResult };
+  /** Accessibility for Every App (the helper's responsible app): the dictation key and ⌘V need it. */
+  "accessibility.status": { params: undefined; result: { trusted: boolean } };
+  /** Shows macOS's Accessibility prompt if it was never answered. */
+  "accessibility.request": { params: undefined; result: { trusted: boolean } };
+  /** The dictation key to watch, or null (the tap is removed). `dictation.tap` events follow. */
+  "dictation.key.set": { params: { key: DictationKeyParam | null }; result: { status: DictationTapStatus } };
+  /** The mic into memory (never disk), with `dictation.level` events. Error `meeting` during a
+   * recording, `busy` during an audio check or another dictation, `mic_denied`. `target`: the app
+   * in front. */
+  "dictation.start": { params: undefined; result: { startedAt: string; target?: { bundleId: string; app: string } } };
+  /** Ends the capture; the clip stays in the helper's memory under `clipId`. `peak`: its loudest
+   * sample, 0–1 (a silent clip isn't worth sending: a model may make words up). */
+  "dictation.stop": { params: undefined; result: { clipId: string; durationMs: number; peak?: number } };
+  "dictation.cancel": { params: undefined; result: { cancelled: boolean } };
+  /** The clip to an OpenAI-compatible server. Dropped once transcribed, kept after a failure
+   * (error `transcription_server`); `no_clip` when it's gone. */
+  "dictation.transcribe": { params: { clipId: string; transcription: TranscriptionServerParams; language?: string }; result: { text: string; ms: number } };
+  "dictation.discard": { params: { clipId: string }; result: Record<string, never> };
+  /** ⌘V into the app in front (main has put the text on the clipboard). False without Accessibility. */
+  "dictation.paste": { params: undefined; result: { pasted: boolean } };
 }
+
+export type DictationTapStatus = "off" | "live" | "noAccess" | "failed";
+export type DictationKeyParam =
+  | { kind: "rightCommand" | "rightOption" | "fn" }
+  | { kind: "custom"; keyCode: number; modifiers: ("cmd" | "ctrl" | "alt" | "shift")[] };
 
 export type HelperCommand = keyof HelperCommands;
 
@@ -125,6 +150,12 @@ export interface HelperEvents {
    * then each second. */
   "selftest.progress": SelfTestReport;
   error: { code: string; message: string; fatal: boolean };
+  /** The dictation key: down or up on its own, `other` (another key while it's held: a chord),
+   * `escape` (while held or dictating). Never which other key. */
+  "dictation.key": { action: "down" | "up" | "other" | "escape" };
+  "dictation.tap": { status: DictationTapStatus };
+  /** The dictation mic's peak, 0–1, about 20 times a second. */
+  "dictation.level": { level: number };
 }
 
 export type HelperEventName = keyof HelperEvents;

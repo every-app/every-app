@@ -9,7 +9,7 @@ describe("UpdatePill", () => {
     const onRestart = vi.fn();
     render(<UpdatePill version="0.2.0" kind="ready" onRestart={onRestart} />);
     const pill = screen.getByRole("status", { name: "Update" });
-    expect(pill.textContent).toMatch(/Update ready · 0\.2\.0/);
+    expect(pill.textContent).toMatch(/Update ready\s*Version 0\.2\.0/);
     fireEvent.click(screen.getByRole("button", { name: "Restart" }));
     expect(onRestart).toHaveBeenCalledOnce();
   });

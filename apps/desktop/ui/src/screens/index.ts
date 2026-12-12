@@ -1,8 +1,13 @@
 export * from "./AppFrame";
+export * from "./DictationCapsule";
+export * from "./DictationSettings";
+export * from "./DictationScreen";
+export * from "./DictationSetup";
 export * from "./Banners";
 export * from "./FloatingRecorder";
 export * from "./FolderScreen";
 export * from "./HomeScreen";
+export * from "./LocalModels";
 export * from "./MeetingScreen";
 export * from "./Notepad";
 export * from "./OnboardingScreen";
@@ -16,7 +21,6 @@ export * from "./Transcript";
 export {
   EmptyState,
   ErrorState,
-  LoadingRows,
   MeetingList,
   ScreenBody,
   ScreenTitle,

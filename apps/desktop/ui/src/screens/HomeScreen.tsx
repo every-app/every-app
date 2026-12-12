@@ -1,24 +1,23 @@
 import { cn } from "cn";
-import { CalendarDays, NotebookPen, Users, Video } from "lucide-react";
-import { Spinner } from "../components/ui/spinner";
+import type { ReactNode } from "react";
+import {
+  CalendarBlankIcon,
+  CalendarCheckIcon,
+  UsersIcon,
+  VideoCameraIcon,
+  WarningIcon,
+} from "@phosphor-icons/react";
 import {
   actionLabel,
   disconnectedCopy,
   unavailableCopy,
   type CalendarCopy,
 } from "../lib/calendar-copy";
+import { Panel, PanelHead, SectionMessage } from "../components/optic/Panel";
 import { Button } from "../components/ui/button";
-import { Skeleton } from "../components/ui/skeleton";
 import { dayLabel, groupByDay, timeOfDay } from "../lib/dates";
 import type { CalendarEvent, ComingUp, Loadable, MeetingRow } from "../types";
-import {
-  EmptyState,
-  ErrorState,
-  LoadingRows,
-  MeetingList,
-  ScreenBody,
-  SectionLabel,
-} from "./parts";
+import { ErrorState, MeetingList, QuietEmpty, ScreenBody, ScreenTitle } from "./parts";
 
 /** "Join & take notes" from this long before a meeting until it ends. */
 const SOON_MS = 10 * 60_000;
@@ -36,52 +35,62 @@ export interface HomeScreenProps {
   onRetry?: () => void;
   /** Fixed "now" for stable rendering in tests and the playground. */
   now?: Date;
+  /** A one-time card above everything (dictation's, for people past onboarding). */
+  notice?: ReactNode;
 }
 
 export function HomeScreen(props: HomeScreenProps) {
   return (
-    <ScreenBody className="gap-10">
-      <section>
-        <SectionLabel>Coming up</SectionLabel>
-        <ComingUpCard {...props} />
-      </section>
-      <section>
-        <SectionLabel className="sr-only">Recent notes</SectionLabel>
-        <Recent {...props} />
-      </section>
+    <ScreenBody head={<ScreenTitle>Home</ScreenTitle>}>
+      {props.notice}
+      <Panel className="o-cu" labelledBy="home-coming-up">
+        <PanelHead id="home-coming-up" title="Coming up" />
+        <ComingUpBody {...props} />
+      </Panel>
+      <Recent {...props} />
     </ScreenBody>
   );
 }
 
-function ComingUpCard(props: HomeScreenProps) {
-  const { comingUp } = props;
+function isSoon(event: CalendarEvent, now: Date) {
+  const at = now.getTime();
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-[0_1px_2px_rgb(0_0_0/0.03)]">
-      {comingUp.status === "loading" ? (
-        <div aria-busy aria-label="Loading" className="flex flex-col gap-4 p-4">
-          {[0, 1].map((i) => (
-            <div key={i} className="flex items-center gap-3">
-              <Skeleton className="h-8 w-0.5" />
-              <div className="flex flex-1 flex-col gap-1.5">
-                <Skeleton className="h-3.5 w-1/2" />
-                <Skeleton className="h-3 w-24" />
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : comingUp.status === "error" ? (
-        <Message>{comingUp.message}</Message>
-      ) : (
-        <ComingUpBody data={comingUp.data} {...props} />
-      )}
-    </div>
+    new Date(event.start).getTime() - at <= SOON_MS &&
+    at < new Date(event.end).getTime()
   );
 }
 
-function ComingUpBody({
-  data,
-  ...props
-}: HomeScreenProps & { data: ComingUp }) {
+function ComingUpBody(props: HomeScreenProps) {
+  const { comingUp } = props;
+  if (comingUp.status === "loading") {
+    return (
+      <ol className="o-cu-days" aria-busy aria-label="Loading">
+        {[0, 1].map((i) => (
+          <li key={i} className="o-cu-day">
+            <span className="o-cu-date">
+              <span className="o-ghost" style={{ width: 64 }} />
+            </span>
+            <ul className="o-cu-events">
+              {[0, 1].map((j) => (
+                <li key={j} className="o-cu-ev">
+                  <span className="o-cu-time">
+                    <span className="o-ghost" style={{ width: 120 }} />
+                  </span>
+                  <span className="o-cu-name">
+                    <span className="o-ghost" style={{ width: 180 - j * 40 }} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ol>
+    );
+  }
+  if (comingUp.status === "error") {
+    return <Problem message={comingUp.message} onRetry={props.onRetry} />;
+  }
+  const data = comingUp.data;
   if (data.state === "unavailable") {
     return (
       <CalendarMessage
@@ -102,43 +111,93 @@ function ComingUpBody({
     );
   }
   if (data.state === "error") {
-    return (
-      <Message
-        action={
-          props.onRetry && (
-            <Button size="sm" variant="outline" onClick={props.onRetry}>
-              Try again
-            </Button>
-          )
-        }
-      >
-        {data.message}
-      </Message>
-    );
+    return <Problem message={data.message} onRetry={props.onRetry} />;
   }
+  const now = props.now ?? new Date();
   const days = groupByDay(data.events, (event) => event.start).slice(
     0,
     DAYS_SHOWN,
   );
   if (days.length === 0) {
-    return <Message>Nothing on your calendar for the next few days.</Message>;
+    return (
+      <SectionMessage
+        compact
+        divider
+        icon={CalendarCheckIcon}
+        title="Nothing on your calendar for the next few days."
+      />
+    );
   }
+  // One primary button: on the first meeting about to start that has no notes yet.
+  const startNow = data.events.find(
+    (event) => !event.meetingId && isSoon(event, now),
+  )?.id;
   return (
-    <ol className="divide-y divide-border">
+    <ol className="o-cu-days">
       {days.map((day) => (
-        <li key={day.day} className="flex gap-4 px-4 py-3">
-          <div className="w-20 shrink-0 pt-[3px] text-[12px] font-medium text-muted-foreground">
-            {dayLabel(day.date, props.now)}
-          </div>
-          <ul className="flex min-w-0 flex-1 flex-col gap-1">
+        <li key={day.day} className="o-cu-day">
+          <h3 className="o-cu-date">
+            <span className="o-cu-dnum">{day.date.getDate()}</span>
+            <span className="o-cu-dname">
+              {day.date.toLocaleDateString(undefined, { month: "long" })}
+              <span>{weekday(day.date, now)}</span>
+            </span>
+          </h3>
+          <ul className="o-cu-events">
             {day.items.map((event) => (
-              <EventRow key={event.id} event={event} {...props} />
+              <EventRow
+                key={event.id}
+                event={event}
+                now={now}
+                primary={event.id === startNow}
+                onTakeNotes={props.onTakeNotes}
+                onOpenMeeting={props.onOpenMeeting}
+              />
             ))}
           </ul>
         </li>
       ))}
     </ol>
   );
+}
+
+/** "Today" and "Tomorrow" by name, other days by their weekday. */
+function weekday(date: Date, now: Date) {
+  const label = dayLabel(date, now);
+  return label === "Today" || label === "Tomorrow"
+    ? label
+    : date.toLocaleDateString(undefined, { weekday: "short" });
+}
+
+/** Google didn't answer: its words, and Try again. */
+function Problem({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <SectionMessage
+      compact
+      divider
+      tone="warn"
+      icon={WarningIcon}
+      title={<span role="status">{message}</span>}
+      actions={
+        onRetry && (
+          <Button size="sm" variant="outline" onClick={onRetry}>
+            Try again
+          </Button>
+        )
+      }
+    />
+  );
+}
+
+/** Waiting on the browser: Optic's spinner in the message's icon box. */
+function Waiting() {
+  return <span className="o-spin" aria-hidden />;
 }
 
 /** The calendar can't be used: what happened, who does what next, and the one button for it. */
@@ -148,9 +207,20 @@ function CalendarMessage({
   onOpenCalendarSetup,
 }: HomeScreenProps & { copy: CalendarCopy }) {
   const run = copy.action === "setup" ? onOpenCalendarSetup : onConnectCalendar;
+  // The status holds the reason and its detail together (not the button), so both are read
+  // when it changes.
   return (
-    <Message
-      action={
+    <SectionMessage
+      compact
+      divider
+      icon={copy.waiting ? Waiting : CalendarBlankIcon}
+      title={
+        <span role="status" className="o-cu-text">
+          {copy.text}
+          {copy.detail && <span className="o-cu-detail">{copy.detail}</span>}
+        </span>
+      }
+      actions={
         copy.action &&
         run && (
           <Button
@@ -158,141 +228,114 @@ function CalendarMessage({
             variant={copy.waiting ? "outline" : "default"}
             onClick={run}
           >
-            {!copy.waiting && copy.action !== "setup" && <CalendarDays />}
             {actionLabel(copy.action)}
           </Button>
         )
       }
-    >
-      <span role="status" className="flex items-start gap-2">
-        {copy.waiting && (
-          <Spinner
-            role="presentation"
-            aria-label={undefined}
-            aria-hidden
-            className="mt-0.5 shrink-0"
-          />
-        )}
-        <span>
-          {copy.text}
-          {copy.detail && (
-            <span className="mt-1 block text-[12px] text-muted-foreground/80">
-              {copy.detail}
-            </span>
-          )}
-        </span>
-      </span>
-    </Message>
-  );
-}
-
-function Message({
-  children,
-  action,
-}: {
-  children: React.ReactNode;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 text-[13px] text-muted-foreground">
-      <span className="min-w-0 flex-1 basis-64">{children}</span>
-      {action}
-    </div>
+    />
   );
 }
 
 function EventRow({
   event,
-  now = new Date(),
+  now,
+  primary,
   onTakeNotes,
   onOpenMeeting,
-}: HomeScreenProps & { event: CalendarEvent }) {
+}: Pick<HomeScreenProps, "onTakeNotes" | "onOpenMeeting"> & {
+  event: CalendarEvent;
+  now: Date;
+  primary: boolean;
+}) {
   const at = now.getTime();
-  const start = new Date(event.start).getTime();
-  const end = new Date(event.end).getTime();
-  const live = at >= start && at < end;
-  const soon = start - at <= SOON_MS && at < end;
+  const live =
+    at >= new Date(event.start).getTime() && at < new Date(event.end).getTime();
+  const soon = isSoon(event, now);
   const guests = event.attendees.length;
   const join = soon && Boolean(event.conferenceUrl);
   return (
-    <li className="group -mx-2 flex min-h-10 items-center gap-3 rounded-lg px-2 py-1 transition-colors hover:bg-foreground/[0.03]">
-      <span
-        className={cn(
-          "h-7 w-[3px] shrink-0 rounded-full",
-          live ? "bg-record/80" : "bg-foreground/15",
-        )}
-      />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13.5px] font-medium">
-          {event.title}
-        </span>
-        <span className="flex items-center gap-2 text-[12px] text-muted-foreground">
-          {live && <span className="font-medium text-record">Now</span>}
-          <span className="tabular-nums">
-            {timeOfDay(event.start)} – {timeOfDay(event.end)}
-          </span>
-          {guests > 1 && (
-            <span className="inline-flex items-center gap-1">
-              <Users className="size-3" />
-              {guests}
-            </span>
-          )}
-          {event.conferenceUrl && <Video className="size-3" />}
-        </span>
+    <li className="o-cu-ev">
+      <span className="o-cu-time">
+        {live ? <span className="o-cu-now">Now</span> : null}
+        {timeOfDay(event.start)} – {timeOfDay(event.end)}
       </span>
-      {event.meetingId ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => onOpenMeeting(event.meetingId!)}
-        >
-          Open notes
-        </Button>
-      ) : (
-        <Button
-          variant={soon ? "default" : "outline"}
-          size="sm"
-          className={cn(!soon && "reveal-on-hover")}
-          onClick={() => onTakeNotes(event, { join })}
-        >
-          {join ? "Join & take notes" : "Take notes"}
-        </Button>
-      )}
+      <span className="o-cu-name" title={event.title}>
+        {event.title}
+      </span>
+      <span className="o-cu-guests">
+        {guests > 1 ? (
+          <span
+            className="o-cu-guest-count"
+            aria-label={`${guests} guests`}
+            role="img"
+          >
+            <UsersIcon aria-hidden />
+            {guests}
+          </span>
+        ) : null}
+        {event.conferenceUrl ? (
+          <VideoCameraIcon role="img" aria-label="Video call" />
+        ) : null}
+      </span>
+      <span className="o-cu-acts">
+        {event.meetingId ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onOpenMeeting(event.meetingId!)}
+          >
+            Open notes
+          </Button>
+        ) : (
+          <Button
+            variant={primary ? "default" : "outline"}
+            size="sm"
+            className={cn(!soon && "o-cu-reveal")}
+            onClick={() => onTakeNotes(event, { join })}
+          >
+            {join ? "Join & take notes" : "Take notes"}
+          </Button>
+        )}
+      </span>
     </li>
   );
 }
 
 function Recent(props: HomeScreenProps) {
   const { recent } = props;
-  if (recent.status === "loading") return <LoadingRows rows={5} />;
-  if (recent.status === "error") {
-    return <ErrorState message={recent.message} onRetry={props.onRetry} />;
-  }
-  if (recent.data.length === 0) {
-    return (
-      <EmptyState
-        icon={NotebookPen}
-        title="No notes yet"
-        action={
-          props.onNewNote && (
-            <Button size="sm" variant="outline" onClick={props.onNewNote}>
-              New note
-            </Button>
-          )
-        }
-      >
-        Start a note from a calendar event above, or press ⌘N when a call
-        begins. Every App writes the notes when it ends.
-      </EmptyState>
-    );
-  }
+  const count =
+    recent.status === "ready" && recent.data.length > 0
+      ? recent.data.length
+      : undefined;
   return (
-    <div className="-mx-3">
-      <MeetingList
-        meetings={recent.data}
-        onOpen={props.onOpenMeeting}
-        now={props.now}
-      />
-    </div>
+    <Panel className="o-notes" labelledBy="home-notes">
+      <PanelHead id="home-notes" title="Notes" count={count} />
+      {recent.status === "loading" ? (
+        <MeetingList
+          label="Notes"
+          meetings={[]}
+          onOpen={props.onOpenMeeting}
+          loading={5}
+        />
+      ) : recent.status === "error" ? (
+        <div className="o-msg-divider">
+          <ErrorState message={recent.message} onRetry={props.onRetry} />
+        </div>
+      ) : recent.data.length === 0 ? (
+        <div className="o-msg-divider">
+          <QuietEmpty>
+            No notes yet. Start a note from a calendar event above, or press ⌘N
+            when a call begins. Every App writes the notes when it ends.
+          </QuietEmpty>
+        </div>
+      ) : (
+        <MeetingList
+          label="Notes"
+          meetings={recent.data}
+          onOpen={props.onOpenMeeting}
+          now={props.now}
+        />
+      )}
+    </Panel>
   );
 }

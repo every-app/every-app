@@ -48,7 +48,15 @@ const settings = createRoute({ getParentRoute: () => rootRoute, path: "/settings
   import("./routes/settings.lazy").then((m) => m.settingsRoute),
 );
 
-export const routeTree = rootRoute.addChildren([home, shared, search, folder, meeting, upcoming, templates, settings]);
+const dictation = createRoute({ getParentRoute: () => rootRoute, path: "/dictation" }).lazy(() =>
+  import("./routes/dictation.lazy").then((m) => m.dictationRoute),
+);
+
+const dictationSetup = createRoute({ getParentRoute: () => rootRoute, path: "/dictation/setup" }).lazy(() =>
+  import("./routes/dictationSetup.lazy").then((m) => m.dictationSetupRoute),
+);
+
+export const routeTree = rootRoute.addChildren([home, shared, search, folder, meeting, upcoming, templates, settings, dictation, dictationSetup]);
 
 export const router = createRouter({ routeTree, history: createHashHistory() });
 

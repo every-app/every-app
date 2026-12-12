@@ -12,6 +12,10 @@ allowBuilds:
   "@prisma/client": false
   better-sqlite3: false
   esbuild: true
+  # transcribe-cpp's FFI (apps/desktop's local transcription). Its install script only checks
+  # that the prebuilt from its @koromix/koffi-<platform> package loads, and compiles from
+  # source when it doesn't; the prebuilt is all the app uses.
+  koffi: false
   sharp: true
   workerd: true
 # The @inquirer release of 2026-10-27, taken before the 7-day release age
@@ -35,6 +39,27 @@ minimumReleaseAgeExclude:
   - "@inquirer/search@4.3.6"
   - "@inquirer/select@5.2.8"
   - "@inquirer/type@4.2.1"
+# The desktop app's local transcription (apps/desktop/src/main/localModels), taken
+# on 2026-12-08, the day after the release Cohere Transcribe 2 needs. Checked:
+# - @handy-computer/models 0.5.0: published by GitHub Actions (trusted publishing)
+#   with SLSA provenance, as every earlier version; no dependencies, no scripts.
+# - transcribe-cpp 0.6.0 and its @transcribe-cpp/* platform packages: published by
+#   the same maintainer as every earlier version (cjpais), from the tagged v0.6.0
+#   release workflow, with an npm token, so WITHOUT provenance (no version has
+#   any). Every native library in them is byte-identical to the v0.6.0 GitHub
+#   Release assets that workflow built (github-actions[bot]); only contract.json's
+#   formatting and the licence files' paths differ. No install scripts; one
+#   dependency, koffi (^3, resolves to 3.3.8, past the release age; its own
+#   install script stays off, allowBuilds above).
+#   Ben took it without provenance on 2026-12-09.
+# Only these versions skip the wait.
+  - "@handy-computer/models@0.5.0"
+  - "transcribe-cpp@0.6.0"
+  - "@transcribe-cpp/darwin-arm64-metal@0.6.0"
+  - "@transcribe-cpp/darwin-x64-cpu@0.6.0"
+  - "@transcribe-cpp/linux-arm64-cpu-vulkan@0.6.0"
+  - "@transcribe-cpp/linux-x64-cpu-vulkan@0.6.0"
+  - "@transcribe-cpp/win32-x64-cpu-vulkan@0.6.0"
 # Security floors for transitive dependencies, applied to the shared
 # lockfile: jose 6.2.5 fixes JWT claim validation, and seroval 1.6.7 clears the
 # deserialization advisories (CVE-2026-59940, CVE-2026-23736) that TanStack

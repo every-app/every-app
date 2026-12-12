@@ -1,4 +1,4 @@
-import { ArrowLeft, BookA, Mic } from "lucide-react";
+import { ArrowLeftIcon, BookIcon, MicrophoneIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../src/components/ui/button";
 import type { ThemePreference } from "../src/lib/theme";
@@ -20,6 +20,12 @@ import {
   SidebarSection,
   TemplatesScreen,
   WelcomeSplash,
+  DictationSetupScreen,
+  DictationScreen,
+  DictationCapsule,
+  type DictationKeyChoice,
+  type DictationSetupProps,
+  type SpeechChoiceProps,
   type LiveState,
   type MeetingPhase,
   type MeetingScreenProps,
@@ -27,6 +33,8 @@ import {
   type SidebarProps,
   type CalendarConnection,
   type TemplatesScreenProps,
+  type LocalModelView,
+  type Transcriber,
   type TranscriptionTest,
 } from "../src/screens";
 import type {
@@ -207,7 +215,7 @@ function Breadcrumb({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-w-0 items-center gap-1 text-[13px] text-muted-foreground">
       <Button variant="ghost" size="icon-sm" aria-label="Back">
-        <ArrowLeft />
+        <ArrowLeftIcon />
       </Button>
       <span className="truncate">{children}</span>
     </div>
@@ -223,6 +231,7 @@ function MeetingScene({
   extra,
   mode,
   elsewhere,
+  crumb,
 }: {
   phase: MeetingPhase;
   meeting?: MeetingDetail;
@@ -232,6 +241,8 @@ function MeetingScene({
   mode?: LiveState["recording"]["mode"];
   /** This Mac is recording another meeting meanwhile. */
   elsewhere?: boolean;
+  /** Optic's crumb leads the head instead of the title bar's Back: one of Ben's decisions. */
+  crumb?: boolean;
 }) {
   const base = useLive(animate);
   // Their own server sends finished text only: no turn still being typed out.
@@ -274,10 +285,17 @@ function MeetingScene({
       current={null}
       recording={recording}
       titleBar={
-        <Breadcrumb>{phase === "after" ? "Customer calls" : "Home"}</Breadcrumb>
+        crumb ? undefined : <Breadcrumb>{phase === "after" ? "Customer calls" : "Home"}</Breadcrumb>
       }
     >
       <MeetingScreen
+        parent={
+          crumb ? (
+            <button type="button" className="o-crumb-link">
+              {phase === "after" ? "Customer calls" : "Home"}
+            </button>
+          ) : undefined
+        }
         meeting={shown}
         phase={phase}
         jottings={jottings}
@@ -340,22 +358,150 @@ function TemplatesScene({
   );
 }
 
+/** A few of the catalog's models as Settings → Transcription → On this Mac shows them. */
+const LOCAL_MODELS: LocalModelView[] = [
+  {
+    id: "cohere-transcribe-2.0-nano",
+    name: "Cohere Transcribe 2 Nano",
+    description: "Fast, accurate dictation in 14 languages on any hardware",
+    license: "apache-2.0",
+    pageUrl:
+      "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf",
+    sizeBytes: 527_797_280,
+    languages: [
+      "en",
+      "fr",
+      "de",
+      "it",
+      "es",
+      "pt",
+      "el",
+      "nl",
+      "pl",
+      "zh",
+      "ja",
+      "ko",
+      "vi",
+      "ar",
+    ],
+    recommended: true,
+    picks: [],
+    grade: "A-",
+    hints: [],
+    status: { state: "absent" },
+  },
+  {
+    id: "parakeet-unified-en-0.6b",
+    name: "Parakeet Unified English 0.6B",
+    description: "Best all-around choice for English dictation",
+    license: "other",
+    pageUrl:
+      "https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf",
+    sizeBytes: 731_357_568,
+    languages: ["en"],
+    recommended: false,
+    picks: ["best", "fast"],
+    grade: "A-",
+    hints: ["English only"],
+    status: { state: "absent" },
+  },
+  {
+    id: "Qwen3-ASR-1.7B",
+    name: "Qwen3-ASR 1.7B",
+    description:
+      "Top accuracy across languages. Best on Apple Silicon or a GPU",
+    license: "apache-2.0",
+    pageUrl: "https://huggingface.co/handy-computer/Qwen3-ASR-1.7B-gguf",
+    sizeBytes: 2_185_030_624,
+    languages: Array.from({ length: 30 }, (_, i) => `l${i}`),
+    recommended: false,
+    picks: ["accurate"],
+    grade: "A",
+    hints: ["Slow on this Mac"],
+    status: { state: "absent" },
+  },
+  {
+    id: "whisper-large-v3-turbo",
+    name: "Whisper Large v3 Turbo",
+    description: "Accurate in many languages. Slow without a GPU",
+    license: "mit",
+    pageUrl:
+      "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf",
+    sizeBytes: 886_381_728,
+    languages: Array.from({ length: 99 }, (_, i) => `l${i}`),
+    recommended: false,
+    picks: [],
+    grade: "B+",
+    hints: [],
+    status: { state: "absent" },
+  },
+  {
+    id: "Voxtral-Mini-4B-Realtime-2602",
+    name: "Voxtral Mini 4B Realtime",
+    description:
+      "Multilingual, very accurate in Italian and Spanish. Best on Apple Silicon or discrete GPUs",
+    license: "apache-2.0",
+    pageUrl:
+      "https://huggingface.co/handy-computer/Voxtral-Mini-4B-Realtime-2602-gguf",
+    sizeBytes: 4_731_791_648,
+    languages: Array.from({ length: 13 }, (_, i) => `l${i}`),
+    recommended: false,
+    picks: [],
+    grade: "B+",
+    hints: ["Too slow for meetings on this Mac"],
+    status: { state: "absent" },
+  },
+];
+
+type LocalStage = "none" | "downloading" | "ready";
+
 function SettingsScene({
+  transcriber: initialTranscriber = "openai",
   ownServer = false,
   filled = ownServer,
   savedKey = false,
   serverTest = { kind: "idle" },
+  local = "none",
+  dictation = "notSetUp",
 }: {
+  /** Dictation: not set up yet, set up and working, or set up and Accessibility turned off. */
+  dictation?: "notSetUp" | "on" | "broken";
+  transcriber?: Transcriber;
   ownServer?: boolean;
   /** The address and model are saved. */
   filled?: boolean;
   savedKey?: boolean;
   serverTest?: TranscriptionTest;
+  /** On this Mac: the suggested model not downloaded, downloading, or ready. */
+  local?: LocalStage;
 }) {
   const [theme, setTheme] = useState<ThemePreference>("system");
   const [launch, setLaunch] = useState(true);
   const [detect, setDetect] = useState(true);
-  const [own, setOwn] = useState(ownServer);
+  const [transcriber, setTranscriber] = useState<Transcriber>(
+    ownServer ? "server" : initialTranscriber,
+  );
+  const [chosenId, setChosenId] = useState(LOCAL_MODELS[0]!.id);
+  const [models, setModels] = useState<LocalModelView[]>(() =>
+    LOCAL_MODELS.map((m, i) =>
+      i !== 0 || local === "none"
+        ? m
+        : {
+            ...m,
+            status:
+              local === "ready"
+                ? { state: "ready" }
+                : {
+                    state: "downloading",
+                    receivedBytes: 211_118_912,
+                    totalBytes: m.sizeBytes,
+                    bytesPerSecond: 48e6,
+                  },
+          },
+    ),
+  );
+  const setStatus = (id: string, status: LocalModelView["status"]) =>
+    setModels((all) => all.map((m) => (m.id === id ? { ...m, status } : m)));
   const [baseUrl, setBaseUrl] = useState(
     filled ? "http://localhost:50060/v1" : "",
   );
@@ -363,16 +509,76 @@ function SettingsScene({
   const [keySaved, setKeySaved] = useState(savedKey);
   const [test, setTest] = useState<TranscriptionTest>(serverTest);
   const [baseUrlError, setBaseUrlError] = useState<string>();
+  const [dictationOn, setDictationOn] = useState(dictation !== "notSetUp");
+  const [dictationKey, setDictationKey] = useState<DictationKeyChoice>("rightCommand");
+  const [floating, setFloating] = useState(true);
+  const [autoStop, setAutoStop] = useState(true);
+  const [shortcut, setShortcut] = useState(false);
   return (
     <SettingsScreen
+      dictation={{
+        setUp: dictation !== "notSetUp",
+        enabled: dictationOn,
+        keyChoice: dictationKey,
+        customKey: null,
+        keyLabel: dictationKey === "rightOption" ? "Right ⌥" : dictationKey === "fn" ? "Fn" : "Right ⌘",
+        ...(dictation === "broken" && dictationOn ? { problem: { message: "Accessibility is off, so Every App can't hear the key.", fix: "accessibility" as const } } : {}),
+        onSetUp: noop,
+        onEnabledChange: setDictationOn,
+        onKeyChange: (k) => setDictationKey(k),
+        onFix: noop,
+      }}
+      accessibility={dictation === "on" ? "granted" : "denied"}
+      onOpenAccessibility={noop}
+      floatingRecorder={floating}
+      onFloatingRecorderChange={setFloating}
+      autoStop={autoStop}
+      onAutoStopChange={setAutoStop}
+      recordShortcut={shortcut}
+      onRecordShortcutChange={setShortcut}
       transcription={{
-        enabled: own,
+        transcriber,
+        onTranscriberChange: setTranscriber,
+        local: {
+          models,
+          chosenId,
+          engine:
+            local === "ready"
+              ? {
+                  state: "ready",
+                  modelId: LOCAL_MODELS[0]!.id,
+                  backend: "Metal",
+                }
+              : { state: "off" },
+          onChoose: setChosenId,
+          onDownload: (id) => {
+            const total = models.find((m) => m.id === id)!.sizeBytes;
+            setStatus(id, {
+              state: "downloading",
+              receivedBytes: total * 0.4,
+              totalBytes: total,
+            });
+          },
+          onCancel: (id) => {
+            const m = models.find((x) => x.id === id)!;
+            setStatus(
+              id,
+              m.status.state === "downloading"
+                ? {
+                    state: "partial",
+                    receivedBytes: m.status.receivedBytes,
+                    totalBytes: m.status.totalBytes,
+                  }
+                : { state: "absent" },
+            );
+          },
+          onDelete: (id) => setStatus(id, { state: "absent" }),
+        },
         baseUrl,
         model,
         keySaved,
         test,
         baseUrlError,
-        onEnabledChange: setOwn,
         // The app's rule, roughly: plain http only to this Mac or the local network.
         onBaseUrlChange: (text) => {
           const refused =
@@ -434,6 +640,32 @@ function Onboarding(
       {...props}
     />
   );
+}
+
+const dictationBase: DictationSetupProps = {
+  accessibility: "denied",
+  mic: "granted",
+  keyChoice: "rightCommand",
+  keyLabel: "Right ⌘",
+  speechReady: true,
+  listening: false,
+  onOpenAccessibility: noop,
+  onAllowMic: noop,
+  onKeyChange: noop,
+  onStart: noop,
+  onDone: noop,
+  onSkip: noop,
+};
+
+const speechBase: SpeechChoiceProps = { value: "local", model: LOCAL_MODELS[0]!, openai: true, server: false, onChange: noop };
+
+/** First run's step 3, with the choice live. */
+function SpeechScene({ downloading = false }: { downloading?: boolean }) {
+  const [value, setValue] = useState<Transcriber>("local");
+  const model: LocalModelView = downloading
+    ? { ...LOCAL_MODELS[0]!, status: { state: "downloading", receivedBytes: 190e6, totalBytes: LOCAL_MODELS[0]!.sizeBytes } }
+    : LOCAL_MODELS[0]!;
+  return <Onboarding step="speech" speech={{ ...speechBase, value, onChange: setValue, model, onContinue: noop }} />;
 }
 
 /* Search ------------------------------------------------------------------ */
@@ -882,14 +1114,14 @@ export const scenes: Scene[] = [
           <SidebarSection label="Dictation">
             <ul className="flex flex-col gap-px">
               <SidebarItem
-                icon={Mic}
+                icon={MicrophoneIcon}
                 label="History"
                 target={{ to: "search" }}
                 current={null}
                 onNavigate={noop}
               />
               <SidebarItem
-                icon={BookA}
+                icon={BookIcon}
                 label="Dictionary"
                 target={{ to: "search" }}
                 current={null}
@@ -1168,6 +1400,12 @@ export const scenes: Scene[] = [
     group: "Meeting",
     label: "After: notes",
     render: (ctx) => <MeetingScene phase="after" {...ctx} />,
+  },
+  {
+    id: "meeting-after-crumb",
+    group: "Meeting",
+    label: "After: Optic's crumb instead of Back (a decision)",
+    render: (ctx) => <MeetingScene phase="after" crumb {...ctx} />,
   },
   {
     id: "meeting-after-recording-another",
@@ -1643,6 +1881,56 @@ export const scenes: Scene[] = [
     ),
   },
   {
+    id: "settings-dictation-on",
+    group: "Settings",
+    label: "Dictation set up and working",
+    render: () => (
+      <Frame current={{ to: "settings" }}>
+        <SettingsScene dictation="on" transcriber="local" local="ready" />
+      </Frame>
+    ),
+  },
+  {
+    id: "settings-dictation-broken",
+    group: "Settings",
+    label: "Dictation on, Accessibility turned off later",
+    render: () => (
+      <Frame current={{ to: "settings" }}>
+        <SettingsScene dictation="broken" transcriber="local" local="ready" />
+      </Frame>
+    ),
+  },
+  {
+    id: "settings-local-none",
+    group: "Settings",
+    label: "On this Mac: nothing downloaded yet",
+    render: () => (
+      <Frame current={{ to: "settings" }}>
+        <SettingsScene transcriber="local" />
+      </Frame>
+    ),
+  },
+  {
+    id: "settings-local-downloading",
+    group: "Settings",
+    label: "On this Mac: downloading the suggested model",
+    render: () => (
+      <Frame current={{ to: "settings" }}>
+        <SettingsScene transcriber="local" local="downloading" />
+      </Frame>
+    ),
+  },
+  {
+    id: "settings-local-ready",
+    group: "Settings",
+    label: "On this Mac: ready",
+    render: () => (
+      <Frame current={{ to: "settings" }}>
+        <SettingsScene transcriber="local" local="ready" />
+      </Frame>
+    ),
+  },
+  {
     id: "settings-own-server-empty",
     group: "Settings",
     label: "Own transcription server: on, not filled in",
@@ -1943,6 +2231,95 @@ export const scenes: Scene[] = [
     group: "Onboarding",
     label: "Add Scribe",
     render: () => <Onboarding step="add-app" gatewayHost="apps.acme.com" />,
+  },
+  {
+    id: "onboarding-speech",
+    group: "Onboarding",
+    label: "Speech to text (On this Mac preselected)",
+    render: () => <SpeechScene />,
+  },
+  {
+    id: "onboarding-speech-downloading",
+    group: "Onboarding",
+    label: "Speech to text, model downloading",
+    render: () => <SpeechScene downloading />,
+  },
+  {
+    id: "onboarding-dictation",
+    group: "Onboarding",
+    label: "Dictation: allow Accessibility",
+    render: () => <Onboarding step="dictation" dictation={{ ...dictationBase }} />,
+  },
+  {
+    id: "onboarding-dictation-try-waiting",
+    group: "Onboarding",
+    label: "Dictation: try it, model still downloading",
+    render: () => (
+      <Onboarding
+        step="dictation"
+        dictation={{ ...dictationBase, accessibility: "granted", listening: true, speechReady: false, speechWaiting: "Downloading Cohere Transcribe 2 Nano… 45%. Try it when it's done." }}
+      />
+    ),
+  },
+  {
+    id: "onboarding-dictation-try",
+    group: "Onboarding",
+    label: "Dictation: try it",
+    render: () => <Onboarding step="dictation" dictation={{ ...dictationBase, accessibility: "granted", listening: true, speechReady: true, session: { phase: "recording" } }} />,
+  },
+  {
+    id: "dictation-broken",
+    group: "Dictation",
+    label: "Dictation page: set up, but the last one failed",
+    render: () => (
+      <Frame current={{ to: "settings" }}>
+        <DictationScreen
+          entries={[]}
+          keep
+          enabled
+          keyLabel="Right ⌘"
+          problem={{ message: "Your Gateway's Scribe can't take dictation yet. Choose On this Mac in Settings → Speech to text.", fix: "speech" }}
+        />
+      </Frame>
+    ),
+  },
+  {
+    id: "dictation-capsule-error",
+    group: "Dictation",
+    label: "Capsule: an error",
+    render: () => (
+      <div className="flex min-h-screen items-end justify-center bg-neutral-500 p-6">
+        <div style={{ width: 480 }}>
+          <DictationCapsule
+            keyLabel="Right ⌘"
+            level={0}
+            session={{ phase: "error", message: "Your Gateway's Scribe can't take dictation yet. Choose On this Mac in Settings → Speech to text.", canRetry: true }}
+            onRetry={() => {}}
+            onDismiss={() => {}}
+          />
+        </div>
+      </div>
+    ),
+  },
+  {
+    id: "dictation-setup",
+    group: "Dictation",
+    label: "Set up dictation (from Settings): step 1",
+    render: () => (
+      <Frame current={{ to: "settings" }}>
+        <DictationSetupScreen {...dictationBase} speech={speechBase} />
+      </Frame>
+    ),
+  },
+  {
+    id: "dictation-setup-speech",
+    group: "Dictation",
+    label: "Set up dictation (from Settings): speech to text",
+    render: () => (
+      <Frame current={{ to: "settings" }}>
+        <DictationSetupScreen {...dictationBase} accessibility="granted" speech={speechBase} />
+      </Frame>
+    ),
   },
   {
     id: "welcome-splash",

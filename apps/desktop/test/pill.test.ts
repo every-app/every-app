@@ -369,6 +369,7 @@ describe("floating recorder: notice", () => {
     expect(pillNotice({ state: "recording", transcription: "catching_up" })).toMatch(/Catching up/);
     // Their own server: there's nothing of ours to reconnect to.
     expect(pillNotice({ state: "recording", transcription: "reconnecting", mode: "custom" })).toBe("Your transcription server isn't answering. Your audio is kept.");
+    expect(pillNotice({ state: "recording", transcription: "reconnecting", mode: "local" })).toBe("Transcription on this Mac isn't answering. Your audio is kept.");
   });
 });
 

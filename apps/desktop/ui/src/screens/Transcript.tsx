@@ -91,7 +91,7 @@ export function Transcript({
       className={cn("flex flex-col gap-1.5", className)}
     >
       {guests && (
-        <p className="mb-1 px-1 text-[11px] break-words text-muted-foreground">
+        <p className="mb-1 px-1 text-[12px] break-words text-muted-foreground">
           {guests}
         </p>
       )}
@@ -107,7 +107,7 @@ export function Transcript({
             )}
           >
             {first && (
-              <span className="mb-1 px-1 text-[11px] text-muted-foreground">
+              <span className="mb-1 px-1 text-[12px] text-muted-foreground">
                 {names[bubble.who]}
                 {bubble.at !== null && (
                   <span className="ml-1.5 tabular-nums opacity-70">
@@ -118,7 +118,7 @@ export function Transcript({
             )}
             <p
               className={cn(
-                "max-w-[85%] rounded-2xl px-3 py-1.5 text-[13px] leading-relaxed",
+                "max-w-[min(85%,560px)] rounded-2xl px-3 py-1.5 text-[13px] leading-relaxed",
                 bubble.who === "me"
                   ? "rounded-br-md bg-me text-me-foreground"
                   : "rounded-bl-md bg-muted text-foreground",
