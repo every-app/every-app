@@ -3,11 +3,13 @@
 // Range requests for blockmap differential downloads. Files live in the R2 bucket bound as UPDATES,
 // under <channel>/. <channel>/download/arm64 and /x64 redirect to the current DMG: the download links.
 // Read-only: uploads are `wrangler r2 object put`, printed by scripts/release-mac.sh.
+// The private preview feed (docs/preview.md) runs this same handler on 127.0.0.1, over a folder
+// (local-server.mjs), for the channel "mac-preview" only.
 
 /** Feeds served. "mac" is baked into every build signed by Ben's personal team; a feed for
  * another signing team gets its own channel, since Squirrel.Mac refuses an update signed by a
  * different team. */
-const CHANNELS = new Set(["mac"]);
+export const CHANNELS: ReadonlySet<string> = new Set(["mac"]);
 
 /** A release version: 1.2.3, or 1.2.3-beta.1. */
 const VERSION = String.raw`\d{1,4}\.\d{1,4}\.\d{1,4}`;
@@ -22,9 +24,9 @@ function isUpdateFile(name: string): boolean {
 }
 
 /** The R2 key for a request path, or null for anything that isn't a feed file. */
-export function keyFor(pathname: string): string | null {
+export function keyFor(pathname: string, channels: ReadonlySet<string> = CHANNELS): string | null {
   const match = /^\/([a-z0-9-]{1,32})\/([^/]+)$/.exec(pathname);
-  if (!match || !CHANNELS.has(match[1]!) || !isUpdateFile(match[2]!)) return null;
+  if (!match || !channels.has(match[1]!) || !isUpdateFile(match[2]!)) return null;
   return `${match[1]}/${match[2]}`;
 }
 
@@ -98,13 +100,14 @@ async function latestDmg(channel: string, arch: string, env: Env): Promise<Respo
   return new Response(null, { status: 302, headers: { location: `/${channel}/${dmg}`, "cache-control": "no-store" } });
 }
 
-export async function handle(request: Request, env: Env): Promise<Response> {
+/** `channels`: the feeds served (the public Worker serves CHANNELS; the local preview feed its own). */
+export async function handle(request: Request, env: Env, channels: ReadonlySet<string> = CHANNELS): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") return plain(405, "Method not allowed", { allow: "GET, HEAD" });
   const { pathname } = new URL(request.url);
   if (pathname === "/") return Response.redirect("https://everyapp.com", 302);
   const download = /^\/([a-z0-9-]{1,32})\/download\/(arm64|x64)$/.exec(pathname);
-  if (download && CHANNELS.has(download[1]!)) return latestDmg(download[1]!, download[2]!, env);
-  const key = keyFor(pathname);
+  if (download && channels.has(download[1]!)) return latestDmg(download[1]!, download[2]!, env);
+  const key = keyFor(pathname, channels);
   if (!key) return plain(404, "Not found");
   const name = key.slice(key.indexOf("/") + 1);
 
@@ -136,4 +139,4 @@ export async function handle(request: Request, env: Env): Promise<Response> {
   return new Response(object.body, { headers });
 }
 
-export default { fetch: handle };
+export default { fetch: (request: Request, env: Env) => handle(request, env) };

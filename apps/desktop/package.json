@@ -16,6 +16,7 @@
     "package:local": "node scripts/package-local.mjs",
     "dist": "node scripts/release-helper.mjs && electron-vite build && electron-builder --config electron-builder.config.cjs --mac",
     "release": "bash scripts/release-mac.sh",
+    "preview": "node scripts/preview-mac.mjs",
     "icons": "node scripts/make-icons.mjs",
     "check:icon": "node scripts/check-app-icon.mjs",
     "e2e": "playwright test",

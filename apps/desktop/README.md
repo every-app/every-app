@@ -19,6 +19,7 @@ pnpm check:icon       # checks a packaged app's CFBundleIconFile + .icns sizes (
 pnpm package:local    # "Every App Dev" with the real helper: build, sign locally, install, launch (below)
 pnpm dist             # release DMG + zip for arm64 and for x64, signed and notarized from env (below)
 pnpm release          # scripts/release-mac.sh: the whole release, verified (docs/release.md)
+pnpm preview publish  # a commit as a private preview on this Mac's own feed (docs/preview.md)
 ```
 
 `pnpm -C ui test` and `pnpm -C ui playground` cover the screens on their own. The unit tests and type checks run on Linux too (CI runs them in `pr-checks.yml`, and the Swift helper's build and tests in `desktop.yml`; the e2e smoke is run by hand); the helper, packaging and signing need macOS.
@@ -196,7 +197,7 @@ There is a DMG and a zip for arm64 and another for x64 (a universal build would 
 | `src/renderer/` | the window (`index.html`) and the floating recorder (`pill.html`, `src/pill/`) |
 | `ui/` | `@every-app/desktop-ui`: the screens, components and a playground (`ui/README.md`) |
 | `mac/` | the Swift package for `everyapp-helper` (`mac/README.md`) |
-| `docs/` | `release.md` (signing, notarizing, the update feed), `desktop-plan.md` (the original plan, the helper protocol), `scribe.md` (Scribe's backend and its contract with this app) |
-| `scripts/` | `release-mac.sh` (a whole release), `fake-helper.mjs`, `package-local.mjs`, `release-helper.mjs` (the universal helper for releases), `make-icons.mjs` (makes `build/icon.icns` from the logo in `build/icon-source.png`, and draws `resources/tray/*Template.png`) |
+| `docs/` | `release.md` (signing, notarizing, the update feed), `preview.md` (private previews on this Mac), `desktop-plan.md` (the original plan, the helper protocol), `scribe.md` (Scribe's backend and its contract with this app) |
+| `scripts/` | `release-mac.sh` (a whole release), `preview-mac.mjs` + `preview-lib.mjs` (private previews), `fake-helper.mjs`, `package-local.mjs`, `release-helper.mjs` (the universal helper for releases), `make-icons.mjs` (makes `build/icon.icns` from the logo in `build/icon-source.png`, and draws `resources/tray/*Template.png`) |
 | `build/` | entitlements, the app icon |
 | `test/` | vitest suites and `fakeServer.ts` (a fake Scribe app + Gateway) |

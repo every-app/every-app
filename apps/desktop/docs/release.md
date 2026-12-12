@@ -122,6 +122,8 @@ The sign-in is encrypted with a key in the login Keychain. Under a Developer ID,
 4. Reopen. It should still be signed in with no Keychain prompt, show version N+1 in Settings, and still have its mic and system-audio grants.
 5. If it asks you to sign in again, the two builds weren't signed by the same Team ID. Compare `codesign -dv --verbose=2 "/Applications/Every App.app" 2>&1 | grep TeamIdentifier` across versions.
 
+To run an unreleased commit on your own Mac through the same updater, without publishing anything, use a private preview instead (docs/preview.md).
+
 ## Rollback
 
 - **Stop a bad release from spreading:** upload the previous version's `latest-mac.yml` again, leaving its files where they are. Copies that haven't updated yet stay put.
