@@ -151,7 +151,7 @@ html:has(.market-intro) {
     --print-paper: var(--paper);
     background: var(--print-paper);
     display: grid;
-    grid-template-columns: clamp(85px, 8.4vw, 132px) minmax(0, 1fr) 18px;
+    grid-template-columns: clamp(85px, 8.4vw, 132px) minmax(0, 1fr);
     align-items: start;
     min-height: 152px;
     gap: clamp(14px, 1.6vw, 25px);
@@ -166,10 +166,6 @@ html:has(.market-intro) {
   & .market-card:is(:hover, :focus-visible) {
     --print-paper: var(--soft);
     outline-offset: -3px;
-  }
-  & .market-card:is(:hover, :focus-visible) .open-arrow {
-    transform: translateX(3px);
-    color: var(--accent);
   }
   & .market-mark {
     container: illustration / inline-size;
@@ -422,7 +418,7 @@ html:has(.market-intro) {
   .ea-front .market {
     & .market-card {
       padding: 22px 19px 22px 10px;
-      grid-template-columns: 78px minmax(0, 1fr) 17px;
+      grid-template-columns: 78px minmax(0, 1fr);
       gap: 12px;
     }
     & .market-identity {
@@ -461,7 +457,7 @@ html:has(.market-intro) {
     }
     & .market-card {
       min-height: 132px;
-      grid-template-columns: 86px minmax(0, 1fr) 18px;
+      grid-template-columns: 86px minmax(0, 1fr);
       gap: 19px;
     }
     & .market-detail {
@@ -552,7 +548,7 @@ html:has(.market-intro) {
       font-size: 16px;
     }
     & .market-card {
-      grid-template-columns: 59px minmax(0, 1fr) 17px;
+      grid-template-columns: 59px minmax(0, 1fr);
       gap: 14px;
       min-height: 134px;
       padding: 20px 1px;
@@ -601,7 +597,7 @@ html:has(.market-intro) {
 @media (max-width: 370px) {
   .ea-front .market {
     & .market-card {
-      grid-template-columns: 49px minmax(0, 1fr) 17px;
+      grid-template-columns: 49px minmax(0, 1fr);
       gap: 11px;
     }
 

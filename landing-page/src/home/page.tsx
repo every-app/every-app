@@ -1,18 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUpRight,
-  Pause,
-  Play,
-  Plus,
-  Star,
-} from "lucide-react";
+import type { ReactNode } from "react";
+import { ArrowRight, ArrowUpRight, Plus, Star } from "lucide-react";
 import { url } from "../explore/catalog";
 import { EVERY_APP_REPO, OPEN_SEO_REPO } from "../lib/openscribe-data";
 import { initialApps, type HomeApp, type Starter } from "./apps";
 import { GatewayLink, PublicLayout, type Open } from "./layout";
 import { BuildExamples } from "./build";
+import { GatewayDiagram } from "./gateway";
 import { Print } from "./print";
 
 function Intro({ open }: { open: Open }) {
@@ -103,7 +96,6 @@ function CardContent({
         <span className="app-name">{name}</span>
         <span className="app-description">{line}</span>
       </span>
-      <ArrowRight className="open-arrow" size={19} strokeWidth={1.7} />
     </>
   );
 }
@@ -147,68 +139,7 @@ function Directory({ apps }: { apps: HomeApp[] }) {
           />
         </a>
       </div>
-      <a
-        className="scroll-hint"
-        href="#build"
-        aria-label="Scroll to custom app examples"
-      >
-        <ArrowDown size={21} strokeWidth={1.7} aria-hidden="true" />
-      </a>
     </section>
-  );
-}
-
-function GatewayDiagram() {
-  const ref = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-
-  useEffect(() => {
-    const video = ref.current;
-    if (!video || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-      return;
-    // Only fetch the loop once the visitor reaches the technical section.
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        observer.disconnect();
-        video.play().catch(() => {});
-      }
-    });
-    observer.observe(video);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div className="gateway-diagram">
-      <video
-        ref={ref}
-        aria-label="Your team and AI agent connect through the Gateway to private apps and tools."
-        width={2304}
-        height={1296}
-        poster="/media/gateway-demo-poster.webp"
-        preload="none"
-        loop
-        playsInline
-        muted
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-      >
-        <source src="/media/gateway-demo.webm" type="video/webm" />
-        <source src="/media/gateway-demo.mp4" type="video/mp4" />
-      </video>
-      <button
-        type="button"
-        aria-label={
-          playing ? "Pause Gateway animation" : "Play Gateway animation"
-        }
-        onClick={() => {
-          const video = ref.current;
-          if (video?.paused) video.play().catch(() => {});
-          else video?.pause();
-        }}
-      >
-        {playing ? <Pause size={16} /> : <Play size={16} />}
-      </button>
-    </div>
   );
 }
 
@@ -218,8 +149,8 @@ function TechnicalDetails() {
       <div className="technical-intro">
         <h2 id="technical-title">For the nerds</h2>
         <p>
-          We want EveryApp to be simple enough for anyone to use. Here’s what
-          makes that possible.
+          Here are some of the things which we do to make building with agents
+          easier.
         </p>
         <GatewayDiagram />
       </div>
@@ -320,10 +251,8 @@ export function HomePage({
     <PublicLayout updates={updates}>
       {(open) => (
         <>
-          <div className="home-overview">
-            <Intro open={open} />
-            <Directory apps={apps} />
-          </div>
+          <Intro open={open} />
+          <Directory apps={apps} />
           <BuildExamples open={open} />
           <div className="share-invite frame">
             <span>Made something useful?</span>

@@ -172,8 +172,7 @@ html:has(.home-dialog[open]) {
   & .text-link {
     padding-right: 4px;
   }
-  & .text-link:hover svg,
-  & .app-card:is(:hover, :focus-visible) .open-arrow {
+  & .text-link:hover svg {
     transform: translateX(4px);
     color: var(--accent);
   }
@@ -261,7 +260,7 @@ html:has(.home-dialog[open]) {
     align-items: center;
     justify-items: start;
     gap: 16px 20px;
-    padding: 48px 0 30px;
+    padding: 64px 0 56px;
   }
   & h1 {
     font: 475 min(6.66vw, 93px)/1.02 var(--body-font);
@@ -271,14 +270,23 @@ html:has(.home-dialog[open]) {
   }
   & .intro h1 {
     grid-column: 1 / -1;
-    font-size: min(6.34vw, 89px);
+    font-size: clamp(64px, 5.8vw, 82px);
+    line-height: 1.025;
+    letter-spacing: -0.044em;
+  }
+  & .intro h1 span {
+    display: block;
   }
   & .intro-lead {
     grid-column: 1 / -1;
-    font-size: clamp(18px, 1.55vw, 22px);
+    font-size: clamp(18px, 1.48vw, 21px);
+    line-height: 1.46;
+    max-width: 21em;
+    margin-top: 4px;
     text-wrap: balance;
   }
   & .intro .gateway-link {
+    margin-top: 6px;
     grid-column: 1 / -1;
     min-height: 48px;
     padding-inline: 20px;
@@ -353,16 +361,6 @@ html:has(.home-dialog[open]) {
   }
 
   /* App directory */
-  & .home-overview:has(.directory) {
-    min-height: calc(100svh - var(--header-height));
-    display: flex;
-    flex-direction: column;
-  }
-  & .directory {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-  }
   & .directory,
   & .build,
   & #desktop {
@@ -430,17 +428,17 @@ html:has(.home-dialog[open]) {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1px;
-    border-block: 1px solid var(--rule);
+    border-top: 1px solid var(--rule);
     overflow: clip;
   }
   & .app-card {
     --print-paper: var(--paper);
     --print-accent: var(--accent-mark);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 115px auto;
     align-items: start;
-    gap: 7px 16px;
+    gap: 7px;
     padding: 15px clamp(22px, 2.12vw, 34px) 23px;
     background: var(--print-paper);
     box-shadow:
@@ -450,7 +448,8 @@ html:has(.home-dialog[open]) {
     line-height: 1.32;
   }
   /* Carry the same detail color from the homepage to Explore. */
-  & :is(.app-card, .market-mark) {
+  & :is(.app-card, .market-mark),
+  .dark & .gateway-app {
     &:has([data-art="seo"]) {
       --print-accent: light-dark(#397563, #7decbb);
     }
@@ -481,9 +480,6 @@ html:has(.home-dialog[open]) {
       );
     }
   }
-  & .app-card:is(:hover, :focus-visible) .open-arrow {
-    color: var(--print-accent);
-  }
   & .app-card:is(:hover, :focus-visible) {
     --print-paper: var(--soft);
   }
@@ -491,7 +487,6 @@ html:has(.home-dialog[open]) {
     outline-offset: -3px;
   }
   & .paper {
-    grid-column: 1/-1;
     container: illustration / inline-size;
     display: grid;
     place-items: center;
@@ -519,23 +514,6 @@ html:has(.home-dialog[open]) {
     color: var(--caption);
     line-height: 1.42;
     text-wrap: balance;
-  }
-  & .open-arrow {
-    color: var(--body);
-    margin-top: 4px;
-    justify-self: end;
-  }
-  & .scroll-hint {
-    margin: auto auto 10px;
-    padding-top: 10px;
-    width: 44px;
-    min-height: 54px;
-    display: grid;
-    place-items: center;
-    color: var(--body);
-  }
-  & .scroll-hint:is(:hover, :focus-visible) {
-    color: var(--ink);
   }
   & .no-matches {
     padding: 46px 0;
@@ -775,40 +753,9 @@ html:has(.home-dialog[open]) {
     align-items: center;
   }
   & .technical-intro p {
+    text-wrap: balance;
     max-width: 460px;
     margin-bottom: 28px;
-  }
-  & .gateway-diagram {
-    position: relative;
-    background: #252522;
-    border: 1px solid var(--line);
-    border-radius: 9px;
-    overflow: hidden;
-  }
-  & .gateway-diagram video {
-    width: 100%;
-    height: auto;
-    aspect-ratio: 16 / 9;
-  }
-  & .gateway-diagram button {
-    position: absolute;
-    right: 9px;
-    bottom: 9px;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: #151514cc;
-    border: 1px solid #ffffff36;
-    color: white;
-    display: grid;
-    place-items: center;
-  }
-  & .gateway-diagram button:hover {
-    background: #080908;
-  }
-  & .gateway-diagram button:focus-visible {
-    outline-color: white;
-    outline-offset: 2px;
   }
   & .technical-details > div + div {
     padding-top: 22px;
@@ -950,22 +897,9 @@ html:has(.home-dialog[open]) {
   }
 }
 
-@keyframes scroll-hint-bounce {
-  20% {
-    transform: translateY(4px);
-  }
-  40%,
-  to {
-    transform: translateY(0);
-  }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .ea-front {
-    & .scroll-hint svg {
-      animation: scroll-hint-bounce 2s ease-in-out infinite;
-    }
-    & :is(.app-print, .open-arrow, .text-link svg) {
+    & :is(.app-print, .text-link svg) {
       transition:
         transform 0.22s ease,
         color 0.18s;
@@ -979,15 +913,15 @@ html:has(.home-dialog[open]) {
   }
 }
 /* On shorter laptops, share the height reduction between the masthead,
-   intro and two rows of cards so the scroll cue stays below the grid. */
+   intro and two rows of cards. */
 @media (min-width: 901px) and (max-height: 960px) {
-  .ea-front:has(.home-overview) {
+  .ea-front:has(.intro) {
     --trim: min(60px, (960px - 100svh) * 0.3);
     --header-height: calc(82px - var(--trim) * 0.3);
     --art-height: calc(115px - var(--trim) * 0.6);
     & .intro {
-      padding-block: calc(48px - var(--trim) * 0.55)
-        calc(30px - var(--trim) * 0.3);
+      padding-block: calc(64px - var(--trim) * 0.55)
+        calc(56px - var(--trim) * 0.5);
       row-gap: calc(16px - var(--trim) * 0.14);
     }
     & .app-card {
@@ -1007,7 +941,7 @@ html:has(.home-dialog[open]) {
 @media (max-width: 1100px) {
   .ea-front {
     & .app-card {
-      gap: 8px 10px;
+      gap: 8px;
       padding-inline: 21px;
     }
     & .build,
@@ -1048,18 +982,15 @@ html:has(.home-dialog[open]) {
       padding: 40px 0 34px;
     }
     & .intro h1 {
-      font-size: min(12.55vw, 74px);
+      font-size: min(12.55vw, 64px);
       margin-bottom: 12px;
     }
     & .intro-lead {
-      max-width: 580px;
+      margin-top: 0;
       font-size: 17px;
     }
     & .intro .gateway-link {
       margin: 22px 0 18px;
-    }
-    & .intro h1 span {
-      display: block;
     }
   }
 }
@@ -1206,7 +1137,7 @@ html:has(.home-dialog[open]) {
       --light-position: 120px 100% at 32px 50%;
     }
     & .directory-grid .app-card {
-      grid-template-columns: 76px minmax(0, 1fr) 17px;
+      grid-template-columns: 76px minmax(0, 1fr);
       grid-template-rows: auto;
       gap: 16px;
       padding: 14px 2px;
@@ -1214,18 +1145,10 @@ html:has(.home-dialog[open]) {
       align-items: center;
     }
     & .paper {
-      grid-column: auto;
       height: auto;
     }
     & .app-print {
       width: 100%;
-    }
-    & .open-arrow {
-      width: 17px;
-    }
-    & .app-card .open-arrow {
-      align-self: center;
-      margin: 0;
     }
     & .app-name {
       font-size: 18px;
@@ -1308,7 +1231,7 @@ html:has(.home-dialog[open]) {
       padding-inline: 8px;
     }
     & .directory-grid .app-card {
-      grid-template-columns: 62px minmax(0, 1fr) 16px;
+      grid-template-columns: 62px minmax(0, 1fr);
       gap: 12px;
     }
     & .app-description {

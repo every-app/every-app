@@ -156,7 +156,16 @@ test("The homepage leads to Gateway setup, creating apps and sharing them", () =
   assert.ok(nav?.includes('<a href="/docs/create-an-app">Create an app</a>'));
   assert.match(html, /<h2 [^>]*>For the nerds<\/h2>/);
   assert.ok(html.includes('href="/docs/how-it-works"'));
-  assert.ok(html.includes('poster="/media/gateway-demo-poster.webp"'));
+  const diagram = html.match(/class="gateway-network".*?<\/button>/s)?.[0];
+  assert.ok(diagram);
+  assert.match(diagram, /role="img" aria-label="The Gateway checks/);
+  assert.match(diagram, /Your team.*AI agent.*via MCP.*Checks access/s);
+  assert.match(
+    diagram,
+    /Private apps.*OpenSEO.*OpenCRM.*OpenAnalytics.*External tools/s,
+  );
+  assert.match(html, /aria-label="Play Gateway animation"/);
+  assert.doesNotMatch(html, /gateway-demo[.-]/);
 });
 
 test("The homepage shows a custom dashboard and an open source alternative", () => {

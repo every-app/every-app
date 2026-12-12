@@ -228,7 +228,6 @@ function Grid({ entries }: { entries: Listing[] }) {
               {item.category} · {byline(item)}
             </span>
           </span>
-          <ArrowRight className="open-arrow" size={18} strokeWidth={1.6} />
         </a>
       ))}
     </div>
