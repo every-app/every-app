@@ -2284,6 +2284,12 @@ export const scenes: Scene[] = [
     ),
   },
   {
+    id: "dictation-capsule-listening",
+    group: "Dictation",
+    label: "Capsule: listening (a waveform, nothing else)",
+    render: () => <ListeningCapsule />,
+  },
+  {
     id: "dictation-capsule-error",
     group: "Dictation",
     label: "Capsule: an error",
@@ -2408,3 +2414,21 @@ export const scenes: Scene[] = [
     ),
   },
 ];
+
+/** The capsule while you talk, with a made-up voice moving the waveform. */
+function ListeningCapsule() {
+  const [level, setLevel] = useState(0.5);
+  useEffect(() => {
+    let t = 0;
+    const timer = setInterval(() => {
+      t++;
+      setLevel(0.25 + 0.6 * Math.abs(Math.sin(t / 3) * Math.sin(t / 7 + 1)));
+    }, 60);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="flex min-h-screen items-end justify-center gap-6 bg-neutral-500 p-6">
+      <DictationCapsule keyLabel="Right ⌘" level={level} session={{ phase: "recording", startedAt: new Date().toISOString(), hold: false }} />
+    </div>
+  );
+}

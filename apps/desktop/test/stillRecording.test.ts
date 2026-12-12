@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RecordingSnapshot } from "@shared/ipc";
 import type { HelperEvent } from "@shared/protocol";
-import { promptFor, scaled, STILL_RECORDING as C, StillRecordingGuard, StillRecordingWatch, STOPPED_NOTICE, type StillPrompt } from "../src/main/stillRecording";
+import { promptFor, scaled, STILL_RECORDING as C, StillRecordingGuard, StillRecordingWatch, stoppedNotice, STOPPED_NOTICE, type StillPrompt } from "../src/main/stillRecording";
 import { parseSettingsPatch, readSettings } from "../src/main/settings";
 
 const MIN = 60_000;
@@ -48,16 +48,61 @@ describe("Still recording? — when to ask", () => {
     expect(watch.tick(T0 + C.quietMs + MIN)).toBeUndefined();
   });
 
-  it("asks 2 minutes after the call app let go of the microphone, naming it", () => {
+  it("stops without asking 30 seconds after you leave the call, naming the app", () => {
     const calls = new Set(["us.zoom.xos"]);
     const watch = new StillRecordingWatch(T0, calls);
     const heard = talk(watch, T0);
     calls.clear();
-    watch.callEndedAt(heard + 1_000, "Zoom");
-    watch.speech(heard + C.quietAfterEndMs);
-    expect(watch.tick(heard + C.quietAfterEndMs - 5_000)).toBeUndefined();
-    const action = watch.tick(heard + C.quietAfterEndMs);
-    expect(action).toMatchObject({ do: "ask", asked: { reason: "call_ended", appName: "Zoom" } });
+    const left = heard + 1_000;
+    watch.callEndedAt(left, "Zoom");
+    expect(watch.tick(left + C.stopAfterCallMs - 5_000)).toBeUndefined();
+    const action = watch.tick(left + C.stopAfterCallMs);
+    expect(action).toMatchObject({ do: "stop", asked: { reason: "call_ended", appName: "Zoom" } });
+    expect(watch.asked).toBeUndefined();
+  });
+
+  it("counts the 30 seconds from the last sound when the other side talks just after you leave", () => {
+    const calls = new Set(["us.zoom.xos"]);
+    const watch = new StillRecordingWatch(T0, calls);
+    const heard = talk(watch, T0);
+    calls.clear();
+    watch.callEndedAt(heard, "Zoom");
+    // Their last words still come through for a moment.
+    const last = talk(watch, heard + 1_000, 3_000);
+    expect(watch.tick(heard + C.stopAfterCallMs + 1_000)).toBeUndefined();
+    expect(watch.tick(last + C.stopAfterCallMs)).toMatchObject({ do: "stop", asked: { reason: "call_ended" } });
+  });
+
+  it("stops when you leave the call even after Keep recording", () => {
+    const calls = new Set(["us.zoom.xos"]);
+    const watch = new StillRecordingWatch(T0, calls, T0 + 10 * MIN);
+    const heard = talk(watch, T0);
+    watch.keep(heard);
+    calls.clear();
+    watch.callEndedAt(heard + MIN, "Zoom");
+    expect(watch.tick(heard + MIN + C.stopAfterCallMs)).toMatchObject({ do: "stop", asked: { reason: "call_ended" } });
+  });
+
+  it("stops when you leave the call while it is asking about a quiet spot", () => {
+    const calls = new Set(["com.google.Chrome"]);
+    const watch = new StillRecordingWatch(T0, calls);
+    const heard = talk(watch, T0);
+    calls.clear();
+    // Chrome let go of the mic for a moment (another tab), it came back, and the call went quiet.
+    watch.speech(heard + C.quietMs);
+    expect(watch.tick(heard + C.quietMs)).toMatchObject({ do: "ask", asked: { reason: "quiet" } });
+    watch.callEndedAt(heard + C.quietMs + MIN, "Google Chrome");
+    expect(watch.tick(heard + C.quietMs + MIN + 5_000)).toBeUndefined();
+    expect(watch.tick(heard + C.quietMs + MIN + C.stopAfterCallMs)).toMatchObject({ do: "stop", asked: { reason: "call_ended", appName: "Google Chrome" } });
+  });
+
+  it("doesn't stop on leaving a call it never heard (system audio off or broken)", () => {
+    const calls = new Set(["us.zoom.xos"]);
+    const watch = new StillRecordingWatch(T0, calls);
+    calls.clear();
+    watch.callEndedAt(T0 + MIN, "Zoom");
+    watch.speech(T0 + 2 * MIN);
+    expect(watch.tick(T0 + 2 * MIN)).toBeUndefined();
   });
 
   it("goes back to 5 minutes when sound returns after the call app left (another call)", () => {
@@ -318,7 +363,7 @@ describe("Still recording? — following the recording", () => {
     expect(seen.dismissed).toBe(1);
   });
 
-  it("knows a call that started before the recording, and asks once its app lets go of the microphone", () => {
+  it("knows a call that started before the recording, and stops 30 seconds after its app lets go of the microphone", () => {
     const { guard, seen, talkThenQuiet } = setup();
     guard.helperEvent({ event: "call.started", bundleId: "us.zoom.xos", appName: "Zoom" });
     guard.recordingChanged(recordingOf("m1"));
@@ -326,8 +371,26 @@ describe("Still recording? — following the recording", () => {
     expect(seen.asks).toHaveLength(0);
     guard.helperEvent({ event: "call.ended", bundleId: "us.zoom.xos", appName: "Zoom" });
     guard.tick();
-    expect(seen.asks).toHaveLength(1);
-    expect(seen.asks[0]!.prompt.body).toMatch(/^Zoom let go of the microphone\./);
+    expect(seen.stops).toBe(0);
+    seen.now += C.stopAfterCallMs;
+    guard.tick();
+    expect(seen.asks).toHaveLength(0);
+    expect(seen.stops).toBe(1);
+    expect(seen.notices).toEqual(["Scribe stopped recording"]);
+    // The stop makes the recording idle; nothing more happens.
+    guard.recordingChanged({ state: "idle" });
+    seen.now += 60 * MIN;
+    guard.tick();
+    expect(seen.stops).toBe(1);
+  });
+
+  it("says why it stopped", () => {
+    expect(stoppedNotice({ reason: "call_ended", at: T0, stopAt: T0, appName: "Google Chrome" })).toEqual({
+      title: "Scribe stopped recording",
+      body: "You left the call in Google Chrome. Your notes are being written.",
+    });
+    expect(stoppedNotice({ reason: "call_ended", at: T0, stopAt: T0 }).body).toBe("You left the call. Your notes are being written.");
+    expect(stoppedNotice({ reason: "quiet", at: T0, stopAt: T0 })).toBe(STOPPED_NOTICE);
   });
 
   it("uses the calendar end set before the start, and forgets it with the recording", () => {

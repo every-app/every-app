@@ -1,15 +1,18 @@
 // "Still recording?": notices a recording that looks forgotten (the meeting is over and nobody
 // pressed Stop), asks, and stops it the normal way if nobody answers (docs/scribe.md, "A recording
-// left running"). The rules are in StillRecordingWatch, which only sees times handed to it; the
+// left running"). Leaving the call is plain enough not to ask: the recording stops by itself. The rules are in StillRecordingWatch, which only sees times handed to it; the
 // guard feeds it the helper's events. No Electron import, so both run under plain Node.
 
 import type { RecordingSnapshot } from "@shared/ipc";
 import type { HelperEvent } from "@shared/protocol";
 
 export interface StillRecordingConfig {
+  /** The call app let go of the microphone and the other side has made no sound for this long:
+   * stop without asking (you left the call). */
+  stopAfterCallMs: number;
   /** The other side was heard earlier and has made no sound for this long: ask. */
   quietMs: number;
-  /** The same, once the call app let go of the microphone or the calendar meeting is over. */
+  /** The same, once the calendar meeting is over. */
   quietAfterEndMs: number;
   /** A calendar meeting counts as over this long after its end time. */
   afterCalendarEndMs: number;
@@ -23,6 +26,7 @@ export interface StillRecordingConfig {
 }
 
 export const STILL_RECORDING: StillRecordingConfig = {
+  stopAfterCallMs: 30_000,
   quietMs: 5 * 60_000,
   quietAfterEndMs: 2 * 60_000,
   afterCalendarEndMs: 5 * 60_000,
@@ -52,7 +56,8 @@ const ASK_SOUND_GRACE_MS = 5_000;
 const CALL_END_SLACK_MS = 5_000;
 
 export type StillReason =
-  /** A call app that was on the microphone let go of it, and the other side is quiet. */
+  /** A call app that was on the microphone let go of it, and the other side is quiet: stops
+   * without asking. */
   | "call_ended"
   /** The calendar meeting's end time has passed, and the other side is quiet. */
   | "meeting_over"
@@ -143,14 +148,15 @@ export class StillRecordingWatch {
     const heard = this.systemBroken ? undefined : this.themHeardAt;
     const quietFor = now - (heard ?? this.startedAt);
     if (!this.systemBroken) {
-      if (this.calendarEnd !== undefined && now >= this.calendarEnd + c.afterCalendarEndMs && quietFor >= c.quietAfterEndMs) return "meeting_over";
-      if (heard !== undefined) {
-        // Sound that came back after the call app left is another call (in an app Every App doesn't
-        // know): the plain rule applies to it.
-        const call = this.callEnded;
-        if (call && heard <= call.at + CALL_END_SLACK_MS && quietFor >= c.quietAfterEndMs) return "call_ended";
-        if (quietFor >= c.quietMs) return "quiet";
+      // You left the call: stop once the other side has been quiet for a moment; until then, wait
+      // for that rather than ask. Sound that came back after the call app left is another call (in
+      // an app Every App doesn't know): the other rules apply to it.
+      const call = this.callEnded;
+      if (call && heard !== undefined && heard <= call.at + CALL_END_SLACK_MS) {
+        return now - Math.max(heard, call.at) >= c.stopAfterCallMs ? "call_ended" : undefined;
       }
+      if (this.calendarEnd !== undefined && now >= this.calendarEnd + c.afterCalendarEndMs && quietFor >= c.quietAfterEndMs) return "meeting_over";
+      if (heard !== undefined && quietFor >= c.quietMs) return "quiet";
     }
     if (this.transcriptionLive && now - this.speechAt >= c.noSpeechMs) return "no_speech";
     return undefined;
@@ -160,6 +166,9 @@ export class StillRecordingWatch {
   tick(now: number): StillAction {
     const asked = this.asked;
     if (asked) {
+      // Asked about a quiet spot, then you left the call: stop now. `asked` stays set until the
+      // guard ends the watch, so the question is taken down.
+      if (this.reason(now) === "call_ended") return { do: "stop", asked: { reason: "call_ended", at: now, stopAt: now, appName: this.callEnded?.appName } };
       if (this.answeredByEvents(asked)) {
         this.asked = undefined;
         return { do: "withdraw" };
@@ -170,10 +179,13 @@ export class StillRecordingWatch {
       }
       return undefined;
     }
-    if (now < this.snoozedUntil) return undefined;
     const reason = this.reason(now);
     if (!reason) return undefined;
-    this.asked = { reason, at: now, stopAt: now + this.config.answerMs, appName: reason === "call_ended" ? this.callEnded?.appName : undefined };
+    // You left the call: nothing to ask, stop now (Granola does the same). "Keep recording" earlier
+    // was for a quiet spot in the call, not for after it.
+    if (reason === "call_ended") return { do: "stop", asked: { reason, at: now, stopAt: now, appName: this.callEnded?.appName } };
+    if (now < this.snoozedUntil) return undefined;
+    this.asked = { reason, at: now, stopAt: now + this.config.answerMs };
     return { do: "ask", asked: this.asked };
   }
 
@@ -218,6 +230,13 @@ export const STOPPED_NOTICE = {
   title: "Scribe stopped recording",
   body: "Nobody answered “Still recording?”. Your notes are being written.",
 };
+
+/** The notice after a stop: why it stopped, and that the notes are on their way. */
+export function stoppedNotice(asked: Asked): { title: string; body: string } {
+  if (asked.reason !== "call_ended") return STOPPED_NOTICE;
+  const app = asked.appName ? ` in ${asked.appName}` : "";
+  return { title: "Scribe stopped recording", body: `You left the call${app}. Your notes are being written.` };
+}
 
 export interface GuardDeps {
   /** The setting; off means no watch at all. */
@@ -312,10 +331,12 @@ export class StillRecordingGuard {
       this.deps.log(`still recording? asking (${asked.reason}); stops at ${new Date(asked.stopAt).toISOString()}`);
       this.deps.ask(promptFor(asked, watch.calendarEnd, this.deps.time, this.deps.config), (index) => this.answer(watch, asked, index));
     } else {
-      this.deps.log(`still recording? no answer (${action.asked.reason}): stopping`);
+      const left = action.asked.reason === "call_ended";
+      this.deps.log(left ? `still recording? the call ended (${action.asked.appName ?? "call app"}): stopping` : `still recording? no answer (${action.asked.reason}): stopping`);
       this.end();
       this.deps.stop();
-      this.deps.notify(STOPPED_NOTICE.title, STOPPED_NOTICE.body);
+      const notice = stoppedNotice(action.asked);
+      this.deps.notify(notice.title, notice.body);
     }
   }
 

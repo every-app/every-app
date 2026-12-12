@@ -90,14 +90,15 @@ The rule is `mainWindowInFront` and `shouldShowPill` in `src/main/pill.ts` (pure
 
 ## A recording left running
 
-A recording goes on until someone stops it, so a forgotten one would record whatever comes after the meeting. Scribe asks **Still recording?** when a recording looks forgotten, and stops it when nobody answers. Setting: "Stop a recording I forgot" (`autoStop`), on by default.
+A recording goes on until someone stops it, so a forgotten one would record whatever comes after the meeting. Setting: "Stop a recording I forgot" (`autoStop`), on by default.
 
-It asks when:
+**You left the call:** the call app (Zoom, Meet in a browser, …) let go of the microphone, and the other side has been quiet for 30 seconds. Scribe stops without asking, like Granola, and a notification says so ("You left the call in Google Chrome. Your notes are being written."). It needs "Ask to record calls" on, and the other side heard at least once (system audio working). Sound in those 30 seconds starts them over; sound that comes back later is another call, and the rules below apply to it. Leaving the call also stops a recording that is asking, or that was told **Keep recording**.
+
+Otherwise Scribe asks **Still recording?** when a recording looks forgotten, and stops it when nobody answers. It asks when:
 
 | Sign | Asks after |
 | --- | --- |
 | The other side (system audio) was heard earlier and has gone quiet | 5 minutes of quiet |
-| The call app (Zoom, Meet in a browser, …) let go of the microphone, and the other side is quiet | 2 minutes of quiet |
 | The calendar meeting's end time passed 5 minutes ago, and the other side is quiet | 2 minutes of quiet |
 | Nobody on either side has said anything (no transcript line) | 10 minutes |
 

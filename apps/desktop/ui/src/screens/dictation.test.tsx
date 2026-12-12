@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DictationCapsule } from "./DictationCapsule";
+import { DictationCapsule, WAVE_BARS } from "./DictationCapsule";
 import { DictationScreen } from "./DictationScreen";
 import { DictationSetup, type DictationSetupProps } from "./DictationSetup";
 import { DictationSettings, type DictationSettingsProps } from "./DictationSettings";
@@ -11,15 +11,24 @@ afterEach(cleanup);
 const now = new Date("2026-12-09T08:00:07.000Z");
 
 describe("DictationCapsule", () => {
-  it("while talking: the timer and how to stop", () => {
-    render(<DictationCapsule session={{ phase: "recording", startedAt: "2026-12-09T08:00:00.000Z", hold: false }} keyLabel="Right ⌘" level={0.3} now={now} />);
-    expect(screen.getByText("0:07")).toBeTruthy();
-    expect(screen.getByText("Right ⌘ to paste · esc to cancel")).toBeTruthy();
+  it("while talking: only a waveform, no timer or hint text (screen readers still hear how to stop)", () => {
+    render(<DictationCapsule session={{ phase: "recording", startedAt: "2026-12-09T08:00:00.000Z", hold: false }} keyLabel="Right ⌘" level={0.6} now={now} />);
+    const wave = screen.getByTestId("dictation-wave");
+    expect(wave.children).toHaveLength(WAVE_BARS);
+    // Louder than silence: the bars stand up.
+    expect(Number.parseFloat((wave.children[0] as HTMLElement).style.height)).toBeGreaterThan(3);
+    expect(screen.queryByText("0:07")).toBeNull();
+    expect(screen.getByText("Listening. Right ⌘ to paste, esc to cancel.").className).toContain("sr-only");
+  });
+
+  it("flat when silent", () => {
+    render(<DictationCapsule session={{ phase: "recording", startedAt: now.toISOString(), hold: false }} keyLabel="Right ⌘" level={0.05} now={now} />);
+    for (const bar of screen.getByTestId("dictation-wave").children) expect((bar as HTMLElement).style.height).toBe("3px");
   });
 
   it("held: release to paste; then Processing", () => {
     const { rerender } = render(<DictationCapsule session={{ phase: "recording", startedAt: now.toISOString(), hold: true }} keyLabel="Right ⌘" level={0} now={now} />);
-    expect(screen.getByText("release to paste · esc to cancel")).toBeTruthy();
+    expect(screen.getByText("Listening. Release to paste, esc to cancel.")).toBeTruthy();
     rerender(<DictationCapsule session={{ phase: "processing", startedAt: now.toISOString(), durationMs: 3000 }} keyLabel="Right ⌘" level={0} now={now} />);
     expect(screen.getByText("Processing")).toBeTruthy();
   });
