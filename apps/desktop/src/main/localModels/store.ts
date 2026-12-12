@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdir, readdir, rename, rm, statfs, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { LocalModelStatus } from "@shared/localModels";
-import { DownloadError, downloadToPartial, type DownloadProgress, type FetchLike } from "./download";
+import { DownloadError, downloadToPartial, matchesFile, type DownloadProgress, type FetchLike } from "./download";
 
 /** What the store needs to know about a model: where its one file comes from and what it is. */
 export interface StoreEntry {
@@ -206,7 +206,7 @@ export class ModelStore extends EventEmitter<{ change: [] }> {
   private async run(entry: StoreEntry, controller: AbortController): Promise<void> {
     const log = this.options.log ?? (() => {});
     try {
-      if (await this.adoptIdenticalRevision(entry)) {
+      if (await this.adoptIdenticalRevision(entry, controller.signal)) {
         this.live.delete(entry.id);
         return;
       }
@@ -258,6 +258,11 @@ export class ModelStore extends EventEmitter<{ change: [] }> {
         }
       }
     } catch (error) {
+      if (controller.signal.aborted) {
+        this.live.delete(entry.id);
+        this.refresh(entry);
+        return;
+      }
       const message = error instanceof Error ? error.message : String(error);
       log(`local models: ${entry.id} download failed: ${message}`);
       this.live.set(entry.id, { kind: "failed", error: message });
@@ -304,7 +309,7 @@ export class ModelStore extends EventEmitter<{ change: [] }> {
 
   /** A previous revision whose checked hash is the current file's: the same bytes (the catalog
    * only moved the file), so it's renamed into the current revision instead of downloaded. */
-  private async adoptIdenticalRevision(entry: StoreEntry): Promise<boolean> {
+  private async adoptIdenticalRevision(entry: StoreEntry, signal: AbortSignal): Promise<boolean> {
     for (const revision of entry.previousRevisions) {
       const older = this.filePath(entry, revision);
       let recorded: string | undefined;
@@ -314,6 +319,8 @@ export class ModelStore extends EventEmitter<{ change: [] }> {
         continue;
       }
       if (recorded !== entry.sha256 || !existsSync(older)) continue;
+      if (!(await matchesFile(older, entry.sha256, signal))) continue;
+      signal.throwIfAborted();
       const target = this.filePath(entry);
       await mkdir(join(this.options.dir, entry.id, entry.revision), { recursive: true });
       await rename(older, target);

@@ -303,6 +303,17 @@ describe("the model store", () => {
     expect(existsSync(old)).toBe(false);
   });
 
+  it("checks the older file itself before accepting it as the current revision", async () => {
+    const old = join(dir, "tiny-asr", "rev1", "tiny-Q8_0.gguf");
+    mkdirSync(join(dir, "tiny-asr", "rev1"), { recursive: true });
+    writeFileSync(old, bytes(hub.body.length, 9));
+    writeFileSync(`${old}.sha256`, sha(hub.body));
+    const s = store();
+    await s.download(entry());
+    expect(hub.requests).toHaveLength(1);
+    expect(sha(readFileSync(s.readyPath(entry())!))).toBe(sha(hub.body));
+  });
+
   it("adopts an older revision with the same bytes without downloading it again", async () => {
     const old = join(dir, "tiny-asr", "rev1", "tiny-Q8_0.gguf");
     mkdirSync(join(dir, "tiny-asr", "rev1"), { recursive: true });

@@ -88,11 +88,16 @@ async function hashFile(path: string, hash: Hash, signal?: AbortSignal): Promise
   }
 }
 
-/** Checks a complete file against `sha256`; deletes it when it doesn't match. */
-export async function verifyFile(path: string, sha256: string, signal?: AbortSignal): Promise<void> {
+/** Check existing bytes without removing an earlier revision. */
+export async function matchesFile(path: string, sha256: string, signal?: AbortSignal): Promise<boolean> {
   const hash = createHash("sha256");
   await hashFile(path, hash, signal);
-  if (hash.digest("hex") !== sha256.toLowerCase()) {
+  return hash.digest("hex") === sha256.toLowerCase();
+}
+
+/** Checks a complete file against `sha256`; deletes it when it doesn't match. */
+export async function verifyFile(path: string, sha256: string, signal?: AbortSignal): Promise<void> {
+  if (!(await matchesFile(path, sha256, signal))) {
     await rm(path, { force: true });
     throw new DownloadError("The downloaded file didn't match the catalog's checksum, so it was deleted.", false);
   }
