@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  MAX_OAUTH_SCOPES,
   REMOTE_MCP_CREDENTIAL_KINDS,
   REMOTE_MCP_RISK_DEFAULTS,
   TOOL_RISKS,
@@ -57,6 +58,12 @@ export const addRemoteMcpAppSchema = z.object({
       param: optionalText(100),
       /** `provider`: its id. */
       provider: optionalText(40),
+      /** `oauth`: the exact scopes to register and request. */
+      scopes: z
+        .array(z.string().min(1).max(200))
+        .min(1)
+        .max(MAX_OAUTH_SCOPES)
+        .optional(),
       /** `oauth`, when the server can't register a client: the pasted client id. */
       clientId: optionalText(512),
       /** And its secret, sealed on the Gateway (a public client has none). */

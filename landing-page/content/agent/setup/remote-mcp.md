@@ -89,6 +89,17 @@ One step per message: give the step, wait for the words it ends with
      Gateway has (`pnpm everyapp provider list`; the URL's host must be one of
      its hosts).
 
+   **OAuth scopes.** By default, Every App requests all permissions the MCP
+   server advertises, including writes. The CLI includes any additional
+   scopes in the server's sign-in challenge. If the server advertises none,
+   it decides the default grant. Each member approves access when signing in.
+
+   To limit access, pass up to 40 distinct names with `--scopes`, such as
+   `--scopes query:read,project:read`. This implies `--auth oauth`. You can
+   also enter the list in **OAuth scopes** under **Add MCP server** or supply
+   `auth.scopes` as an array on `everyapp_mcp_add`. Use the exact scope names
+   the server advertises.
+
    Add `--risk read` for a server that only reads and doesn't say so in its
    tool annotations. The `done` event's `data.credential` says what it is and
    whether it is `set` and `bound`; `PROVIDER_KEY_UNSET` means the key comes
@@ -161,7 +172,7 @@ One step per message: give the step, wait for the words it ends with
 | `listing failed` with `OAuth: 1 connected` (or more) | The server refuses the connected account (403, 401) | `pnpm everyapp mcp connect <id>`: the person connects again, which replaces their connection |
 | `registered before provider credentials` in `mcp list` | The app was added before this release | `pnpm everyapp mcp remove <id>`, then add it again |
 | `REMOTE_MCP_URL_REFUSED` | Not `https://`, an IP address, the Gateway's own host or app domain, or a provider's host without `--provider` | The server's own MCP address, by host name, over https |
-| `REMOTE_MCP_EXISTS` | That id is an MCP app already, for another server (`data.url`) | Another `--name`; or `mcp remove <id>`, then add again |
+| `REMOTE_MCP_EXISTS` | That id is in use by another server, or you supplied `--scopes` for an installed app | Another `--name`; or `mcp remove <id>`, then add again |
 | `done` with `data.added` false | The server is added already: nothing changed | `data.status` and `data.next` say where it stands and what fixes it |
 | `MCP_APP_ID_MISSING` | `mcp refresh` with no id | Rerun with one of the ids it names |
 | `REMOTE_MCP_INVALID` | A bad id, risk, header or provider, or flags that say two things | As the message says |
@@ -170,10 +181,44 @@ One step per message: give the step, wait for the words it ends with
 | `APP_NOT_METERED` | A cap was asked of an MCP server added by URL | None applies: its calls are counted and audited only |
 | `data.snapshot.status` `error` | The server refused the listing, or is down | Fix the credential or connect an account, then `pnpm everyapp mcp refresh <id>` |
 
+## Recover a PostHog connection missing Query
+
+An earlier add could store just the first 40 advertised scopes. Reconnecting
+or refreshing repeats that grant. After upgrading, check the existing id,
+URL, access grants and tool overrides first. Use the same Gateway throughout.
+
+1. Keep the old app available while testing a separate id. This gives it a
+   fresh OAuth client and a different tool prefix. Leave out `--scopes`
+   to request the full list, including Query and Error tracking.
+
+   ```sh
+   pnpm everyapp mcp show posthog --json
+   pnpm everyapp mcp add https://mcp.posthog.com/mcp --name posthog-new --auth oauth --json
+   ```
+
+2. Have the person open `data.connect.url` or use
+   `pnpm everyapp mcp connect posthog-new`. Confirm Query and Project read
+   access on PostHog's consent page before approving. Verify the new app
+   with `pnpm everyapp mcp show posthog-new --json` and a read-only
+   `execute-sql` or `query-web-vitals` call through that app.
+3. Review tool overrides and grants before making the replacement available
+   to others. Each member connects again. Update clients to the new tool
+   prefix. Once verified, the operator can turn off the old app with
+   `pnpm everyapp mcp off posthog` and keep it for rollback.
+4. If the original prefix is essential, get approval before removing the old
+   app. Removal clears its access grants, app tokens and tool overrides.
+   Replacing its provider spec also clears that provider's connections, so
+   check for other users of the provider first. After
+   `pnpm everyapp mcp remove posthog --json`, repeat the add above with
+   `--name posthog`, restore the reviewed settings and grants, then have
+   each person reconnect with `pnpm everyapp mcp connect posthog`.
+   Use ids throughout while both apps have the same URL.
+
 ## Rerun, rotate, remove
 
 - **Rerun.** `mcp add` of a server that is added already changes nothing
-  (`data.added` false, with `data.status` and `data.next`), so a rerun
+  (`--scopes` reports `REMOTE_MCP_EXISTS` to avoid implying a new grant,
+  otherwise `data.added` false, with `data.status` and `data.next`), so a rerun
   starts from Verify. `secret set` replaces.
 - **By id or URL.** Every `mcp` command that names an app takes its id or
   the server's URL (`mcp remove https://mcp.example.com/mcp`).
@@ -184,7 +229,7 @@ One step per message: give the step, wait for the words it ends with
   `mcp on <id>` serves it again at once.
 - **Remove.** `pnpm everyapp mcp remove <id> --json`: everyone's access and
   its tokens go. Its provider row, its key and people's OAuth connections
-  stay (adding it again at the same address reuses them);
+  stay (a changed provider spec on re-add drops the connections);
   `pnpm everyapp provider remove <id>-mcp` and
   `pnpm everyapp secret unset <NAME>` clean them up. Then revoke the key on
   the provider's side.

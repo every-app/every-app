@@ -311,6 +311,21 @@ describe("the Add an MCP server form", () => {
     });
   });
 
+  it("sends only the chosen OAuth scopes", async () => {
+    mocks.addRemoteMcpApp.mockResolvedValueOnce(added());
+    await type(COPY.urlLabel, "https://treg.to/mcp/");
+    await choose(COPY.credentialLabel, "OAuth (sign in)");
+    await type(COPY.scopesLabel, "query:read, project:read");
+    await press(button(COPY.submit));
+    expect(mocks.addRemoteMcpApp).toHaveBeenCalledWith({
+      data: {
+        url: "https://treg.to/mcp/",
+        auth: { kind: "oauth", scopes: ["query:read", "project:read"] },
+        risk: "annotations",
+      },
+    });
+  });
+
   it("asks for a client and shows the redirect URI when the server can't register one, then sends it", async () => {
     mocks.addRemoteMcpApp.mockRejectedValueOnce(
       Object.assign(

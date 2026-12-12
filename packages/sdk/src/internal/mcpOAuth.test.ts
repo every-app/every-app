@@ -101,6 +101,76 @@ describe("parseWwwAuthenticate", () => {
 });
 
 describe("discoverMcpOAuth", () => {
+  it("selects reads anywhere in PostHog’s 165 scopes without registering or tolerating the other permissions", async () => {
+    const catalog = Array.from({ length: 165 }, (_, i) => `item_${i}:write`);
+    catalog[55] = "error_tracking:read";
+    catalog[117] = "project:read";
+    catalog[121] = "query:read";
+    const { fetch, calls } = fakeFetch({
+      "https://mcp.example.com/.well-known/oauth-protected-resource/mcp": {
+        ...PRM,
+        scopes_supported: catalog,
+      },
+      [`${ISSUER}/.well-known/oauth-authorization-server`]: AS,
+      [`${ISSUER}/register`]: { client_id: "app" },
+    });
+    for (const args of [
+      { scopes: catalog.slice(0, 41) },
+      { scopes: [] },
+      { scopes: ["missing"] },
+      { scopes: ["query:read", "query:read"] },
+      { scopes: ["query:read admin"] },
+      { scopes: ["x".repeat(201)] },
+    ]) {
+      expect(
+        await discoverMcpOAuth({ url: MCP, fetch, ...args }),
+      ).toMatchObject({
+        ok: false,
+        supportedScopes: catalog,
+      });
+    }
+    expect(
+      await discoverMcpOAuth({ url: MCP, fetch, scope: "query:read" }),
+    ).toMatchObject({
+      ok: true,
+      discovery: { scopes: catalog, supportedScopes: catalog },
+    });
+    expect(
+      await discoverMcpOAuth({ url: MCP, fetch, scopes: catalog.slice(0, 40) }),
+    ).toMatchObject({ ok: true });
+    const scopes = ["query:read", "project:read", "error_tracking:read"];
+    const result = await discoverMcpOAuth({
+      url: MCP,
+      fetch,
+      scope: catalog[0],
+      scopes,
+    });
+    if (!result.ok) throw new Error(result.problem);
+    expect(result.discovery.supportedScopes).toEqual(catalog);
+    expect(result.discovery.scopes).toEqual(scopes);
+    expect(calls.every(({ init }) => init.method !== "POST")).toBe(true);
+    await registerMcpClient({
+      discovery: result.discovery,
+      fetch,
+      redirectUri: "https://apps.example.com/callback",
+      clientName: "App",
+    });
+    expect(JSON.parse(String(calls.at(-1)?.init.body)).scope).toBe(
+      scopes.join(" "),
+    );
+    const built = mcpOAuthProviderSpec({
+      appId: "acme",
+      name: "Acme",
+      url: MCP,
+      discovery: result.discovery,
+      client: { hasSecret: false, inject: "form" },
+    });
+    expect(built).toMatchObject({
+      ok: true,
+      spec: { auth: { tolerated: scopes } },
+    });
+  });
+
   it("reads the resource metadata path-inserted first, then at the root, then the issuer's metadata", async () => {
     const { fetch, calls } = fakeFetch({
       "https://mcp.example.com/.well-known/oauth-protected-resource": PRM,
@@ -130,7 +200,7 @@ describe("discoverMcpOAuth", () => {
     });
   });
 
-  it("takes the path-inserted metadata when it answers, a covering resource, and the challenge's scope first", async () => {
+  it("takes the path-inserted metadata when it answers, a covering resource, and all resource and challenge scopes", async () => {
     const { fetch, calls } = fakeFetch({
       "https://mcp.example.com/.well-known/oauth-protected-resource/mcp": {
         ...PRM,
@@ -148,7 +218,7 @@ describe("discoverMcpOAuth", () => {
       ok: true,
       discovery: {
         resource: "https://mcp.example.com/",
-        scopes: ["files:read"],
+        scopes: ["mcp:read", "mcp:write", "files:read"],
       },
     });
   });

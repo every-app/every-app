@@ -682,6 +682,32 @@ describe("mcp add", () => {
 });
 
 describe("mcp add with OAuth", () => {
+  it("registers all OAuth scopes by default and respects an explicit subset on a replacement", async () => {
+    const supportedScopes = [...Array.from({ length: 121 }, (_, i) => `item_${i}:write`), "query:read", "project:read"];
+    const server = routes({
+      [O_MCP]: () => new Response("", { status: 401 }),
+      "https://o.example.org/.well-known/oauth-protected-resource/mcp": { resource: O_MCP, authorization_servers: [ISSUER], scopes_supported: supportedScopes },
+      [`${ISSUER}/.well-known/oauth-authorization-server`]: AS,
+      [`${ISSUER}/register`]: { client_id: "cid-1", client_secret: "secret", token_endpoint_auth_method: "client_secret_basic" },
+    });
+    const install = (scopes?: string, name = "o") =>
+      addServer(options<AddFlags>({ flags: { ...flags, name, auth: "oauth", scopes }, fetch: server.fetcher }), O_MCP);
+    await install();
+    await expect(install("query:read")).rejects.toMatchObject({ code: "REMOTE_MCP_EXISTS" });
+    // Staging the new grant under a fresh id leaves the original app intact.
+    await install("query:read", "o-reads");
+    const [original] = await query("SELECT manifest FROM apps WHERE app_slug = 'o'");
+    expect(JSON.parse(String(original!["manifest"])).capabilities["o-mcp"].scopes).toEqual(supportedScopes);
+    await removeApp(options(), "o");
+    await install("query:read, project:read");
+    const registrations = server.calls.filter((call) => call.url.endsWith("/register"));
+    expect(registrations.map((call) => JSON.parse(String(call.init.body)).scope)).toEqual([
+      supportedScopes.join(" "), "query:read", "query:read project:read",
+    ]);
+    const [app] = await query("SELECT manifest FROM apps WHERE app_slug = 'o'");
+    expect(JSON.parse(String(app!["manifest"])).capabilities["o-mcp"].scopes).toEqual(["query:read", "project:read"]);
+  });
+
   it("signs in when the server's 401 names its metadata: discovers, registers a client, sets it through secret set's path and opens the connect page", async () => {
     const server = oauthServer();
     const opened: string[] = [];

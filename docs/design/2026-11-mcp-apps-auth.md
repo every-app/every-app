@@ -121,6 +121,6 @@ Treg showed the case the model missed: its API (`treg.to/call/...`) takes the to
 | 4 | Files: R2 bucket, signed `/files/*`, `resource_link` helper. | Deferred |
 | 5 | ElevenLabs pack on phase 4; remote oversize spooling. | Open |
 
-As built, differing from the plan above: no scope set (since #942 the app's manifest lists the scopes discovery found, `{ scopes, why }`; the row tolerates the server's `scopes_supported`, and the scopes an MCP server grants are kept as granted, never refused by the mint check); no organization account; no `discovered: { issuer, at }` (the row has `issuer`); a 401 answers the reconnect link without a refresh first (the lease refreshes before expiry); a 403 asks no wider scope. Follow-ups and the live check are TODO.md's "MCP apps auth and one concept (2026-11-02)".
+As built, differing from the plan above: no scope set (since #942 the app's manifest lists all scopes advertised by the MCP server unless the admin specifies a subset, `{ scopes, why }`; the row tolerates only those scopes, and the scopes an MCP server grants are kept as granted, never refused by the mint check); no organization account; no `discovered: { issuer, at }` (the row has `issuer`); a 401 answers the reconnect link without a refresh first (the lease refreshes before expiry); a 403 asks no wider scope. Follow-ups and the live check are TODO.md's "MCP apps auth and one concept (2026-11-02)".
 
 Each phase is one PR or a short stack. Gateway auth and perimeter PRs (3, 4) wait for Ben's review.

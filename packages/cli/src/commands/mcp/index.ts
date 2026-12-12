@@ -47,6 +47,7 @@ import {
   authorizationFor,
   capabilitySettings,
   discoverMcpOAuth,
+  parseMcpScopes,
   mcpOAuthProviderSpec,
   mcpStaticProviderSpec,
   PROVIDER_APPS,
@@ -131,6 +132,7 @@ export interface AddFlags extends GatewayCommandFlags {
   risk?: RemoteMcpRiskDefault;
   /** How the Gateway authenticates (default: from the probe). */
   auth?: RemoteMcpCredentialKind;
+  scopes?: string;
   /** `--auth header`: the header the value goes in. */
   header?: string;
   /** `--auth bearer`: the scheme instead of Bearer; `--auth header`: what goes before the value. */
@@ -312,7 +314,10 @@ function askedCredential(flags: AddFlags): AskedCredential {
   const param = flags.param?.trim();
   const provider = flags.provider?.trim();
   const clientId = flags["client-id"]?.trim();
-  const auth = flags.auth ?? (clientId ? "oauth" : undefined);
+  const auth = flags.auth ?? (clientId || flags.scopes !== undefined ? "oauth" : undefined);
+  if (flags.scopes !== undefined && auth !== "oauth") {
+    throw invalid("--scopes is for OAuth", "drop --scopes, or use --auth oauth");
+  }
   if (provider && auth) {
     throw invalid(
       `--provider ${provider} is the server's credential, and --auth ${auth} says another`,
@@ -528,6 +533,11 @@ export async function addServer(options: McpOptions<AddFlags>, url: string): Pro
   } catch (error) {
     // The id is a live MCP app: the same server says where it stands, another is refused with the way out.
     if (error instanceof EveryAppError && error.code === "REMOTE_MCP_EXISTS" && context.existingApp) {
+      if (flags.scopes !== undefined && sameRemoteUrl(remoteUrlOf(context.existingApp), url)) {
+        throw new EveryAppError("REMOTE_MCP_EXISTS", `${context.id} is already installed. Its OAuth scopes haven't changed.`, {
+          fix: "add with --name <new-id> to test the new permissions before retiring the old app (see everyapp docs setup/remote-mcp)",
+        });
+      }
       await alreadyAdded(options, gateway, { id: context.id, organization: context.organization, app: context.existingApp }, url);
       return;
     }
@@ -592,9 +602,16 @@ export async function addServer(options: McpOptions<AddFlags>, url: string): Pro
       url,
       fetch: fetcher,
       ...(probe.outcome === "needs-credential" && probe.resourceMetadata ? { resourceMetadataUrl: probe.resourceMetadata } : {}),
+      ...(flags.scopes !== undefined ? { scopes: parseMcpScopes(flags.scopes) } : {}),
       ...(probe.outcome === "needs-credential" && probe.scope ? { scope: probe.scope } : {}),
     });
     if (!found.ok) {
+      if (found.supportedScopes) {
+        throw new EveryAppError("REMOTE_MCP_INVALID", found.problem, {
+          fix: "give --scopes <scope,scope> from the server's docs (the JSON error lists supportedScopes)",
+          data: { supportedScopes: found.supportedScopes },
+        });
+      }
       throw new EveryAppError("REMOTE_MCP_OAUTH_DISCOVERY", `Couldn't find how ${url} signs in with OAuth\n${found.problem}`, {
         fix: "check the server's docs: if it takes an API key instead, add it with --auth bearer|header|query|basic",
         data: { probe },
@@ -647,7 +664,7 @@ export async function addServer(options: McpOptions<AddFlags>, url: string): Pro
               "then add the server again with --client-id <its id> (and --client-secret-from-env <VAR> for its secret).",
             ].join("\n"),
             {
-              fix: `${CLI} mcp add ${url}${flags.name ? ` --name ${flags.name}` : ""} --auth oauth --client-id <id> --client-secret-from-env <VAR>`,
+              fix: `${CLI} mcp add ${url}${flags.name ? ` --name ${flags.name}` : ""} --auth oauth${flags.scopes !== undefined ? " --scopes <scope,scope>" : ""} --client-id <id> --client-secret-from-env <VAR>`,
               data: { redirectUri, issuer: discovery.issuer },
             },
           );
@@ -817,7 +834,7 @@ export async function addServer(options: McpOptions<AddFlags>, url: string): Pro
     auth: authData(remote.auth),
     credential,
     ...(connectLink ? { connect: connectLink } : {}),
-    ...(discovery && client ? { oauth: { issuer: discovery.issuer, registered: client.registered } } : {}),
+    ...(discovery && client ? { oauth: { issuer: discovery.issuer, registered: client.registered, scopes: discovery.scopes } } : {}),
     ...(verify ? { verify } : {}),
     risk: remote.risk,
     on: true,

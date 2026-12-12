@@ -855,6 +855,8 @@ describe("adding a remote MCP server", () => {
   it("adds an OAuth server: discovery and client registration from the Gateway, the client sealed and bound to the row, a connect link", async () => {
     const fetched: string[] = [];
     let registered: Record<string, unknown> | null = null;
+    const scopes = Array.from({ length: 165 }, (_, i) => `item_${i}:write`);
+    scopes[121] = "query:read";
     setMcpOAuthFetchForTests(async (input, init) => {
       fetched.push(input);
       if (
@@ -865,7 +867,7 @@ describe("adding a remote MCP server", () => {
         return Response.json({
           resource: TREG,
           authorization_servers: ["https://auth.treg.example"],
-          scopes_supported: ["mcp"],
+          scopes_supported: scopes,
         });
       }
       if (
@@ -911,7 +913,12 @@ describe("adding a remote MCP server", () => {
       oauth: { issuer: "https://auth.treg.example", registered: "dcr" },
       toolCount: null,
     });
+    expect(
+      JSON.parse((await row(added.rowId)).manifest!).capabilities["treg-mcp"]
+        .scopes,
+    ).toEqual(scopes);
     expect(registered).toMatchObject({
+      scope: scopes.join(" "),
       redirect_uris: [`${GATEWAY}/connect/treg-mcp/callback`],
     });
     const [spec] = await db.select().from(providers);

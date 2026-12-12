@@ -1490,8 +1490,13 @@ describe("the Gateway-owned OAuth flow (SQLite)", () => {
     };
 
     async function addTregRow(
-      options: { providerId?: string; callerSlug?: string } = {},
+      options: {
+        providerId?: string;
+        callerSlug?: string;
+        scopes?: string[];
+      } = {},
     ) {
+      const scopes = options.scopes ?? ["mcp:tools"];
       const made = mcpOAuthProviderSpec({
         appId: "treg",
         name: "Treg",
@@ -1501,7 +1506,7 @@ describe("the Gateway-owned OAuth flow (SQLite)", () => {
           issuer: ISSUER,
           authorizationEndpoint: `${ISSUER}/authorize`,
           tokenEndpoint: `${ISSUER}/token`,
-          scopes: ["mcp:tools"],
+          scopes,
           tokenEndpointAuthMethods: ["client_secret_post"],
           resourceMetadata: true,
         },
@@ -1553,7 +1558,7 @@ describe("the Gateway-owned OAuth flow (SQLite)", () => {
             rev: 1,
           },
           capabilities: {
-            [providerId]: { scopes: ["mcp:tools"], why: "Treg's tools." },
+            [providerId]: { scopes, why: "Treg's tools." },
           },
         }),
       });
@@ -1603,6 +1608,16 @@ describe("the Gateway-owned OAuth flow (SQLite)", () => {
 
     beforeEach(() => {
       forms = [];
+    });
+
+    it("sends every MCP scope to the consent page even beyond 40 permissions", async () => {
+      const scopes = Array.from({ length: 165 }, (_, i) => `item_${i}:read`);
+      scopes[121] = "query:read";
+      await addTregRow({ scopes });
+      const { authorize } = await start();
+      expect(authorize.searchParams.getAll("scope")).toEqual([
+        scopes.join(" "),
+      ]);
     });
 
     it("sends resource on the authorize URL, the code exchange and every refresh, and keeps what the server granted", async () => {

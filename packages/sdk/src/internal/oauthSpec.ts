@@ -56,7 +56,9 @@ const PARAM_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
 const DOT_PATH =
   /^[A-Za-z_][A-Za-z0-9_]{0,63}(?:\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,3}$/;
 const UNPRINTABLE = /[\p{Cc}\p{Cf}]/u;
-const MAX_SCOPES = 40;
+// Limit manually entered lists. MCP discovery already bounds the metadata
+// response and needs to carry every advertised scope through registration.
+export const MAX_OAUTH_SCOPES = 40;
 const MAX_PARAMS = 10;
 
 /** The fields of `auth` when its kind is `oauth2-user`. */
@@ -275,12 +277,13 @@ export function scopeList(
   value: unknown,
   path: string,
   problems: SpecProblem[],
+  maxScopes = MAX_OAUTH_SCOPES,
 ): string[] | undefined {
   if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.length > MAX_SCOPES) {
+  if (!Array.isArray(value) || value.length > maxScopes) {
     problems.push({
       path,
-      message: `must be a list of at most ${MAX_SCOPES} scopes`,
+      message: `must be a list of at most ${maxScopes} scopes`,
     });
     return undefined;
   }
@@ -498,10 +501,15 @@ export function parseOAuthUserSpec(
     },
   );
   const parsedIdentity = identity(auth["identity"], common.hosts, problems);
-  const tolerated = scopeList(auth["tolerated"], "auth.tolerated", problems);
   const resource = identifierUrl(auth["resource"], "auth.resource", problems, {
     query: true,
   });
+  const tolerated = scopeList(
+    auth["tolerated"],
+    "auth.tolerated",
+    problems,
+    resource && common.id.endsWith("-mcp") ? Infinity : MAX_OAUTH_SCOPES,
+  );
   const issuer = identifierUrl(auth["issuer"], "auth.issuer", problems, {
     query: false,
   });

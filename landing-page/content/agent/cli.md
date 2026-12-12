@@ -725,7 +725,7 @@ A server that is added already is left as it is: add says where it stands and th
 
 add looks at the URL once from this machine before writing anything. A server that answers without a credential is added with none. One whose 401 names its OAuth metadata is added with OAuth. One that asks for a credential otherwise is refused (REMOTE_MCP_NEEDS_CREDENTIAL) until you say how it authenticates; --force adds it anyway.
 
-The credential is a provider: the app's own <id>-mcp row, written beside it, or --provider <id> for one the Gateway has (its host must be the URL's). A URL a provider declares as its own MCP server uses that provider's key with no flag. --auth bearer|header|query|basic: a static value, <ID>_MCP_TOKEN. At a terminal add offers to set it (hidden input); --from-env VAR sets it from a variable; later: everyapp secret set NOTES_MCP_TOKEN Once set, add checks it with one tools/list from here. The Gateway sends it only to the URL's host. --auth oauth: the Gateway signs in to the server. add discovers its authorization server and registers a client with it, or, where the server takes client metadata documents instead, gives it the URL of the Gateway's own; for a server that takes neither, register one with the redirect URI add prints and give --client-id (--client-secret-from-env). Each member then connects their own account, at the connect page add prints and opens (--no-open: print only).
+The credential is a provider: the app's own <id>-mcp row, written beside it, or --provider <id> for one the Gateway has (its host must be the URL's). A URL a provider declares as its own MCP server uses that provider's key with no flag. --auth bearer|header|query|basic: a static value, <ID>_MCP_TOKEN. At a terminal add offers to set it (hidden input); --from-env VAR sets it from a variable; later: everyapp secret set NOTES_MCP_TOKEN Once set, add checks it with one tools/list from here. The Gateway sends it only to the URL's host. --auth oauth: the Gateway signs in to the server. add discovers its authorization server and registers a client with it, or, where the server takes client metadata documents instead, gives it the URL of the Gateway's own; for a server that takes neither, register one with the redirect URI add prints and give --client-id (--client-secret-from-env). By default, add requests every permission the MCP server advertises, including write access. Use --scopes to request fewer, or a fresh --name to test a change. Each member then connects their own account, at the connect page add prints and opens (--no-open: print only).
 
 ```sh
 everyapp mcp add https://mcp.deepwiki.com/mcp
@@ -733,7 +733,7 @@ everyapp mcp add https://mcp.notes.example/mcp --auth bearer
 everyapp mcp add https://treg.to/mcp/
 everyapp mcp add https://api.example.org/mcp --name example --auth header --header X-Api-Key --risk read
 everyapp mcp add https://mcp.linear.app/mcp
-everyapp mcp add https://api.elevenlabs.io/v1/mcp
+everyapp mcp add https://api.elevenlabs.io/v1/mcp --scopes convai_read
 ```
 
 - `<url>`: The server's MCP address (https://, the one URL the Gateway ever sends its credential to)
@@ -743,6 +743,7 @@ everyapp mcp add https://api.elevenlabs.io/v1/mcp
 - `--prefix <value>`: With --auth bearer: the scheme instead of Bearer (Token); with --auth header: what goes before the value
 - `--param <value>`: With --auth query: the query parameter the server reads the credential from (api_key)
 - `--provider <id>`: Use a provider the Gateway has as the credential (provider list names them): an API key, or an OAuth provider; the URL's host must be one of its hosts
+- `--scopes <scope,scope>`: Limit OAuth access to these comma-separated scopes (up to 40). Defaults to all advertised scopes.
 - `--client-id <id>`: With --auth oauth: a client registered with the server by hand, for a server that registers none itself
 - `--client-secret-from-env <VAR>`: --client-id's secret, from this environment variable
 - `--risk annotations|read|write`: How a tool's risk is decided: from the server's hints, unknown as write (annotations, the default), or every tool read or write

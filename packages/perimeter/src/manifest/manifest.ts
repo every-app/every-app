@@ -15,6 +15,7 @@
 import { z } from "zod";
 import {
   CATALOG,
+  MAX_OAUTH_SCOPES,
   canonicalScope,
   capabilityIdsOf,
   capabilitySettings,
@@ -423,9 +424,6 @@ const CapabilityEntryBaseSchema = z.object({
 
 export const CapabilityRequestSchema = CapabilityEntryBaseSchema.passthrough();
 export type CapabilityRequest = z.infer<typeof CapabilityRequestSchema>;
-
-/** The most scopes one OAuth entry lists. */
-const MAX_OAUTH_SCOPES = 40;
 
 /**
  * Keys an OAuth entry had before each app listed the provider's own

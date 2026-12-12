@@ -90,6 +90,9 @@ export const MCP_APP_COPY = {
     clientRegisterStep:
       "In the server's console, create an OAuth client with this redirect URI",
     clientPasteStep: "Paste its client ID and secret",
+    scopesLabel: "OAuth scopes (optional)",
+    scopesHelp:
+      "Leave blank to request all permissions the server offers, including write access. To limit access, enter up to 40 scopes separated by commas.",
     clientIdLabel: "Client ID",
     clientSecretLabel: "Client secret (optional)",
     riskLabel: "Risk default",

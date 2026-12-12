@@ -375,8 +375,15 @@ async function oauthClientFor(
   allowPastedClient: boolean,
 ): Promise<{ discovery: McpOAuthDiscovery; client: OAuthClientChoice }> {
   const fetcher = discoveryFetch();
-  const discovered = await discoverMcpOAuth({ url, fetch: fetcher });
+  const discovered = await discoverMcpOAuth({
+    url,
+    fetch: fetcher,
+    scopes: auth.scopes,
+  });
   if (!discovered.ok) {
+    if (discovered.supportedScopes) {
+      throw new PublicError("REMOTE_MCP_INVALID", sentence(discovered.problem));
+    }
     throw new PublicError(
       "REMOTE_MCP_OAUTH_DISCOVERY",
       sentence(
@@ -507,6 +514,9 @@ async function add(
   options: { allowPastedClient?: boolean } = { allowPastedClient: true },
 ): Promise<AddedRemoteMcpApp> {
   assertAdmin(ctx);
+  if (input.auth.scopes && input.auth.kind !== "oauth") {
+    throw new PublicError("REMOTE_MCP_INVALID", "Only OAuth takes scopes.");
+  }
   const url = input.url.trim();
   // The id the rules will settle on, so its row (a tombstone included) is
   // read before they run: they read rows, they don't fetch them.

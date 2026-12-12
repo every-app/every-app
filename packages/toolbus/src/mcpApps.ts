@@ -23,6 +23,7 @@
  * answer gives.
  */
 import {
+  MAX_OAUTH_SCOPES,
   REMOTE_MCP_CREDENTIAL_KINDS,
   REMOTE_MCP_RISK_DEFAULTS,
   TOOL_RISKS,
@@ -119,6 +120,14 @@ export const MCP_APP_TOOLS: readonly WorkspaceToolDefinition[] = [
                 description:
                   "none; bearer (`Authorization: Bearer <credential>`); header (a header of your naming); query (a query parameter on the URL); basic (the credential is `user:password`); oauth (members sign in to the server with their own accounts); provider (an existing provider of this Gateway, named in `provider`).",
                 enum: [...REMOTE_MCP_CREDENTIAL_KINDS, "provider"],
+              },
+              scopes: {
+                type: "array",
+                description:
+                  "For kind oauth, omit to request all permissions advertised by the MCP server, including writes. Supply a list to limit access.",
+                items: text("One OAuth scope.", 200),
+                minItems: 1,
+                maxItems: MAX_OAUTH_SCOPES,
               },
               header: text(
                 "For kind header: the header's name (`X-Api-Key`).",

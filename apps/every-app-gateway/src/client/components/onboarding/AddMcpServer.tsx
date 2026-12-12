@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { WarningCircleIcon as CircleAlert } from "@phosphor-icons/react";
 import {
+  parseMcpScopes,
   remoteMcpIdFromUrl,
   remoteMcpIdProblem,
   remoteMcpRedirectUri,
@@ -64,6 +65,7 @@ interface AddMcpServerInput {
     prefix?: string;
     param?: string;
     provider?: string;
+    scopes?: string[];
     clientId?: string;
     clientSecret?: string;
   };
@@ -78,6 +80,7 @@ interface FormState {
   prefix: string;
   param: string;
   provider: string;
+  scopes: string;
   clientId: string;
   clientSecret: string;
   risk: RemoteMcpRiskDefault;
@@ -158,6 +161,7 @@ function addMcpServerInput(
             ...(secret ? { clientSecret: secret } : {}),
           }
         : { kind: "oauth" };
+      if (state.scopes.trim()) auth.scopes = parseMcpScopes(state.scopes);
       break;
     }
     case "provider":
@@ -250,6 +254,7 @@ function AddMcpServerView({ onAdded }: { onAdded: () => Promise<unknown> }) {
     prefix: "",
     param: "",
     provider: "",
+    scopes: "",
     clientId: "",
     clientSecret: "",
     risk: "annotations",
@@ -269,6 +274,7 @@ function AddMcpServerView({ onAdded }: { onAdded: () => Promise<unknown> }) {
     prefix: useId(),
     param: useId(),
     provider: useId(),
+    scopes: useId(),
     clientId: useId(),
     clientSecret: useId(),
     risk: useId(),
@@ -355,7 +361,7 @@ function AddMcpServerView({ onAdded }: { onAdded: () => Promise<unknown> }) {
             value={state.url}
             aria-invalid={shown.url ? true : undefined}
             aria-describedby={describedBy}
-            onChange={(event) => set({ url: event.target.value })}
+            onChange={(event) => set({ url: event.target.value, scopes: "" })}
           />
         )}
       </FormField>
@@ -471,6 +477,25 @@ function AddMcpServerView({ onAdded }: { onAdded: () => Promise<unknown> }) {
                 label: `${provider.name} (${provider.id})`,
               }))}
               onValueChange={(provider) => set({ provider })}
+            />
+          )}
+        </FormField>
+      ) : null}
+      {state.kind === "oauth" ? (
+        <FormField
+          id={ids.scopes}
+          label={COPY.scopesLabel}
+          help={COPY.scopesHelp}
+        >
+          {(describedBy) => (
+            <Input
+              id={ids.scopes}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="project:read, query:read"
+              value={state.scopes}
+              aria-describedby={describedBy}
+              onChange={(event) => set({ scopes: event.target.value })}
             />
           )}
         </FormField>

@@ -72,6 +72,13 @@ const addCommand = buildCommand({
         placeholder: "id",
         optional: true,
       },
+      scopes: {
+        kind: "parsed",
+        parse: String,
+        brief: "Limit OAuth access to these comma-separated scopes (up to 40). Defaults to all advertised scopes.",
+        placeholder: "scope,scope",
+        optional: true,
+      },
       "client-id": {
         kind: "parsed",
         parse: String,
@@ -149,6 +156,8 @@ const addCommand = buildCommand({
       "    documents instead, gives it the URL of the Gateway's own; for a server that takes",
       "    neither, register one with the redirect URI add prints and give --client-id",
       "    (--client-secret-from-env).",
+      "    By default, add requests every permission the MCP server advertises, including",
+      "    write access. Use --scopes to request fewer, or a fresh --name to test a change.",
       "    Each member then connects their own account, at the connect page add prints and",
       "    opens (--no-open: print only).",
       "",
@@ -158,7 +167,7 @@ const addCommand = buildCommand({
       `  ${CLI} mcp add https://treg.to/mcp/`,
       `  ${CLI} mcp add https://api.example.org/mcp --name example --auth header --header X-Api-Key --risk read`,
       `  ${CLI} mcp add https://mcp.linear.app/mcp`,
-      `  ${CLI} mcp add https://api.elevenlabs.io/v1/mcp`,
+      `  ${CLI} mcp add https://api.elevenlabs.io/v1/mcp --scopes convai_read`,
     ].join("\n"),
   },
 });
