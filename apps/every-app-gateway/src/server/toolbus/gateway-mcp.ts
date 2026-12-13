@@ -286,7 +286,8 @@ async function offeredProviderApps(
   principal: McpPrincipal,
   known: ReadonlySet<string>,
 ): Promise<OfferedApp[]> {
-  if (!isOwnerOrAdmin(principal.orgRole)) return [];
+  if (principal.appScope === "selected" || !isOwnerOrAdmin(principal.orgRole))
+    return [];
   const settings = env as unknown as Readonly<Record<string, unknown>>;
   const isSet = (value: unknown) =>
     typeof value === "string" ? value.trim().length > 0 : Boolean(value);
