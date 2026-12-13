@@ -375,7 +375,10 @@ WHERE app_row_id = (SELECT id FROM apps WHERE organization_id = ?1 AND app_slug 
   });
   const [hostnameOwners = [], workerNameOwners = []] = await db.run([
     {
-      sql: "SELECT organization_id, app_slug, hostname, worker_name FROM apps WHERE hostname = ?",
+      sql: `SELECT organization_id, app_slug, hostname, worker_name FROM apps WHERE hostname = ?1
+            UNION ALL
+            SELECT a.organization_id, a.app_slug, p.hostname, a.worker_name
+            FROM app_previous_ids p JOIN apps a ON a.id = p.app_row_id WHERE p.hostname = ?1`,
       params: [names.hostname],
     },
     {

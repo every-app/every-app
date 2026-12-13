@@ -201,6 +201,19 @@ describe("register", () => {
     expect(grantees("todo")).toEqual([]);
   });
 
+  it("reserves another organization's retired hostname on registration", async () => {
+    addOrganization("org-1", "acme", 1);
+    addUser("owner", { organization: "org-1", role: "owner" });
+    addOrganization("org-2", "other", 2);
+    sqlite.sqlite.exec(`
+      INSERT INTO apps (id, organization_id, app_slug, name, description, hostname, worker_name, status)
+        VALUES ('other-row', 'org-2', 'notes', 'notes', 'notes', 'notes-other.${BASE}', 'every-other-old', 'active');
+      INSERT INTO app_previous_ids (organization_id, app_slug, app_row_id, hostname, renamed_at, retired_at)
+        VALUES ('org-2', 'old', 'other-row', 'old-other.${BASE}', 1, 2);
+    `);
+    await expect(registerApp("old-other")).rejects.toMatchObject({ code: "HOSTNAME_TAKEN" });
+  });
+
   it("refuses a hostname or Worker name another organization holds, tombstones included", async () => {
     addOrganization("org-1", "acme", 1);
     addUser("owner", { organization: "org-1", role: "owner" });
