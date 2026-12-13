@@ -1,7 +1,4 @@
 /* The public directory shares its shell, typography and controls with the homepage. */
-html:has(.market-intro) {
-  scrollbar-gutter: stable;
-}
 .ea-front .market {
   padding-bottom: clamp(52px, 7vw, 112px);
   & h1 {

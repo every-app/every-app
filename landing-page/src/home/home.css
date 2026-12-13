@@ -1,3 +1,7 @@
+/* Reserve the scrollbar's space so locking scroll for the dialog doesn't shift the page. */
+html:has(.ea-front) {
+  scrollbar-gutter: stable;
+}
 html:has(.home-dialog[open]) {
   overflow: hidden;
 }
