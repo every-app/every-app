@@ -48,7 +48,10 @@ function decodePath(rawPathname: string): string {
  * trusting the raw form (`/%5FserverFn/…` and `/x/%2e%2e/_serverFn/…` both
  * reach it).
  */
-export function isServerFnPath(rawPathname: string): boolean {
+export function isServerFnPath(
+  rawPathname: string,
+  storedBase?: unknown,
+): boolean {
   const decoded = decodePath(rawPathname);
   let resolved: string;
   try {
@@ -58,8 +61,17 @@ export function isServerFnPath(rawPathname: string): boolean {
     resolved = decoded;
   }
   const path = resolved.toLowerCase();
-  const prefix = SERVER_FN_BASE.toLowerCase();
-  return path === prefix || path.startsWith(`${prefix}/`);
+  const matches = (prefix: string) =>
+    path === prefix || path.startsWith(`${prefix}/`);
+  if (matches(SERVER_FN_BASE.toLowerCase())) return true;
+
+  // Older registry rows can add a base in the original manifest format.
+  // Their settings never replace or disable the default guard.
+  return (
+    typeof storedBase === "string" &&
+    /^(\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+\/?$/.test(storedBase) &&
+    matches(storedBase.toLowerCase().replace(/\/$/, ""))
+  );
 }
 
 function isNavigation(headers: Headers): boolean {

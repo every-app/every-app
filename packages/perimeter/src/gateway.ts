@@ -568,7 +568,9 @@ export async function handleGatewayRequest(
   }
   // Server functions only answer same-origin fetch() calls from TanStack's
   // client, on every method and before any auth (see serverFunctions.ts).
-  if (isServerFnPath(url.pathname)) {
+  const storedBase =
+    "serverFnBase" in app.manifest ? app.manifest.serverFnBase : undefined;
+  if (isServerFnPath(url.pathname, storedBase)) {
     const decision = evaluateServerFnRequest(request.headers);
     if (!decision.allowed) {
       // A person who followed a link to one reads a page, not JSON.
