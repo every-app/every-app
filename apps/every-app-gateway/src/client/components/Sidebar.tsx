@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { ComponentType } from "react";
 import {
   ArrowUpRightIcon,
+  CalendarBlankIcon,
   CompassIcon,
   GearSixIcon,
   PlugsConnectedIcon,
@@ -57,6 +58,7 @@ import {
 
 const DOCS_URL = "https://everyapp.com/docs";
 const DISCORD_URL = "https://discord.gg/c9uGs3cFXr";
+const BEN_CALENDAR_URL = "https://calendar.app.google/HTtTFRqThU3biFvP8";
 
 // Optic draws the rows (`optic.css`, Sidebar): 32px, the current page a flat
 // fill with its icon in the accent; on a touch screen they are 40px tall
@@ -237,11 +239,8 @@ export function Sidebar() {
 }
 
 /**
- * The foot of the rail: Your connections for every role (their agents,
- * devices and connected accounts, and how to connect an agent), Manage
- * workspace for
- * owners and admins, then the account block, whose menu holds the docs, the
- * theme and sign out, and the build stamp under it.
+ * Everyone can talk with Ben and manage their connections. Owners and
+ * admins also get Manage workspace above the account menu and build stamp.
  */
 function AccountFooter({ canManageApps }: { canManageApps: boolean }) {
   const { data: session } = useSession();
@@ -283,6 +282,33 @@ function AccountFooter({ canManageApps }: { canManageApps: boolean }) {
   return (
     <UiSidebarFooter className="gap-0 border-t border-sidebar-border pb-safe">
       <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            className={navButtonClass}
+            tooltip={{
+              id: "talk-with-ben-tooltip",
+              role: "tooltip",
+              hidden: false,
+              children: "we'd love to hear from you!",
+            }}
+            render={
+              <a
+                href={BEN_CALENDAR_URL}
+                aria-describedby="talk-with-ben-tooltip"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setOpenMobile(false)}
+              />
+            }
+          >
+            <CalendarBlankIcon className="size-4" />
+            <span className="min-w-0 flex-1 truncate">
+              Talk with Ben
+              <span className="sr-only"> (opens in a new tab)</span>
+            </span>
+            <ArrowUpRightIcon className="size-3.5" aria-hidden />
+          </SidebarMenuButton>
+        </SidebarMenuItem>
         <SidebarNavLink
           icon={PlugsConnectedIcon}
           label="Your connections"
