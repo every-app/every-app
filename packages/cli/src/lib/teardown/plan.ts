@@ -88,6 +88,7 @@ export interface TeardownPlan {
   /** Apps' first, the Gateway's last (deleted last of all: it is the inventory's source). */
   d1: Array<{ name: string; id: string }>;
   kv: Array<{ title: string; id: string }>;
+  basinTokens?: Array<{ id: string; worker: string }>;
   r2: string[];
   hyperdrive: Array<{ name: string; id: string }>;
   /** Queues of the Gateway's names (or recorded as an app's). */
@@ -121,6 +122,7 @@ export const KINDS = [
   ["certificates", "certificate pack", "certificate packs"],
   ["d1", "D1 database", "D1 databases"],
   ["kv", "KV namespace", "KV namespaces"],
+  ["basinTokens", "Basin token", "Basin tokens"],
   ["r2", "R2 bucket", "R2 buckets"],
   ["hyperdrive", "Hyperdrive config", "Hyperdrive configs"],
   ["queues", "Queue", "Queues"],
@@ -141,6 +143,7 @@ export const PLACES: Readonly<Record<Kind, string>> = {
   certificates: "the zone → SSL/TLS → Edge Certificates",
   d1: "Storage & Databases → D1",
   kv: "Storage & Databases → KV",
+  basinTokens: "Manage account → Account API tokens",
   r2: "Storage & Databases → R2 Object Storage",
   hyperdrive: "Storage & Databases → Hyperdrive",
   queues: "Compute (Workers) → Queues",
@@ -172,6 +175,7 @@ export function planCounts(plan: TeardownPlan): Record<Kind, number> {
     certificates: plan.certificates.length,
     d1: plan.d1.length,
     kv: plan.kv.length,
+    basinTokens: plan.basinTokens?.length ?? 0,
     r2: plan.r2.length,
     hyperdrive: plan.hyperdrive.length,
     queues: plan.queues.length,
@@ -230,6 +234,7 @@ function planItems(plan: TeardownPlan): Array<{ label: string; items: string[] }
     certificates: plan.certificates.map((pack) => `${pack.packId} (${pack.hostname})`),
     d1: plan.d1.map((database) => database.name),
     kv: plan.kv.map((namespace) => namespace.title),
+    basinTokens: (plan.basinTokens ?? []).map(token => token.worker),
     r2: plan.r2,
     hyperdrive: plan.hyperdrive.map((config) => config.name),
     queues: plan.queues.map((queue) => queue.name),
@@ -268,6 +273,7 @@ export function planData(plan: TeardownPlan): Record<string, unknown> {
     gatewayName: plan.gatewayName,
     gatewayWorker: plan.gatewayWorker,
     gateway: plan.gateway,
+    basinTokens: plan.basinTokens,
     counts: planCounts(plan),
     total: planTotal(plan),
     workers: plan.workers,

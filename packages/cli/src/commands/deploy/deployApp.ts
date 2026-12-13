@@ -54,6 +54,8 @@
  * the gateway. The gateway takes the app's agent tools itself, on first use
  * and whenever the app's version changes.
  */
+import { prepareBasinToken } from "@/lib/app/basin";
+import { enableCatalog } from "@/lib/cf/basin";
 import { installApp } from "@every-app/perimeter/install";
 import path from "node:path";
 import { cliVersion } from "@/lib/version";
@@ -534,6 +536,8 @@ async function deploySteps(
     { db: registry, out },
     { workerName, appId: manifest.id, purpose: LeasePurpose.AppDeploy },
   );
+  let basin: Awaited<ReturnType<typeof prepareBasinToken>>;
+  let uploadedApp = false;
   let versionId: string;
   let status: string;
   let next: DeployAppResult["next"];
@@ -574,6 +578,7 @@ async function deploySteps(
         CLI,
         thisCommand: () => thisCommand(),
         resources: resourceInstaller,
+        enableCatalog: (bucket) => enableCatalog(cf, accountId, bucket),
         email: emailInstaller,
         getWorkflow,
         deleteWorkflow: async (cf, name) => {
@@ -632,7 +637,16 @@ async function deploySteps(
         },
         replaceable: (worker) =>
           assertReplaceable({ cf, ...worker, interactive, confirm: options.confirm, change: replace }),
-        migrate: async (resources) => {
+        migrate: async (resources, owned) => {
+          // A prior upload may have gone live before its manifest was recorded.
+          // Use the installer's ledger read even when neither manifest names Basin.
+          const grants = owned.filter((row) => row.kind === "basin-token");
+          if (resources.catalog || grants.some((row) => row.resourceId)) {
+            basin = await prepareBasinToken(
+              { cf, db: registry, workerName }, accountId, manifest, resources.catalog?.bucket, grants,
+            );
+            await lease.check();
+          }
           migrated.rollback = await migrate({
             cf,
             out,
@@ -661,15 +675,17 @@ async function deploySteps(
             ...(worker.helper ? { buildOutputWorker: worker.workerName } : {}),
             accountId,
             message: `everyapp ${cliVersion} ${manifest.id}${worker.helper ? ` ${worker.helper}` : ""}`,
-            secrets: { ...values },
+            secrets: { ...values, ...(!worker.helper && basin?.value ? { BASIN_TOKEN: basin.value } : {}) },
             interactive,
             attach: out.verbose,
             out,
             step: worker.helper ? "app.helper" : "app.upload",
             // Recorded at once, before the registry hears of it: a retry
             // must find this upload was everyapp's, however this run ends.
-            onUploaded: (uploadedVersion) =>
-              recordUploadedVersion(registry, workerName, uploadedVersion, worker.helper),
+            onUploaded: async (uploadedVersion) => {
+              if (!worker.helper) uploadedApp = true;
+              await recordUploadedVersion(registry, workerName, uploadedVersion, worker.helper);
+            },
           });
           return uploaded.versionId;
         },
@@ -678,6 +694,10 @@ async function deploySteps(
     ).catch((error: unknown) => {
       throw EveryAppError.fromInstallation(error);
     });
+    if (basin) {
+      await lease.check();
+      await basin.finish();
+    }
     versionId = installed.versionId;
     next = installed.next;
     const { secretNames } = installed;
@@ -716,7 +736,11 @@ async function deploySteps(
       providers,
     });
   } finally {
-    await lease.release();
+    try {
+      if (!uploadedApp) await basin?.cancel();
+    } finally {
+      await lease.release();
+    }
   }
 
   // Hostnames the gateway publishes changed: the new one of a rename, or a

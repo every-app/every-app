@@ -1,3 +1,4 @@
+import { r2BindingsOf } from "@every-app/sdk/cloudflare/sentinel";
 import {
   aiGatewayIdFor,
   artifactsNamespaceFor,
@@ -215,7 +216,7 @@ export function createResourceProvisioner<CfRunner>(
     for (const binding of manifest.resources?.kv ?? []) {
       kv[binding] = { id: await provision("kv", binding) };
     }
-    const buckets = manifest.resources?.r2 ?? [];
+    const buckets = r2BindingsOf(manifest.resources?.r2);
     const r2 = buckets.length
       ? {
           r2: Object.fromEntries(

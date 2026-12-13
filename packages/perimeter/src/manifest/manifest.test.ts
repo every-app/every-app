@@ -2874,3 +2874,19 @@ describe("previousIds (a rename, docs/design/2026-11-app-rename.md)", () => {
     ).not.toThrow(ManifestError);
   });
 });
+
+describe("Basin resource declarations", () => {
+  const lake = { name: "lake", catalog: {}, sql: true };
+  it.each([
+    { r2: [lake, "lake"] },
+    { r2: [lake, { ...lake, name: "other" }] },
+    { r2: [lake], kv: ["LAKE_CATALOG"] },
+    { r2: [lake], kv: ["BASIN_TOKEN"] },
+    { r2: [{ ...lake, catalog: { bucket: "other" } }] },
+    { r2: [{ name: "lake", sql: true }] },
+  ])("rejects ambiguous or unsupported grants %j", (resources) => {
+    expect(() => validateManifestStrict({ id: "notes", resources })).toThrow(
+      ManifestError,
+    );
+  });
+});

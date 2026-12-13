@@ -63,6 +63,14 @@ Bindings the Worker reads from `env`. The deploy creates each in the person's Cl
 
 Every D1, KV, R2, queue producer and Vectorize binding is on all of the app's Workers.
 
+### Basin on R2
+
+In a checkout with Basin support, one entry in `resources.r2` can be an object like `{ name: "lake", catalog: {}, sql: true }`. Use the CLI to deploy it. The browser installer cannot provision Basin.
+
+- `resources.r2[].name` binds the app's own bucket as `env.lake`. Set `resources.r2[].catalog` to `{}` to enable its catalog and bind the connection details as `env.LAKE_CATALOG`.
+- Set `resources.r2[].sql` to `true` to give the main Worker `BASIN_TOKEN` for SQL reads and catalog and storage writes on that bucket. Declaring a plain top-level `BASIN_TOKEN` secret alongside the catalog has the same effect.
+- The deployer's Cloudflare login needs API Token Provisioning and the underlying R2 and Basin permissions. The CLI reuses an existing secret. It tries to revoke tokens it created on CLI removal or when a deploy drops the requirement. If the login cannot delete tokens, an account administrator must revoke the reported ID and retry. You manage any token you supplied yourself.
+
 ### Queues
 
 `resources.queues[].name` is the producer binding; the queue is `W--<binding>`. `resources.queues[].consumer` is `true` (the app's Worker consumes) or an object: `resources.queues[].consumer.worker` (a helper consumes), `resources.queues[].consumer.maxBatchSize`, `resources.queues[].consumer.maxBatchTimeout`, `resources.queues[].consumer.maxRetries`, `resources.queues[].consumer.maxConcurrency`, `resources.queues[].consumer.retryDelay`, `resources.queues[].consumer.visibilityTimeoutMs` and `resources.queues[].consumer.deadLetterQueue` (another declared queue's binding). The consuming Worker must export `queue(batch, env)` beside its fetch handler (`QUEUE_HANDLER_MISSING`).

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { queueNameFor, vectorizeNameFor } from "@every-app/perimeter/manifest";
 import { gatewayFor, type ReconcileSeams } from "@/commands/appGateway";
+import { removeBasinTokens } from "@/lib/app/basin";
 import { removeEmailRoutes } from "@/lib/app/emailRoutes";
 import {
   describeResource,
@@ -187,7 +188,10 @@ export async function removeApp({
     );
   }
 
-  if (!purge) return deleted;
+  if (!purge) {
+    await removeBasinTokens({ cf, db: registry, workerName: deleted.workerName });
+    return deleted;
+  }
   const purged = await purgeApp(cf, registry, connection.accountId, out, appId, deleted);
   return { ...deleted, purged };
 }
@@ -295,6 +299,9 @@ async function purgeApp(
   const counts = new Map<Kind, number>();
   const count = (kind: Kind) => counts.set(kind, (counts.get(kind) ?? 0) + 1);
   const recorded = await readOwnedResources(registry, deleted.workerName);
+  if (recorded.some((resource) => resource.kind === "basin-token")) {
+    await removeBasinTokens({ cf, db: registry, workerName: deleted.workerName });
+  }
   // Its mail routes first, so no rule names a Worker that is gone.
   const removed = await removeEmailRoutes({
     cf,
@@ -304,7 +311,7 @@ async function purgeApp(
     routes: recorded.filter((resource) => resource.kind === "email-route"),
   });
   if (removed.length > 0) counts.set("mail route", removed.length);
-  const owned = recorded.filter((resource) => resource.kind !== "email-route");
+  const owned = recorded.filter((resource) => resource.kind !== "email-route" && resource.kind !== "basin-token");
   const workflowsKept: Kept[] = [];
   const queuesKept: Kept[] = [];
   const bucketsKept: Kept[] = [];

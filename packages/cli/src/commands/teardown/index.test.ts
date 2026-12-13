@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { recordOwnedResource } from "@/lib/app/ownership";
 import { cfD1Database } from "@/lib/cf/d1";
 import type { RecordedCfCall } from "@/lib/cf/fakeCf";
 import { applyGateway } from "@/lib/gateway/apply";
@@ -301,6 +302,37 @@ function run({
     ...options,
   });
 }
+
+describe("Basin teardown", () => {
+  it("stops before deleting anything when the ownership ledger cannot be read", async () => {
+    account.cf.override(["d1", "query"], { exitCode: 1, stderr: "ledger unavailable" });
+    await expect(run({ confirm: ACCOUNT_ID })).rejects.toThrow("ledger unavailable");
+    expect(writes()).toEqual([]);
+  });
+
+  it("keeps the bucket and ledger until every recorded token can be revoked", async () => {
+    const id = "e".repeat(32);
+    const bucket = TODO_WORKER + "--lake";
+    await recordOwnedResource(db(), TODO_WORKER, { kind: "basin-token", binding: id, resourceId: id, name: bucket });
+    account.buckets.set(bucket, { objects: 0 });
+    account.cf.override(["accounts", "tokens", "delete", id], { exitCode: 1, stderr: "403 forbidden" });
+    const other = "every-acme-other--lake";
+    const otherId = "f".repeat(32);
+    await recordOwnedResource(db(), "every-acme-other", { kind: "basin-token", binding: otherId, resourceId: otherId, name: other });
+    account.buckets.set(other, { objects: 0 });
+    account.cf.override(["accounts", "tokens", "delete", otherId], { stdout: "{}" });
+    await run({ confirm: ACCOUNT_ID });
+    expect(done()?.["data"].kept).toContainEqual(expect.objectContaining({ kind: "basinTokens", reason: expect.stringContaining(id) }));
+    expect(account.buckets.has(other)).toBe(false);
+    expect(account.cf.calls.some((call) => call.args[3] === otherId)).toBe(true);
+    expect(account.buckets.has(bucket)).toBe(true);
+    expect(dbNames()).toContain(GATEWAY);
+    account.cf.override(["accounts", "tokens", "delete", id], { stdout: "{}" });
+    await run({ confirm: ACCOUNT_ID });
+    expect(account.buckets.has(bucket)).toBe(false);
+    expect(dbNames()).not.toContain(GATEWAY);
+  });
+});
 
 describe("teardown refuses", () => {
   it("the forbidden account, even when the allowlist names it, with no cf call made", async () => {

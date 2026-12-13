@@ -54,12 +54,39 @@ export function resourceSentinel(binding: string): string {
   return `${BUILD_SENTINEL.workerName}--${binding}`;
 }
 
+type R2Entry =
+  | string
+  | { readonly name: string; readonly catalog: object; readonly sql?: boolean };
+
+export function r2BindingsOf(entries?: readonly R2Entry[]): string[] {
+  return (entries ?? []).map((entry) =>
+    typeof entry === "string" ? entry : entry.name,
+  );
+}
+
+export function catalogOf(entries?: readonly R2Entry[]) {
+  return entries?.find((entry) => typeof entry !== "string");
+}
+
+/** The catalog endpoint and warehouse for e.g. `lake` are bound as `LAKE_CATALOG`. */
+export function catalogBindingFor(name: string): string {
+  return name.toUpperCase() + "_CATALOG";
+}
+
+export type R2CatalogValue = {
+  accountId: string;
+  bucket: string;
+  warehouse: string;
+  catalogUri: string;
+  sqlUrl: string;
+};
+
 /** The fields of the manifest a build's placeholders are made for. */
 interface SentinelManifest {
   resources?: {
     d1?: readonly string[];
     kv?: readonly string[];
-    r2?: readonly string[];
+    r2?: readonly R2Entry[];
     hyperdrive?: readonly { readonly name: string }[];
     queues?: readonly { readonly name: string }[];
     vectorize?: readonly { readonly name: string }[];
@@ -101,6 +128,7 @@ export interface EveryAppDeployTarget {
     hyperdrive?: Record<string, { id: string }>;
     /** R2 buckets by binding, under the names the registry assigned. */
     r2?: Record<string, { name: string }>;
+    catalog?: R2CatalogValue;
     /** Queues by binding: each one's name (which its bindings and triggers use) and id. */
     queues?: Record<string, { name: string; id: string }>;
     /** Vectorize indexes by binding, under the names the deploy provisioned. */
@@ -143,7 +171,7 @@ export function sentinelDeployTarget(
         resources?.hyperdrive?.map((config) => config.name),
         (id) => ({ id }),
       ),
-      r2: byBinding(resources?.r2, (name) => ({ name })),
+      r2: byBinding(r2BindingsOf(resources?.r2), (name) => ({ name })),
       ...(resources?.queues?.length
         ? {
             queues: byBinding(

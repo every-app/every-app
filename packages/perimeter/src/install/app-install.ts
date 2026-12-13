@@ -37,6 +37,8 @@ import {
 } from "@every-app/perimeter/manifest";
 import type { AppResources } from "@every-app/perimeter/registry";
 import {
+  catalogOf,
+  catalogBindingFor,
   helperWorkerName,
   workflowNameFor,
 } from "@every-app/sdk/cloudflare/sentinel";
@@ -124,6 +126,10 @@ export interface AppInstallPorts<C> {
   /** The command that runs this install again ("" outside the CLI). */
   thisCommand(): string;
   resources: ReturnType<typeof createResourceProvisioner<C>>;
+  /** The CLI can enable a catalog on an owned bucket using the deployer's login. */
+  enableCatalog?(
+    bucket: string,
+  ): Promise<NonNullable<InstallTarget["resources"]["catalog"]>>;
   email: ReturnType<typeof createEmailInstaller<C>>;
   /** The Workflow with this name, or null when the account has none. */
   getWorkflow(
@@ -153,7 +159,10 @@ export interface AppInstallPorts<C> {
     recordedVersionIds: ReadonlyArray<string | null | undefined>;
   }): Promise<void>;
   /** Migrate the app's database; nothing has been uploaded yet. */
-  migrate(resources: InstallTarget["resources"]): Promise<void>;
+  migrate(
+    resources: InstallTarget["resources"],
+    owned: readonly OwnedResource[],
+  ): Promise<void>;
   /**
    * Upload one Worker's installed Build Output with `values` as its
    * version's secrets, and record the version (`recordUploadedVersion`) as
@@ -239,6 +248,13 @@ export async function installApp<C>(
 ): Promise<AppInstallResult> {
   const { manifest, workerName, accountId } = input;
   const { cf, db, out, CLI } = ports;
+  const catalog = catalogOf(manifest.resources?.r2);
+  if (catalog && !ports.enableCatalog) {
+    throw new InstallationError(
+      "INVALID_MANIFEST",
+      "Install Basin apps from the EveryApp CLI. The browser installer cannot provision their credentials.",
+    );
+  }
   // A release is built already, so what the upload would refuse for its
   // size is known before anything is claimed or created: a build that
   // still carries the manifest (an older SDK's), too large for one
@@ -355,6 +371,20 @@ export async function installApp<C>(
     });
   }
 
+  if (catalog && ports.enableCatalog) {
+    const bucket = resources.r2?.[catalog.name]?.name;
+    if (!bucket)
+      throw new InstallationError(
+        "INSTALL_INPUTS_MISSING",
+        "Missing Basin bucket",
+      );
+    await ports.resources.ensureAppBuckets({
+      ...ownership,
+      names: [bucket],
+      appId: manifest.id,
+    });
+    resources.catalog = await ports.enableCatalog(bucket);
+  }
   const target: InstallTarget = {
     workerName,
     organizationId: input.organizationId,
@@ -369,6 +399,20 @@ export async function installApp<C>(
   };
   await ports.build?.(target);
   const workers = await installBuildOutput(target, helpers, ports);
+  if (catalog) {
+    const env = workers.find((worker) => !worker.helper)?.config.env;
+    if (
+      env?.[catalog.name]?.type !== "r2" ||
+      env[catalog.name]?.["name"] !== resources.catalog?.bucket ||
+      env[catalogBindingFor(catalog.name)]?.type !== "json" ||
+      env["BASIN_TOKEN"]
+    ) {
+      throw new InstallationError(
+        "APP_POLICY",
+        "The build must bind its declared Basin bucket and catalog and leave BASIN_TOKEN to the installer.",
+      );
+    }
+  }
   const workflows = workers.flatMap((worker) =>
     definedWorkflows(worker.config, worker.workerName),
   );
@@ -408,9 +452,8 @@ export async function installApp<C>(
   await ports.built?.(workflows);
 
   // The database changes only once nothing else can stop the upload.
-  const workerRecords = (await readOwnedResources(db, workerName)).filter(
-    (resource) => resource.kind === "worker",
-  );
+  const owned = await readOwnedResources(db, workerName);
+  const workerRecords = owned.filter((resource) => resource.kind === "worker");
   const recordedVersion = (binding: string) =>
     workerRecords.find((record) => record.binding === binding)?.versionId;
   for (const worker of [
@@ -427,7 +470,7 @@ export async function installApp<C>(
   ])
     await ports.replaceable(worker);
   await ports.checkpoint();
-  await ports.migrate(resources);
+  await ports.migrate(resources, owned);
 
   // What every Worker of the app gets with its version: what names the
   // gateway and the organization to the SDK. A helper calls the gateway

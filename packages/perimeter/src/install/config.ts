@@ -40,6 +40,8 @@ import {
 } from "@every-app/perimeter/manifest";
 import {
   BUILD_SENTINEL,
+  catalogBindingFor,
+  catalogOf,
   resourceSentinel,
   type EveryAppDeployTarget,
 } from "@every-app/sdk/cloudflare/sentinel";
@@ -205,6 +207,15 @@ function installResource(
 ): void {
   if (binding.type === "json") {
     installAiGateway(name, binding, target);
+    const entry = catalogOf(target.declared?.r2);
+    if (entry && name === catalogBindingFor(entry.name)) {
+      if (!target.resources.catalog)
+        throw new EveryAppError(
+          "INSTALL_INPUTS_MISSING",
+          "Deploy this Basin app with the EveryApp CLI.",
+        );
+      binding["value"] = { ...target.resources.catalog };
+    }
     return;
   }
   if (binding.type === "secrets-store-secret") {

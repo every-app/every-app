@@ -1,3 +1,4 @@
+import { r2BindingsOf } from "@every-app/sdk/cloudflare/sentinel";
 /**
  * The app registry's write rules, shared by everything that registers,
  * deploys or deletes an app: the CLI, which writes the gateway's D1 itself
@@ -311,7 +312,7 @@ function resourcesFor(
   return {
     d1: names(manifest?.resources?.d1),
     kv: names(manifest?.resources?.kv),
-    r2: names(manifest?.resources?.r2, bucketNameFor),
+    r2: names(r2BindingsOf(manifest?.resources?.r2), bucketNameFor),
   };
 }
 
