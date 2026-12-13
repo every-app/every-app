@@ -391,6 +391,32 @@ afterEach(async () => {
 });
 
 describe("adding a remote MCP server", () => {
+  it("reserves a shared app's slug across organizations", async () => {
+    const other = await seedOrganization(db, "other");
+    await db.insert(apps).values({
+      id: "shared-row",
+      organizationId: other,
+      appSlug: "treg",
+      name: "Shared app",
+      description: "",
+      hostname: "shared.apps.example.com",
+      workerName: "every-shared",
+      tier: "service_binding",
+      scope: "shared",
+      status: "active",
+    });
+    for (const id of [undefined, "treg"]) {
+      await expect(
+        McpAppService.add(
+          as(admin, "admin"),
+          { url: TREG, id, auth: { kind: "none" } },
+          null,
+        ),
+      ).rejects.toMatchObject({ code: "APP_TIER_MISMATCH" });
+    }
+    expect(await db.select().from(apps)).toHaveLength(1);
+  });
+
   it("lets an admin add a server with no credential: the rules' row, open to the owners and admins, and its tools listed in the request", async () => {
     const added = await McpAppService.add(
       as(admin, "admin"),

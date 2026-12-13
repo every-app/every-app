@@ -129,6 +129,13 @@ async function findAllShared(exceptOrganizationId?: string) {
   });
 }
 
+/** Shared app ids are reserved across organizations until deletion. */
+async function findSharedByAppSlug(appSlug: string) {
+  return db.query.apps.findFirst({
+    where: and(eq(apps.appSlug, appSlug), eq(apps.scope, "shared"), notDeleted),
+  });
+}
+
 /**
  * Find an app by its primary key ID.
  */
@@ -446,6 +453,7 @@ export const AppRepository = {
   findSlugsAndManifests,
   findAllWithAccessCounts,
   findAllShared,
+  findSharedByAppSlug,
   findById,
   findCallableById,
   findByAppSlug,

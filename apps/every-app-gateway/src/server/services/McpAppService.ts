@@ -497,8 +497,9 @@ async function add(
   // The id the rules will settle on, so its row (a tombstone included) is
   // read before they run: they read rows, they don't fetch them.
   const wanted = input.id ?? remoteMcpIdFromUrl(url);
-  const [existing, registry] = await Promise.all([
+  const [existing, shared, registry] = await Promise.all([
     wanted ? AppRepository.findByAppSlug(wanted, ctx.orgId) : undefined,
+    wanted ? AppRepository.findSharedByAppSlug(wanted) : undefined,
     gatewayProviders(),
   ]);
   // A provider's own MCP server, added with no credential named, takes
@@ -517,6 +518,8 @@ async function add(
     description: input.description ?? null,
     risk: input.risk ?? null,
     env: urlEnv(),
+    sharedApp: (id: string) =>
+      shared && shared.appSlug === id ? registryRow(shared) : null,
     existingApp: (id: string) =>
       existing && existing.appSlug === id ? registryRow(existing) : null,
     actor,
