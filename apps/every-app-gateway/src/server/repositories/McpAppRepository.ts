@@ -9,10 +9,24 @@
  * writes the same rows against D1 itself (ADR-0003).
  */
 import { and, asc, eq, ne, sql } from "drizzle-orm";
-import { DELETED_APP_STATUS, type AppRow } from "@every-app/perimeter/registry";
+import {
+  DELETED_APP_STATUS,
+  type AppRow,
+  type RemoteMcpProviderRowPlan,
+} from "@every-app/perimeter/registry";
 import { PROVIDER_APP_TIER } from "@every-app/sdk/internal";
 import { db } from "@/db";
-import { apps, appToolCatalogs, appTools, remoteMcpTools } from "@/db/schema";
+import {
+  apps,
+  appToolCatalogs,
+  appTools,
+  remoteMcpTools,
+  providers,
+  providerAppAccess,
+  providerConnections,
+} from "@/db/schema";
+
+import type { OAuthClientRepository } from "./OAuthClientRepository";
 
 type StoredApp = typeof apps.$inferSelect;
 
@@ -44,11 +58,32 @@ export function registryRow(row: StoredApp): AppRow {
  * row starts with no snapshot: anything an earlier life left is dropped
  * with it.
  */
-async function writeRemoteApp(app: AppRow): Promise<void> {
+async function writeRemoteApp(
+  app: AppRow,
+  provider: {
+    id: string;
+    plan: RemoteMcpProviderRowPlan | null;
+    previousSpec: string | null;
+    addedBy: string;
+    client?: Awaited<
+      ReturnType<typeof OAuthClientRepository.prepareUpsert>
+    >["statement"];
+  } | null,
+): Promise<void> {
   const now = new Date();
+  // Check ownership inside the same transaction as every credential write.
+  // No matching organization means NULL, so apps.organization_id's NOT NULL
+  // constraint aborts the whole batch. Tombstones retain their claim.
+  const plan = provider?.plan;
+  const expected =
+    plan && plan.action !== "insert"
+      ? sql`AND EXISTS (SELECT 1 FROM providers WHERE id = ${plan.id} AND spec = ${provider?.previousSpec})`
+      : sql``;
   const values = {
     id: app.id,
-    organizationId: app.organizationId,
+    organizationId: provider
+      ? sql`(SELECT ${app.organizationId} WHERE NOT EXISTS (${otherOrganization(provider.id, app.organizationId).getSQL()}) ${expected})`
+      : app.organizationId,
     appSlug: app.appSlug,
     name: app.name,
     description: app.description,
@@ -71,6 +106,32 @@ async function writeRemoteApp(app: AppRow): Promise<void> {
       .insert(apps)
       .values(values)
       .onConflictDoUpdate({ target: apps.id, set: changes }),
+    ...(plan?.action === "insert"
+      ? [
+          db.insert(providers).values({
+            id: plan.id,
+            spec: plan.spec,
+            addedBy: provider!.addedBy,
+            addedAt: now,
+            updatedAt: now,
+          }),
+        ]
+      : []),
+    ...(plan?.action === "replace"
+      ? [
+          db
+            .update(providers)
+            .set({ spec: plan.spec, updatedAt: now })
+            .where(eq(providers.id, plan.id)),
+          db
+            .delete(providerAppAccess)
+            .where(eq(providerAppAccess.providerId, plan.id)),
+          db
+            .delete(providerConnections)
+            .where(eq(providerConnections.providerId, plan.id)),
+        ]
+      : []),
+    ...(provider?.client ? [provider.client] : []),
     db
       .delete(appTools)
       .where(
@@ -204,7 +265,12 @@ async function providerUsedByOtherOrganization(
   providerId: string,
   organizationId: string,
 ): Promise<boolean> {
-  const [found] = await db
+  const [found] = await otherOrganization(providerId, organizationId);
+  return found !== undefined;
+}
+
+function otherOrganization(providerId: string, organizationId: string) {
+  return db
     .select({ id: apps.id })
     .from(apps)
     .where(
@@ -216,7 +282,6 @@ async function providerUsedByOtherOrganization(
       ),
     )
     .limit(1);
-  return found !== undefined;
 }
 
 export const McpAppRepository = {

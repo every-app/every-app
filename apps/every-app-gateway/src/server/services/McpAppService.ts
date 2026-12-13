@@ -439,14 +439,14 @@ async function oauthClientFor(
 }
 
 /** Seal an OAuth client into `oauth_clients`, bound to the row's binding key. */
-async function sealClient(
+async function prepareClient(
   providerId: string,
   client: OAuthClientChoice,
   bindingKey: string,
   addedBy: string,
-): Promise<void> {
+) {
   try {
-    await OAuthClientRepository.upsert(
+    return await OAuthClientRepository.prepareUpsert(
       {
         providerId,
         clientId: client.clientId,
@@ -465,30 +465,6 @@ async function sealClient(
     }
     throw error;
   }
-}
-
-/** Write the app's own provider row as planned: insert it, replace its spec (its binding kept), or keep it. */
-async function writeProviderRow(
-  plan: RemoteMcpProviderRowPlan,
-  addedBy: string,
-): Promise<void> {
-  if (plan.action === "insert") {
-    const written = await ProviderRepository.insert({
-      id: plan.id,
-      spec: plan.spec,
-      addedBy,
-    });
-    // Written meanwhile by another add: this spec replaces it, its binding kept.
-    if (!written)
-      await ProviderRepository.replaceSpec({ id: plan.id, spec: plan.spec });
-  } else if (plan.action === "replace") {
-    await ProviderRepository.replaceSpec({ id: plan.id, spec: plan.spec });
-    // Tokens issued under the old spec (another server, other endpoints)
-    // never go to the new one: every connection is dropped, and members
-    // connect again.
-    await ProviderConnectionRepository.removeAllForProvider(plan.id);
-  }
-  if (plan.action !== "keep") invalidateGatewayProviders();
 }
 
 /**
@@ -563,6 +539,7 @@ async function add(
 
   let added: RemoteMcpAddPlan;
   let providerRow: RemoteMcpProviderRowPlan | null = null;
+  let previousSpec: string | null = null;
   let client: OAuthClientChoice | null = null;
   let issuer: string | null = null;
   let scopes: string[] = [];
@@ -653,6 +630,8 @@ async function add(
       );
     }
     const rows = await ProviderRepository.all();
+    const previous = rows.find((row) => row.id === providerId);
+    if (typeof previous?.spec === "string") previousSpec = previous.spec;
     const others = registryFromRows(
       rows.filter((row) => row.id !== providerId),
     );
@@ -660,7 +639,7 @@ async function add(
       providerRow = planRemoteMcpProviderRow({
         appId,
         spec,
-        existing: rows.find((row) => row.id === providerId) ?? null,
+        existing: previous ?? null,
         rowSettings: new Set(
           others.rows().flatMap((row) => capabilitySettings(row.capability)),
         ),
@@ -677,11 +656,53 @@ async function add(
         id === ownRow.id ? ownRow.capability : registry.get(id),
       providerSettings: settings() as CapabilitySettings,
     });
-    await writeProviderRow(providerRow, addedBy);
-    if (client)
-      await sealClient(providerRow.id, client, providerRow.bindingKey, addedBy);
   }
-  await McpAppRepository.writeRemoteApp(added.app);
+  const prepared =
+    client && providerRow
+      ? await prepareClient(
+          providerRow.id,
+          client,
+          providerRow.bindingKey,
+          addedBy,
+        )
+      : null;
+  const providerId = added.provider?.id;
+  const guarded =
+    providerId?.endsWith("-mcp") &&
+    (providerRow || registry.sourceOf(providerId) === "row");
+  try {
+    await McpAppRepository.writeRemoteApp(
+      added.app,
+      guarded && providerId
+        ? {
+            id: providerId,
+            plan: providerRow,
+            previousSpec,
+            addedBy,
+            client: prepared?.statement,
+          }
+        : null,
+    );
+  } catch (error) {
+    if (
+      guarded &&
+      [error, error instanceof Error ? error.cause : null].some(
+        (part) =>
+          part instanceof Error &&
+          /NOT NULL constraint failed: apps.organization_id|UNIQUE constraint failed: providers.id/i.test(
+            part.message,
+          ),
+      )
+    ) {
+      throw new PublicError(
+        "REMOTE_MCP_INVALID",
+        `${providerId} changed while adding this app. Check the provider and try again.`,
+      );
+    }
+    throw error;
+  }
+  if (providerRow && providerRow.action !== "keep")
+    invalidateGatewayProviders();
   // A revived tombstone is added again, as a new one is.
   await announce(ctx, added.app, (subject) =>
     catalogue.mcpAppAdded({ ...subject, kind: "remote" }),

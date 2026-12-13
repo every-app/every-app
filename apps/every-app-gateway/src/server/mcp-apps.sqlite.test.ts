@@ -629,6 +629,38 @@ describe("adding a remote MCP server", () => {
     expect(await db.select().from(providers)).toEqual([]);
   });
 
+  it("commits a concurrent registration and its provider for just one organization", async () => {
+    const other = await seedOrganization(db, "other");
+    const otherOwner = await seedMember(db, {
+      organizationId: other,
+      role: "owner",
+    });
+    const results = await Promise.allSettled([
+      McpAppService.add(
+        as(admin, "admin"),
+        { url: TREG, auth: { kind: "bearer" } },
+        null,
+      ),
+      McpAppService.add(
+        as(otherOwner, "owner", other),
+        { url: TREG, auth: { kind: "header", header: "X-Key" } },
+        null,
+      ),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected")).toMatchObject({
+      reason: { code: "REMOTE_MCP_INVALID" },
+    });
+    const firstWon = results[0].status === "fulfilled";
+    const storedApps = await db.select().from(apps);
+    const rows = await db.select().from(providers);
+    expect(storedApps).toHaveLength(1);
+    expect(storedApps[0]?.organizationId).toBe(firstWon ? acme : other);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.addedBy).toBe(firstWon ? admin : otherOwner);
+    expect(rows[0]?.spec.includes("X-Key")).toBe(!firstWon);
+  });
+
   it("refuses another organization's app of the same id its own provider row, without writing", async () => {
     const other = await seedOrganization(db, "other");
     const otherOwner = await seedMember(db, {
