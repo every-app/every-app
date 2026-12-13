@@ -95,6 +95,30 @@ test("Every prerendered page uses the site layout or the docs reader", () => {
   }
 });
 
+test("Homepage previews keep the static card and describe EveryApp on GitHub", () => {
+  const html = readFileSync("dist/client/index.html", "utf8");
+  for (const [attr, prefix] of [
+    ["property", "og"],
+    ["name", "twitter"],
+  ]) {
+    assert.ok(
+      html.includes(`${attr}="${prefix}:image" content="${site}/og/home.png"`),
+    );
+    assert.ok(
+      html.includes(
+        `${attr}="${prefix}:image:alt" content="EveryApp. Every app your agents need. 100% open source on GitHub. everyapp.com."`,
+      ),
+    );
+  }
+  for (const file of ["home.png", "home-light.png"]) {
+    const png = readFileSync(`dist/client/og/${file}`);
+    assert.deepEqual(png, readFileSync(`public/og/${file}`));
+    // The PNG header must match the dimensions in the share metadata.
+    assert.equal(png.readUInt32BE(16), 1200);
+    assert.equal(png.readUInt32BE(20), 630);
+  }
+});
+
 test("The homepage links to EveryApp’s source and credits OpenSEO’s stars separately", () => {
   const html = readFileSync("dist/client/index.html", "utf8");
   const heading = html.match(/<h1>(.*?)<\/h1>/)?.[1].replace(/<[^>]+>/g, "");
