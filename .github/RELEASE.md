@@ -80,9 +80,13 @@ everyapp@latest <command>`.
 
 ```fish
 pnpm release patch
-# merge the pull request it opens, then:
-git switch main; and git pull; and pnpm release ship
+# merge the pull request it opens, then, from any branch:
+pnpm release ship
 ```
+
+A release publishes the commit that merged that pull request, not
+whatever `main` is when `ship` runs, so merging goes on while a release
+runs: what lands after the release commit waits for the next release.
 
 **The rule that makes this safe: until the release, a Gateway migration on
 `main` only adds** (a table, a column, an index). Going back to the last
@@ -113,13 +117,25 @@ While everyapp.team runs a checkout's Gateway:
    the next version into those four places, commits `Release <version>` on
    a new branch `release/<version>`, pushes it and opens its pull request
    (`--no-push` stops after the commit). Merge it. Merging publishes
-   nothing. Plain semver: `patch` for anything, `minor` for a breaking
-   change (pre-1.0).
-2. `pnpm release ship`, from `main` after the merge, at a terminal. It
-   shows the version, what will be published and the commits the public
-   `main` doesn't have, checks that the Leak Check on `main` is green and
-   that the push is a fast-forward, asks, and on yes pushes `main` to
-   every-app/every-app. `--dry-run` shows the same and pushes nothing.
+   nothing. It refuses when the public `main` has commits the private one
+   doesn't (a pull request merged on every-app/every-app), and prints the
+   merge commit that brings them in: the release commit has to have them,
+   or `ship`'s push isn't a fast-forward. A squash leaves them out.
+   Plain semver: `patch` for anything, `minor` for a breaking change
+   (pre-1.0).
+2. `pnpm release ship`, after the merge, at a terminal, from any branch:
+   it reads `origin/main`, not the checkout. It publishes the release
+   commit, the commit on `origin/main` that set the version (the merged
+   pull request), and never what merged after it. It shows the version,
+   the release commit, what will be published, the commits the public
+   `main` doesn't have up to the release commit, and under "Waiting" the
+   ones after it, which go out with the next release. It checks that the
+   Leak Check on the release commit is green (when a later push to `main`
+   cancelled that run, the nearest later commit's run counts: it scans
+   everything the public `main` doesn't have, the release commit
+   included) and that the push is a fast-forward, asks, and on yes pushes
+   the release commit to every-app/every-app's `main`. `--dry-run` shows
+   the same and pushes nothing.
    That push is the release: the public Release workflow
    (`.github/workflows/release.yml`) sees a version that isn't released
    yet. It builds, checks that the built CLI says the version, creates the
@@ -127,16 +143,20 @@ While everyapp.team runs a checkout's Gateway:
    `every-app-gateway-release.tar.gz` a CLI with no checkout downloads),
    and publishes `@every-app/sdk` and then `everyapp` to npm under `latest`
    by trusted publishing (no npm token; provenance). `ship` watches that
-   run. Each step skips what is out already, so `gh workflow run
-   release.yml -R every-app/every-app` finishes a run that failed half way.
-3. `ship` ends by asking the built CLI whether it would install each
-   public app's latest release. When it would, it says no app needs
-   re-pinning. When it wouldn't, it names the app and prints that app's
-   re-pin command.
+   run. If the release fails, run `pnpm release ship` again to look up
+   the original run ID. After fixing the cause, rerun that run and wait
+   for it to finish. GitHub uses the original commit and skips published
+   parts. A later push cannot finish a partial release. Before npm
+   publication the workflow checks that the Gateway tag still points to
+   the release commit.
+3. `ship` links to the workflow summary. A separate read-only job builds
+   the CLI at the release commit and checks each public app's latest
+   release. The summary names any incompatible apps and gives their re-pin
+   commands. A failed compatibility check leaves the release intact.
 
 Only Ben runs `ship`: it makes commits public and publishes to npm, and
 neither can be taken back. The push it makes by hand is `git push
-git@github.com:every-app/every-app.git main:main`.
+git@github.com:every-app/every-app.git <release commit>:refs/heads/main`.
 
 - **npm can take several minutes to list a version** after the publish
   step succeeds (0.3.1, the first release `ship` made); `ship` waits on
@@ -158,7 +178,7 @@ them. Re-pin an app (`docs/runbooks/app-releases.md`) when:
 
 - it wants a new SDK export, or an SDK fix that runs in its Worker;
 - a newer CLI refuses its published release (`RELEASE_INVALID`), which is
-  what `ship`'s closing check finds;
+  what the workflow's compatibility check finds;
 - its `release.yml` needs a newer `everyapp release --publish`.
 
 Never because the Gateway moved.

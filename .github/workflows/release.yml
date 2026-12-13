@@ -1,6 +1,6 @@
 name: Release
 # The release, from the public repository (every-app/every-app) only: on each
-# push to main (Ben pushes private main here by hand), when the committed version
+# push to main (`pnpm release ship` pushes the release commit here), when the committed version
 # (packages/cli/package.json, the same in packages/sdk and the Gateway; `pnpm
 # release <version>` writes it) isn't released yet, it publishes
 #
@@ -14,27 +14,28 @@ name: Release
 #      npmjs.com for this file and the environment `npm`), with provenance.
 #
 # Each step skips what is out already, so a run that failed half way is
-# finished by running it again (workflow_dispatch). A push that doesn't
+# finished by rerunning the original run at its original SHA. A push that doesn't
 # change the version does nothing past the first step. See .github/RELEASE.md.
 on:
   push:
     branches:
       - main
-  workflow_dispatch:
-permissions:
-  contents: write
-  id-token: write
 concurrency:
   group: release
   cancel-in-progress: false
 jobs:
   release:
     name: Publish the version if it's new
-    # main only: a manual run on another branch would tag and publish it.
     if: github.repository == 'every-app/every-app' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: npm
+    permissions:
+      contents: write
+      id-token: write
+    outputs:
+      published: ${{ steps.state.outputs.todo }}
+      version: ${{ steps.state.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -78,6 +79,8 @@ jobs:
             echo "todo=false" >> "$GITHUB_OUTPUT"
             echo "::notice::$version is released already (Gateway, SDK and CLI); nothing to do."
           else
+            # A later public push must never finish an earlier, partial release.
+            node --input-type=module -e 'import { requireReleaseCommit } from "./scripts/lib/ship.mjs"; requireReleaseCommit(".", process.env.GITHUB_SHA)'
             echo "todo=true" >> "$GITHUB_OUTPUT"
             echo "::notice::Releasing $version: Gateway released $gateway, SDK on npm $sdk, CLI on npm $cli."
           fi
@@ -137,6 +140,12 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Gateway $VERSION" \
             --notes "Every App Gateway $VERSION, built from $GITHUB_SHA for everyapp@$VERSION. Install or update with: npx everyapp@$VERSION setup (or everyapp setup --release https://github.com/$GITHUB_REPOSITORY/releases/tag/gateway-v$VERSION)."
+      - name: Verify the Gateway tag before publishing either package
+        if: steps.state.outputs.todo == 'true'
+        env:
+          VERSION: ${{ steps.state.outputs.version }}
+        run: |
+          node --input-type=module -e 'import { requireGatewayTag } from "./scripts/lib/ship.mjs"; requireGatewayTag(".", process.env.GITHUB_SHA, process.env.VERSION)'
       # pnpm pack rewrites workspace:* specifiers as pnpm publish does; npm
       # publishes the tarball, by OIDC. --tag latest is explicit: npm refuses
       # a prerelease without one.
@@ -171,3 +180,36 @@ jobs:
             done
           done
           echo "::notice::Released $VERSION: Gateway https://github.com/$GITHUB_REPOSITORY/releases/tag/gateway-v$VERSION, npm @every-app/sdk@$VERSION and everyapp@$VERSION."
+
+  compatibility:
+    name: Check public app compatibility
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    # Keep app downloads outside the npm environment and off the operator's machine.
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Check the CLI built from the release commit
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm -C packages/sdk build
+          pnpm -C packages/cli build
+          node --input-type=module >> "$GITHUB_STEP_SUMMARY" <<'JS'
+          import { checkPublicApps, repinLines } from "./scripts/lib/ship.mjs";
+          const lines = repinLines({ version: process.env.VERSION, refused: checkPublicApps() });
+          console.log("## Public app compatibility");
+          console.log(lines.join("\n").replace(/^/gm, "    "));
+          JS
