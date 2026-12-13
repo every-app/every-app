@@ -147,7 +147,7 @@ function TechnicalDetails() {
   return (
     <section className="technical frame" aria-labelledby="technical-title">
       <div className="technical-intro">
-        <h2 id="technical-title">For the nerds</h2>
+        <h2 id="technical-title">For our fellow nerds</h2>
         <p>
           Here are some of the things which we do to make building with agents
           easier.

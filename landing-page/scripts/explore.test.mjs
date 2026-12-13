@@ -154,7 +154,7 @@ test("The homepage leads to Gateway setup, creating apps and sharing them", () =
     /<nav [^>]*aria-label="Main navigation"[^>]*>[\s\S]*?<\/nav>/,
   )?.[0];
   assert.ok(nav?.includes('<a href="/docs/create-an-app">Create an app</a>'));
-  assert.match(html, /<h2 [^>]*>For the nerds<\/h2>/);
+  assert.match(html, /<h2 [^>]*>For our fellow nerds<\/h2>/);
   assert.ok(html.includes('href="/docs/how-it-works"'));
   const diagram = html.match(/class="gateway-network".*?<\/button>/s)?.[0];
   assert.ok(diagram);
