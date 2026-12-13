@@ -205,10 +205,12 @@ export async function handleHeldTokenCall({
     lookup,
   });
   let served: ConnectionVia | null = client ? ConnectionVia.OAuth : null;
+  const services = client
+    ? null
+    : composioServicesNeeded(id, capability.flow, declared);
   if (
-    !client &&
     composio &&
-    composioServicesNeeded(id, capability.flow, declared) !== null &&
+    services &&
     (await composio.on((await admitted()).caller.organizationId))
   ) {
     served = ConnectionVia.Composio;
@@ -383,7 +385,7 @@ export async function handleHeldTokenCall({
   if (!client || served !== ConnectionVia.OAuth) {
     // Served through Composio only with its port, and with the client
     // only with one: anything else has no way to the provider.
-    if (!composio || served !== ConnectionVia.Composio) {
+    if (!composio || !services || served !== ConnectionVia.Composio) {
       return capabilityRefusal(
         502,
         "integration_upstream_failed",
@@ -396,6 +398,7 @@ export async function handleHeldTokenCall({
       capability,
       upstream,
       composio,
+      services,
       connection,
       organizationId: caller.organizationId,
       connectPath,

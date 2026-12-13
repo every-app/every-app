@@ -232,6 +232,25 @@ describe("a call sent through Composio", () => {
       expect(expired).toEqual([]);
     });
 
+    it("keeps a second app's Calendar account out of the mail app's calls", async () => {
+      const connection = connectionOf("user-1");
+      held.set("user-1", {
+        ...connection,
+        accounts: [
+          ...connection.accounts,
+          { service: "googlecalendar", id: "ca_calendar" },
+        ],
+      });
+      const refused = await call(
+        "/api/integrations/google-workspace/www.googleapis.com/calendar/v3/calendars/primary/events",
+      );
+      expect(await refusalOf(refused)).toMatchObject({
+        status: 400,
+        code: "invalid_integration_route",
+      });
+      expect(expired).toEqual([]);
+    });
+
     it("for a method Composio doesn't send", async () => {
       for (const method of ["HEAD", "OPTIONS"]) {
         const refused = await call(`${GMAIL}/gmail/v1/users/me/profile`, {

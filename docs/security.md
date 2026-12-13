@@ -240,9 +240,10 @@ From `docs/hosted-vision.md`, section 3:
     Gateway uses (it lists accounts, opens a session and sends requests),
     and it stays valid there after Unlink until they revoke it at Composio.
     Each request and answer of an account used from Composio passes through
-    Composio, which holds the token. An allowed app can use every service
-    the connection holds and do whatever those accounts allow there: the
-    Gateway can't see or narrow their scopes. That a call goes out with the
+    Composio, which holds the token. An app can use only the services
+    its declared and approved scopes select. Within those services it can
+    do whatever the chosen accounts allow. The Gateway can't see or narrow
+    their scopes. That a call goes out with the
     account the person chose and no other follows Composio's API reference
     and was not checked on the real service. A person who approves a
     sign-in page someone else sent them links their Composio to that
