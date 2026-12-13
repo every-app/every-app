@@ -98,7 +98,7 @@ test("Every prerendered page uses the site layout or the docs reader", () => {
 test("The homepage links to EveryApp’s source and credits OpenSEO’s stars separately", () => {
   const html = readFileSync("dist/client/index.html", "utf8");
   const heading = html.match(/<h1>(.*?)<\/h1>/)?.[1].replace(/<[^>]+>/g, "");
-  assert.equal(heading, "Every app your business needs");
+  assert.equal(heading, "Every app your agents need");
   const source = html.match(
     /<a [^>]*href="https:\/\/github\.com\/every-app\/every-app"[^>]*>[\s\S]*?<\/a>/,
   )?.[0];
@@ -130,7 +130,10 @@ test("The homepage leads to Gateway setup, creating apps and sharing them", () =
   const html = readFileSync("dist/client/index.html", "utf8");
   const intro = html.slice(html.indexOf("<h1>"), html.indexOf('id="apps"'));
   checkGatewaySetup(intro);
-  assert.match(intro, /private workspace/);
+  assert.equal(
+    intro.match(/<p class="intro-lead">(.*?)<\/p>/)?.[1],
+    "All your apps in your own private cloud. Start with ours or build your own.",
+  );
   const directory = html.slice(
     html.indexOf('id="apps"'),
     html.indexOf('id="build"'),

@@ -107,7 +107,7 @@ function homeCard() {
       ),
     ),
     h("div", { style: line }, "Every app your"),
-    h("div", { style: line }, "business needs"),
+    h("div", { style: line }, "agents need"),
     h(
       "div",
       { style: { fontSize: 36, letterSpacing: -0.9, marginTop: 35 } },

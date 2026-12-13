@@ -9,7 +9,7 @@ import { joinWaitlist } from "@/lib/waitlist.functions";
 export const Route = createFileRoute("/")({
   head: () =>
     buildPageSeo({
-      title: "EveryApp | Every app your business needs",
+      title: "EveryApp | Every app your agents need",
       description:
         "EveryApp is 100% open source. Get sales, marketing and productivity tools in one place. Use AI to customize an existing app or create your own.",
       path: "/",

@@ -13,11 +13,11 @@ function Intro({ open }: { open: Open }) {
   return (
     <div className="intro frame">
       <h1>
-        Every app your <span>business needs</span>
+        Every app your <span>agents need</span>
       </h1>
       <p className="intro-lead">
-        Run all your apps in one private workspace. Start with ours or build
-        your own with AI.
+        All your apps in your own private cloud. Start with ours or build your
+        own.
       </p>
       <GatewayLink open={open} />
       <div className="maker-proof">

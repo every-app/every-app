@@ -6,7 +6,7 @@ const DEFAULT_SITE_URL = "https://everyapp.com";
 // drawn by scripts/generate-social-cards.js after the build.
 const OG_IMAGE_PATH = "/og/home.png";
 // What the home card says, so a screen reader hears the same words a sighted reader sees.
-const OG_IMAGE_ALT = `EveryApp. Every app your business needs. EveryApp is 100% open source. From the makers of OpenSEO, with ${OPEN_SEO_REPO.label} GitHub stars.`;
+const OG_IMAGE_ALT = `EveryApp. Every app your agents need. EveryApp is 100% open source. From the makers of OpenSEO, with ${OPEN_SEO_REPO.label} GitHub stars.`;
 
 export const SITE_URL = (
   process.env.SITE_URL ??
