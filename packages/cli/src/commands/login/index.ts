@@ -33,13 +33,13 @@ export async function login(flags: LoginCommandFlags,
       if (flags["sign-out"]) {
         const signedOut = await signOutOfGateway(gateway);
         const said = signedOut
-          ? `Signed out of ${gateway}${signedOut.revoked ? "" : " (forgotten here; revoke it under Your connections there)"}.`
+          ? `Signed out of ${gateway}${signedOut.revoked ? "" : " (forgotten here; revoke it under Settings → Agents there)"}.`
           : `Not signed in to ${gateway}.`;
         finish(out, {
           headline: signedOut ? `Signed out of ${gateway}` : `Not signed in to ${gateway}`,
           ticked: signedOut !== null,
           // Forgotten on this computer only: the Gateway still honors it until it is revoked there.
-          blocks: [signedOut && !signedOut.revoked ? factLines([{ label: "Revoke it there too", value: "Your connections" }]) : []],
+          blocks: [signedOut && !signedOut.revoked ? factLines([{ label: "Revoke it there too", value: "Settings → Agents" }]) : []],
           message: [said],
           data: { gateway, signedIn: false, revoked: signedOut?.revoked ?? false },
         });

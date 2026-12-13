@@ -607,8 +607,8 @@ const HANDLERS: Record<string, Handler> = {
         ? {}
         : {
             next: invited.emailConfigured
-              ? "The email could not be sent. An admin copies the invitation link from Admin → Users, or runs everyapp workspace invite-link."
-              : "This Gateway sends no email. An admin copies the invitation link from Admin → Users, or runs everyapp workspace invite-link.",
+              ? "The email could not be sent. An admin copies the invitation link from Settings → Members, or runs everyapp workspace invite-link."
+              : "This Gateway sends no email. An admin copies the invitation link from Settings → Members, or runs everyapp workspace invite-link.",
           }),
     };
   },

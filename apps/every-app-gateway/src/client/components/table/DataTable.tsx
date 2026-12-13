@@ -21,6 +21,7 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "cn";
+import { GhostMessage } from "@/client/components/optic/workspace";
 import { EmptyState } from "@/client/components/EmptyState";
 import {
   DataTablePagination,
@@ -323,6 +324,7 @@ function DataTableCard<TData>({
 export function DataTable<TData>({
   table,
   isLoading = false,
+  startsEmpty = false,
   empty,
   search,
   isFiltered: isFilteredProp = false,
@@ -351,6 +353,8 @@ export function DataTable<TData>({
       }
   ) & {
     table: TanStackTable<TData>;
+    /** Reserve the compact empty message while a usually empty list loads. */
+    startsEmpty?: boolean;
     /** Shown when there are no rows and no filters. */
     empty: Pick<
       ComponentProps<typeof EmptyState>,
@@ -384,6 +388,15 @@ export function DataTable<TData>({
       />
     </DataTableToolbar>
   ) : null;
+
+  if (isLoading && startsEmpty) {
+    return (
+      <GhostMessage
+        icon={empty.icon !== null}
+        lines={empty.description ? 2 : 1}
+      />
+    );
+  }
 
   // A load that failed before any row arrived: the failure stands alone.
   if (error && !isLoading && rows.length === 0) {

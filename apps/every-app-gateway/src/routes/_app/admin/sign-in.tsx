@@ -34,7 +34,7 @@ export const Route = createFileRoute("/_app/admin/sign-in")({
 const SIGN_IN_PROVIDERS_KEY = ["admin", "signInProviders"] as const;
 
 /**
- * Manage workspace → Sign-in: the ways people sign in beside their
+ * Settings → Sign-in: the ways people sign in beside their
  * password (Google, Microsoft, GitHub, Apple, Cloudflare, an OIDC issuer),
  * each on, off, or needing setup, with a dialog that says what to make at
  * the provider, the redirect URL, which settings are set (never a value)

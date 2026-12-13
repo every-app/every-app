@@ -97,7 +97,7 @@ export async function waitForLive({
         type: "warning",
         code: "APP_DISABLED",
         step: STEP,
-        message: `${appId} is switched off in Admin → Apps\nIt's ${LEFT[verb]}; the Gateway serves it once an admin turns it on.`,
+        message: `${appId} is switched off in Settings → Installed apps\nIt's ${LEFT[verb]}; the Gateway serves it once an admin turns it on.`,
       });
       return { outcome: "disabled" };
     }

@@ -55,7 +55,7 @@ interface AppListItemProps {
  * the link overlay, so nothing in it takes a hover).
  */
 export const PAUSED_CARD_SENTENCE =
-  "Monthly cap reached. An owner or admin can raise it under Manage workspace → Usage.";
+  "Monthly cap reached. An owner or admin can raise it under Settings → Usage & limits.";
 
 /**
  * What a deploying card says in place of its description: what is

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Manage workspace → Providers rendered for real (React in a DOM) with the
+ * Settings → Integrations → Providers rendered for real (React in a DOM) with the
  * server functions mocked: one searchable table lists every provider, what
  * needs setting up first, then what is set up, then the rest, the ones
  * more apps list first in each, never
@@ -9,7 +9,7 @@
  * provider on a registered row, disabled while an app on the Gateway lists
  * it; Add OAuth provider lists
  * the presets, and picking GitHub shows the redirect URI to register; the
- * searchable Organization connections table lists the organization's, each
+ * Member accounts page lists the workspace's connections, each
  * one person's to one provider with the apps allowed to use it and its
  * scopes folded to the first, one app's access taken away by the
  * connection's id and the app's row id, and Disconnect. No scope sets, no
@@ -68,6 +68,11 @@ vi.mock("@/serverFunctions/composio", () => ({
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 
 import { Route } from "./providers";
+import { Route as MembersRoute } from "./member-accounts";
+
+const MemberAccounts = (
+  MembersRoute as unknown as { options: { component: ComponentType } }
+).options.component;
 
 const Page = (Route as unknown as { options: { component: ComponentType } })
   .options.component;
@@ -252,7 +257,7 @@ async function settle() {
   }
 }
 
-async function render() {
+async function render(View = Page) {
   await act(async () =>
     root.render(
       <QueryClientProvider
@@ -260,7 +265,7 @@ async function render() {
           new QueryClient({ defaultOptions: { queries: { retry: false } } })
         }
       >
-        <Page />
+        <View />
       </QueryClientProvider>,
     ),
   );
@@ -326,13 +331,12 @@ function menuItems(): string[] {
   );
 }
 
-/** The page's tables: providers, then connections. */
-function table(index: 0 | 1): HTMLTableElement {
-  return container.querySelectorAll("table")[index]!;
+function table(): HTMLTableElement {
+  return container.querySelector("table")!;
 }
 
 function providerRows(): HTMLTableRowElement[] {
-  return [...table(0).querySelectorAll<HTMLTableRowElement>("tbody tr")];
+  return [...table().querySelectorAll<HTMLTableRowElement>("tbody tr")];
 }
 
 function rowNames(): string[] {
@@ -508,7 +512,8 @@ describe("Composio's section", () => {
     );
     expect(
       [...container.querySelectorAll("h2")].map((h) => h.textContent),
-    ).toEqual(["ComposioOff", "Providers", "Organization connections"]);
+    ).toEqual(["ComposioOff", "Providers"]);
+    expect(mocks.listAllConnections).not.toHaveBeenCalled();
   });
 
   it("says what Composio is and where requests go before it turns on", async () => {
@@ -868,7 +873,7 @@ describe("the connections table", () => {
   }
 
   it("lists each connection with its person, the apps allowed to use it, scopes and state", async () => {
-    await render();
+    await render(MemberAccounts);
     expect(connectionRow("ada@acme.com").slice(0, 5)).toEqual([
       "ada@acme.comada",
       "GitHub",
@@ -903,7 +908,7 @@ describe("the connections table", () => {
         },
       ],
     });
-    await render();
+    await render(MemberAccounts);
     expect(connectionRow("ada@acme.com").slice(0, 5)).toEqual([
       "ada@acme.comada@gmail.com",
       "Google Workspace",
@@ -914,26 +919,26 @@ describe("the connections table", () => {
   });
 
   it("opens a connection's scopes, and folds them again", async () => {
-    await render();
-    await press(button("+1 more", table(1)));
+    await render(MemberAccounts);
+    await press(button("+1 more", table()));
     expect(connectionRow("ada@acme.com")[3]).toBe("repo, read:userShow less");
-    await press(button("Show less", table(1)));
+    await press(button("Show less", table()));
     expect(connectionRow("ada@acme.com")[3]).toBe("repo+1 more");
   });
 
   it("filters by person, provider or app", async () => {
-    await render();
+    await render(MemberAccounts);
     await search("Search connections", "bo@");
-    expect(table(1).querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(table().querySelectorAll("tbody tr")).toHaveLength(1);
     expect(connectionRow("bo@acme.com")[0]).toBe("bo@acme.combo");
     await search("Search connections", "crm");
     expect(connectionRow("ada@acme.com")[0]).toBe("ada@acme.comada");
-    expect(table(1).querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(table().querySelectorAll("tbody tr")).toHaveLength(1);
   });
 
   it("takes one app's access away by the connection's id and the app's row id, then lists again", async () => {
     mocks.removeConnectionApp.mockResolvedValue({ ok: true });
-    await render();
+    await render(MemberAccounts);
     await press(
       container.querySelector<HTMLButtonElement>(
         `table button[aria-label="Remove CRM's access"]`,
@@ -952,7 +957,7 @@ describe("the connections table", () => {
 
   it("disconnects one by its id, and says every app stops", async () => {
     mocks.disconnectConnection.mockResolvedValue({ ok: true, revoked: true });
-    await render();
+    await render(MemberAccounts);
     await press(
       container.querySelector<HTMLButtonElement>(
         `table button[aria-label="Actions for bo@acme.com's GitHub connection"]`,

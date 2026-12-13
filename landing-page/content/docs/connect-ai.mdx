@@ -9,7 +9,7 @@ Connect your assistant once and it can use every app you can open, the way you c
 https://apps.yourcompany.com/mcp
 ```
 
-In the Gateway, open **Your connections** in the sidebar, then **Agents**. It shows your address and the steps for each assistant. Once an agent is connected, select **Connect an agent** to see them again.
+In the Gateway, open **Settings → Agents**. It shows your address and the steps for each assistant. Once an agent is connected, select **Connect an agent** to see them again.
 
 ## Claude and ChatGPT
 
@@ -42,7 +42,7 @@ Add this to `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project). Cursor th
 
 A sign-in page opens. Choose the apps, choose read & write or read only, and allow it. Tools that delete are marked, so your assistant can ask you first.
 
-Tools that can't sign in take a personal access token as an `Authorization: Bearer` header. An owner or admin makes one in **Manage workspace** → **Tokens**: read only or full access, for every app or one, for 7 days to a year.
+Tools that can't sign in take a personal access token as an `Authorization: Bearer` header. An owner or admin makes one in **Settings → Access tokens**: read only or full access, for every app or one, for 7 days to a year.
 
 ## Add tools from elsewhere
 
@@ -53,10 +53,10 @@ everyapp mcp on dataforseo
 everyapp mcp add https://mcp.example.com/mcp
 ```
 
-Or, in the Gateway: **Manage workspace** → **Apps** → **Add MCP server**.
+Or, in the Gateway: **Settings → Installed apps** → **Add MCP server**.
 
 ## Disconnect
 
-Open **Your connections** in the sidebar, then **Agents**, and revoke a connection.
+Open **Settings → Agents**, and revoke a connection.
 
 Full reference: [MCP](/docs/agent/mcp).

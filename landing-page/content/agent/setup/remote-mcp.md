@@ -51,7 +51,7 @@ bound it.
   prompt, or sign in to their own account on the connect page (OAuth).
 - Register an OAuth client in the provider's console, for a server that
   registers none itself.
-- Decide who gets the app beyond the owners and admins (Admin → Apps → Manage
+- Decide who gets the app beyond the owners and admins (Settings → Installed apps → Manage
   access), and whether a tool the server says is safe should count as a write
   (you suggest; they decide).
 
@@ -122,7 +122,7 @@ One step per message: give the step, wait for the words it ends with
    register a client in its console with that URI, then you run the add again
    with `--client-id <id> --client-secret-from-env <VAR>`.
 4. **Person:** who gets it. The owners and the admins open it by their role.
-   Anyone else: Admin → Apps → the app's row → **Manage access**.
+   Anyone else: Settings → Installed apps → the app's row → **Manage access**.
 5. **Person:** connect an AI client to the Gateway if theirs isn't yet:
    `claude mcp add --transport http everyapp https://<gateway host>/mcp`,
    then `/mcp` → **everyapp** → **Authenticate** in Claude Code (other clients:

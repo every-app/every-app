@@ -193,7 +193,7 @@ const GROUP_NOTES: Readonly<Record<string, readonly string[]>> = {
     `Set it with: ${CLI} secret set EMAIL_FROM EMAIL_FROM_NAME`,
   ],
   workspace: [
-    "Everything Admin → Users, Groups, Apps, Tokens, Usage and Activity do, from the terminal.",
+    "Manage members, groups, installed apps, access tokens, usage and activity from the terminal.",
     "Each command is one of the Gateway's own tools (everyapp_workspace_*), run as you in your",
     `organization: EVERYAPP_TOKEN, or the sign-in ${CLI} login --gateway <url> keeps (the first`,
     "command asks for it in the browser). reset-link alone works under the Cloudflare login: the",

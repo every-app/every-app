@@ -36,7 +36,7 @@ Only `id` is required. Everything not declared is private and refused.
 - `previousIds`: the ids the app had before, to rename it (`id: "scribe", previousIds: ["talk"]`). The deploy moves the registered app to the new id after a confirmation: it keeps its Worker, data, secrets and everything the Gateway holds for it, and the old hostname keeps working (page loads redirect; bearer and non-GET requests are served there) until the id leaves this list. The list is the app's history: on a Gateway where no app has or had any of these ids, the app is installed as a new one under `id`. [Renaming an app](/docs/agent/deploy#renaming-an-app)
 - `name`: the display name (default: the id). `description`: one line for the app library. `icon`: the path of an SVG the app serves (`/everyapp-icon.svg`).
 - `compatibilityDate`: `YYYY-MM-DD` for every Worker of the app (default `2026-06-01`).
-- `access`: who can open the app when it is first registered. `admins` (default): owners and admins, who open every app anyway. `everyone`: the app is available to everyone, every member now and later. A redeploy changes nothing; admins manage access in Admin → Apps afterwards.
+- `access`: who can open the app when it is first registered. `admins` (default): owners and admins, who open every app anyway. `everyone`: the app is available to everyone, every member now and later. A redeploy changes nothing; admins manage access in Settings → Installed apps afterwards.
 
 ## `resources`
 

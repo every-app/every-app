@@ -43,7 +43,7 @@ const SUBSCRIPTIONS_KEY = ["admin", "eventSubscriptions"] as const;
 type DeliveriesView = { subscription: EventSubscription | null };
 
 /**
- * Manage workspace → Events (docs/design/2026-10-events-out.md, section
+ * Settings → Integrations → Event subscriptions (docs/design/2026-10-events-out.md, section
  * 10): the organization's subscriptions with how each last delivered, the
  * Add and Edit dialog, the generated signing secret shown once, Send
  * test, the switch, Remove (a built-in row is turned off instead), and
@@ -197,7 +197,7 @@ function EventsPage() {
   return (
     <SettingsTab>
       <SettingsSection
-        title="Events"
+        title="Event subscriptions"
         hint="Send a webhook or email when something happens in this workspace."
         action={
           subscriptions.length > 0 ? (

@@ -3,7 +3,7 @@ title: "Managing the workspace: the CLI and the MCP tools"
 description: Everything the Gateway's admin UI does (people, roles, groups, who opens which app, caps, usage, activity, audit log, tokens, AI connections) as everyapp_workspace_* tools, which the everyapp workspace commands are thin clients of, who may do what, and what neither ever returns.
 ---
 
-The admin UI (**Manage workspace** in the sidebar: Users, Groups, Apps, Tokens, Usage, Activity, Events, Sign-in, Providers; AI connections under **Your connections**) is one of three equal ways to run a workspace. The other two are the same tools:
+The Gateway’s **Settings** page is one of three equal ways to run a workspace. The other two are the same tools:
 
 | Surface | Who acts | Authority |
 |---|---|---|
@@ -63,7 +63,7 @@ People are named by email or user id, apps by manifest id or row id, groups by n
 | `workspace invite-link <email\|id>` | none: a new link for a pending invitation, printed to hand over, written under the Cloudflare login (for a Gateway that sends no email) |
 | `workspace reset-link <email>` | none: the recovery link, a one-hour reset link printed to hand over, written under the Cloudflare login: the way back in for an owner who can't sign in |
 
-Nothing makes a personal access token but Manage workspace → Tokens.
+Nothing makes a personal access token but Settings → Access tokens.
 
 ## The MCP tools
 

@@ -1152,7 +1152,7 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Redirect URI to register:** `https://<gateway host>/connect/google-workspace/callback`
 - **Hosts the token goes to:** `gmail.googleapis.com`, `www.googleapis.com`, `searchconsole.googleapis.com`, `analyticsdata.googleapis.com`, `analyticsadmin.googleapis.com`, `openidconnect.googleapis.com`, over https
 - **Scopes an app lists:** the provider's own, short (joined onto `https://www.googleapis.com/auth/`) or in full, as `"google-workspace": { scopes: [...], why: "..." }`; the Gateway adds `openid`, `email` to every connect; the provider's list: https://developers.google.com/identity/protocols/oauth2/scopes
-- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add google-workspace`), then `pnpm everyapp secret set GOOGLE_WORKSPACE_CLIENT_ID GOOGLE_WORKSPACE_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add google-workspace`), then `pnpm everyapp secret set GOOGLE_WORKSPACE_CLIENT_ID GOOGLE_WORKSPACE_CLIENT_SECRET` or paste the client in Settings → Integrations → Providers
 - **With no client:** while Composio is on for the organization (`pnpm everyapp workspace composio on`), people use the accounts in their own Composio: Gmail, Calendar, Drive, Sheets, Docs, Search Console, Analytics. [composio.md](/docs/agent/setup/composio)
 - **Guide:** [google.md](/docs/agent/setup/google)
 
@@ -1165,7 +1165,7 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Redirect URI to register:** `https://<gateway host>/connect/microsoft-365/callback`
 - **Hosts the token goes to:** `graph.microsoft.com`, over https
 - **Scopes an app lists:** the provider's own, short (joined onto `https://graph.microsoft.com/`) or in full, as `"microsoft-365": { scopes: [...], why: "..." }`; the Gateway adds `User.Read`, `offline_access` to every connect; the provider's list: https://learn.microsoft.com/graph/permissions-reference
-- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add microsoft-365`), then `pnpm everyapp secret set MICROSOFT_365_CLIENT_ID MICROSOFT_365_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add microsoft-365`), then `pnpm everyapp secret set MICROSOFT_365_CLIENT_ID MICROSOFT_365_CLIENT_SECRET` or paste the client in Settings → Integrations → Providers
 - **With no client:** while Composio is on for the organization (`pnpm everyapp workspace composio on`), people use the accounts in their own Composio: Outlook, OneDrive, Teams, SharePoint. [composio.md](/docs/agent/setup/composio)
 - **Guide:** [microsoft-365.md](/docs/agent/setup/microsoft-365)
 
@@ -1178,7 +1178,7 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Redirect URI to register:** `https://<gateway host>/connect/slack/callback`
 - **Hosts the token goes to:** `slack.com`, over https
 - **Scopes an app lists:** the provider's own, as the provider names them, as `"slack": { scopes: [...], why: "..." }`; the provider's list: https://api.slack.com/scopes
-- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add slack`), then `pnpm everyapp secret set SLACK_CLIENT_ID SLACK_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add slack`), then `pnpm everyapp secret set SLACK_CLIENT_ID SLACK_CLIENT_SECRET` or paste the client in Settings → Integrations → Providers
 - **With no client:** while Composio is on for the organization (`pnpm everyapp workspace composio on`), people use the accounts in their own Composio: Slack. [composio.md](/docs/agent/setup/composio)
 - **Guide:** [slack.md](/docs/agent/setup/slack)
 
@@ -1191,7 +1191,7 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Redirect URI to register:** `https://<gateway host>/connect/github-oauth/callback`
 - **Hosts the token goes to:** `api.github.com`, over https
 - **Scopes an app lists:** the provider's own, as the provider names them, as `"github-oauth": { scopes: [...], why: "..." }`; the provider's list: https://docs.github.com/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps
-- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add github-oauth`), then `pnpm everyapp secret set GITHUB_OAUTH_CLIENT_ID GITHUB_OAUTH_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add github-oauth`), then `pnpm everyapp secret set GITHUB_OAUTH_CLIENT_ID GITHUB_OAUTH_CLIENT_SECRET` or paste the client in Settings → Integrations → Providers
 - **With no client:** while Composio is on for the organization (`pnpm everyapp workspace composio on`), people use the accounts in their own Composio: GitHub. [composio.md](/docs/agent/setup/composio)
 - **Guide:** none beyond this section
 
@@ -1204,7 +1204,7 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Redirect URI to register:** `https://<gateway host>/connect/notion-oauth/callback`
 - **Hosts the token goes to:** `api.notion.com`, over https
 - **Scopes an app lists:** the provider's own, as the provider names them, as `"notion-oauth": { scopes: [...], why: "..." }`; the provider's list: https://developers.notion.com/reference
-- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add notion-oauth`), then `pnpm everyapp secret set NOTION_OAUTH_CLIENT_ID NOTION_OAUTH_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add notion-oauth`), then `pnpm everyapp secret set NOTION_OAUTH_CLIENT_ID NOTION_OAUTH_CLIENT_SECRET` or paste the client in Settings → Integrations → Providers
 - **With no client:** while Composio is on for the organization (`pnpm everyapp workspace composio on`), people use the accounts in their own Composio: Notion. [composio.md](/docs/agent/setup/composio)
 - **Guide:** none beyond this section
 
@@ -1217,7 +1217,7 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Redirect URI to register:** `https://<gateway host>/connect/linear-oauth/callback`
 - **Hosts the token goes to:** `api.linear.app`, over https
 - **Scopes an app lists:** the provider's own, as the provider names them, as `"linear-oauth": { scopes: [...], why: "..." }`; the provider's list: https://developers.linear.app/docs/oauth/authentication
-- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add linear-oauth`), then `pnpm everyapp secret set LINEAR_OAUTH_CLIENT_ID LINEAR_OAUTH_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add linear-oauth`), then `pnpm everyapp secret set LINEAR_OAUTH_CLIENT_ID LINEAR_OAUTH_CLIENT_SECRET` or paste the client in Settings → Integrations → Providers
 - **With no client:** while Composio is on for the organization (`pnpm everyapp workspace composio on`), people use the accounts in their own Composio: Linear. [composio.md](/docs/agent/setup/composio)
 - **Guide:** none beyond this section
 
@@ -1230,7 +1230,7 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Redirect URI to register:** `https://<gateway host>/connect/gitlab-oauth/callback`
 - **Hosts the token goes to:** `gitlab.com`, over https
 - **Scopes an app lists:** the provider's own, as the provider names them, as `"gitlab-oauth": { scopes: [...], why: "..." }`; the Gateway adds `read_user` to every connect; the provider's list: https://docs.gitlab.com/integration/oauth_provider/#view-all-authorized-applications
-- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add gitlab-oauth`), then `pnpm everyapp secret set GITLAB_OAUTH_CLIENT_ID GITLAB_OAUTH_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add gitlab-oauth`), then `pnpm everyapp secret set GITLAB_OAUTH_CLIENT_ID GITLAB_OAUTH_CLIENT_SECRET` or paste the client in Settings → Integrations → Providers
 - **With no client:** while Composio is on for the organization (`pnpm everyapp workspace composio on`), people use the accounts in their own Composio: GitLab. [composio.md](/docs/agent/setup/composio)
 - **Guide:** none beyond this section
 
@@ -1243,7 +1243,7 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Redirect URI to register:** `https://<gateway host>/connect/atlassian/callback`
 - **Hosts the token goes to:** `api.atlassian.com`, over https
 - **Scopes an app lists:** the provider's own, as the provider names them, as `"atlassian": { scopes: [...], why: "..." }`; the Gateway adds `read:me`, `offline_access` to every connect; the provider's list: https://developer.atlassian.com/cloud/jira/platform/scopes-for-oauth-2-3LO-and-forge-apps/
-- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add atlassian`), then `pnpm everyapp secret set ATLASSIAN_CLIENT_ID ATLASSIAN_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add atlassian`), then `pnpm everyapp secret set ATLASSIAN_CLIENT_ID ATLASSIAN_CLIENT_SECRET` or paste the client in Settings → Integrations → Providers
 - **With no client:** while Composio is on for the organization (`pnpm everyapp workspace composio on`), people use the accounts in their own Composio: Jira, Confluence. [composio.md](/docs/agent/setup/composio)
 - **Guide:** none beyond this section
 
@@ -1256,7 +1256,7 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Redirect URI to register:** `https://<gateway host>/connect/hubspot-oauth/callback`
 - **Hosts the token goes to:** `api.hubapi.com`, over https
 - **Scopes an app lists:** the provider's own, as the provider names them, as `"hubspot-oauth": { scopes: [...], why: "..." }`; the provider's list: https://developers.hubspot.com/docs/api/working-with-oauth
-- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add hubspot-oauth`), then `pnpm everyapp secret set HUBSPOT_OAUTH_CLIENT_ID HUBSPOT_OAUTH_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add hubspot-oauth`), then `pnpm everyapp secret set HUBSPOT_OAUTH_CLIENT_ID HUBSPOT_OAUTH_CLIENT_SECRET` or paste the client in Settings → Integrations → Providers
 - **With no client:** while Composio is on for the organization (`pnpm everyapp workspace composio on`), people use the accounts in their own Composio: HubSpot. [composio.md](/docs/agent/setup/composio)
 - **Guide:** none beyond this section
 
@@ -1269,7 +1269,7 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Redirect URI to register:** `https://<gateway host>/connect/zoom/callback`
 - **Hosts the token goes to:** `api.zoom.us`, over https
 - **Scopes an app lists:** the provider's own, as the provider names them, as `"zoom": { scopes: [...], why: "..." }`; the Gateway adds `user:read:user` to every connect; the provider's list: https://developers.zoom.us/docs/integrations/oauth-scopes-overview/
-- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add zoom`), then `pnpm everyapp secret set ZOOM_CLIENT_ID ZOOM_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add zoom`), then `pnpm everyapp secret set ZOOM_CLIENT_ID ZOOM_CLIENT_SECRET` or paste the client in Settings → Integrations → Providers
 - **With no client:** while Composio is on for the organization (`pnpm everyapp workspace composio on`), people use the accounts in their own Composio: Zoom. [composio.md](/docs/agent/setup/composio)
 - **Guide:** none beyond this section
 
@@ -1282,7 +1282,7 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Redirect URI to register:** `https://<gateway host>/connect/dropbox/callback`
 - **Hosts the token goes to:** `api.dropboxapi.com`, `content.dropboxapi.com`, over https
 - **Scopes an app lists:** the provider's own, as the provider names them, as `"dropbox": { scopes: [...], why: "..." }`; the provider's list: https://developers.dropbox.com/oauth-guide
-- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add dropbox`), then `pnpm everyapp secret set DROPBOX_OAUTH_CLIENT_ID DROPBOX_OAUTH_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add dropbox`), then `pnpm everyapp secret set DROPBOX_OAUTH_CLIENT_ID DROPBOX_OAUTH_CLIENT_SECRET` or paste the client in Settings → Integrations → Providers
 - **With no client:** while Composio is on for the organization (`pnpm everyapp workspace composio on`), people use the accounts in their own Composio: Dropbox. [composio.md](/docs/agent/setup/composio)
 - **Guide:** none beyond this section
 
@@ -1295,7 +1295,7 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Redirect URI to register:** `https://<gateway host>/connect/spotify/callback`
 - **Hosts the token goes to:** `api.spotify.com`, over https
 - **Scopes an app lists:** the provider's own, as the provider names them, as `"spotify": { scopes: [...], why: "..." }`; the provider's list: https://developer.spotify.com/documentation/web-api/concepts/scopes
-- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add spotify`), then `pnpm everyapp secret set SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add spotify`), then `pnpm everyapp secret set SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET` or paste the client in Settings → Integrations → Providers
 - **Guide:** none beyond this section
 
 ### x-oauth
@@ -1307,5 +1307,5 @@ Gateway services have no key of this kind: `email`, `members` (sending mail is [
 - **Redirect URI to register:** `https://<gateway host>/connect/x-oauth/callback`
 - **Hosts the token goes to:** `api.x.com`, over https
 - **Scopes an app lists:** the provider's own, as the provider names them, as `"x-oauth": { scopes: [...], why: "..." }`; the Gateway adds `users.read`, `tweet.read`, `offline.access` to every connect; the provider's list: https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code#scopes
-- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add x-oauth`), then `pnpm everyapp secret set X_OAUTH_CLIENT_ID X_OAUTH_CLIENT_SECRET` or paste the client in Manage workspace → Providers
+- **Set it:** deploy an app that lists it (or `pnpm everyapp provider add x-oauth`), then `pnpm everyapp secret set X_OAUTH_CLIENT_ID X_OAUTH_CLIENT_SECRET` or paste the client in Settings → Integrations → Providers
 - **Guide:** none beyond this section

@@ -80,7 +80,7 @@ credits) is not used: the Gateway always sends the provider's key, and
 2. Make one model call in an app (ask OpenMail's agent something),
    then open the dashboard: AI → AI Gateway → `everyapp` → Logs shows
    the request with the provider's name.
-3. Manage workspace → Usage still counts the call under its provider:
+3. Settings → Usage & limits still counts the call under its provider:
    AI Gateway adds a hop, not a provider.
 
 ## If it fails

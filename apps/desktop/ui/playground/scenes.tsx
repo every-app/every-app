@@ -70,7 +70,7 @@ const noop = () => {};
 
 /** The Gateway's own sentence for an OAuth provider with no client (setup-info.ts). */
 const GATEWAY_SETUP =
-  "Google Workspace isn't set up on this Gateway: it needs GOOGLE_WORKSPACE_CLIENT_ID and GOOGLE_WORKSPACE_CLIENT_SECRET. An admin runs: everyapp configure scribe (or an owner or admin adds a client under Manage workspace → Providers)";
+  "Google Workspace isn't set up on this Gateway: it needs GOOGLE_WORKSPACE_CLIENT_ID and GOOGLE_WORKSPACE_CLIENT_SECRET. An admin runs: everyapp configure scribe (or an owner or admin adds a client under Settings → Integrations → Providers)";
 const GOOGLE_API_OFF =
   "Google Calendar API has not been used in project 123456789 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/calendar-json.googleapis.com/overview?project=123456789 then retry.";
 

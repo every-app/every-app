@@ -1485,7 +1485,7 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, '[]', 'v1.sealed.empty', NULL, NULL, 'active
       message: expect.stringContaining("1 connection to it was deleted"),
       data: { id: "github-oauth", removed: true, connections: 1, client: true },
     });
-    expect(done()!["message"]).toContain("The client uploaded under Admin → Providers was deleted with it.");
+    expect(done()!["message"]).toContain("The client uploaded under Settings → Integrations → Providers was deleted with it.");
     expect(done()!["message"]).toContain("1 connection to it was deleted (the grants stay at the provider until revoked there).");
 
     // A connection made through Composio held no token: it leaves no grant behind.

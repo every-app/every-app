@@ -102,7 +102,7 @@ export function eventEmail({
     .join("");
   return {
     subject: `[${org}] ${line}`,
-    text: `${line}\n\n${textFields ? `${textFields}\n\n` : ""}${pageLabel}: ${url}\n\nYou get this because you are an owner or admin of ${org}. Change it under Manage workspace, Events.`,
-    html: `<p>${escapeHtml(line)}</p>${htmlFields ? `<ul>${htmlFields}</ul>` : ""}<p>${link(url, pageLabel)}</p><p style="color:#666;font-size:12px">You get this because you are an owner or admin of ${escapeHtml(org)}. Change it under Manage workspace, Events.</p>`,
+    text: `${line}\n\n${textFields ? `${textFields}\n\n` : ""}${pageLabel}: ${url}\n\nYou get this because you are an owner or admin of ${org}. Change it under Settings → Integrations → Event subscriptions.`,
+    html: `<p>${escapeHtml(line)}</p>${htmlFields ? `<ul>${htmlFields}</ul>` : ""}<p>${link(url, pageLabel)}</p><p style="color:#666;font-size:12px">You get this because you are an owner or admin of ${escapeHtml(org)}. Change it under Settings → Integrations → Event subscriptions.</p>`,
   };
 }

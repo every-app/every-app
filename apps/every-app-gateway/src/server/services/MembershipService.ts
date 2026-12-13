@@ -369,7 +369,7 @@ async function sendPasswordResetEmail(ctx: OrgContext, targetUserId: string) {
   if (!isEmailConfigured()) {
     throw new PublicError(
       "EMAIL_NOT_CONFIGURED",
-      "This Gateway sends no email. Copy a password-reset link from Admin → Users, or run everyapp workspace reset-link",
+      "This Gateway sends no email. Copy a password-reset link from Settings → Members, or run everyapp workspace reset-link",
     );
   }
   const { url } = await mintPasswordResetLink(ctx, user.id);
@@ -383,7 +383,7 @@ async function sendPasswordResetEmail(ctx: OrgContext, targetUserId: string) {
     // sendEmail logs the failure; the unused token expires in an hour.
     throw new PublicError(
       "EMAIL_DELIVERY_FAILED",
-      "The email could not be sent. Copy a password-reset link from Admin → Users, or run everyapp workspace reset-link",
+      "The email could not be sent. Copy a password-reset link from Settings → Members, or run everyapp workspace reset-link",
     );
   }
   logEvent("member.reset_email_sent", {

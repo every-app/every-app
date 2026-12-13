@@ -52,7 +52,7 @@ The directory for the new app exists. Pick another name or move it away.
 ### APP_DIR_IN_CHECKOUT
 `create` was given a path inside the EveryApp checkout but outside `apps/`. Use `apps/<name>` or `../<name>`.
 ### APP_DISABLED
-The app is switched off in Admin → Apps; the Gateway serves it once turned on.
+The app is switched off in Settings → Installed apps; the Gateway serves it once turned on.
 ### APP_DNS_FAILED
 Cloudflare could not set up the shared address. Resolve the DNS error shown and retry the update.
 ### APP_DNS_UNCHECKED
@@ -318,7 +318,7 @@ Linked dev only listens on this machine (`127.0.0.1`, `::1`, `localhost`).
 ### LINKED_DEV_REFUSED
 The Gateway refused linked dev's token for this app: linked dev is off (`everyapp workspace linked-dev on`), or the person isn't an owner or admin, or can't open the app.
 ### LINKED_DEV_REVOKE_FAILED
-The token was forgotten locally, but the Gateway couldn't revoke the grant. Revoke it under Your connections.
+The token was forgotten locally, but the Gateway couldn't revoke the grant. Revoke it under Settings → Devices.
 ### MANIFEST_NOT_FOUND
 No `everyapp.config.ts` here. Run the command in the app's directory, or name the app.
 ### MCP_APP_BUILTIN
@@ -628,7 +628,7 @@ No zone in the account holds that hostname. Use a name under one of the account'
 
 ## The Gateway's deploy API
 
-Answered as `{ "error": "<code>", "message": "…" }` by the hosted deploy API and by Gateway app installs (Admin → Apps → Install app); no everyapp command calls them.
+Answered as `{ "error": "<code>", "message": "…" }` by the hosted deploy API and by Gateway app installs (Settings → Installed apps → Install app); no everyapp command calls them.
 
 ### APP_INSTALL_FORBIDDEN
 Only owners and admins install apps from the browser.
@@ -665,13 +665,13 @@ Another deploy of the app is running. Wait, then deploy again.
 ### DEPLOY_KEY_APP_MISMATCH
 The deploy key is bound to another app.
 ### DEPLOY_KEY_INVALID
-The deploy key is unknown, revoked or expired. Create one in Admin → Tokens.
+The deploy key is unknown, revoked or expired. Create one in Settings → Access tokens.
 ### DEPLOY_KEY_REQUIRED
 Send a deploy key as the bearer token.
 ### DEPLOY_NOT_FOUND
 No such deploy job in the organization.
 ### DEPLOY_SCOPE_REQUIRED
-The token isn't a deploy key. Create one in Admin → Tokens.
+The token isn't a deploy key. Create one in Settings → Access tokens.
 ### EMAIL_ROUTES_TOO_MANY
 Too many Email Routing rules on the domain to reconcile safely. Install with the CLI.
 ### EMAIL_ROUTE_MISSING

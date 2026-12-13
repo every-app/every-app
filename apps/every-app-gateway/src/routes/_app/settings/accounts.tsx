@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// Where Connected accounts was before Your connections: the address a
+// Where Connected accounts was before Settings: the address a
 // connect link from an earlier CLI returns to.
 export const Route = createFileRoute("/_app/settings/accounts")({
   beforeLoad: () => {

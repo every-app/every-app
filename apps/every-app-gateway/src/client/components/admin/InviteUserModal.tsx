@@ -102,7 +102,7 @@ export function InviteUserModal({
           <form.AppForm>
             <form.Form className="flex flex-col gap-4">
               <DialogHeader>
-                <DialogTitle>Invite user</DialogTitle>
+                <DialogTitle>Invite member</DialogTitle>
               </DialogHeader>
               <form.AppField name="email">
                 {(field) => (

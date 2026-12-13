@@ -500,7 +500,7 @@ export const GUIDES: Readonly<Record<string, CompanyGuide>> = {
       {
         title: "Check it worked",
         body: [
-          "`everyapp email show` prints the provider and the sender. Then invite someone from **Manage workspace → People**: the invitation should arrive.",
+          "`everyapp email show` prints the provider and the sender. Then invite someone from **Settings → Members**: the invitation should arrive.",
           "",
           "Apps ask for it with `capabilities: { email: { access: \"write\", why: \"…\" } }` and send with `sendEmail()`. More in [Email](/docs/agent/email).",
         ].join("\n"),

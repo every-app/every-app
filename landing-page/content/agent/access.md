@@ -51,7 +51,7 @@ It verifies `Cf-Access-Jwt-Assertion` (or the `CF_Authorization` cookie) against
 
 An existing password account links to Access on its owner's first Access sign-in. After the owner has, `everyapp secret set EMAIL_PASSWORD_SIGN_IN` (`false`) turns passwords off. Behind Access a browser can only be signed in as the email Access asserts, so invite people by the address they sign in to Access with.
 
-To remove someone, deactivate them in Manage workspace → Users (or `everyapp workspace deactivate`): it signs them out everywhere and revokes their tokens and AI connections.
+To remove someone, deactivate them in Settings → Members (or `everyapp workspace deactivate`): it signs them out everywhere and revokes their tokens and AI connections.
 
 ## MCP and API clients
 

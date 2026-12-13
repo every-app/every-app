@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   ArrowClockwiseIcon as RotateCw,
@@ -16,7 +16,6 @@ import {
   useConnectionRemoval,
   type AppAccess,
 } from "@/client/components/ConnectionRemoval";
-import { DeviceApps } from "@/client/components/DeviceApps";
 import { ErrorState } from "@/client/components/ErrorState";
 import { ProviderTile } from "@/client/components/ProviderIcon";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
@@ -44,10 +43,8 @@ import {
   DropdownMenuSeparator,
 } from "@/client/components/ui/dropdown-menu";
 import { getRuleErrorMessage } from "@/client/errors";
-import {
-  CONNECTED_ACCOUNTS_KEY,
-  useConnectedAccounts,
-} from "@/client/hooks/useConnectedAccounts";
+import { useRefreshIntegrations } from "@/client/hooks/useRefreshIntegrations";
+import { useConnectedAccounts } from "@/client/hooks/useConnectedAccounts";
 import {
   accessWords,
   appsToName,
@@ -62,7 +59,7 @@ import {
 } from "@/serverFunctions/connections";
 
 /**
- * Your connections → Accounts
+ * Settings → Linked accounts
  * (docs/design/2026-11-oauth-one-connection.md): the OAuth accounts this
  * person connected through the Gateway, one row per provider. People
  * connect from inside an app.
@@ -84,8 +81,7 @@ import {
  * to it) and Disconnect, which stops every app at once. A connection made
  * through Composio (docs/design/2026-11-composio.md) is a row like any
  * other, and holds services where another holds scopes. Under the
- * accounts, the person's own Composio, to link or unlink, and the apps
- * signed in on their devices.
+ * accounts, the person's own Composio, to link or unlink.
  */
 export const Route = createFileRoute("/_app/connections/accounts")({
   component: AccountsTab,
@@ -317,10 +313,8 @@ function AccountName({ account }: { account: Account }) {
 }
 
 function AccountsTab() {
-  const queryClient = useQueryClient();
   const accountsQuery = useConnectedAccounts();
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: CONNECTED_ACCOUNTS_KEY });
+  const refresh = useRefreshIntegrations();
   const removal = useConnectionRemoval<Account>({
     person: null,
     name: (account) => connectionName(account).title,
@@ -375,14 +369,14 @@ function AccountsTab() {
   return (
     <>
       <SettingsTab>
-        <SettingsSection title="Connected accounts">
+        <SettingsSection title="Accounts used by your apps">
           <DataTable
             table={table}
             isLoading={accountsQuery.isLoading}
             error={
               accountsQuery.isError ? (
                 <ErrorState
-                  message="Couldn't load your connected accounts."
+                  message="Couldn't load your linked accounts."
                   onRetry={() => void accountsQuery.refetch()}
                   isRetrying={accountsQuery.isFetching}
                 />
@@ -391,16 +385,16 @@ function AccountsTab() {
             search={search.search}
             onRowClick={(row) => setDetailsId(row.original.id)}
             activeRowId={details?.id}
+            startsEmpty
             empty={{
-              title: "No connected accounts yet",
-              description: "Connect one from inside an app.",
+              icon: null,
+              title: "No linked accounts yet",
+              description: "Link an account from inside an app.",
             }}
           />
         </SettingsSection>
 
         <ComposioSection />
-
-        <DeviceApps />
       </SettingsTab>
 
       {details ? (

@@ -28,7 +28,7 @@ Guides: [setup/signin-google](/docs/agent/setup/signin-google), [setup/signin-mi
 2. `everyapp signin add <id>` asks for the client id and the hidden secret. Unattended: `everyapp signin add github --client-id Iv1.0123 --client-secret-from-env GITHUB_SECRET --json`. Other flags: `--issuer` and `--label` (oidc), `--tenant` (microsoft).
 3. The person opens the sign-in page and signs in with an invited address.
 
-`everyapp signin list` shows every provider's state; `everyapp signin remove <id>` turns one off (asks; `--yes`). From an AI client, `everyapp_signin_list` and `everyapp_signin_show` read the state; there's no add or remove tool, by design. Manage workspace → Sign-in shows the ways in.
+`everyapp signin list` shows every provider's state; `everyapp signin remove <id>` turns one off (asks; `--yes`). From an AI client, `everyapp_signin_list` and `everyapp_signin_show` read the state; there's no add or remove tool, by design. Settings → Sign-in shows the ways in.
 
 ## Who gets in
 

@@ -1,33 +1,36 @@
 ---
 title: Everything a Gateway offers
-description: "The page an agent reads to make the most of a Gateway for a person: apps and MCP apps, the one MCP address, Manage workspace tab by tab, every CLI command by job, what to suggest next, and which other MCP servers to recommend."
+description: "The page an agent reads to make the most of a Gateway for a person: apps and MCP apps, the one MCP address, Settings page by page, every CLI command by job, what to suggest next, and which other MCP servers to recommend."
 ---
 
 ## The shape
 
-- **The Gateway**: the sign-in, the app launcher, **Manage workspace** (`/admin`, owners and admins) and the one MCP address `https://<gateway>/mcp`. Its state is a D1 database in the person's Cloudflare account. Setup, deploys, settings and status work under the Cloudflare login; the admin commands (`workspace`, `events`, `ai show|default`, `call`) call the Gateway's own tools as the signed-in person ([workspace](/docs/agent/workspace)). `everyapp status --json` is the one state query.
+- **The Gateway**: the sign-in, the app launcher, **Settings** and the one MCP address `https://<gateway>/mcp`. Its state is a D1 database in the person's Cloudflare account. Setup, deploys, settings and status work under the Cloudflare login; the admin commands (`workspace`, `events`, `ai show|default`, `call`) call the Gateway's own tools as the signed-in person ([workspace](/docs/agent/workspace)). `everyapp status --json` is the one state query.
 - **Apps**: each is its own Worker on `<app>.<app base domain>`, built from its `everyapp.config.ts` ([manifest](/docs/agent/manifest)) by `everyapp deploy`, or installed from a release with `everyapp install <GitHub URL>` ([deploy](/docs/agent/deploy)). An app gets only what its manifest declares, and every route is private unless listed under `public`. Build one with [Build an app](/docs/agent/build).
-- **MCP apps**: tools the Gateway offers AI clients with no page and no Worker. DataForSEO is built in (`everyapp mcp on dataforseo`), and any MCP server can be added by URL (`everyapp mcp add <url>`). They're listed under "MCP apps" in Admin → Apps, not on the launcher. [mcp](/docs/agent/mcp#mcp-apps)
+- **MCP apps**: tools the Gateway offers AI clients with no page and no Worker. DataForSEO is built in (`everyapp mcp on dataforseo`), and any MCP server can be added by URL (`everyapp mcp add <url>`). They're listed under "MCP apps" in Settings → Installed apps, not on the launcher. [mcp](/docs/agent/mcp#mcp-apps)
 - **The App directory** (`/directory`, every member) links to [Explore](https://everyapp.com/explore). Find apps for the Gateway and skills for an agent. [Share a repository](https://everyapp.com/explore/submit) to list your own.
 - **The one connector**: `https://<gateway>/mcp` serves every app and MCP app the caller can open, as `<app>_<tool>`, plus the built-ins named `everyapp_*`. When the catalog is large it lists compactly, and the agent finds tools with `everyapp_search_tools`. Owners and admins open every app; members open an app when it's available to everyone (the first deploy sets that from the manifest's `access: "everyone"`; `"admins"` is the default), granted to them, or held by one of their groups.
 
-## Manage workspace
+## Settings
 
-Owners and admins only. Each tab has a CLI command and an MCP tool: [workspace](/docs/agent/workspace).
+Open **Settings** at the bottom of the sidebar. Everyone sees **Personal**. Owners and admins also see **Access tokens** under Personal and the **Workspace** section. See [workspace](/docs/agent/workspace) for CLI and MCP equivalents.
 
-| Tab | Route | What it does |
+| Settings page | Route | What it does |
 |---|---|---|
-| **Users** | `/admin/users` | Invite (by email, or an invite link when the Gateway can't send mail), roles, password reset links, deactivate, reactivate, delete. Invite-only. |
-| **Sign-in** | `/admin/sign-in` | The ways in: passwords, Cloudflare Access, the sign-in providers. Read-only; `everyapp signin` changes them. |
-| **Apps** | `/admin/apps` | Every app and MCP app; **Manage access**, **Available to everyone**, edit, delete; **Add app** (install a release); **Add MCP server**. |
+| Personal → **Linked accounts** | `/connections/accounts` | Reconnect or disconnect your accounts and manage app permissions and your Composio link. |
+| Personal → **Agents** | `/connections/agents` | Connect or revoke AI assistants. |
+| Personal → **Devices** | `/connections/devices` | Sign out of native apps and linked development projects. |
+| Personal → **Access tokens** | `/admin/tokens` | Personal access tokens: read-only (the default) or full access, all apps or one app, 7, 30 or 90 days or a year; shown once. |
+| Workspace → **General** | `/admin/general` | Rename the workspace and review or turn off data sharing. |
+| **Members** | `/admin/users` | Invite (by email, or an invite link when the Gateway can't send mail), roles, password reset links, deactivate, reactivate, delete. Invite-only. |
 | **Groups** | `/admin/groups` | A set of members with the same apps. |
-| **Tokens** | `/admin/tokens` | Personal access tokens: read-only (the default) or full access, all apps or one app, 7, 30 or 90 days or a year; shown once. |
-| **Providers** | `/admin/providers` | API and OAuth providers, their keys or clients, people's connections; **Add OAuth provider**; Composio on or off for the organization. |
-| **Usage** | `/admin/usage` | Calls and cost per app, member and provider; **Default monthly cap** and each app's **Monthly cap** in dollars, **Paused** apps and **Raise**; the AI default. |
-| **Activity** | `/admin/activity` | Every tool call by AI clients, allowed or blocked; the **Audit** toggle shows the audit log. |
-| **Events** | `/admin/events` | Webhooks and email alerts. [events](/docs/agent/events) |
-
-Each person manages their own AI connections under Your connections → Agents in the sidebar, and their connected accounts and Composio link under Your connections → Accounts.
+| **Sign-in** | `/admin/sign-in` | The ways in: passwords, Cloudflare Access, the sign-in providers. Read-only; `everyapp signin` changes them. |
+| **Installed apps** | `/admin/apps` | Every app and MCP app; **Manage access**, **Available to everyone**, edit, delete; **Install app** (install a release); **Add MCP server**. |
+| Integrations → **Providers** | `/admin/providers` | API and OAuth providers, their keys or clients; **Add OAuth provider**; Composio on or off for the organization. |
+| Integrations → **Member accounts** | `/admin/member-accounts` | Review or disconnect accounts linked by members. |
+| Integrations → **Event subscriptions** | `/admin/events` | Webhooks and email alerts. [events](/docs/agent/events) |
+| **Usage & limits** | `/admin/usage` | Calls and cost per app, member and provider; **Default monthly cap** and each app's **Monthly cap** in dollars, **Paused** apps and **Raise**; the AI default. |
+| **Activity log** | `/admin/activity` | Every tool call by AI clients, allowed or blocked; the **Audit** toggle shows the audit log. |
 
 ## The CLI by job
 
@@ -60,7 +63,7 @@ All run as `everyapp …` (with `--json` for an agent); every flag is on [cli](/
 | Read an agent docs page, online or off | `everyapp docs <page>` (`everyapp docs` lists them) |
 | Empty a dedicated test account | `everyapp teardown --account-id <id> --dry-run`: refuses any account not on `EVERYAPP_TEST_ACCOUNTS`; never a person's Gateway |
 
-Not a command: making a personal access token (Manage workspace → Tokens), and connecting an AI client (the client's own `mcp add`; [mcp](/docs/agent/mcp#connecting-clients)).
+Not a command: making a personal access token (Settings → Access tokens), and connecting an AI client (the client's own `mcp add`; [mcp](/docs/agent/mcp#connecting-clients)).
 
 ## What to suggest next
 

@@ -277,8 +277,7 @@ recipient address (20 on a hosted Gateway) and 5,000 a day per Gateway.
    names: the combined form with no `EMAIL_FROM_NAME` fails here while the
    Gateway sends; Verify 2 is the check that counts.
 2. Smoke check, by the person (`GET /api/integrations/email` is for apps, not
-   operators): on `https://<gateway host>/`, **Manage workspace** (bottom of
-   the sidebar) > **Users** > **Invite user** > an address they control >
+   operators): on `https://<gateway host>/`, **Settings → Members → Invite member** > an address they control >
    **Invite**. The invitation arrives from `EMAIL_FROM_NAME <EMAIL_FROM>` (the
    combined form: `EMAIL_FROM` as set). An
    **Invite link** dialog instead (the link with a copy button, "Send this

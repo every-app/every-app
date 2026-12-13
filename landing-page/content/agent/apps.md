@@ -52,4 +52,4 @@ The second command routes the domain's mail to the app (a `*@` catch-all only on
 
 ## RepoLens (`repolens`)
 
-Keeps the GitHub traffic history GitHub drops after 14 days. Its repository isn't public yet: someone with access clones it, runs `pnpm install` and `everyapp deploy` in it, then `everyapp configure repolens`. It needs the app's own `GITHUB_TOKEN` (repo scope, or fine-grained Administration, Contents and Metadata read). Public route `GET /badge/*/*.svg`. It captures every six hours. A fresh install opens to the deployer, owners and admins; grant others in Admin → Apps.
+Keeps the GitHub traffic history GitHub drops after 14 days. Its repository isn't public yet: someone with access clones it, runs `pnpm install` and `everyapp deploy` in it, then `everyapp configure repolens`. It needs the app's own `GITHUB_TOKEN` (repo scope, or fine-grained Administration, Contents and Metadata read). Public route `GET /badge/*/*.svg`. It captures every six hours. A fresh install opens to the deployer, owners and admins; grant others in Settings → Installed apps.

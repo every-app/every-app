@@ -28,9 +28,11 @@ export function useSetUsageReports() {
     onSuccess: (result) => {
       queryClient.setQueryData(USAGE_REPORTS_KEY, result);
       toast.success(
-        result.usageReports === "on"
-          ? "Usage reports turned on"
-          : "Usage reports turned off. Nothing more is sent.",
+        result.reason === "unpublished"
+          ? "Data sharing saved. This build sends nothing."
+          : result.usageReports === "on"
+            ? "Data sharing turned on"
+            : "Data sharing turned off. Nothing more is sent.",
       );
     },
     onError: (error) =>

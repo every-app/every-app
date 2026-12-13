@@ -16,19 +16,21 @@ export default [
   }),
   s("connections-accounts", "/connections/accounts", { full: true }),
   s("connections-agents", "/connections/agents", { full: true }),
+  s("connections-devices", "/connections/devices", { full: true }),
   s("directory", "/directory"),
-  // Manage workspace
+  // Workspace settings
   s("admin-users", "/admin/users", { full: true }),
   s("admin-sign-in", "/admin/sign-in", { full: true }),
   s("admin-groups", "/admin/groups", { full: true }),
   s("admin-apps", "/admin/apps", { full: true }),
   s("admin-tokens", "/admin/tokens", { full: true }),
   s("admin-providers", "/admin/providers", { full: true }),
+  s("admin-member-accounts", "/admin/member-accounts", { full: true }),
   s("admin-usage", "/admin/usage", { full: true }),
   s("admin-activity", "/admin/activity", { full: true }),
   s("admin-audit", "/admin/activity?view=audit", { full: true }),
   s("admin-events", "/admin/events", { full: true }),
-  s("admin-usage-reports", "/admin/usage-reports", { full: true }),
+  s("admin-general", "/admin/general", { full: true }),
   s("organizations", "/organizations"),
   // A member
   s("member-home", "/", { as: "member" }),

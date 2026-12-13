@@ -7,7 +7,7 @@ import {
   CalendarBlankIcon,
   CompassIcon,
   GearSixIcon,
-  PlugsConnectedIcon,
+  ArrowLeftIcon,
   SquaresFourIcon,
   UserIcon,
   XIcon,
@@ -16,6 +16,12 @@ import { authClient } from "@/client/auth-client";
 import { signOutAndForget } from "@/client/sign-out";
 import { useSession } from "@/client/hooks/useSession";
 import { useAppLibrary } from "@/client/hooks/useAppLibrary";
+import { Badge } from "@/client/components/ui/badge";
+import {
+  settingsGroups,
+  settingsPage,
+} from "@/client/components/settingsNavigation";
+import { useReconnectCount } from "@/client/hooks/useConnectedAccounts";
 import { AppIcon } from "@/client/components/AppIcon";
 import { preconnectTo } from "@/client/lib/appLaunchPrefetch";
 import { appNeedsSetup, appStatus } from "@/client/lib/appStatus";
@@ -61,7 +67,7 @@ const DISCORD_URL = "https://discord.gg/c9uGs3cFXr";
 const BEN_CALENDAR_URL = "https://calendar.app.google/HTtTFRqThU3biFvP8";
 
 // Optic draws the rows (`optic.css`, Sidebar): 32px, the current page a flat
-// fill with its icon in the accent; on a touch screen they are 40px tall
+// fill with its icon in the accent; on a touch screen they are 44px tall
 // (`optic/gateway.css`).
 const navButtonClass = "relative";
 
@@ -71,6 +77,8 @@ function SidebarNavLink({
   to,
   exact = false,
   count,
+  needsReconnect,
+  current,
 }: {
   icon: ComponentType<{ className?: string }>;
   label: string;
@@ -78,14 +86,18 @@ function SidebarNavLink({
   /** Lit only on `to` itself, not on the pages under it. */
   exact?: boolean;
   count?: number;
+  needsReconnect?: number;
+  current?: boolean;
 }) {
   const { setOpenMobile } = useSidebar();
   // Lit for the page that is rendered, so it changes in the same render.
   const isActive = useMatches({
-    select: (matches) =>
-      exact
+    select: (matches) => {
+      if (current !== undefined) return current;
+      return exact
         ? matches.at(-1)?.fullPath === to
-        : matches.some((match) => match.fullPath === to),
+        : matches.some((match) => match.fullPath === to);
+    },
   });
   return (
     <SidebarMenuItem>
@@ -97,6 +109,12 @@ function SidebarNavLink({
         >
           <Icon className="size-4" />
           <span className="truncate">{label}</span>
+          {needsReconnect ? (
+            <Badge className="ml-auto" variant="warning">
+              {needsReconnect}
+              <span className="sr-only"> to reconnect</span>
+            </Badge>
+          ) : null}
           {count !== undefined ? (
             <span className="o-gw-nav-count">{count}</span>
           ) : null}
@@ -110,10 +128,14 @@ export function Sidebar() {
   const { data: session } = useSession();
   const { isMobile, setOpenMobile } = useSidebar();
   const signedIn = Boolean(session?.user);
-  const { apps, pinnedApps, isLoading, isError } = useAppLibrary();
+  const needsReconnect = useReconnectCount(
+    Boolean(session?.session.activeOrganizationId),
+  );
+  const path = useMatches({ select: (matches) => matches.at(-1)?.fullPath });
+  const setting = settingsPage(path);
   // Same check as the admin layout's gate.
   const { data: activeMemberRole } = authClient.useActiveMemberRole();
-  const canManageOrganizationApps =
+  const canManageWorkspace =
     activeMemberRole?.role === "owner" || activeMemberRole?.role === "admin";
   return (
     <UiSidebar variant="inset" collapsible="offcanvas" className="md:!p-0">
@@ -121,12 +143,23 @@ export function Sidebar() {
         keeps the header clear of the status bar in the installed app, where
         the page runs under it. */}
       <SidebarHeader className="gap-0 px-2 pb-1 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)]">
-        {isMobile ? (
-          <div className="flex items-center justify-between pb-3 pt-0.5">
+        <div className="flex items-center justify-between pb-3 pt-0.5 pointer-coarse:min-h-12">
+          {setting ? (
+            <NavLink
+              to="/"
+              onClick={() => setOpenMobile(false)}
+              className="flex -my-2 min-h-8 items-center gap-2 px-2 text-(length:--o-t-sm) font-medium text-(--o-ink-2) hover:text-(--o-ink)"
+            >
+              <ArrowLeftIcon className="size-4" aria-hidden />
+              Back to apps
+            </NavLink>
+          ) : (
             <BrandLink
               onClick={() => setOpenMobile(false)}
               className="o-brand o-brand-sm px-2"
             />
+          )}
+          {isMobile && (
             <SheetClose
               render={
                 <Button variant="ghost" size="icon-sm" className="-my-3" />
@@ -135,114 +168,145 @@ export function Sidebar() {
               <XIcon />
               <span className="sr-only">Close</span>
             </SheetClose>
-          </div>
-        ) : (
-          <BrandLink
-            onClick={() => setOpenMobile(false)}
-            className="o-brand o-brand-sm px-2 pb-3 pt-0.5"
-          />
-        )}
+          )}
+        </div>
         <OrganizationSwitcher
           signedIn={signedIn}
-          canManage={canManageOrganizationApps}
+          canManage={canManageWorkspace}
           onCloseDrawer={() => setOpenMobile(false)}
         />
       </SidebarHeader>
 
       <SidebarContent>
-        <nav aria-label="Main navigation">
-          <SidebarGroup className="py-1">
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarNavLink
-                  icon={SquaresFourIcon}
-                  label="All apps"
-                  count={!isLoading && !isError ? apps.length : undefined}
-                  to="/"
-                  exact
-                />
-                <SidebarNavLink
-                  icon={CompassIcon}
-                  label="App directory"
-                  to="/directory"
-                />
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-          {/* The pinned apps: one click from any page. Pinning also puts
-            them first in the library. */}
-          {pinnedApps.length > 0 ? (
-            <SidebarGroup className="py-1">
-              <SidebarGroupLabel>Pinned</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {pinnedApps.map((app) => {
-                    const status = appStatus(app);
-                    // An app that needs setup leads to its setup dialog on
-                    // the home page, where the launcher opens it.
-                    const needsSetup = appNeedsSetup(app);
-                    // Open the connection to the app on hover, focus or
-                    // touch (lib/appLaunchPrefetch).
-                    const { hostname } = app;
-                    const warm = hostname
-                      ? () => preconnectTo(hostname)
-                      : undefined;
-                    return (
-                      <SidebarMenuItem key={app.id}>
-                        <SidebarMenuButton
-                          className={navButtonClass}
-                          disabled={!status.opens && !needsSetup}
-                          render={
-                            status.opens ? (
-                              <a
-                                href={`//${app.hostname}`}
-                                onClick={() => setOpenMobile(false)}
-                                onPointerEnter={warm}
-                                onFocus={warm}
-                                onTouchStart={warm}
-                              />
-                            ) : needsSetup ? (
-                              <NavLink
-                                to="/"
-                                search={{ setup: app.appId }}
-                                onClick={() => setOpenMobile(false)}
-                              />
-                            ) : undefined
-                          }
-                        >
-                          <AppIcon
-                            app={app}
-                            className="size-5 rounded-[5px] text-[11px]"
-                          />
-                          <span className="min-w-0 flex-1 truncate">
-                            {app.name}
-                          </span>
-                          {status.opens ? (
-                            <ArrowUpRightIcon
-                              className="size-3.5"
-                              aria-hidden
-                            />
-                          ) : null}
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ) : null}
-        </nav>
+        {setting ? (
+          <nav aria-label="Settings" className="o-gw-settings-nav">
+            {settingsGroups(canManageWorkspace).map((group) => (
+              <SidebarGroup className="py-1" key={group.label}>
+                <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {group.items.map((item) => (
+                      <SidebarNavLink
+                        key={item.to}
+                        {...item}
+                        current={setting.to === item.to}
+                        needsReconnect={
+                          item.to === "/connections/accounts"
+                            ? needsReconnect
+                            : undefined
+                        }
+                      />
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ))}
+          </nav>
+        ) : (
+          <AppNavigation />
+        )}
       </SidebarContent>
-      <AccountFooter canManageApps={canManageOrganizationApps} />
+      <AccountFooter
+        inSettings={Boolean(setting)}
+        needsReconnect={needsReconnect}
+      />
     </UiSidebar>
   );
 }
 
-/**
- * Everyone can talk with Ben and manage their connections. Owners and
- * admins also get Manage workspace above the account menu and build stamp.
- */
-function AccountFooter({ canManageApps }: { canManageApps: boolean }) {
+function AppNavigation() {
+  const { apps, pinnedApps, isLoading, isError } = useAppLibrary();
+  const { setOpenMobile } = useSidebar();
+  return (
+    <nav aria-label="Main navigation">
+      <SidebarGroup className="py-1">
+        <SidebarGroupContent>
+          <SidebarMenu>
+            <SidebarNavLink
+              icon={SquaresFourIcon}
+              label="All apps"
+              count={!isLoading && !isError ? apps.length : undefined}
+              to="/"
+              exact
+            />
+            <SidebarNavLink
+              icon={CompassIcon}
+              label="App directory"
+              to="/directory"
+            />
+          </SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+      {/* The pinned apps: one click from the app library. Pinning also puts
+            them first in the library. */}
+      {pinnedApps.length > 0 ? (
+        <SidebarGroup className="py-1">
+          <SidebarGroupLabel>Pinned</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {pinnedApps.map((app) => {
+                const status = appStatus(app);
+                // An app that needs setup leads to its setup dialog on
+                // the home page, where the launcher opens it.
+                const needsSetup = appNeedsSetup(app);
+                // Open the connection to the app on hover, focus or
+                // touch (lib/appLaunchPrefetch).
+                const { hostname } = app;
+                const warm = hostname
+                  ? () => preconnectTo(hostname)
+                  : undefined;
+                return (
+                  <SidebarMenuItem key={app.id}>
+                    <SidebarMenuButton
+                      className={navButtonClass}
+                      disabled={!status.opens && !needsSetup}
+                      render={
+                        status.opens ? (
+                          <a
+                            href={`//${app.hostname}`}
+                            onClick={() => setOpenMobile(false)}
+                            onPointerEnter={warm}
+                            onFocus={warm}
+                            onTouchStart={warm}
+                          />
+                        ) : needsSetup ? (
+                          <NavLink
+                            to="/"
+                            search={{ setup: app.appId }}
+                            onClick={() => setOpenMobile(false)}
+                          />
+                        ) : undefined
+                      }
+                    >
+                      <AppIcon
+                        app={app}
+                        className="size-5 rounded-[5px] text-[11px]"
+                      />
+                      <span className="min-w-0 flex-1 truncate">
+                        {app.name}
+                      </span>
+                      {status.opens ? (
+                        <ArrowUpRightIcon className="size-3.5" aria-hidden />
+                      ) : null}
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      ) : null}
+    </nav>
+  );
+}
+
+function AccountFooter({
+  inSettings,
+  needsReconnect,
+}: {
+  inSettings: boolean;
+  needsReconnect: number;
+}) {
   const { data: session } = useSession();
   const { setOpenMobile } = useSidebar();
   const email = session?.user.email;
@@ -309,18 +373,14 @@ function AccountFooter({ canManageApps }: { canManageApps: boolean }) {
             <ArrowUpRightIcon className="size-3.5" aria-hidden />
           </SidebarMenuButton>
         </SidebarMenuItem>
-        <SidebarNavLink
-          icon={PlugsConnectedIcon}
-          label="Your connections"
-          to="/connections"
-        />
-        {canManageApps ? (
+        {!inSettings && (
           <SidebarNavLink
             icon={GearSixIcon}
-            label="Manage workspace"
-            to="/admin"
+            label="Settings"
+            to="/connections/accounts"
+            needsReconnect={needsReconnect}
           />
-        ) : null}
+        )}
         {email ? (
           <SidebarMenuItem>
             <DropdownMenu>

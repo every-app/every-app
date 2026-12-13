@@ -37,12 +37,11 @@
   color: var(--o-ink-3);
   line-height: 16px;
 }
-/* On a touch screen a row is a 40px tap (Gateway #1148): sidebar rows, menu
-   rows and a sheet's close button. */
+/* Give adjacent sidebar links distinct 44px touch targets. */
 @media (pointer: coarse) {
   :root[data-finish="optic"]
     :is([data-slot="sidebar-menu-button"], [data-sidebar="menu-button"]) {
-    height: var(--o-h-lg);
+    height: 44px;
   }
   :root[data-finish="optic"]
     :is(
@@ -83,7 +82,37 @@
 }
 
 /* ═══════════════ Page tabs ═══════════════ */
-/* Manage workspace has ten sections: on a narrow screen its nav scrolls
+:root[data-finish="optic"]
+  .o-gw-settings-nav
+  [data-slot="sidebar-group-label"] {
+  color: var(--o-ink-2);
+}
+/* Keep the settings scope close to its title and clear of the top edge. */
+.o-gw-scope {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: var(--o-gutter);
+  color: var(--o-ink-2);
+  font-size: var(--o-t-xs);
+}
+.o-gw-scope + .o-page-head {
+  padding-top: 6px;
+}
+.o-gw-related-link {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  align-self: flex-end;
+  min-height: var(--o-h-md);
+  color: var(--o-accent-text);
+  font-weight: 500;
+}
+.o-gw-related-link:hover {
+  text-decoration: underline;
+}
+
+/* On a narrow screen the page tabs scroll
    sideways inside the page's edges (PageTabStrip fades the cut edge). */
 .o-gw-tabs {
   max-width: 100%;
@@ -102,6 +131,12 @@
 }
 .o-ws-nav a .o-ws-status {
   gap: 4px;
+}
+
+@media (max-width: 480px) {
+  .o-gw-tabs .o-ws-nav a {
+    padding-inline: 9px;
+  }
 }
 
 /* Settings sections (SettingsSection): a table's search renders into the

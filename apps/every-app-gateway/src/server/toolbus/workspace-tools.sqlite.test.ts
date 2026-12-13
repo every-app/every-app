@@ -697,7 +697,7 @@ describe("an admin administering the workspace over /mcp", () => {
       role: "admin",
       expiresAt: expect.any(String),
       emailed: false,
-      next: expect.stringContaining("Admin → Users"),
+      next: expect.stringContaining("Settings → Members"),
     });
     const text = JSON.stringify(invited);
     expect(text).not.toContain("accept-invitation");

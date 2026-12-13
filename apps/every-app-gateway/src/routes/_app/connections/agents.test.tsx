@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Your connections → Agents rendered for real with the server functions
+ * Settings → Agents rendered for real with the server functions
  * mocked: AI apps only (native apps are on Accounts), revoking one by id
  * (the server function scopes it to the signed-in user). The steps to
  * connect an agent take the table's place until there is one, and open in

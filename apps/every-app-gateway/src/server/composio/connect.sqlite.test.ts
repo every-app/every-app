@@ -96,7 +96,7 @@ const GITHUB = OAUTH_PRESETS["github-oauth"]! as {
   auth: { authorizeUrl: string; tokenUrl: string };
 };
 const NO_CLIENT =
-  "has no client on this Gateway yet. An owner or admin adds one under Manage workspace → Providers.";
+  "has no client on this Gateway yet. An owner or admin adds one under Settings → Integrations → Providers.";
 const USED = "This page was used already or expired. Open the app again.";
 
 type Manifest = { id: string; capabilities: Record<string, unknown> };

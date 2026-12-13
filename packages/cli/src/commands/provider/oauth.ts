@@ -455,7 +455,7 @@ export async function addOAuth(options: OAuthAddOptions, value: string): Promise
     : client === "env"
       ? [`Its client is set. Apps can list ${id}; each person connects once, from inside an app.`]
       : client === "uploaded"
-        ? [`Its client was uploaded under Admin → Providers. Apps can list ${id}; each person connects once, from inside an app.`]
+        ? [`Its client was uploaded under Settings → Integrations → Providers. Apps can list ${id}; each person connects once, from inside an app.`]
         : [];
   // The manifest entry is the docs page's and provider show's; --verbose prints it here too.
   const rules = scopeRulesOf(capability);
@@ -752,7 +752,7 @@ export async function disconnectProvider(
       : "Every app that used the connection gets \"not connected\" until the person connects again.",
     ...(granted
       ? [
-          `The grant stays at ${capability.label} until it is revoked there: ${capability.console} (Disconnect in Connected accounts revokes it from the Gateway).`,
+          `The grant stays at ${capability.label} until it is revoked there: ${capability.console} (Disconnect in Settings → Linked accounts revokes it from the Gateway).`,
         ]
       : []),
     ...(throughComposio

@@ -828,6 +828,47 @@ describe("the event bus (SQLite)", () => {
       ]);
     });
 
+    it("links another member's device alert to the workspace audit log", async () => {
+      await addEmail("owners");
+      const user = { id: member, email: "cy@acme.example", name: "Cy" };
+      await emitAndWait({
+        organizationId: acme,
+        actor: { kind: "user", ...user },
+        ...catalogue.connectionCreated({
+          user,
+          connection: {
+            id: "device-1",
+            kind: "native",
+            clientName: "Calendar",
+            app: { rowId: "app-1", id: "todo", name: "Todo" },
+            access: "read",
+            appScope: "selected",
+          },
+        }),
+      });
+      const mail = sendMock.mock.calls[0]![0];
+      const url = "https://gateway.example.com/admin/activity?view=audit";
+      expect(mail.text).toContain("Connection: Calendar");
+      expect(mail.text).toContain(`Open audit log: ${url}`);
+      expect(mail.html).toContain(`href="${url}"`);
+      expect((await listAudit(acme, {})).events).toContainEqual(
+        expect.objectContaining({ type: "connection.created" }),
+      );
+    });
+
+    it("links another member's token alert to the workspace audit log", async () => {
+      await addEmail("owners");
+      const user = { id: member, email: "cy@acme.example", name: "Cy" };
+      await emitAndWait({
+        organizationId: acme,
+        actor: { kind: "user", ...user },
+        ...catalogue.tokenRevoked({ id: "t1", name: "Automation", user }),
+      });
+      expect(sendMock.mock.calls[0]![0].text).toContain(
+        "Open audit log: https://gateway.example.com/admin/activity?view=audit",
+      );
+    });
+
     it("mails owners only when the subscription says owners", async () => {
       await addEmail("owners");
       await emitAndWait(joined());

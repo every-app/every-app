@@ -13,7 +13,7 @@
  * finds (`--gateway <name>` picks among several there).
  *
  * The credential: EVERYAPP_TOKEN (a personal access token, `epat_…`, made
- * under Manage workspace → Tokens; read-only or bound to one app as made),
+ * under Settings → Access tokens; read-only or bound to one app as made),
  * else the sign-in `everyapp login --gateway` stored, else that sign-in now
  * (the browser opens at the Gateway's consent page; under --json the link
  * is in a progress event and the run waits). The sign-in is the Gateway's
@@ -342,7 +342,7 @@ async function rpc(
       {
         fix:
           credential.kind === "token"
-            ? "make a new personal access token under Manage workspace → Tokens, or unset EVERYAPP_TOKEN to sign in in the browser"
+            ? "make a new personal access token under Settings → Access tokens, or unset EVERYAPP_TOKEN to sign in in the browser"
             : `sign in again: ${CLI} login --gateway ${gateway}`,
         data: { gateway, status: response.status },
       },

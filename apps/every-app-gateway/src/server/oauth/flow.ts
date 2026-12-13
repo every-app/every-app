@@ -29,7 +29,7 @@
  *     → on "approve" the connection made from the accounts chosen in the
  *       person's Composio and the app allowed; either way 303 to `return`
  *
- * Reconnect on Your connections → Accounts (`startReconnect`, a server
+ * Reconnect on Settings → Linked accounts (`startReconnect`, a server
  * function) starts the same authorize step for the person's own
  * connection, in the name of an app they allowed that needs it; its
  * callback also allows every app they had allowed, for what each lists
@@ -413,7 +413,7 @@ async function serveStart(
     return errorPage(
       409,
       CANT_CONNECT,
-      `${capability.label} has no client on this Gateway yet. An owner or admin adds one under Manage workspace → Providers.`,
+      `${capability.label} has no client on this Gateway yet. An owner or admin adds one under Settings → Integrations → Providers.`,
     );
   }
   const flow = capability.flow;
@@ -852,7 +852,7 @@ async function serveCallback(
       now: new Date(now),
     });
   }
-  // Reconnect from Your connections → Accounts: the person's apps were
+  // Reconnect from Settings → Linked accounts: the person's apps were
   // allowed this same account, so each is allowed for what it lists now,
   // where the new token holds it.
   const reallowed =
@@ -965,7 +965,7 @@ type ReconnectResult =
     };
 
 /**
- * Reconnect on Your connections → Accounts, for the person's own
+ * Reconnect on Settings → Linked accounts, for the person's own
  * connection to `providerId` and every app they allowed to use it. When
  * the connection expired, was made another way than the provider is
  * served now, or the provider was never asked for a scope one of those
@@ -1006,7 +1006,7 @@ export async function startReconnect(
   if (serving.via === null) {
     throw new PublicError(
       "OAUTH_CLIENT_REQUIRED",
-      `${capability.label} has no client on this Gateway yet. An owner or admin adds one under Manage workspace → Providers.`,
+      `${capability.label} has no client on this Gateway yet. An owner or admin adds one under Settings → Integrations → Providers.`,
     );
   }
   const apps = await allowedApps(input);
@@ -1055,7 +1055,7 @@ export async function startReconnect(
       ) {
         throw new PublicError(
           "OAUTH_CLIENT_REQUIRED",
-          `${first.app.name} lists a ${capability.label} scope Composio has no service for. An owner or admin adds a client under Manage workspace → Providers.`,
+          `${first.app.name} lists a ${capability.label} scope Composio has no service for. An owner or admin adds a client under Settings → Integrations → Providers.`,
         );
       }
       return {

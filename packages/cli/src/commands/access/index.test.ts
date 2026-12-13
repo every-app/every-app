@@ -351,7 +351,7 @@ describe("access on, from nothing", () => {
         signIn: { url: `https://${HOST}` },
       },
     });
-    expect(done()!["message"]).toContain("invite someone in Manage workspace → Users and they can sign in at once");
+    expect(done()!["message"]).toContain("invite someone in Settings → Members and they can sign in at once");
   });
 
   it("creates the team on an account that never opened Zero Trust, then everything else", async () => {

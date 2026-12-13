@@ -17,7 +17,7 @@ and one client secret (which expires), and `MICROSOFT_365_CLIENT_ID` and
 
 ## Settings
 
-The client may be pasted in Manage workspace → Providers instead of set
+The client may be pasted in Settings → Integrations → Providers instead of set
 below; a setting set here wins.
 
 With no client at all, an organization that turned Composio on uses each person's own Composio for

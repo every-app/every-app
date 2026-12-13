@@ -118,7 +118,7 @@ Icons are Phosphor (`@phosphor-icons/react`), bold, as in OpenSEO; brand logos
 | Need                                                | Use                                                                    |
 | --------------------------------------------------- | ---------------------------------------------------------------------- |
 | Page scroll and title                               | `PageFrame`, `PageHead` (via `Page`, `PageHeader` in `PageHeader.tsx`) |
-| A Manage workspace or Your connections page         | `WorkspacePage`, `NavSeg` (`optic/workspace`)                          |
+| A settings page                                     | `SettingsPage` and `SettingsSection` (`SettingsLayout`)                |
 | A panel with its head (title, count, hint, actions) | `Section` (`optic/workspace`), or `Panel`, `PanelHead`                 |
 | A setting: name and description left, control right | `Row` (`optic/workspace`)                                              |
 | Empty, error, waiting, done                         | `SectionMessage` (`tone`: ok, warn, bad)                               |

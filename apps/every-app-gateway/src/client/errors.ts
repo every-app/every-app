@@ -117,7 +117,7 @@ const SERVER_ERROR_MESSAGES: Record<PublicErrorCode, string> = {
   PROVIDER_HOSTED:
     "On a hosted gateway the platform's operator manages providers and their clients.",
   COMPOSIO_OFF:
-    "Composio is off for this organization. An owner or admin turns it on under Manage workspace → Providers.",
+    "Composio is off for this organization. An owner or admin turns it on under Settings → Integrations → Providers.",
   COMPOSIO_UNAVAILABLE: "Composio could not be reached. Try again.",
   COMPOSIO_ALREADY_LINKED: "Composio is already linked. Unlink it first.",
   COMPOSIO_LINK_FAILED:

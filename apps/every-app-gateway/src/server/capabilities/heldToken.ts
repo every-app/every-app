@@ -220,8 +220,8 @@ export async function handleHeldTokenCall({
         settings: capabilitySettings(capability),
         command: setupCommand ?? null,
         alternative: composioServes(id)
-          ? "an owner or admin adds a client, or turns Composio on, under Manage workspace → Providers"
-          : "an owner or admin adds a client under Manage workspace → Providers",
+          ? "an owner or admin adds a client, or turns Composio on, under Settings → Integrations → Providers"
+          : "an owner or admin adds a client under Settings → Integrations → Providers",
       }),
     );
   }

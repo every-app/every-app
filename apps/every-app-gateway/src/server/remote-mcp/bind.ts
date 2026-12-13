@@ -123,7 +123,7 @@ function gatewayUrl(): string {
 
 /**
  * Where a member connects the provider for a remote MCP app, a path on
- * the Gateway: back to Your connections → Accounts afterwards, which shows
+ * the Gateway: back to Settings → Linked accounts afterwards, which shows
  * the connection (an MCP app has no page to return to).
  */
 export function remoteMcpConnectPath(
@@ -231,7 +231,7 @@ async function oauthCredential(
   if (!client) {
     return {
       kind: "needs_setup",
-      reason: `the Gateway holds no OAuth client for ${label}: add the server again, or an owner or admin adds a client under Manage workspace → Providers`,
+      reason: `the Gateway holds no OAuth client for ${label}: add the server again, or an owner or admin adds a client under Settings → Integrations → Providers`,
     };
   }
   let connection: Awaited<

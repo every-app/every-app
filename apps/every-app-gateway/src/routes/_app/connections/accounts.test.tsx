@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Your connections → Accounts rendered for real with the server functions
+ * Settings → Linked accounts rendered for real with the server functions
  * mocked: one row per connection with its provider and account, what it
  * lets apps do in a few words, and the apps allowed to use it where that
  * says something; a status only on a row that needs something; one app's
@@ -10,10 +10,9 @@
  * app needs it, and in every row's menu as a fresh grant; the ones that
  * need reconnecting first; an app's MCP server named after the app; every
  * scope in the details behind the row; no Connect button, no organization
- * connect, no background; no token is ever on the page. Under them,
- * native apps in "Apps on your devices" with the one app each opens,
- * signed out by revoking that connection by id; the section is absent
- * until there is one. A connection made through Composio is a row like
+ * connect, no background; no token is ever on the page.
+ * Settings → Devices lists native apps and the app each opens.
+ * Signing out revokes the connection by id. A connection made through Composio is a row like
  * any other, with its services where another has scopes, and the person's
  * own Composio sits under the accounts (ComposioSection.test.tsx has the
  * linking).
@@ -63,6 +62,7 @@ vi.mock("@/client/auth-client", () => ({
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 
 import { Route } from "./accounts";
+import { DeviceApps } from "@/client/components/DeviceApps";
 
 const Page = (Route as unknown as { options: { component: ComponentType } })
   .options.component;
@@ -80,7 +80,7 @@ async function settle() {
   }
 }
 
-async function render() {
+async function render(View = Page) {
   await act(async () =>
     root.render(
       <QueryClientProvider
@@ -88,7 +88,7 @@ async function render() {
           new QueryClient({ defaultOptions: { queries: { retry: false } } })
         }
       >
-        <Page />
+        <View />
       </QueryClientProvider>,
     ),
   );
@@ -233,7 +233,7 @@ async function confirm(label: string) {
   await settle();
 }
 
-describe("Connected accounts", () => {
+describe("Accounts used by your apps", () => {
   it("lists each connection once on one line: its account, the apps that use it, and what it lets them do in plain words", async () => {
     await render();
     const titles = [...container.querySelectorAll("tbody tr")].map(
@@ -399,8 +399,8 @@ describe("Connected accounts", () => {
   it("says so when there is nothing connected", async () => {
     mocks.listMyConnections.mockResolvedValue({ connections: [] });
     await render();
-    expect(body()).toContain("No connected accounts yet");
-    expect(body()).toContain("Connect one from inside an app.");
+    expect(body()).toContain("No linked accounts yet");
+    expect(body()).toContain("Link an account from inside an app.");
   });
 });
 
@@ -500,7 +500,7 @@ describe("the person's own Composio", () => {
     ).toEqual(["Unlink"]);
     expect(container.querySelectorAll("tbody tr")).toHaveLength(3);
     expect(
-      section("Connected accounts")!.compareDocumentPosition(composio) &
+      section("Accounts used by your apps")!.compareDocumentPosition(composio) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
@@ -546,11 +546,11 @@ function section(title: string): HTMLElement | null {
 }
 
 describe("Apps on your devices", () => {
-  it("lists native apps under the accounts, with the app each opens, and no AI apps", async () => {
+  it("lists native apps on their own page, with the app each opens, and no AI apps", async () => {
     mocks.listMyMcpConnections.mockResolvedValue({
       connections: [CLAUDE, OPENZEN],
     });
-    await render();
+    await render(DeviceApps);
     const devices = section("Apps on your devices");
     expect(devices).not.toBeNull();
     const text = devices!.textContent ?? "";
@@ -562,15 +562,15 @@ describe("Apps on your devices", () => {
     expect(body()).not.toContain("Claude");
   });
 
-  it("is absent until a native app has signed in", async () => {
+  it("explains the empty state until a native app has signed in", async () => {
     mocks.listMyMcpConnections.mockResolvedValue({ connections: [CLAUDE] });
-    await render();
-    expect(section("Apps on your devices")).toBeNull();
+    await render(DeviceApps);
+    expect(body()).toContain("No apps signed in yet");
   });
 
   it("signs a native app out by revoking its connection", async () => {
     mocks.listMyMcpConnections.mockResolvedValue({ connections: [OPENZEN] });
-    await render();
+    await render(DeviceApps);
     await pressRowAction("OpenZen for Mac", "Sign out");
     expect(body()).toContain("Sign OpenZen for Mac out?");
     await confirm("Sign out");

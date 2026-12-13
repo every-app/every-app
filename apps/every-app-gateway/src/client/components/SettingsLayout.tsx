@@ -7,8 +7,7 @@ import {
 } from "@/client/components/sectionContext";
 import { Skeleton } from "@/client/components/ui/skeleton";
 
-// The parts every Manage workspace tab is built from: Optic's settings
-// sections. Each section is one panel with its title, a line of hint
+// Each settings section is one panel with its title, a line of hint
 // and its actions in the head, and its table, list or message flush under it.
 
 /** One tab: its sections, 16px apart, the frame's gap. */

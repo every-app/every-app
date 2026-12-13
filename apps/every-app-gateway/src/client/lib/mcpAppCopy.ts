@@ -85,7 +85,7 @@ export const MCP_APP_COPY = {
     providerLabel: "Provider",
     providersLoading: "Loading providers…",
     providersNone:
-      "No API-key or OAuth provider is on this Gateway yet. Add one under Manage workspace → Providers.",
+      "No API-key or OAuth provider is on this Gateway yet. Add one under Settings → Integrations → Providers.",
     /** Numbered, for a server that can't register the Gateway as a client itself. */
     clientRegisterStep:
       "In the server's console, create an OAuth client with this redirect URI",
@@ -133,7 +133,7 @@ export const MCP_APP_COPY = {
         `${name} was set for a different server. Set it again:`,
       ready: (name: string) => `${name} is set for this server.`,
       no_client:
-        "The Gateway holds no OAuth client for this server. Add the server again, or add a client under Manage workspace → Providers.",
+        "The Gateway holds no OAuth client for this server. Add the server again, or add a client under Settings → Integrations → Providers.",
       not_connected: "No accounts connected yet.",
       connected: (count: number) =>
         count === 1 ? "1 account connected." : `${count} accounts connected.`,

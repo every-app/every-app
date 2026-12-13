@@ -349,13 +349,13 @@ describe("monthly caps at the AppGateway entrypoint (SQLite)", () => {
     expect(JSON.parse(body)).toEqual({
       error: {
         message:
-          "chef has reached its monthly cap of $0.01 of provider-reported cost for this organization. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Manage workspace → Usage.",
+          "chef has reached its monthly cap of $0.01 of provider-reported cost for this organization. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Settings → Usage & limits.",
         code: "app_monthly_cap_exceeded",
         type: "gateway_refusal",
       },
       code: "app_monthly_cap_exceeded",
       message:
-        "chef has reached its monthly cap of $0.01 of provider-reported cost for this organization. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Manage workspace → Usage.",
+        "chef has reached its monthly cap of $0.01 of provider-reported cost for this organization. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Settings → Usage & limits.",
     });
     // Never a name or an address: the body reaches the app's code.
     expect(body).not.toContain("@example.com");
@@ -562,7 +562,7 @@ describe("monthly caps at the AppGateway entrypoint (SQLite)", () => {
     expect(await refused.json()).toMatchObject({
       code: "app_monthly_cap_exceeded",
       message:
-        "chef has reached its monthly cap of $0.01 of provider-reported cost for this organization (the workspace default). Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Manage workspace → Usage.",
+        "chef has reached its monthly cap of $0.01 of provider-reported cost for this organization (the workspace default). Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Settings → Usage & limits.",
     });
     expect(warn).toHaveBeenCalledWith(
       "App gateway monthly cap reached",

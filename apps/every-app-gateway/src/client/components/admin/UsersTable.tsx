@@ -116,8 +116,8 @@ const columns: ColumnDef<AdminUser>[] = [
   {
     id: "user",
     accessorFn: (user) => user.name || user.email,
-    header: ({ column }) => <SortableHeader column={column} label="User" />,
-    meta: { label: "User", cellClassName: "max-w-[280px]" },
+    header: ({ column }) => <SortableHeader column={column} label="Member" />,
+    meta: { label: "Member", cellClassName: "max-w-[280px]" },
     cell: ({ row }) => <UserCell user={row.original} />,
   },
   {
@@ -153,7 +153,7 @@ export function UsersTable({
   error,
   ...context
 }: UsersTableProps) {
-  const { rows, search } = useTableSearch(users, userSearchText, "users");
+  const { rows, search } = useTableSearch(users, userSearchText, "members");
   const table = useDataTable({
     data: rows,
     columns,
@@ -171,7 +171,7 @@ export function UsersTable({
         isLoading={isLoading}
         error={error}
         search={search}
-        empty={{ title: "No users yet" }}
+        empty={{ title: "No matching members" }}
       />
     </UserRowContext.Provider>
   );

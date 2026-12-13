@@ -111,7 +111,7 @@ everyapp dev link --gateway https://apps.example.com
 ### `everyapp dev unlink`
 Sign everyapp dev out of a Gateway for this app: revoke the grant there and forget the token.
 
-Revokes the linked dev grant at the Gateway (it also disappears from Your connections there) and removes the token from ~/.config/everyapp/linked-dev.json. If the Gateway can't be reached the token is still forgotten (warning LINKED_DEV_REVOKE_FAILED): revoke it under Your connections.
+Revokes the linked dev grant at the Gateway (it also disappears from Settings → Devices there) and removes the token from ~/.config/everyapp/linked-dev.json. If the Gateway can't be reached the token is still forgotten (warning LINKED_DEV_REVOKE_FAILED): revoke it under Settings → Devices.
 
 ```sh
 everyapp dev unlink --gateway https://apps.example.com
@@ -233,7 +233,7 @@ At a terminal, Cloudflare's own login runs (open its link and enter the code). P
 
 Sign in to a Gateway (--gateway <url>)
 
-The workspace, events, ai and call commands are the Gateway's own tools, run as you. This opens the Gateway's consent page in the browser (under --json the link is in a progress event and the run waits): choose read & write and all apps for the admin commands. The grant is kept in ~/.config/everyapp/gateways.json (0600) and refreshed when stale; revoke it under Your connections there, or with --sign-out. Scripts and CI set EVERYAPP_TOKEN to a personal access token (Manage workspace → Tokens) instead.
+The workspace, events, ai and call commands are the Gateway's own tools, run as you. This opens the Gateway's consent page in the browser (under --json the link is in a progress event and the run waits): choose read & write and all apps for the admin commands. The grant is kept in ~/.config/everyapp/gateways.json (0600) and refreshed when stale; revoke it under Settings → Agents there, or with --sign-out. Scripts and CI set EVERYAPP_TOKEN to a personal access token (Settings → Access tokens) instead.
 
 - `--gateway <url>`: Sign in to this Gateway instead: its admin API, which the workspace, events, ai and call commands use
 - `--sign-out`: With --gateway: revoke this machine's sign-in there and forget it
@@ -305,7 +305,7 @@ No Gateway in any account the login sees, and none named? At a terminal it offer
 ### `everyapp deploy-token add`
 Give the Gateway its own Cloudflare token, so it installs apps itself.
 
-Says what to pick, then opens Cloudflare's page for a new account API token when you press Enter (No prints its link), its name and every permission the installer uses filled in (Workers Scripts, D1, Workers KV, R2, Queues, Hyperdrive, Vectorize, AI Gateway, Secrets Store, Access apps, Email Routing Rules and Zone Settings edit; DNS and Zone read). Create it and paste it at the hidden prompt: it is stored on the Gateway as CF_DEPLOY_TOKEN, with BROWSER_APP_INSTALLS=on. Owners and admins then install apps from Admin → Apps → Install app, or a Deploy to EveryApp button, without running deployment commands.
+Says what to pick, then opens Cloudflare's page for a new account API token when you press Enter (No prints its link), its name and every permission the installer uses filled in (Workers Scripts, D1, Workers KV, R2, Queues, Hyperdrive, Vectorize, AI Gateway, Secrets Store, Access apps, Email Routing Rules and Zone Settings edit; DNS and Zone read). Create it and paste it at the hidden prompt: it is stored on the Gateway as CF_DEPLOY_TOKEN, with BROWSER_APP_INSTALLS=on. Owners and admins then install apps from Settings → Installed apps → Install app, or a Deploy to EveryApp button, without running deployment commands.
 
 A Gateway that has a token keeps it: run again, this only turns installs back on. To replace the token: everyapp deploy-token remove, then add.
 
@@ -619,7 +619,7 @@ everyapp provider connections --app openmail
 ### `everyapp provider disconnect <id>`
 Remove people's connections to an OAuth provider from the Gateway, or one app's access to them.
 
-The Gateway drops the tokens it held; every app that used the connection gets "not connected" until the person connects again. The CLI holds no token, so the grant stays at the provider until it is revoked there (Disconnect in Connected accounts revokes it from the Gateway). A connection made through Composio holds no token: nothing is left to revoke, and nothing changes at Composio. With --app the connection stays: that app alone loses its access, until the person allows it again.
+The Gateway drops the tokens it held; every app that used the connection gets "not connected" until the person connects again. The CLI holds no token, so the grant stays at the provider until it is revoked there (Disconnect in Settings → Linked accounts revokes it from the Gateway). A connection made through Composio holds no token: nothing is left to revoke, and nothing changes at Composio. With --app the connection stays: that app alone loses its access, until the person allows it again.
 
 ```sh
 everyapp provider disconnect github-oauth --user ben@example.com
@@ -681,7 +681,7 @@ everyapp ai show
 ### `everyapp ai default <provider[/model]|off>`
 Choose the default model (provider and model) for every app that asks for one, or off for the shipped order.
 
-The workspace's one AI setting, the same as Manage workspace → Usage → AI default. The provider id is everything up to the first slash, the model everything after it (a model id may hold slashes); without a model, the provider's catalog model serves. Embeddings always use the provider's catalog model. A provider whose key isn't set is accepted; one the default can't be (an API provider, an entry without an OpenAI-shaped chat route, AI Gateway) is refused by the Gateway. The Gateway reads the change within 30 seconds. The Gateway tool: everyapp_ai_default, run as you.
+The workspace's one AI setting, the same as Settings → Usage & limits → AI default. The provider id is everything up to the first slash, the model everything after it (a model id may hold slashes); without a model, the provider's catalog model serves. Embeddings always use the provider's catalog model. A provider whose key isn't set is accepted; one the default can't be (an API provider, an entry without an OpenAI-shaped chat route, AI Gateway) is refused by the Gateway. The Gateway reads the change within 30 seconds. The Gateway tool: everyapp_ai_default, run as you.
 
 ```sh
 everyapp ai default openrouter
@@ -716,7 +716,7 @@ everyapp ai gateway off
 ### `everyapp mcp add <url>`
 Add any remote MCP server as an MCP app: its tools reach members' AI clients through the Gateway's /mcp.
 
-The Gateway serves the server's tools on its own /mcp under <id>_<tool> names, holding the server's credential itself: every call is attributed to the member, audited and counted (MCP servers added by URL aren't metered: no cap applies), and read tools are told apart from write tools. The owners and the admins can use it at once; an admin grants others in Admin → Apps → Manage access.
+The Gateway serves the server's tools on its own /mcp under <id>_<tool> names, holding the server's credential itself: every call is attributed to the member, audited and counted (MCP servers added by URL aren't metered: no cap applies), and read tools are told apart from write tools. The owners and the admins can use it at once; an admin grants others in Settings → Installed apps → Manage access.
 
 A server that is added already is left as it is: add says where it stands and the one command that fixes it, and at a terminal offers to connect an account to an OAuth one.
 
@@ -744,7 +744,7 @@ everyapp mcp add https://api.elevenlabs.io/v1/mcp --scopes convai_read
 - `--client-id <id>`: With --auth oauth: a client registered with the server by hand, for a server that registers none itself
 - `--client-secret-from-env <VAR>`: --client-id's secret, from this environment variable
 - `--risk annotations|read|write`: How a tool's risk is decided: from the server's hints, unknown as write (annotations, the default), or every tool read or write
-- `--description <value>`: What the app is for, as Admin → Apps and everyapp_list_apps say it (default: the server's own description)
+- `--description <value>`: What the app is for, as Settings → Installed apps and everyapp_list_apps say it (default: the server's own description)
 - `--from-env <VAR>`: With a static --auth: set the credential from this environment variable (as secret set --from-env)
 - `--force`: Add a server that asks for a credential with none (its tools won't list until it has one)
 - `--no-open`: Print the OAuth connect page without opening it in the browser
@@ -766,7 +766,7 @@ everyapp mcp connect https://mcp.linear.app/mcp --no-open
 - `--no-wait`: Don't wait for the account to be connected
 
 ### `everyapp mcp remove <id>`
-Remove an MCP app: it leaves /mcp and Admin → Apps, and everyone's access to it goes.
+Remove an MCP app: it leaves /mcp and Settings → Installed apps, and everyone's access to it goes.
 
 Like deleting an app: the Gateway stops serving its tools within 30 seconds, and everyone's access to it, the personal tokens bound to it, its tools snapshot and its place in AI connections go with it. Adding it again starts fresh. To stop serving it and keep all that, turn it off instead: everyapp mcp off <id>.
 
@@ -781,7 +781,7 @@ everyapp mcp remove treg
 ### `everyapp mcp on <id>`
 Turn an MCP app on: its tools reach members' AI clients through the Gateway's /mcp.
 
-An MCP app is a data provider (DataForSEO, built in) or any remote MCP server added with everyapp mcp add <url>, offered as an app of the Gateway's own with no page and nothing to deploy: the Gateway serves its tools on its /mcp under <id>_<tool> names, with its own key, and counts and audits every call like an app's. It appears under MCP apps in Admin → Apps.
+An MCP app is a data provider (DataForSEO, built in) or any remote MCP server added with everyapp mcp add <url>, offered as an app of the Gateway's own with no page and nothing to deploy: the Gateway serves its tools on its /mcp under <id>_<tool> names, with its own key, and counts and audits every call like an app's. It appears under MCP apps in Settings → Installed apps.
 
 A built-in's first on adds it: the owners and the admins can use it at once, and an admin grants other members with Manage access. On after off serves it again at once, with everyone's access kept. The key is a Gateway setting the tools need (mcp list names it):
 ```sh
@@ -1020,7 +1020,7 @@ everyapp events types
 ### `everyapp telemetry [<on|off|show>]`
 See the daily usage report this Gateway sends Every App, or turn it off.
 
-Once a day a self-hosted Gateway sends Every App a few rounded counts: members, apps, MCP servers, how many people used them, AI tool calls, the version. Never a domain, a name, an email or anything inside an app. `show` prints the exact report that goes next. `off` stops reports at once and deletes the random ID they carried. The same as Manage workspace → Usage reports. The CLI itself sends nothing.
+Once a day a self-hosted Gateway sends Every App a few rounded counts: members, apps, MCP servers, how many people used them, AI tool calls, the version. Never a domain, a name, an email or anything inside an app. `show` prints the exact report that goes next. `off` stops reports at once and deletes the random ID they carried. The same as Settings → General → Data sharing. The CLI itself sends nothing.
 
 To keep reports off on a Gateway from its first minute, run setup with --no-telemetry, or with DO_NOT_TRACK=1 in the shell (update reads it too).
 
@@ -1084,7 +1084,7 @@ The Gateway tool: everyapp_workspace_role (everyapp call everyapp_workspace_role
 ### `everyapp workspace invite <email>`
 Invite someone by email: the Gateway mails the invitation when it can send email.
 
-The answer says whether it was mailed. Where the Gateway sends no email, everyapp workspace invite-link <email> prints the link (under your Cloudflare login), or copy it from Admin → Users.
+The answer says whether it was mailed. Where the Gateway sends no email, everyapp workspace invite-link <email> prints the link (under your Cloudflare login), or copy it from Settings → Members.
 
 ```sh
 everyapp workspace invite ann@example.com
@@ -1099,7 +1099,7 @@ The Gateway tool: everyapp_workspace_invite (everyapp call everyapp_workspace_in
 ### `everyapp workspace invite-link <email|id>`
 Print a new link for a pending invitation, under the Cloudflare login (for a Gateway that sends no email).
 
-The same as Admin → Users → Copy invite link: a new invite link for a pending, unexpired invitation of the install organization, made with your Cloudflare login. Earlier links keep working until the invitation is accepted or canceled. Hand the link to the person yourself.
+The same as Settings → Members → Copy invite link: a new invite link for a pending, unexpired invitation of the install organization, made with your Cloudflare login. Earlier links keep working until the invitation is accepted or canceled. Hand the link to the person yourself.
 
 ```sh
 everyapp workspace invite ann@example.com
@@ -1377,7 +1377,7 @@ The Gateway tool: everyapp_workspace_audit (everyapp call everyapp_workspace_aud
 ### `everyapp workspace tokens`
 Your personal access tokens for the organization (never a token's value).
 
-Tokens are made under Manage workspace → Tokens only.
+Tokens are made under Settings → Access tokens only.
 
 ```sh
 everyapp workspace tokens --all
@@ -1453,9 +1453,9 @@ The Gateway tools: everyapp_workspace_show to read, everyapp_workspace_composio 
 ### `everyapp call [<tool>] [<json>]`
 Call one of the Gateway's tools: every admin action (everyapp_*) and every app's tools.
 
-The Gateway's tools are its one admin API: the same services as Manage workspace and the same tools an AI app gets on <gateway>/mcp, run as you. The workspace, events and ai commands are each one of them; this reaches all of them, and the apps' tools too. The answer is printed as the tool gives it; --json puts it in the done event's data.
+The Gateway's tools are its one admin API: the same services as Settings and the same tools an AI app gets on <gateway>/mcp, run as you. The workspace, events and ai commands are each one of them; this reaches all of them, and the apps' tools too. The answer is printed as the tool gives it; --json puts it in the done event's data.
 
-As whom: EVERYAPP_TOKEN (a personal access token from Manage workspace → Tokens), else the sign-in everyapp login --gateway stored, else a sign-in now in the browser.
+As whom: EVERYAPP_TOKEN (a personal access token from Settings → Access tokens), else the sign-in everyapp login --gateway stored, else a sign-in now in the browser.
 
 ```sh
 everyapp call --list

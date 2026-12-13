@@ -294,7 +294,7 @@ function connectSection(company: Company, { id, client }: ClientEntry, heading: 
     "",
     bash(`everyapp provider add ${id}`),
     "",
-    "Or add it in **Manage workspace → Providers**.",
+    "Or add it in **Settings → Integrations → Providers**.",
     "",
   );
 

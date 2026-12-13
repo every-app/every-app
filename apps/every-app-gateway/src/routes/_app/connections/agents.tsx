@@ -32,7 +32,7 @@ import { authClient } from "@/client/auth-client";
 import { namesText } from "@/client/lib/oauthProviders";
 
 /**
- * Your connections → Agents: the AI apps (Claude, ChatGPT, Cursor…) the
+ * Settings → Agents: the AI apps (Claude, ChatGPT, Cursor…) the
  * signed-in user connected to the gateway's /mcp, in every organization,
  * each with a way to revoke it. The steps to connect an agent take the
  * table's place until there is one, and are a dialog behind the heading's
@@ -93,7 +93,7 @@ function AgentsTab() {
   const [revoking, setRevoking] = useState<McpConnection | null>(null);
   const [connecting, setConnecting] = useState(false);
   // The steps' tokens line: owners and admins are sent to
-  // Manage workspace → Tokens, which refuses members.
+  // Settings → Access tokens, which refuses members.
   const { data: activeMemberRole } = authClient.useActiveMemberRole();
   const connectionsQuery = useMcpConnections();
   const revokeMutation = useRevokeMcpConnection("Connection revoked");

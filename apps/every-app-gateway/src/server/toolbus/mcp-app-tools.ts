@@ -267,7 +267,7 @@ export const MCP_APP_HANDLERS: Record<string, McpAppHandler> = {
       ) {
         throw new PublicError(
           "INVALID_INPUT",
-          "A client id and secret are pasted in Admin → Apps or given to the CLI, never through a tool.",
+          "A client id and secret are pasted in Settings → Installed apps or given to the CLI, never through a tool.",
         );
       }
     }

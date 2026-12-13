@@ -261,7 +261,7 @@ function finish(
 function accessFact(hasOwner: boolean): Fact {
   return {
     label: "Access",
-    value: `${hasOwner ? "owners and admins" : "the owner, once they claim the Gateway"} ${chalk.dim("· grant others in Admin → Apps → Manage access")}`,
+    value: `${hasOwner ? "owners and admins" : "the owner, once they claim the Gateway"} ${chalk.dim("· grant others in Settings → Installed apps → Manage access")}`,
   };
 }
 
@@ -270,7 +270,7 @@ function accessLine(hasOwner: boolean): string {
   const who = hasOwner
     ? "The owners and the admins can use it"
     : "The owner gets it when they claim the Gateway";
-  return `${who}; an admin grants others in Admin → Apps → Manage access.`;
+  return `${who}; an admin grants others in Settings → Installed apps → Manage access.`;
 }
 
 /** The auth block as `--json` shows it: none, or the provider. */

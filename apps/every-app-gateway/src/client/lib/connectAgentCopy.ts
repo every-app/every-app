@@ -94,7 +94,7 @@ export const CONNECT_AGENT_COPY = {
   /** Under the Other tab, for tools that can't sign in, by the reader's role. */
   token: {
     manager: "Can't sign in? Use a token:",
-    managerLink: "Manage workspace → Tokens",
+    managerLink: "Settings → Access tokens",
     member: "Can't sign in? Ask an owner or admin for a token.",
   },
   connectionsLink: "See or revoke connections",

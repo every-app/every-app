@@ -397,7 +397,7 @@ async function oauthClientFor(
     if (!allowPastedClient) {
       throw new PublicError(
         "INVALID_INPUT",
-        "A client id and secret are pasted in Admin → Apps or given to the CLI, never through a tool.",
+        "A client id and secret are pasted in Settings → Installed apps or given to the CLI, never through a tool.",
       );
     }
     const secret = auth.clientSecret ?? null;
@@ -424,7 +424,7 @@ async function oauthClientFor(
   if (!registration.ok) {
     throw new PublicError(
       "REMOTE_MCP_OAUTH_NO_CLIENT",
-      `${sentence(registration.problem)} Register a client with ${discovery.issuer} using the redirect URI ${redirectUri}, then paste its client id and secret in Admin → Apps.`,
+      `${sentence(registration.problem)} Register a client with ${discovery.issuer} using the redirect URI ${redirectUri}, then paste its client id and secret in Settings → Installed apps.`,
     );
   }
   return {
