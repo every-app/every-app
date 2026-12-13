@@ -34,14 +34,27 @@ commit (`everyapp 0.3.0 (checkout 6afd18bb)`).
 git -C ~/workspaces/private-every-app pull
 ```
 
-**Put today's `main` Gateway on everyapp.team.** It builds the Gateway from
-the checkout (a minute or two), migrates the database with a restore point,
-then uploads. It stops if the checkout has uncommitted Gateway changes or
-isn't on `origin/main`. Only a person runs this; an agent never does.
+**Put today's private `main` Gateway on everyapp.team.** From the clean
+private checkout on `main`, run this yourself. No public release is needed.
 
 ```fish
-everyapp update --gateway https://everyapp.team
+cd ~/workspaces/private-every-app; and pnpm deploy:team
 ```
+
+The command fast-forwards to private `origin/main`, reads live status,
+shows the commits since the live build when available, then runs the
+checkout's `everyapp update --gateway https://everyapp.team` with its usual
+prompts. To review first, use `pnpm deploy:team --dry-run`. That still
+updates your local checkout and runs status against the team account.
+The next real run fetches again.
+
+The update can migrate the database and move existing apps to shared
+wildcard DNS. Downgrading the code won't undo either. Afterward the
+command checks the live Gateway against the checkout, checks active apps
+are still bound at the same addresses and checks HTTPS. Redirects count
+as reachable. Open an app signed in to check its features. A failed
+verification leaves the update in place. The command reports the build
+commit, which can predate `main` when the Gateway sources haven't changed.
 
 **Go back to the last release.** The checkout's CLI deploys the newest
 published Gateway release over the live one. `--downgrade` says the
