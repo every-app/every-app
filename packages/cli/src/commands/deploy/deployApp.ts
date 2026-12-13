@@ -344,6 +344,7 @@ async function deploySteps(
         : undefined,
     });
   out.emit({ type: "step", step: "app.connect", status: "ok", data: { gatewayUrl } });
+  out.emit({ type: "step", step: "app.prepare", status: "start", message: "Preparing your app" });
   // Before provider registration, renames, or app writes. A code-only
   // redeploy of an already bound and published app needs no Gateway upload.
   if (!install.appWildcard) {
@@ -694,6 +695,8 @@ async function deploySteps(
     ).catch((error: unknown) => {
       throw EveryAppError.fromInstallation(error);
     });
+    out.emit({ type: "step", step: "app.prepare", status: "ok" });
+    out.emit({ type: "step", step: "app.finish", status: "start", message: "Finishing your deploy" });
     if (basin) {
       await lease.check();
       await basin.finish();
@@ -764,6 +767,8 @@ async function deploySteps(
   const url = `https://${hostname}`;
   // A hostname the gateway doesn't publish never answers.
   const wait = !outsideBase && (options.waitForLive ?? true);
+  out.emit({ type: "step", step: "app.finish", status: "ok" });
+  if (wait) out.emit({ type: "step", step: "app.live", status: "start", message: "Checking your app" });
   const live = await awaitLive({
     wait,
     db: registry,
@@ -992,10 +997,11 @@ async function warnIfNeedsSetup({
   if (!declaresSettings(manifest, providers)) {
     return appSetupFrom({ manifest, appId, gatewayNames: [], secretNames: [], lookup: providers }).setup;
   }
-  const gatewayNames = await listGatewaySecretNames(cf, gateway).catch(() => null);
-  const pasted = await readUploadedClients(db).catch(() => null);
-  // The organization's Composio switch, read only for an app it could serve a provider of.
-  const composio = listsComposioProvider(manifest) ? await composioOrganizations(db).catch(() => null) : new Set<string>();
+  const [gatewayNames, pasted, composio] = await Promise.all([
+    listGatewaySecretNames(cf, gateway).catch(() => null),
+    readUploadedClients(db).catch(() => null),
+    listsComposioProvider(manifest) ? composioOrganizations(db).catch(() => null) : new Set<string>(),
+  ]);
   const { setup } = appSetupFrom({
     manifest,
     appId,

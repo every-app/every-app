@@ -539,6 +539,7 @@ describe("everyapp setup", () => {
       "setup.account ok",
       "setup.r2 ok",
       "setup.domain ok",
+      "setup.apps ok",
       "setup.gateway skip",
       "setup.owner skip",
     ]);
@@ -1121,7 +1122,7 @@ describe("everyapp setup", () => {
       "EveryApp is in early development, so expect some rough edges: https://everyapp.com/docs/early-adopters",
       "Installing the Gateway at apps.example.com (0.2.0)",
       expect.stringMatching(/^✓ Database created/),
-      expect.stringMatching(/^✓ Uploaded/),
+      expect.stringMatching(/^✓ Gateway published/),
     ]);
     expect(plain(stderr)).toEqual([
       "! The Gateway has no owner yet",

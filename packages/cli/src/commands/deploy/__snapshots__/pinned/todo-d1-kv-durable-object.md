@@ -2,6 +2,7 @@
 
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.connect","status":"start","message":"Finding your Gateway..."}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.connect","status":"ok","data":{"gatewayUrl":"https://example.com"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.prepare","status":"start","message":"Preparing your app"}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.deploy","status":"ok","message":"Deploying todo to https://example.com.","data":{"appId":"todo","organizationName":"Acme","firstDeploy":true,"gatewayUrl":"https://example.com","gatewayHost":"example.com"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.register","status":"ok","message":"Registered todo as every-acme-todo at https://todo.example.com (pending).","data":{"appId":"todo","workerName":"every-acme-todo","hostname":"todo.example.com","status":"pending","existingApp":false,"firstDeploy":true,"defaultAccess":false,"hasOwner":false,"publicRoutes":[],"scope":"org","organizationId":"<uuid-1>","organizationName":"Acme","gatewayUrl":"https://example.com"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.resources","status":"start","message":"Preparing the app's resources..."}
@@ -16,14 +17,27 @@
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.migrations","status":"start","message":"Migrating the database..."}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.migrations","status":"ok","message":"Applied 0000_init.sql.","data":{"applied":["0000_init.sql"],"fresh":true}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.upload","status":"start","message":"Uploading every-acme-todo..."}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"start","message":"Checking the new version"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"ok","data":{"label":"Checking the new version"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.upload","status":"ok","message":"Uploaded version every-acme-todo-version-9.","data":{"versionId":"every-acme-todo-version-9"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.prepare","status":"ok"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.finish","status":"start","message":"Finishing your deploy"}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.bind","status":"start","message":"Binding APP__every-acme-todo on the Gateway...","data":{"appId":"todo"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.deploy","status":"start","message":"Uploading Gateway 0.2.0 with 1 app","data":{"appWorkers":["every-acme-todo"],"domains":["example.com"]}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.save","status":"start","message":"Saving the Gateway build"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.save","status":"ok","data":{"label":"Saving the Gateway build"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.publish","status":"start","message":"Uploading the Gateway"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"start","message":"Checking the new version"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"ok","data":{"label":"Checking the new version"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.publish","status":"ok","data":{"label":"Uploading the Gateway"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.deploy","status":"ok","message":"Uploaded version every-app-gateway-version-11","data":{"versionId":"every-app-gateway-version-11"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.bind","status":"ok","message":"The Gateway binds APP__every-acme-todo (Gateway version every-app-gateway-version-11).","data":{"versionId":"every-app-gateway-version-11","newHosts":[]}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.finish","status":"ok"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.live","status":"start","message":"Checking your app"}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.live","status":"ok","message":"todo is live at https://todo.example.com.","data":{"hostname":"todo.example.com","url":"https://todo.example.com"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.connect","status":"start","message":"Finding your Gateway..."}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.connect","status":"ok","data":{"gatewayUrl":"https://example.com"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.prepare","status":"start","message":"Preparing your app"}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.deploy","status":"ok","message":"Deploying todo to https://example.com.","data":{"appId":"todo","organizationName":"Acme","firstDeploy":false,"gatewayUrl":"https://example.com","gatewayHost":"example.com"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.register","status":"ok","message":"Updating todo as every-acme-todo at https://todo.example.com (active).","data":{"appId":"todo","workerName":"every-acme-todo","hostname":"todo.example.com","status":"active","existingApp":true,"firstDeploy":false,"defaultAccess":false,"hasOwner":false,"publicRoutes":[],"scope":"org","organizationId":"<uuid-1>","organizationName":"Acme","gatewayUrl":"https://example.com"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.resources","status":"start","message":"Preparing the app's resources..."}
@@ -36,10 +50,22 @@
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.migrations","status":"start","message":"Migrating the database..."}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.migrations","status":"ok","message":"The app's database is up to date.","data":{"applied":[],"fresh":false}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.upload","status":"start","message":"Uploading every-acme-todo..."}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"start","message":"Checking the new version"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"ok","data":{"label":"Checking the new version"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.upload","status":"ok","message":"Uploaded version every-acme-todo-version-13.","data":{"versionId":"every-acme-todo-version-13"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.prepare","status":"ok"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.finish","status":"start","message":"Finishing your deploy"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.finish","status":"ok"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.live","status":"start","message":"Checking your app"}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.live","status":"ok","message":"todo is live at https://todo.example.com.","data":{"hostname":"todo.example.com","url":"https://todo.example.com"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.delete","status":"start","message":"Removing todo from the Gateway...","data":{"appId":"todo"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.deploy","status":"start","message":"Uploading Gateway 0.2.0 with 0 apps","data":{"appWorkers":[],"domains":["example.com"]}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.save","status":"start","message":"Saving the Gateway build"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.save","status":"ok","data":{"label":"Saving the Gateway build"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.publish","status":"start","message":"Uploading the Gateway"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"start","message":"Checking the new version"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"ok","data":{"label":"Checking the new version"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.publish","status":"ok","data":{"label":"Uploading the Gateway"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.deploy","status":"ok","message":"Uploaded version every-app-gateway-version-15","data":{"versionId":"every-app-gateway-version-15"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.delete","status":"ok","message":"todo is deleted on the Gateway; todo.example.com stops serving it.","data":{"appId":"todo","hostname":"todo.example.com","workerName":"every-acme-todo","alreadyDeleted":false}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.purge","status":"start","message":"Deleting todo's Worker and data...","data":{"appId":"todo"}}

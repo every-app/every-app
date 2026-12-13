@@ -181,7 +181,10 @@ export async function verifyAppRoute(
       );
     }
     if (waited >= nextProgress) {
-      out.emit({ type: "progress", step: "gateway.tls", message: `Checking ${name} over HTTPS (${problem})...` });
+      const message = answer.answered && answer.access
+        ? "Retrying Access check"
+        : "Retrying address check";
+      out.emit({ type: "progress", step: "gateway.tls", message, data: { problem, waitedMs: waited, wildcard: name } });
       nextProgress = waited + DEFAULT_PROGRESS_EVERY_MS;
     }
     await sleep(Math.min(DEFAULT_POLL_MS, maxWaitMs - waited));

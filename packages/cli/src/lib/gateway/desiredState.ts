@@ -89,6 +89,7 @@ export async function readDesiredState(
   workerExists: (workerName: string) => Promise<boolean>,
   /** The Gateway's names: its apps' Workers are named after it. */
   names: Pick<GatewayNames, "name">,
+  progress?: (completed: number, total: number) => void,
 ): Promise<DesiredState> {
   const [rows = []] = await db.run([{ sql: DESIRED_APPS }]);
   const named: BoundApp[] = [];
@@ -114,9 +115,15 @@ export async function readDesiredState(
   }
 
   const exists: boolean[] = [];
+  let completed = 0;
+  if (named.length) progress?.(0, named.length);
   for (let i = 0; i < named.length; i += EXISTENCE_CHECKS_AT_ONCE) {
     const batch = named.slice(i, i + EXISTENCE_CHECKS_AT_ONCE);
-    exists.push(...(await Promise.all(batch.map((app) => workerExists(app.workerName)))));
+    exists.push(...(await Promise.all(batch.map(async (app) => {
+      const present = await workerExists(app.workerName);
+      progress?.(++completed, named.length);
+      return present;
+    }))));
   }
   const apps = named.filter((_app, index) => exists[index]);
   const missing = named

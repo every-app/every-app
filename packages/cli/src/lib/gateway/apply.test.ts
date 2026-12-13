@@ -1110,6 +1110,12 @@ describe("one address for every app", () => {
       });
       expect(attempts).toBe(2);
       expect(uploads).toBe(2);
+      const phases = events.filter((event) =>
+        ["gateway.stage", "gateway.address", "gateway.tls", "gateway.restore", "gateway.publish"].includes(event["step"]));
+      expect(phases.map((event) => event["message"]).filter(Boolean)).toEqual([
+        "Uploading (1 of 2)", "Checking app addresses", "Retrying Access check",
+        "Restoring access rules", "Uploading (2 of 2)",
+      ]);
       expect(read()["destinations"]).toEqual(destinations);
       await expectMoved();
     });

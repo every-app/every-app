@@ -1000,6 +1000,25 @@ WHERE id = ? AND status != '${DELETED_APP_STATUS}'`,
 }
 
 /**
+ * A status check can finish after a deploy or settings edit. Repair only
+ * the same Worker, deployment and names we started checking.
+ */
+export async function refreshAppSecretNames(
+  db: D1Database,
+  app: RegisteredAppInfo & { deployedAt: number | null },
+  names: readonly string[],
+): Promise<void> {
+  const previous = app.secretNames === null ? null : storedSecretNames(app.secretNames);
+  const next = storedSecretNames(names);
+  if (next === previous) return;
+  await db.run([{
+    sql: `UPDATE apps SET secret_names = ?, updated_at = ?
+WHERE id = ? AND worker_name = ? AND status = ? AND deployed_at IS ? AND secret_names IS ?`,
+    params: [next, Date.now(), app.id, app.workerName, app.status, app.deployedAt, previous],
+  }]);
+}
+
+/**
  * The id of the app (deleted ones aside) whose Worker, or one of whose
  * helper Workers (`<worker>--<helper>`), is `workerName`: what a person
  * knows it by.

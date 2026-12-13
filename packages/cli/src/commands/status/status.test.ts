@@ -509,6 +509,54 @@ describe("everyapp status", () => {
     );
   });
 
+  it("refills four slots and reports completed checks and failures in app order", async () => {
+    const names = ["aa", "bb", "cc", "dd", "ee", "ff"];
+    for (const id of names) await deployed(id, { manifest: { id, secrets: ["KEY"] }, bind: false });
+    const first = Promise.withResolvers<void>();
+    let running = 0, peak = 0, started = 0;
+    account.cf.override(
+      (args) => args.slice(0, 3).join(" ") === "workers secrets list" && !args.includes("every-app-gateway"),
+      async ({ args }) => {
+        const index = started++;
+        peak = Math.max(peak, ++running);
+        // The first read stays in flight until a fifth starts.
+        if (index === 4) first.resolve();
+        if (index === 0) await first.promise;
+        else await Promise.resolve();
+        running--;
+        return index < 2
+          ? { exitCode: 1, stderr: "Unavailable " + args.at(-1) }
+          : { stdout: "[]" };
+      },
+    );
+    const done = await status();
+    expect(peak).toBe(4);
+    expect(started).toBe(6);
+    expect(done["data"]["apps"].map((app: { id: string }) => app.id)).toEqual(names);
+    const warning = done["data"]["fixes"].find((fix: { code: string }) => fix.code === "SETTINGS_UNKNOWN");
+    expect(warning.message).toContain("Unavailable every-acme-aa");
+    expect(done["data"]["apps"][0].setup.settings[0].set).toBeNull();
+    for (const step of ["status.apps", "status.settings"]) {
+      const counts = events.filter((e) => e["type"] === "progress" && e["step"] === step);
+      expect(counts.map((e) => e["data"].completed)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    }
+  });
+
+  it.each(["secret_names = '[\"NEW\"]'", "deployed_at = deployed_at + 1"])(
+    "a delayed repair respects a concurrent change to %s",
+    async (change) => {
+      const app = await deployed("sample", { manifest: { id: "sample", secrets: ["KEY"] } });
+      const sqlite = account.database("every-app-gateway").sqlite;
+      account.cf.override(["workers", "secrets", "list", "--worker", app.workerName!], () => {
+        sqlite.exec(`UPDATE apps SET ${change} WHERE app_slug = 'sample'`);
+        return { stdout: '[{"name":"OLD","type":"secret_text"}]' };
+      });
+      await status();
+      const names = (await readApp(db(), "sample")).secretNames;
+      expect(names).toEqual(change.startsWith("secret_names") ? ["NEW"] : null);
+    },
+  );
+
   it("lists each app's settings, says which app needs setup and what to run, and records the Workers' secret names", async () => {
     // Two required settings unset (one the Gateway's, one the app's), an optional one.
     const crm = await deployed("crm", {

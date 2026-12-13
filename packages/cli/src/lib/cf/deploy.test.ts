@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cfDeploy, whoChanged } from "./deploy";
 import { CfError, parseCfOutput } from "./errors";
-import type { CfRunner } from "./runner";
+import type { CfCall, CfResult, CfRunner } from "./runner";
 
 const now = Date.parse("2026-11-12T06:00:00Z");
 const at = (iso: string) => Date.parse(iso);
@@ -23,9 +23,9 @@ function deploymentOut(versionId: string) {
   };
 }
 
-function makeRunner(run: (args: string[]) => Promise<{ stdout: string; stderr: string; stoppedByWatchdog: boolean }>): CfRunner {
+function makeRunner(run: (args: string[], call: CfCall) => Promise<CfResult>): CfRunner {
   return {
-    run: (call) => run(typeof call.args === "function" ? call.args({}) : [...call.args]),
+    run: (call) => run(typeof call.args === "function" ? call.args({}) : [...call.args], call),
     start: () => {
       throw new Error("unused");
     },
@@ -89,6 +89,24 @@ describe("cfDeploy 10007 propagation retries", () => {
     attach: false,
     sleep: instant,
   } as const;
+
+  it.each(["partial", "declined"])("never reports a failed %s upload step as successful", async (kind) => {
+    const events: unknown[] = [];
+    const cf = makeRunner(async (args, call) => {
+      if (kind === "partial" && args[0] === "deploy") {
+        call.onOutput?.("Uploaded 2 of 8 assets\n");
+        throw cfErr("Unable to upload");
+      }
+      return deploymentOut("unchanged");
+    });
+    await expect(cfDeploy({
+      ...base, cf, cliCf: true,
+      out: { verbose: false, exitCode: 0, emit: (event) => events.push(event) },
+    })).rejects.toThrow();
+    const step = kind === "partial" ? "upload.files" : "upload.verify";
+    expect(events.at(-1)).toMatchObject({ type: "step", step, status: "fail" });
+    expect(events).not.toContainEqual(expect.objectContaining({ step, status: "ok" }));
+  });
 
   it("retries a brand-new Worker when cf hits 10007 on post-upload steps", async () => {
     let deploys = 0;

@@ -114,7 +114,7 @@ import {
   type GatewayOwner,
 } from "@/lib/gateway/setup-link";
 import { CLI, thisCommand } from "@/lib/output/command";
-import { stepInsteadOfDone, type EventSink } from "@/lib/output/events";
+import { during, stepInsteadOfDone, type EventSink } from "@/lib/output/events";
 import { askText, choose, confirmYesAtTerminal } from "@/lib/output/prompt";
 import { deployGatewayRelease, gatewayTarget } from "./deployGateway";
 
@@ -324,6 +324,7 @@ async function loginAndDiscover(
     alwaysAsk?: boolean;
   },
 ): Promise<{ whoami: CfWhoami; discovery: Discovery }> {
+  out.emit({ type: "step", step: "setup.auth", status: "start", message: "Checking your Cloudflare account" });
   const whoami = await ensureCfAuth({
     cf: deps.createCf(),
     interactive: deps.interactive,
@@ -336,6 +337,7 @@ async function loginAndDiscover(
     message: `Logged in to Cloudflare${whoami.email ? ` as ${whoami.email}` : ""}`,
     data: { email: whoami.email ?? null },
   });
+  out.emit({ type: "step", step: "setup.account", status: "start", message: "Finding your Gateway" });
   const discovery = await discoverGateway({
     whoami,
     createCf: deps.createCf,
@@ -439,6 +441,7 @@ export async function installGateway({
   });
 
   // What this run deploys, before anything is asked or created.
+  out.emit({ type: "step", step: "setup.domain", status: "start", message: "Checking Gateway settings" });
   const source = await deps.source();
   if (!live) await checkPlan(cf, account.id, out);
   await checkR2(cf, account.id, out);
@@ -512,6 +515,7 @@ export async function installGateway({
   });
 
   // Its owner.
+  out.emit({ type: "step", step: "setup.owner", status: "start", message: "Checking the owner account" });
   const { owner, created } = await ensureOwner({
     db: gateway.db,
     gatewayUrl,
@@ -1038,7 +1042,8 @@ async function repairGateway({
   const gatewayUrl = `https://${install.gatewayHost}`;
   const release = install.releaseVersion;
   const name = releaseName(source);
-  const { inSync, desired } = await registryDrift(cf, db, install, names);
+  const { inSync, desired } = await during(out, "setup.apps", "Checking your apps", () =>
+    registryDrift(cf, db, install, names));
   if (inSync && !flags.redeploy) {
     // Nothing to deploy, but a Gateway last updated before releases were
     // saved gets its live one saved now (lib/gateway/releaseStore.ts).

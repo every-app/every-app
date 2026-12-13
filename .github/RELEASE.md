@@ -42,9 +42,9 @@ cd ~/workspaces/private-every-app; and pnpm deploy:team
 ```
 
 The command fast-forwards to private `origin/main`, reads live status,
-shows the commits since the live build when available, then runs the
+summarizes changes since the live build when available, then runs the
 checkout's `everyapp update --gateway https://everyapp.team` with its usual
-prompts. To review first, use `pnpm deploy:team --dry-run`. That still
+prompts. To see the full commit list first, use `pnpm deploy:team --dry-run`. That still
 updates your local checkout and checks live status and DNS. Only Gateway
 apps can use proxied subdomains of everyapp.team. Move any other services
 elsewhere before retrying. The next real run fetches and checks again.

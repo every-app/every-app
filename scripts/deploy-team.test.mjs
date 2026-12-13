@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 // Run the real command against a local remote, a fake checkout CLI and stubbed HTTPS.
 // Git's URL rewrite keeps the whole test offline, including the fetch of private main.
-function fixture(t) {
+function fixture(t, extra = 0) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deploy-team-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const cwd = path.join(dir, "checkout");
@@ -33,11 +33,22 @@ function fixture(t) {
     }
     const updated = fs.readFileSync(env.CALLS, "utf8").includes("update --");
     const state = JSON.parse(updated ? env.AFTER : env.BEFORE);
-    console.log(JSON.stringify({type: "step"}));
+    if (env.LOGIN) {
+      console.log(JSON.stringify({type: "action_required", action: "cloudflare_login",
+        message: "Sign in", data: {url: "https://login.example", code: "EXAMPLE"}}));
+      console.log(JSON.stringify({type: "progress", step: "status.apps", data: {completed: 1, total: 99}}));
+    }
+    console.log(JSON.stringify({type: "step", step: "status.check", status: "start"}));
+    for (const completed of [0, 1, 2, "private-payload", -1]) {
+      console.log(JSON.stringify({type: "progress", step: "status.apps", message: "private-payload", data: {completed, total: 2}}));
+    }
     console.log(JSON.stringify({type: "done", data: state}));
   `);
   fs.writeFileSync(path.join(cwd, "stub.mjs"), `
     import fs from "node:fs";
+    if (process.env.TEST_TERMINAL) {
+      Object.defineProperties(process.stderr, { isTTY: { value: true }, columns: { value: 32 } });
+    }
     globalThis.fetch = async (url, options) => {
       fs.appendFileSync(process.env.CALLS, url + " " + options.redirect + "\\n");
       return new Response(null, {status: url.includes("notes.") ? Number(process.env.HTTP || 302) : 200});
@@ -52,6 +63,7 @@ function fixture(t) {
   fs.writeFileSync(path.join(migrations, "001_notes.sql"), "-- fake migration");
   git("add", ".");
   git("commit", "-qm", "Change Gateway routing");
+  for (let i = 0; i < extra; i++) git("commit", "--allow-empty", "-qm", "Extra change " + i);
   const target = git("rev-parse", "HEAD");
   const remote = "https://github.com/every-app/private-every-app.git";
   git("clone", "-q", "--bare", ".", "../remote.git");
@@ -84,8 +96,34 @@ test("fast-forwards, shows the live range, updates once and checks active URLs w
   assert.equal(git("rev-parse", "HEAD"), target);
   assert.match(result.stdout, /Change Gateway routing/);
   assert.match(result.stdout, /001_notes.sql/);
+  assert.match(result.stdout, /✓ Gateway matches private main/);
+  assert.match(result.stdout, /HTTPS reached the Gateway and 1 active app · 1 redirect/);
+  assert.doesNotMatch(result.stdout + result.stderr, /private-payload|Checking apps ·|\x1b/);
   assert.match(result.stdout, new RegExp("Live build " + target));
   assert.deepEqual(result.calls, [status, update, status, "https://everyapp.team/ manual", "https://notes.everyapp.team/ manual"]);
+});
+
+test("a narrow terminal resumes counts after sign-in and only draws safe labels", (t) => {
+  const { run, env } = fixture(t);
+  Object.assign(env, { TEST_TERMINAL: "1", LOGIN: "1", CI: "", TERM: "xterm" });
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /Sign in https:\/\/login.example EXAMPLE\n.*Checking apps · 1\/2/s);
+  assert.match(result.stderr, /Checking addresses · 2\/2\r\x1b\[2K$/);
+  assert.doesNotMatch(result.stderr, /private-payload|1\/99/);
+});
+
+test("long histories stay short during updates and complete on a dry run", (t) => {
+  const { run } = fixture(t, 3);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /4 commits since the live build/);
+  assert.match(result.stdout, /001_notes.sql/);
+  assert.doesNotMatch(result.stdout, /Extra change/);
+  const review = run("--dry-run");
+  assert.equal(review.status, 0, review.stderr);
+  assert.match(review.stdout, /Extra change 2/);
+  assert.match(review.stdout, /Change Gateway routing/);
 });
 
 test("dry run reads status but never updates or probes", (t) => {
@@ -158,6 +196,7 @@ test("verification catches stale code, missing apps, status errors and unreachab
   assert.equal(failed.status, 1);
   assert.match(failed.stderr, /notes.everyapp.team · HTTP 503/);
   assert.match(failed.stderr, /changes may be live/);
+  assert.doesNotMatch(failed.stdout, /✓ Gateway matches/);
 });
 
 test("a cached build can match main even when its SHA is older", (t) => {
@@ -169,4 +208,16 @@ test("a cached build can match main even when its SHA is older", (t) => {
   assert.match(result.stdout, new RegExp("Live build " + before.release.gitSha));
   // Even matching code may still need the one-time DNS migration.
   assert.deepEqual(result.calls.slice(0, 3), [status, update, status]);
+});
+
+test("explains why an app with no completed deploy was skipped", (t) => {
+  const { run, after } = fixture(t);
+  after.apps.push({ id: "sample", status: "pending", hostname: "sample.everyapp.team", bound: false });
+  after.fixes.push({ severity: "warning", code: "APP_NOT_UPLOADED",
+    message: "sample was registered, but none of its deploys finished" });
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /sample was registered.*Address check skipped/);
+  assert.match(result.stdout, /Gateway and 1 active app/);
+  assert.equal(result.calls.some((line) => line.includes("sample.")), false);
 });

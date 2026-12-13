@@ -78,7 +78,7 @@ import {
 } from "@/lib/migrations/remote";
 import { GATEWAY_RESTORE_TARGET } from "./restorePoints";
 import { CLI, thisCommand } from "@/lib/output/command";
-import type { EventSink } from "@/lib/output/events";
+import { during, type EventSink } from "@/lib/output/events";
 import { plural } from "@/lib/output/text";
 import {
   readDesiredState,
@@ -671,7 +671,8 @@ async function deploy(
   const deploymentMode = options.deploymentMode ?? "self_hosted";
   // Saved before the upload: whatever the install row then names is in R2.
   const names = options.names ?? DEFAULT_GATEWAY_NAMES;
-  const saved = release.saved ? null : await saveRelease({ cf, names, out, release });
+  const saved = release.saved ? null : await during(out, "gateway.save", "Saving the Gateway build", () =>
+    saveRelease({ cf, names, out, release }));
   // Saving can take longer than the lease, even if the save succeeds.
   if (!release.saved) await lease.check();
   const keys = firstUpload
@@ -692,7 +693,8 @@ async function deploy(
     // domains already attached and records the new version, but leaves the
     // migration pending. Even a partial second upload is safe to retry.
     await lease.check();
-    const staged = await upload(options, desired, recorded, { before, ...credentials });
+    const staged = await during(out, "gateway.stage", "Uploading (1 of 2)", () =>
+      upload(options, desired, recorded, { before, ...credentials }));
     if (!staged.versionId) {
       throw new EveryAppError(
         "APP_ROUTE_UNVERIFIED",
@@ -705,9 +707,9 @@ async function deploy(
     before = { ...recorded, liveVersionId: staged.versionId };
     await lease.check();
   }
-  const deployed = await upload(options, desired, { liveDomains: domains, appWildcard: true }, {
-    before, ...credentials,
-  });
+  const label = probeHost ? "Uploading (2 of 2)" : "Uploading the Gateway";
+  const deployed = await during(out, "gateway.publish", label, () =>
+    upload(options, desired, { liveDomains: domains, appWildcard: true }, { before, ...credentials }));
   if (probeHost) {
     const wildcard = appWildcardName(options.appBaseDomain);
     out.emit({
@@ -744,8 +746,9 @@ const cutoverMarker = (id: string) => ` switch:${id}`;
 
 function checkSharedRoute(options: ApplyGatewayOptions, host: string, version: string) {
   const { cf, names = DEFAULT_GATEWAY_NAMES, appBaseDomain, out } = options;
-  return withMigrationProbe(cf, names, appBaseDomain, host, (accessPending) =>
-    verifyAppRoute(appBaseDomain, host, version, out, { ...options.migrationProbe, accessPending }));
+  return during(out, "gateway.address", "Checking app addresses", () =>
+    withMigrationProbe(cf, names, appBaseDomain, host, out, (accessPending) =>
+      verifyAppRoute(appBaseDomain, host, version, out, { ...options.migrationProbe, accessPending })));
 }
 
 function upload(

@@ -134,6 +134,21 @@ export interface EventSink {
   readonly verbose: boolean;
 }
 
+/** A timed step with just a moving label. Keep its timing in verbose output. */
+export async function during<T>(
+  out: EventSink, step: string, label: string, work: () => Promise<T>,
+): Promise<T> {
+  out.emit({ type: "step", step, status: "start", message: label });
+  try {
+    const result = await work();
+    out.emit({ type: "step", step, status: "ok", data: { label } });
+    return result;
+  } catch (error) {
+    out.emit({ type: "step", step, status: "fail" });
+    throw error;
+  }
+}
+
 /** Emit events as NDJSON lines on `write` (stdout by default). */
 export function createNdjsonSink(
   write: (line: string) => void = (line) => process.stdout.write(line),
@@ -285,17 +300,22 @@ export function createHumanSink(options: HumanSinkOptions = {}): EventSink {
         screen.stopSpinning(event.step);
         if (shown.length > 0) {
           show(shown, since === undefined ? undefined : now() - since);
+        } else if (verbose && since !== undefined && typeof event.data?.["label"] === "string") {
+          screen.lines(chalk.dim(`${event.data["label"]} · ${duration(now() - since)}`));
         } else if (verbose && event.message) {
           screen.lines(chalk.dim(event.message));
         }
         return;
       }
       case "progress":
-        if (LOGGED_PROGRESS.has(event.step)) screen.lines(chalk.dim(event.message));
+        if (event.data?.["retryInMs"] !== undefined) {
+          if (!terminal) screen.lines(event.message);
+          screen.spin("upload.retry", event.message);
+        } else if (LOGGED_PROGRESS.has(event.step)) screen.lines(chalk.dim(event.message));
         else if (SHOWN_PROGRESS[event.step]?.(event.data ?? {})) {
           if (!started.has(event.step)) started.set(event.step, now());
-          if (terminal) screen.spin(event.step, event.message);
-          else if (!waits.has(event.step)) screen.lines(event.message);
+          if (!terminal && !waits.has(event.step) && !COUNTERS.has(event.step)) screen.lines(event.message);
+          screen.spin(event.step, event.message);
           waits.add(event.step);
         } else if (verbose) screen.lines(chalk.dim(event.message));
         return;
@@ -539,14 +559,14 @@ const MILESTONES: Readonly<Record<string, Milestone>> =
       if (event.status === "start") {
         return {
           spin: running("setup.gateway")
-            ? "Uploading..."
+            ? "Updating the Gateway"
             : running("app.bind") || running("app.delete")
               ? ""
               : "Updating the Gateway...",
         };
       }
       if (event.status !== "ok") return null;
-      return running("setup.gateway") ? { done: "Uploaded" } : null;
+      return running("setup.gateway") ? { done: "Gateway published" } : null;
     },
     "gateway.reconcile": (event) =>
       event.status === "skip" && event.message ? { line: event.message } : null,
@@ -934,6 +954,7 @@ const waiting = (data: EventData) => data["host"] === undefined;
  * a deploy `db restore` waits out, an app going live, a new gateway's
  * certificates).
  */
+const COUNTERS = new Set(["status.apps", "status.settings", "upload.files"]);
 const SHOWN_PROGRESS: Readonly<Record<string, (data: EventData) => boolean>> = {
   "app.release": always,
   "app.lease": always,
@@ -941,6 +962,10 @@ const SHOWN_PROGRESS: Readonly<Record<string, (data: EventData) => boolean>> = {
   "db.lease": always,
   "app.live": always,
   "gateway.tls": waiting,
+  "status.apps": always,
+  "status.settings": always,
+  "upload.files": always,
+  "upload.retry": always,
 };
 
 /**
@@ -1116,6 +1141,10 @@ class Screen {
   lines(text: string): void {
     this.erase();
     this.write(`${text}\n`);
+    if (!this.terminal && this.timer) {
+      this.stopTimer();
+      this.keepAlive();
+    }
     this.draw();
   }
 
@@ -1192,8 +1221,8 @@ class Screen {
   }
 
   /**
-   * Piped, nothing spins: every {@link STILL_MS} the innermost labelled
-   * step that has run that long says it still runs, so a CI log moves.
+   * Piped, count silence across consecutive short steps too. Report the
+   * current task and keep its own clock independent of the reminder.
    */
   private keepAlive(): void {
     if (this.timer) return;
@@ -1201,11 +1230,11 @@ class Screen {
       const run = this.steps.findLast((step) => step.label);
       if (!run) return;
       const took = this.now() - run.since;
-      if (took < STILL_MS) return;
       const label = run.label.replace(/\.{3}$|…$/, "");
-      this.write(
-        `${chalk.dim(`still ${label.charAt(0).toLowerCase()}${label.slice(1)} · ${roughly(took)}`)}\n`,
-      );
+      const reminder = took < STILL_MS
+        ? label
+        : `still ${label.charAt(0).toLowerCase()}${label.slice(1)} · ${roughly(took)}`;
+      this.write(chalk.dim(reminder) + "\n");
     }, STILL_MS);
     this.timer.unref();
   }
@@ -1256,6 +1285,8 @@ function emitter(
   let waiting = false;
   return {
     emit(input) {
+      // Parallel reads can finish after a sibling has already ended the run.
+      if ((failed || stopped) && input.type === "progress") return;
       let event = input;
       if (event.type === "warning") {
         const seen = `${event.code}\n${event.message}`;

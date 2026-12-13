@@ -628,7 +628,7 @@ describe("createHumanSink", () => {
       "EveryApp is in early development, so expect some rough edges: https://everyapp.com/docs/early-adopters",
       "Installing the Gateway at apps.example.com (0.4.0)",
       "✓ Database created · 2 migrations",
-      "✓ Uploaded · 6.1s",
+      "✓ Gateway published · 6.1s",
       "✓ Owner account created for ben@example.com",
       "",
       "Gateway  https://apps.example.com",
@@ -1244,6 +1244,50 @@ describe("createHumanSink", () => {
     sink.emit({ type: "step", step: "gateway.release", status: "ok", data: { release: "0.2.1", cached: false } });
     sink.emit({ type: "step", step: "gateway.release", status: "ok", data: { release: "0.2.1", cached: true } });
     expect(lines()).toEqual(["✓ Downloaded Gateway 0.2.1", "✓ Built from this checkout"]);
+  });
+
+  it("clears the automatic Access wait before the next upload and times that upload separately", () => {
+    vi.useFakeTimers({ now: 0 });
+    try {
+      const { sink, stdout } = human({ terminal: true, columns: () => 32 });
+      const frame = () => stdout().split("\r\x1b[2K").at(-1)!;
+      sink.emit({ type: "step", step: "gateway.address", status: "start", message: "Checking app addresses" });
+      sink.emit({ type: "progress", step: "gateway.tls", message: "Retrying Access check" });
+      vi.advanceTimersByTime(53_040);
+      expect(frame()).toContain("Retrying Access check · 53s");
+      sink.emit({ type: "step", step: "gateway.restore", status: "start", message: "Restoring access rules" });
+      expect(frame()).toContain("Restoring access rules");
+      sink.emit({ type: "step", step: "gateway.restore", status: "ok" });
+      sink.emit({ type: "step", step: "gateway.address", status: "ok" });
+      sink.emit({ type: "step", step: "gateway.publish", status: "start", message: "Uploading (2 of 2)" });
+      vi.advanceTimersByTime(45_040);
+      expect(frame()).toContain("Uploading (2 of 2) · 45s");
+      sink.emit({ type: "done" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reminds a pipe of the current job even across short steps, and stops on failure", () => {
+    vi.useFakeTimers({ now: 0 });
+    try {
+      const { sink, lines, stdout } = human();
+      sink.emit({ type: "step", step: "status.check", status: "start", message: "Checking the Gateway" });
+      for (let i = 0; i < 6; i++) {
+        sink.emit({ type: "step", step: "child", status: "start", message: "Checking apps" });
+        vi.advanceTimersByTime(10_000);
+        sink.emit({ type: "step", step: "child", status: "ok" });
+      }
+      expect(lines()).toEqual(["Checking apps", "Checking apps"]);
+      sink.emit({ type: "error", code: "FAILED", message: "Failed", retryable: false });
+      const last = stdout();
+      sink.emit({ type: "progress", step: "status.apps", message: "Checking apps · 2/3" });
+      vi.advanceTimersByTime(31_000);
+      expect(stdout()).toBe(last);
+      expect(sink.exitCode).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("piped, says a long step still runs every 30 seconds", () => {

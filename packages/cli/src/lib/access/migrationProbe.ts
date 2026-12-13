@@ -8,6 +8,7 @@ import { APP_ROUTE_CHECK_PATH } from "@/lib/domains/certWait";
 import { appWildcardName } from "@/lib/domains/wildcard";
 import { EveryAppError } from "@/lib/errors";
 import { isInterrupted, onInterrupt } from "@/lib/interrupt";
+import { during, type EventSink } from "@/lib/output/events";
 import { thisCommand } from "@/lib/output/command";
 
 /**
@@ -21,6 +22,7 @@ export async function withMigrationProbe(
   names: GatewayNames,
   base: string,
   host: string,
+  out: EventSink,
   check: (accessPending: boolean) => Promise<void>,
 ): Promise<void> {
   if (!accessStateOf(await listWorkerSecrets(cf, names.worker)).on) return check(false);
@@ -76,7 +78,7 @@ export async function withMigrationProbe(
   } finally {
     if (!isInterrupted()) {
       try {
-        await cleanup();
+        await during(out, "gateway.restore", "Restoring access rules", cleanup);
       } finally {
         forget();
       }

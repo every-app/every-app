@@ -292,9 +292,15 @@ describe("deploy", () => {
       "app.install",
       "app.build",
       "app.migrations",
+      "upload.verify",
       "app.upload",
+      "app.prepare",
+      "gateway.save",
+      "upload.verify",
+      "gateway.publish",
       "gateway.deploy",
       "app.bind",
+      "app.finish",
       "app.live",
     ]);
     // What a person sees of it comes from these events' data. Before the
@@ -315,7 +321,7 @@ describe("deploy", () => {
     expect(events.find((event) => event["step"] === "app.migrations" && event["status"] === "ok")).toEqual(
       expect.objectContaining({ data: { applied: ["0000_init.sql"], fresh: true } }),
     );
-    expect(events.find((event) => event["step"] === "app.live")).toMatchObject({
+    expect(events.find((event) => event["step"] === "app.live" && event["status"] === "ok")).toMatchObject({
       data: { hostname: "todo.example.com", url: "https://todo.example.com" },
     });
     const leases = account.database("every-app-gateway").all(
