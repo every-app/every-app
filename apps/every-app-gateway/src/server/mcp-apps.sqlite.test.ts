@@ -997,7 +997,16 @@ describe("adding a remote MCP server", () => {
     expect(client!.boundTo).toContain("https://auth.treg.example");
     // The answer never carries the client's secret.
     expect(JSON.stringify(added)).not.toContain("dcr-secret-value");
-    // Each member connects their own: the dialog reads it.
+    // Only a member who can open the app can see its connection details.
+    expect(
+      await McpAppService.connection(as(member, "member"), { appId: "treg" }),
+    ).toBeNull();
+    await db.insert(userAppAccess).values({
+      id: "access-treg",
+      userId: member,
+      organizationId: acme,
+      appRowId: added.rowId,
+    });
     expect(
       await McpAppService.connection(as(member, "member"), { appId: "treg" }),
     ).toEqual({
@@ -1021,6 +1030,10 @@ describe("adding a remote MCP server", () => {
 
   it("reads an OAuth server as connected for a member only once they allowed it to use their connection, and counts those connections alone", async () => {
     const added = await addOAuthTreg();
+    await db
+      .update(apps)
+      .set({ everyone: true })
+      .where(eq(apps.id, added.rowId));
     const mine = async () =>
       (await McpAppService.connection(as(member, "member"), { appId: "treg" }))
         ?.connection;
@@ -1062,6 +1075,13 @@ describe("adding a remote MCP server", () => {
       updatedAt: new Date(),
     });
     expect(await mine()).toEqual({ status: "active", label: "pat@treg" });
+    await db
+      .update(apps)
+      .set({ everyone: false })
+      .where(eq(apps.id, added.rowId));
+    expect(
+      await McpAppService.connection(as(member, "member"), { appId: "treg" }),
+    ).toBeNull();
     expect(await credential()).toMatchObject({
       state: "connected",
       connections: 1,

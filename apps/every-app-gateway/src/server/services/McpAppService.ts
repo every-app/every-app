@@ -92,6 +92,7 @@ import { OAuthClientRepository } from "@/server/repositories/OAuthClientReposito
 import { ProviderAppAccessRepository } from "@/server/repositories/ProviderAppAccessRepository";
 import { ProviderConnectionRepository } from "@/server/repositories/ProviderConnectionRepository";
 import { ProviderRepository } from "@/server/repositories/ProviderRepository";
+import { memberMayUseApp } from "@/server/oauth/appAccess";
 import { resolveOAuthClient } from "@/server/oauth/client";
 import {
   gatewayProviders,
@@ -1061,7 +1062,7 @@ async function credentialSetupCommand(
 }
 
 /**
- * For any member: whether an OAuth MCP app is connected for them (their
+ * For a member who opens the app: whether it is connected for them (their
  * own connection, which they allowed the app to use) and where they
  * connect it. Null for a built-in, a removed app, or an app whose
  * credential isn't an OAuth provider. Never a token.
@@ -1074,6 +1075,14 @@ async function connection(
   if (!row || row.status === DELETED_APP_STATUS) return null;
   const block = remoteMcpBlockOf(row);
   if (!block || block.auth.kind !== "provider") return null;
+  if (
+    !(await memberMayUseApp({
+      organizationId: ctx.orgId,
+      userId: ctx.userId,
+      appRowId: row.id,
+    }))
+  )
+    return null;
   const providerId = block.auth.provider;
   const capability = (await readGatewayProviders()).get(providerId);
   if (capability?.mode !== "oauth_client") return null;
