@@ -30,6 +30,7 @@
  *   3. asks, and only on yes pushes the release commit to the public main;
  *   4. watches the Release workflow and links its public app compatibility
  *      report. On failure, retry the same run at the same commit.
+ *   5. after publication, starts the website deploy with the released docs.
  * It needs a terminal, because it asks. --dry-run does 1 and 2 and pushes
  * nothing.
  *
@@ -39,7 +40,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import readline from "node:readline/promises";
-import { ShipRefusal, bringIn, planLines, planShip, publicOnly, pushShip, releaseRetry } from "./lib/ship.mjs";
+import { ShipRefusal, bringIn, planLines, planShip, publicOnly, pushShip, releaseDocs, releaseRetry } from "./lib/ship.mjs";
 import { PUBLISHED, currentVersion, nextVersion, writeVersion } from "./lib/versions.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -70,7 +71,7 @@ function requireCleanTree() {
 
 /** Whether npm has `name` at `version`. */
 function onNpm(name, version) {
-  const result = spawnSync("npm", ["view", `${name}@${version}`, "version"], { encoding: "utf8" });
+  const result = spawnSync("npm", ["view", `${name}@${version}`, "version", "--prefer-online"], { encoding: "utf8" });
   return result.status === 0 && result.stdout.trim() === version;
 }
 
@@ -244,6 +245,9 @@ async function ship({ dryRun }) {
           ? " To release what waits, start the next release:\n\n  pnpm release patch"
           : "";
     console.log(`\nNothing to push.${next}\n`);
+    if (!dryRun && publishes.length === 0) {
+      console.log(releaseDocs({ missing: publishes, version, resume: true }));
+    }
     return;
   }
   const leak = releaseLeakCheck(plan);
@@ -285,7 +289,17 @@ async function ship({ dryRun }) {
     if (!id) fail(releaseRetry(PUBLIC_REPO, release, id));
     const watched = spawnSync("gh", ["run", "watch", id, "-R", PUBLIC_REPO, "--exit-status"], { stdio: "inherit" });
     if (watched.status !== 0) fail(releaseRetry(PUBLIC_REPO, release, id));
+    // A successful workflow can also mean it skipped an older version.
+    const missing = unreleased(version);
+    const docs = releaseDocs({
+      missing,
+      version,
+      resume: false,
+      dispatch: (args) => spawnSync("gh", args, { cwd: ROOT, encoding: "utf8" }),
+    });
+    if (missing.length) fail(docs);
     console.log(`\nReleased ${version}: the Gateway release and both npm packages are out.`);
+    console.log(`\n${docs}`);
     console.log(`See the public app compatibility check: https://github.com/${PUBLIC_REPO}/actions/runs/${id}`);
   }
 }

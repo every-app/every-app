@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  ShipRefusal, checkPublicApps, planLines, planShip, publicOnly, pushShip, releaseRetry, repinLines, requireGatewayTag, requireReleaseCommit,
+  ShipRefusal, checkPublicApps, planLines, planShip, publicOnly, pushShip, releaseDocs, releaseRetry, repinLines, requireGatewayTag, requireReleaseCommit,
 } from "./ship.mjs";
 
 const SCRIPTS = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -470,5 +470,35 @@ describe("release recovery", () => {
     assert.deepEqual(checkPublicApps(repo.root), []);
     repo.write("packages/cli/bin/everyapp.js", 'console.error("Offline"); process.exitCode = 1;');
     assert.throws(() => checkPublicApps(repo.root), /Offline/);
+  });
+});
+
+describe("website docs after a release", () => {
+  const unexpected = () => assert.fail("must not start a deploy");
+
+  it("gives no deploy command for a partial release, even with a Gateway tag", () => {
+    for (const resume of [true, false]) {
+      const text = releaseDocs({ missing: ["everyapp@0.4.5 on npm"], resume, dispatch: unexpected });
+      assert.match(text, /pnpm release ship again/);
+      assert.doesNotMatch(text, /deploy-website|gh workflow run/);
+    }
+  });
+
+  it("recovers after an interrupted ship without silently redeploying or rolling back", () => {
+    const text = releaseDocs({ missing: [], version: "0.4.5", resume: true, dispatch: unexpected });
+    assert.match(text, /gh workflow run deploy-website.yml -R every-app\/private-every-app --ref main -f minimum=0\.4\.5$/);
+    assert.doesNotMatch(text, /-f version/);
+  });
+
+  it("lets the site resolve latest even if a newer release landed while ship was asleep", () => {
+    const calls = [];
+    const dispatch = (args) => {
+      calls.push(args);
+      return { status: 0 };
+    };
+    assert.match(releaseDocs({ missing: [], version: "0.4.5", resume: false, dispatch }), /Started the everyapp.com deploy/);
+    assert.deepEqual(calls, [["workflow", "run", "deploy-website.yml", "-R", "every-app/private-every-app", "--ref", "main", "-f", "minimum=0.4.5"]]);
+    const error = releaseDocs({ missing: [], version: "0.4.5", resume: false, dispatch: () => ({ status: 1, stderr: "offline" }) });
+    assert.match(error, /offline[\s\S]*gh workflow run deploy-website/);
   });
 });

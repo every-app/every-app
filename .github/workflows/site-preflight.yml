@@ -3,7 +3,8 @@ name: Site preflight
 # Builds landing-page/ and runs the preflight the deploy runs
 # (deploy-website.yml), on pull requests that change what the deploy watches.
 # A broken link, redirect or llms.txt then fails the pull request, not the
-# deploy after its merge. It deploys nothing and uses no secrets.
+# deploy after its merge. It deploys nothing and uses no secrets. Test both the proposed
+# docs and the docs the deploy would actually serve.
 on:
   pull_request:
     paths:
@@ -11,6 +12,8 @@ on:
       # The build mirrors it into the agent docs (scripts/sync-agent-docs.js).
       - docs/security.md
       - .github/workflows/site-preflight.yml
+      - .github/workflows/deploy-website.yml
+      - scripts/website-docs.mjs
 
 permissions:
   contents: read
@@ -21,7 +24,11 @@ concurrency:
 
 jobs:
   preflight:
-    name: Site preflight
+    strategy:
+      fail-fast: false
+      matrix:
+        docs: [proposed, released]
+    name: ${{ matrix.docs == 'proposed' && 'Site preflight' || 'Site preflight (released docs)' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -32,6 +39,11 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+
+      - name: Select the same docs as a normal deploy
+        if: matrix.docs == 'released'
+        working-directory: .
+        run: node scripts/website-docs.mjs
 
       - name: Setup pnpm
         # The version is package.json's packageManager.
@@ -56,6 +68,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
 
       - name: Test Explore with local storage and fixture accounts
+        if: matrix.docs == 'proposed'
         run: pnpm run test:explore
 
       # The deploy's own check: crawl the build, stop on a broken link or page.

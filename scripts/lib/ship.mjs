@@ -240,3 +240,22 @@ export function repinLines({ version, refused }) {
     "",
   ];
 }
+
+/**
+ * A workflow being queued or a Gateway tag existing is not proof that both
+ * packages are available. A retry is advisory: the first invocation may
+ * already have started a deploy, and a newer release may be live by now.
+ */
+export function releaseDocs({ missing, resume, dispatch, version }) {
+  if (missing.length) {
+    return `Can't confirm ${missing.join(", ")}. No website deploy started. After publication, run pnpm release ship again.`;
+  }
+  const repo = "every-app/private-every-app";
+  const args = ["workflow", "run", "deploy-website.yml", "-R", repo, "--ref", "main", "-f", `minimum=${version}`];
+  const retry = `If the website deploy didn't start, refresh the docs for the latest release:\n\n  gh ${args.join(" ")}`;
+  if (resume) return retry;
+  // Resolve latest in the deploy job. A laptop may resume after a newer release.
+  const result = dispatch(args);
+  if (result.status !== 0) return `Couldn't start the everyapp.com deploy (${result.stderr?.trim() || "gh failed"}). ${retry}`;
+  return `Started the everyapp.com deploy with the latest published docs. Watch it:\n\n  gh run list -R ${repo} --workflow deploy-website.yml --limit 1`;
+}

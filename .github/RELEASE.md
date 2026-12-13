@@ -153,6 +153,14 @@ While everyapp.team runs a checkout's Gateway:
    the CLI at the release commit and checks each public app's latest
    release. The summary names any incompatible apps and gives their re-pin
    commands. A failed compatibility check leaves the release intact.
+4. After confirming the Gateway release and both npm packages, `ship`
+   starts a website deploy for npm latest. If npm latest still points to an
+   older version, retry the failed deploy after it catches up. If you interrupted
+   `ship` or reran a failed workflow, run `pnpm release ship` again.
+   Once publication is complete it prints the recovery command. Check
+   the website runs first to avoid deploying twice. The recovery command
+   uses the latest published version so an old retry cannot roll back the
+   docs. See `docs/runbooks/site-preflight.md` for a deliberate rollback.
 
 Only Ben runs `ship`: it makes commits public and publishes to npm, and
 neither can be taken back. The push it makes by hand is `git push

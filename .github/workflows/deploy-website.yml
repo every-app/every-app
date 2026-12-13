@@ -1,17 +1,36 @@
 name: Deploy website
 
 # Deploys landing-page/ (everyapp.com, Worker `every-app-landing-page`) when a
-# merge to main changes it, or by hand: gh workflow run deploy-website.yml
+# merge to main changes it, when `pnpm release ship` has released a version,
+# or by hand: gh workflow run deploy-website.yml
+#
+# The docs describe the CLI people install, so they come from its release,
+# not from main: the user docs (content/docs), the agent docs (content/agent)
+# and docs/security.md, which the build mirrors into the agent docs, are those
+# of the commit the Release workflow published as npm's everyapp@latest (the
+# public repository's tag gateway-v<version>). Everything else (the home
+# page, the blog, the site's code) is main's. A docs change on main goes live
+# with the next release, so a merge that changes only docs deploys nothing.
 # What it needs and how to roll back: docs/runbooks/site-preflight.md
 on:
   push:
     branches: [main]
     paths:
       - landing-page/**
-      # The build mirrors it into the agent docs (scripts/sync-agent-docs.js).
-      - docs/security.md
+      - '!landing-page/content/docs/**'
+      - '!landing-page/content/agent/**'
       - .github/workflows/deploy-website.yml
+      - scripts/website-docs.mjs
   workflow_dispatch:
+    inputs:
+      minimum:
+        description: "The version ship just published. Refuse an older npm latest."
+        required: false
+        type: string
+      version:
+        description: "The release whose docs to serve (leave empty for npm's everyapp@latest, override only to roll back)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -41,6 +60,13 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+
+      - name: The docs of the released CLI
+        working-directory: .
+        env:
+          VERSION: ${{ inputs.version }}
+          MIN_VERSION: ${{ inputs.minimum }}
+        run: node scripts/website-docs.mjs
 
       - name: Validate deploy configuration
         env:

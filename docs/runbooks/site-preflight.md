@@ -1,10 +1,18 @@
 # Site preflight: everyapp.com before and after a deploy
 
-The landing page (`landing-page/`: the home page, the user docs at `/docs`, the agent docs at `/docs/agent`, `/llms.txt` and `/llms-full.txt`) is deployed by the `Deploy website` workflow when a merge to `main` changes it ([below](#the-deploy-workflow)), or by hand with `pnpm -C landing-page run deploy` (plain `pnpm deploy` is pnpm's own command), and by hand only by Ben. This runbook is the check that runs before a deploy, against the local build (the workflow runs it too), and again right after it, against the live site. Both runs are the same script, `landing-page/scripts/preflight.js`; it has no dependencies and takes the site's origin as its argument.
+The landing page (`landing-page/`: the home page, the user docs at `/docs`, the agent docs at `/docs/agent`, `/llms.txt` and `/llms-full.txt`) is deployed by the `Deploy website` workflow when a merge to `main` changes it or a release ships ([below](#the-deploy-workflow)), and by hand only by Ben. The docs on the site are the released CLI's, not `main`'s. This runbook is the check that runs before a deploy, against the local build (the workflow runs it too), and again right after it, against the live site. Both runs are the same script, `landing-page/scripts/preflight.js`; it has no dependencies and takes the site's origin as its argument.
 
 ## The deploy workflow
 
-`.github/workflows/deploy-website.yml` runs on a push to `main` that changes `landing-page/**`, `docs/security.md` (the build mirrors it into the agent docs) or the workflow file, and never on a pull request. It installs the site's dependencies, builds, runs the preflight below against the build, and uploads with `wrangler deploy`; a failed preflight stops it before the upload. Only `every-app/private-every-app` on `main` deploys: the public copy of the repository carries the file and skips the job. A pull request that changes `landing-page/**` or `docs/security.md` gets the same build and preflight, without the upload, from `.github/workflows/site-preflight.yml`.
+`.github/workflows/deploy-website.yml` runs on a push to `main` that changes `landing-page/**` outside the docs, the workflow file or `scripts/website-docs.mjs`; when `pnpm release ship` has released a version (it lets the workflow read npm latest so a delayed run cannot roll back the docs); and never on a pull request.
+
+The docs describe the CLI people install, so they come from its release: the user docs (`landing-page/content/docs`), the agent docs (`landing-page/content/agent`) and `docs/security.md` (the build mirrors it into the agent docs) are those of the commit the Release workflow tagged `gateway-v<version>` on every-app/every-app, for the version npm's `everyapp@latest` names unless the run was given one. Everything else (the home page, the blog, the site's code) is `main`'s. A docs change on `main` therefore goes live with the next release, and a merge that changes only docs deploys nothing. A docs-only fix between releases goes out with a release: `pnpm release patch`, merge, `pnpm release ship` (`.github/RELEASE.md`). Ship passes its version as a minimum. If npm latest still points to an earlier release, retry the failed workflow once npm catches up. A newer release takes precedence. The notice names the version and commit its docs came from.
+
+The workflow checks that npm lists both packages at that version and fetches the matching public Gateway tag before replacing any files. If a check fails, the live site stays unchanged. Wait for the release to finish, then retry. After a failed or interrupted release, follow the recovery steps in `.github/RELEASE.md`.
+
+**While npm latest is still 0.4.4**, an automatic site build keeps the docs on `main` so the live Plausible and Umami guides stay available. Until the next CLI release, a site change can therefore pick up newer docs too. An explicit rollback still uses the requested tag. Remove the 0.4.4 exception and its test after the first newer release.
+
+The workflow then installs the site's dependencies, builds, runs the preflight below against the build, and uploads with `wrangler deploy`; a failed preflight stops it before the upload. Only `every-app/private-every-app` on `main` deploys: the public copy of the repository carries the file and skips the job. A pull request that changes `landing-page/**` or `docs/security.md` gets preflight with both its own docs and the docs a normal deployment would select, without the upload, from `.github/workflows/site-preflight.yml`.
 
 It needs two values in the repository's `production` environment, which is restricted to `main`:
 
@@ -19,6 +27,8 @@ To deploy by hand (to refresh the star counts and the share card on `/openscribe
 gh workflow run deploy-website.yml --repo every-app/private-every-app --ref main
 gh run watch --repo every-app/private-every-app --exit-status
 ```
+
+Add `-f version=<version>` to serve another release's docs (an older one, to roll the docs back). Deploy through the workflow, not with `pnpm -C landing-page run deploy` from a checkout: that uploads the checkout's own docs, which describe a CLI that isn't released yet.
 
 To roll back, use the Cloudflare dashboard > Workers > `every-app-landing-page` > Deployments, or revert the commit on `main` (the revert deploys on merge). The redirect Worker (`landing-page/redirect`) is not part of the workflow.
 
