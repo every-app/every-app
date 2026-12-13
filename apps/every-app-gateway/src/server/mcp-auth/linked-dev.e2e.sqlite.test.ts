@@ -856,14 +856,21 @@ describe("the endpoint", () => {
   });
 
   it("rate-limits a connection per minute (`dev.rate-limited-and-audited`)", async () => {
+    // Keep the whole burst in one minute, even on a slow runner.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const nextMinute = (Math.floor(Date.now() / 60_000) + 1) * 60_000;
+    vi.setSystemTime(nextMinute - 1);
     for (let i = 0; i < LINKED_DEV_LIMITS.perMinute; i += 1) {
       const ok = await aiCall("todo", token);
       expect(ok.status, `call ${i}`).toBe(200);
     }
     const over = await aiCall("todo", token);
     expect(over.status).toBe(429);
-    expect(over.headers.get("retry-after")).toMatch(/^\d+$/);
+    expect(over.headers.get("retry-after")).toBe("1");
     // whoami shares the minute's budget (a token lookup and reads), not the day's.
     expect((await devCall("todo", "/whoami", token)).status).toBe(429);
+
+    vi.setSystemTime(nextMinute);
+    expect((await aiCall("todo", token)).status).toBe(200);
   });
 });
