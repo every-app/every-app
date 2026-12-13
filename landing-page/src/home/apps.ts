@@ -45,7 +45,7 @@ const starters = [
   {
     id: "mail",
     repo: "every-app/open-mail",
-    line: "Manage your email with Agents",
+    line: "Send and manage email with agents",
     keywords:
       "review mailbox inbox messages support replies reply write compose send receive emails draft responses",
     guide: "/docs/apps/openmail",
