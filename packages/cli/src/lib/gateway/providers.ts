@@ -130,6 +130,77 @@ interface AddedProvider {
   replaced: boolean;
 }
 
+function checkRegistration(
+  id: string,
+  capability: RegistrableCapability,
+  install: ProviderInstall,
+  rowSettings: Set<string>,
+  apps: Awaited<ReturnType<typeof listApps>>,
+): void {
+  const refusal = checkProviderRow(id, capability, {
+    rowSettings,
+    refuseHost: refuseHostFor(install),
+  });
+  if (refusal) {
+    switch (refusal.code) {
+      case "PROVIDER_BUILTIN":
+        throw new EveryAppError("PROVIDER_BUILTIN", `${id} is built in\nA registered provider can't take a built-in provider's id.`, {
+          fix: `give the provider another id in its spec; ${CLI} provider show ${id} prints the built-in one`,
+        });
+      case "PROVIDER_SECRET_TAKEN":
+        throw new EveryAppError("PROVIDER_SECRET_TAKEN", `${id} can't use that setting: ${refusal.message}`, {
+          fix: `name the provider's settings after its id, ${id.toUpperCase().replace(/-/g, "_")}_…, and none another provider or the Gateway reads`,
+        });
+      case "PROVIDER_HOST_REFUSED":
+        throw new EveryAppError("PROVIDER_HOST_REFUSED", `${id}'s key can't be sent there: ${refusal.message}`, {
+          fix: "list only the provider's own public API hosts under hosts",
+        });
+      default:
+        throw new EveryAppError("PROVIDER_SPEC_INVALID", `The spec isn't one this Gateway takes\n${refusal.message}`, {
+          fix: "fix the spec, then add it again",
+        });
+    }
+  }
+  const settings = capabilitySettings(capability);
+  for (const app of apps) {
+    if (!app.manifest) continue;
+    const own = secretNames(app.manifest).map((name) => name.toUpperCase());
+    const taken = settings.filter((name) => own.includes(name));
+    if (taken.length > 0) {
+      throw new EveryAppError(
+        "PROVIDER_SECRET_TAKEN",
+        `${listed(taken)} ${taken.length === 1 ? "is" : "are"} ${app.appSlug}'s own secret\n${app.appSlug}'s deployed manifest lists ${taken.length === 1 ? "it" : "them"} under secrets, so a provider can't read ${taken.length === 1 ? "it" : "them"} from the Gateway.`,
+        {
+          fix: `name the provider's settings otherwise, or drop ${listed(taken)} from ${app.appSlug}'s secrets and deploy it again`,
+        },
+      );
+    }
+  }
+}
+
+/** Check the entire proposed bundle against one snapshot, including earlier
+ * entries. addProvider rechecks against live rows just before each write. */
+export async function checkProviderBundle(
+  db: D1Database,
+  install: ProviderInstall,
+  registry: ProviderRegistry,
+  entries: readonly { id: string; capability: RegistrableCapability }[],
+): Promise<void> {
+  const apps = await listApps(db);
+  const settings = new Set(registry.rows().flatMap((row) => capabilitySettings(row.capability)));
+  const ids = new Set<string>();
+  for (const { id, capability } of entries) {
+    if (ids.has(id)) {
+      throw new EveryAppError("PROVIDER_SPEC_INVALID", `The bundle lists ${id} more than once. Nothing was registered.`, {
+        fix: "keep one spec per provider, then deploy again",
+      });
+    }
+    ids.add(id);
+    checkRegistration(id, capability, install, settings, apps);
+    for (const name of capabilitySettings(capability)) settings.add(name);
+  }
+}
+
 /**
  * Register a provider: the spec parsed (PROVIDER_SPEC_INVALID), checked
  * against the catalog, the other rows and this Gateway's hosts
@@ -155,45 +226,11 @@ export async function addProvider(db: D1Database, input: AddProviderInput): Prom
     rows.filter((row) => row.id !== id),
     input.install,
   );
-  const refusal = checkProviderRow(id, capability, {
-    rowSettings: new Set(others.rows().flatMap((row) => capabilitySettings(row.capability))),
-    refuseHost: refuseHostFor(input.install),
-  });
-  if (refusal) {
-    switch (refusal.code) {
-      case "PROVIDER_BUILTIN":
-        throw new EveryAppError("PROVIDER_BUILTIN", `${id} is built in\nA registered provider can't take a built-in provider's id.`, {
-          fix: `give the provider another id in its spec; ${CLI} provider show ${id} prints the built-in one`,
-        });
-      case "PROVIDER_SECRET_TAKEN":
-        throw new EveryAppError("PROVIDER_SECRET_TAKEN", `${id} can't use that setting: ${refusal.message}`, {
-          fix: `name the provider's settings after its id, ${id.toUpperCase().replace(/-/g, "_")}_…, and none another provider or the Gateway reads`,
-        });
-      case "PROVIDER_HOST_REFUSED":
-        throw new EveryAppError("PROVIDER_HOST_REFUSED", `${id}'s key can't be sent there: ${refusal.message}`, {
-          fix: "list only the provider's own public API hosts under hosts",
-        });
-      default:
-        throw new EveryAppError("PROVIDER_SPEC_INVALID", `The spec isn't one this Gateway takes\n${refusal.message}`, {
-          fix: "fix the spec, then add it again",
-        });
-    }
-  }
-  const settings = capabilitySettings(capability);
-  for (const app of await listApps(db)) {
-    if (!app.manifest) continue;
-    const own = secretNames(app.manifest).map((name) => name.toUpperCase());
-    const taken = settings.filter((name) => own.includes(name));
-    if (taken.length > 0) {
-      throw new EveryAppError(
-        "PROVIDER_SECRET_TAKEN",
-        `${listed(taken)} ${taken.length === 1 ? "is" : "are"} ${app.appSlug}'s own secret\n${app.appSlug}'s deployed manifest lists ${taken.length === 1 ? "it" : "them"} under secrets, so a provider can't read ${taken.length === 1 ? "it" : "them"} from the Gateway.`,
-        {
-          fix: `name the provider's settings otherwise, or drop ${listed(taken)} from ${app.appSlug}'s secrets and deploy it again`,
-        },
-      );
-    }
-  }
+  checkRegistration(
+    id, capability, input.install,
+    new Set(others.rows().flatMap((row) => capabilitySettings(row.capability))),
+    await listApps(db),
+  );
   const existing = rows.find((row) => row.id === id);
   if (existing && !input.replace) {
     throw new EveryAppError(
