@@ -22,8 +22,8 @@ First run `everyapp status --json` and work through `data.fixes` ([status](/docs
 
 Every app of a Gateway shares one address: a DNS record `*.<gateway host>` and the Gateway's own certificate, both made at setup. A new app needs neither, so it loads as soon as its deploy ends.
 
-- **`DNS_RECORD_CONFLICT`**: a record already answers the Gateway's hostname, or a proxied name below it. Delete or move it in Cloudflare → DNS, pick another address, or (with the person's yes) rerun with `--force-dns`.
-- **`DNS_NAME_TAKEN`**: a record of someone else's sits at a new app's name, or at `*.<gateway host>`. Delete it in Cloudflare → DNS, or use another app id.
+- **`DNS_RECORD_CONFLICT`** means a DNS record, wildcard, or another Worker already serves this hostname. Choose a free Gateway address.
+- **`DNS_NAME_TAKEN`** means another service or record would conflict with an app address. Run `everyapp status --check-dns` before updating. Only Gateway apps can use proxied subdomains below the Gateway. Move other services first and remove their old records after verifying the move. For a new app with a name already in use, pick another id.
 - **The Gateway's certificate never comes** (`CERT_PENDING` at setup for more than an hour): check the zone's CAA records allow Cloudflare's authorities. A domain that is new to Cloudflare can take up to a day.
 - **`GATEWAY_UPDATE_REQUIRED`**. Ask the owner to run `everyapp update --gateway https://<gateway host>` and retry the original command. A pending switch also blocks later Gateway updates, including security fixes.
 - **`APP_ROUTE_UNVERIFIED`**. The CLI could not confirm the expected Gateway version on the shared address. Check the proxied `AAAA` record at `*.<gateway host>`, certificate coverage and the Worker route `*.<gateway host>/*`. With Every App managing Access, the CLI temporarily allows one check path on an unused hostname and removes it before dropping individual domains. Use a login that can edit the Access application. A sign-in page alone never confirms the route. Fix the reported issue and rerun `everyapp update`, even if the release is current.

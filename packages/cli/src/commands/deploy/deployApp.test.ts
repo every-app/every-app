@@ -1863,16 +1863,14 @@ describe("deploy and delete with the gateway on a subdomain", () => {
       await expect(worker.fetch(`https://todo.${GW}/`)).resolves.toMatchObject({ status: 200 });
     });
 
-    it("requires an explicit update before registering or uploading a new app, even with --yes and --force-dns", async () => {
+    it("requires an explicit update before registering or uploading a new app, even with --yes", async () => {
       await asBeforeWildcard();
       const uploads = account.deploys.length;
-      for (const forceDns of [false, true]) {
-        await expect(deployNotes({ yes: true, forceDns })).rejects.toMatchObject({
-          code: "GATEWAY_UPDATE_REQUIRED",
-          message: expect.stringContaining("Existing apps keep their URLs"),
-          rerun: expect.stringContaining(`everyapp update --gateway https://${GW}`),
-        });
-      }
+      await expect(deployNotes({ yes: true })).rejects.toMatchObject({
+        code: "GATEWAY_UPDATE_REQUIRED",
+        message: expect.stringContaining("Existing apps keep their URLs"),
+        rerun: expect.stringContaining(`everyapp update --gateway https://${GW}`),
+      });
       expect(account.deploys).toHaveLength(uploads);
       expect(appRow("notes")).toBeUndefined();
       expect(account.gatewayDomains()).toEqual([GW, `todo.${GW}`]);
@@ -1955,8 +1953,6 @@ describe("deploy and delete with the gateway on a subdomain", () => {
     const refused = await deployHere().catch((error: unknown) => error);
 
     expect(refused).toMatchObject(nameTaken);
-    // --force-dns is no way past it: everyapp never deletes a record.
-    expect((refused as { rerun?: string }).rerun ?? "").not.toContain("--force-dns");
     expect(databaseId("every-acme-todo")).toBeUndefined();
     expect(account.workers.has("every-acme-todo")).toBe(false);
     expect(account.deploys.some((d) => d.workerName === "every-acme-todo")).toBe(false);
@@ -1975,16 +1971,14 @@ describe("deploy and delete with the gateway on a subdomain", () => {
     expect(account.gatewayDomains()).toEqual([GW]);
   });
 
-  it("refuses it again on the rerun, with or without --force-dns, though the first attempt registered the app", async () => {
+  it("refuses it again on the rerun, though the first attempt registered the app", async () => {
     txtAtTodo();
     await expect(deployHere()).rejects.toMatchObject(nameTaken);
 
     // A wait that gives up at once: a run that wrongly went on fails here
     // instead of waiting on a name that never answers.
     const bounded = { fetch: worker.fetch, sleep: async () => undefined, maxWaitMs: 0 };
-    for (const forceDns of [false, true]) {
-      await expect(deployHere({ forceDns, live: bounded })).rejects.toMatchObject(nameTaken);
-    }
+    await expect(deployHere({ live: bounded })).rejects.toMatchObject(nameTaken);
     expect(databaseId("every-acme-todo")).toBeUndefined();
     expect(account.workers.has("every-acme-todo")).toBe(false);
     expect(account.gatewayBindings()).toEqual([]);

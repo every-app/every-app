@@ -141,7 +141,6 @@ Someone else's published app: everyapp install <url>. To publish this one: every
 
 - `--allow-delete-durable-object-data`: Deploy even though Durable Object classes were removed, deleting their data
 - `--allow-delete-workflows`: Deploy even though Workflows were removed, deleting them and their instances
-- `--force-dns`: Only when installing a new Gateway, take its hostname and proxied names below it even where a DNS record answers them
 - `--enable-email-routing`: Turn on Email Routing for the app's inbound domains that don't route mail yet (locks their MX and SPF records to Cloudflare)
 - `--replace-mx`: Turn on Email Routing even for a domain whose MX records deliver its mail elsewhere (Google Workspace...): they are replaced, and that mail stops arriving there
 - `--register-providers`: Register the providers the app bundles, which tell the Gateway where to send their keys (--yes doesn't)
@@ -247,18 +246,17 @@ One command from an empty Cloudflare account (Workers Paid) to a working Gateway
 A fresh install takes 5 to 20 minutes, most of it waiting for you at the owner link: give it a long timeout, or run it in the background and watch its output.
 
 1. Logs in to Cloudflare (cf auth login, or CLOUDFLARE_API_TOKEN) and finds the Gateway in the login's accounts; with none, picks the account to install it in
-2. Picks where the Gateway lives (--domain, or asked): any hostname under one of the account's domains, apps.example.com; apps get one each below it, todo.apps.example.com
+2. Picks a free Gateway hostname (--domain, or asked) under one of the account's domains. Reserve proxied subdomains below it for Gateway apps.
 3. Installs the Gateway, or repairs it, and waits until its address answers
 4. Opens a one-time link to create the owner account and waits up to 15 minutes for it; in CI there is no link, and the run ends with a warning to run setup at a terminal
 5. Puts Cloudflare Access in front of the Gateway (asked at a terminal, Yes by default; with --yes or --json, done without asking). An account with no Zero Trust team needs its name: asked at a terminal, else --team
 
 With --json, a run that stops on something only a person can do exits 2 with action_required. Then: everyapp create ../my-app, cd into it, everyapp dev, everyapp deploy. More: https://everyapp.com/docs/quickstart
 
-- `--domain <value>`: Where the Gateway lives: any hostname under one of the account's domains, e.g. apps.example.com (asked at a terminal)
+- `--domain <value>`: A free Gateway hostname under one of the account's domains, e.g. apps.example.com (asked at a terminal)
 - `--account-id <value>`: The Cloudflare account of the Gateway, or with none yet, the one to install it in (default: CLOUDFLARE_ACCOUNT_ID, or the only one)
 - `--name <name>`: A second Gateway in the same Cloudflare account, by name (1 to 16 lowercase letters or digits)
 - `--release <value>`: The Gateway release to deploy: a GitHub repository URL (its latest release) or release page, a release tarball's URL, or a downloaded every-app-gateway-release.tar.gz (default: this checkout's build, or without a checkout, the published release for this everyapp version)
-- `--force-dns`: Take the Gateway's hostname, and proxied names below it, even where a DNS record answers them (the one at the hostname is replaced)
 - `--downgrade`: Replace a live Gateway that is newer than this one (a rollback: the older code goes back, the database keeps its migrations)
 - `--unmerged`: From a checkout: replace the live Gateway even when the checkout has uncommitted Gateway changes or isn't on the remote's main branch
 - `--redeploy` (hidden): Upload the Gateway even when it is up to date (after a change in the dashboard, such as a key rotation)
@@ -280,7 +278,6 @@ Deploys a newer Gateway over the one your Cloudflare login finds, where it is, k
 From a checkout, a live Gateway is replaced only by what the remote's main branch holds: an update stops when the Gateway's sources have uncommitted changes (CHECKOUT_UNCOMMITTED) or the commit isn't on origin/main (CHECKOUT_UNMERGED), because a migration it applies can't be taken back. --unmerged deploys it anyway.
 
 - `--release <value>`: The Gateway release to deploy: a GitHub repository URL (its latest release) or release page, a release tarball's URL, or a downloaded every-app-gateway-release.tar.gz (default: this checkout's build, or without a checkout, the published release for this everyapp version)
-- `--force-dns`: Take the Gateway's hostname, and proxied names below it, even where a DNS record answers them (the one at the hostname is replaced)
 - `--downgrade`: Replace a live Gateway that is newer than this one (a rollback: the older code goes back, the database keeps its migrations)
 - `--unmerged`: From a checkout: replace the live Gateway even when the checkout has uncommitted Gateway changes or isn't on the remote's main branch
 - `--redeploy` (hidden): Upload the Gateway even when it is up to date (after a change in the dashboard, such as a key rotation)
@@ -298,7 +295,6 @@ No Gateway in any account the login sees, and none named? At a terminal it offer
 - `<source>`: The app release to install: a GitHub repository URL (its latest release), a release tarball's URL, or a downloaded everyapp-release.tar.gz
 - `--allow-delete-durable-object-data`: Deploy even though Durable Object classes were removed, deleting their data
 - `--allow-delete-workflows`: Deploy even though Workflows were removed, deleting them and their instances
-- `--force-dns`: Only when installing a new Gateway, take its hostname and proxied names below it even where a DNS record answers them
 - `--enable-email-routing`: Turn on Email Routing for the app's inbound domains that don't route mail yet (locks their MX and SPF records to Cloudflare)
 - `--replace-mx`: Turn on Email Routing even for a domain whose MX records deliver its mail elsewhere (Google Workspace...): they are replaced, and that mail stops arriving there
 - `--register-providers`: Register the providers the app bundles, which tell the Gateway where to send their keys (--yes doesn't)
@@ -355,6 +351,7 @@ Show the Gateway, its apps and anything to fix.
 
 One screen: the Gateway's URL and release (and whether this checkout builds it), its owner, the apps its registry lists and whether the live Gateway binds them, each hostname's certificate, any deploy in progress, the settings an app is waiting for (--all lists every setting), and what to run when something is off. With --json, the `done` event's data has all of it, `fixes` included: the one state query an agent needs.
 
+- `--check-dns`: Check for DNS conflicts before updating the Gateway, without changing DNS
 - `--all`: List every app setting, set or not (by default only the ones an app is waiting for)
 
 ### `everyapp delete [<id>]`

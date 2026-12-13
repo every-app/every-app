@@ -154,7 +154,6 @@ const wildcardRecord = () =>
 const placeholder = (name: string) => ({ zoneId: "zone-1", name, type: "AAAA", content: "100::", proxied: true });
 const dnsCreates = () =>
   account.cf.calls.filter((call) => call.args.slice(0, 3).join(" ") === "dns records create");
-const warnings = (code: string) => events.filter((event) => event.type === "warning" && event.code === code);
 
 /** An app registered and uploaded whose rebind never ran (a deploy that stopped, a row written by hand). */
 async function registerApp(slug: string) {
@@ -476,10 +475,39 @@ describe("everyapp setup", () => {
     expect(events.at(-1)).toMatchObject({
       type: "error",
       code: "DNS_RECORD_CONFLICT",
-      message: `${GW} already points somewhere else\nIts DNS record: AAAA 100::. Publishing it replaces the record.`,
-      data: { rerun: expect.stringContaining("--force-dns"), authorize: true },
+      message: `${GW} is already served by marketing-site`,
+      data: { fix: "choose a free Gateway address" },
     });
     expect(account.databases.size).toBe(0);
+  });
+
+  it("leaves an existing wildcard website alone even with --yes", async () => {
+    const site = { zoneId: "zone-1", name: "*.example.com", type: "CNAME", content: "site.example.net" };
+    account.dnsRecords.push(site);
+    expect((await setup({ domain: GW, yes: true })).exitCode).toBe(1);
+    expect(events.at(-1)).toMatchObject({
+      code: "DNS_RECORD_CONFLICT",
+      message: expect.stringContaining("through *.example.com"),
+      data: { fix: expect.stringContaining("free Gateway address") },
+    });
+    expect(events.at(-1)).not.toHaveProperty("data.rerun");
+    expect(account.databases.size).toBe(0);
+    expect(account.deploys).toEqual([]);
+    expect(account.dnsRecords).toEqual([site]);
+  });
+
+  it("rechecks the new address before upload if DNS changes during the build", async () => {
+    const site = { zoneId: "zone-1", name: GW, type: "A", content: "192.0.2.7" };
+    const { exitCode } = await setup({ domain: GW }, {
+      openRelease: () => {
+        account.dnsRecords.push(site);
+        return openRelease(tarball);
+      },
+    });
+    expect(exitCode).toBe(1);
+    expect(events.at(-1)).toMatchObject({ code: "DNS_RECORD_CONFLICT" });
+    expect(account.deploys).toEqual([]);
+    expect(account.dnsRecords).toContainEqual(site);
   });
 
   it("lets an install that never uploaded go to another address", async () => {
@@ -643,6 +671,19 @@ describe("everyapp setup", () => {
       expect(account.deploys.at(-2)!.config["domains"]).toEqual([GW, ...OLD_HOSTS]);
     });
 
+    it("stops before opening the build when another proxied service uses a subdomain", async () => {
+      await installedBeforeWildcard();
+      const uploads = account.deploys.length;
+      account.dnsRecords.push({ zoneId: "zone-1", name: `agents.${GW}`, type: "CNAME", content: "example.net", proxied: true });
+      const openRelease = vi.fn<SetupDeps["openRelease"]>();
+      await expect(runGatewayDeploy({ json: true }, createNdjsonSink(() => {}), deps({ openRelease })))
+        .rejects.toMatchObject({ code: "DNS_NAME_TAKEN", message: expect.stringContaining(`agents.${GW}`) });
+      expect(openRelease).not.toHaveBeenCalled();
+      expect(account.deploys).toHaveLength(uploads);
+      expect(account.routes.size).toBe(0);
+      expect(account.gatewayDomains()).toEqual([GW, ...OLD_HOSTS]);
+    });
+
     it("blocks an update on a conflicting wildcard before upload", async () => {
       await installedBeforeWildcard();
       account.dnsRecords.push({ zoneId: "zone-1", name: WILDCARD, type: "CNAME", content: "site.example.net" });
@@ -664,22 +705,18 @@ describe("everyapp setup", () => {
   });
 
   describe("a new install whose apps' address is taken", () => {
-    it("stops before anything is created when a record holds the wildcard's name, whatever --force-dns", async () => {
+    it("stops before anything is created when a record holds the wildcard's name", async () => {
       account.dnsRecords.push({ zoneId: "zone-1", name: WILDCARD, type: "CNAME", content: "site.example.net" });
 
-      for (const flags of [{ domain: GW }, { domain: GW, "force-dns": true }]) {
-        events = [];
-        const { exitCode } = await setup(flags);
+      const { exitCode } = await setup({ domain: GW });
 
-        expect(exitCode).toBe(1);
-        expect(events.at(-1)).toMatchObject({
-          type: "error",
-          code: "DNS_NAME_TAKEN",
-          message: `${WILDCARD} already points somewhere else (CNAME site.example.net)\nThe Gateway answers every app through that one name.`,
-        });
-        expect(JSON.stringify(events.at(-1))).not.toContain("--force-dns");
-        expect(events.some((event) => event.step === "setup.gateway")).toBe(false);
-      }
+      expect(exitCode).toBe(1);
+      expect(events.at(-1)).toMatchObject({
+        type: "error",
+        code: "DNS_NAME_TAKEN",
+        message: `${WILDCARD} already points somewhere else (CNAME site.example.net)\nThe Gateway answers every app through that one name.`,
+      });
+      expect(events.some((event) => event.step === "setup.gateway")).toBe(false);
       expect(account.databases.size).toBe(0);
       expect(account.deploys).toEqual([]);
       expect(account.workers.has("every-app-gateway")).toBe(false);
@@ -687,32 +724,15 @@ describe("everyapp setup", () => {
       expect(probed).toEqual([]);
     });
 
-    it("stops over a proxied name below the base, and takes it over with --force-dns, warning once", async () => {
+    it("keeps other proxied services untouched on setup", async () => {
       account.dnsRecords.push({ zoneId: "zone-1", name: `blog.${GW}`, type: "A", content: "192.0.2.7", proxied: true });
-
-      const refused = await setup({ domain: GW });
-
-      expect(refused.exitCode).toBe(1);
+      expect((await setup({ domain: GW })).exitCode).toBe(1);
       expect(events.at(-1)).toMatchObject({
-        type: "error",
-        code: "DNS_RECORD_CONFLICT",
-        message: expect.stringContaining(`blog.${GW} is proxied to something else`),
-        data: { rerun: expect.stringContaining("--force-dns"), authorize: true },
+        type: "error", code: "DNS_NAME_TAKEN", message: expect.stringContaining(`blog.${GW}`),
       });
       expect(account.databases.size).toBe(0);
       expect(account.deploys).toEqual([]);
       expect(dnsCreates()).toEqual([]);
-
-      events = [];
-      const { exitCode } = await setup({ domain: GW, "force-dns": true });
-
-      expect(exitCode).toBe(0);
-      expect(warnings("DNS_RECORD_REPLACED")).toEqual([
-        expect.objectContaining({ step: "gateway.domains", data: { hosts: [`blog.${GW}`] } }),
-      ]);
-      expect(account.dnsRecords.map((record) => record.name).sort()).toEqual([WILDCARD, GW, `blog.${GW}`].sort());
-      expect([...account.routes]).toEqual([[ROUTE, "every-app-gateway"]]);
-      await expect(readInstall(gatewayD1())).resolves.toMatchObject({ appWildcard: true, liveDomains: [GW] });
     });
   });
 

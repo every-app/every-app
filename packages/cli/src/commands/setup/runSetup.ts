@@ -87,7 +87,7 @@ import {
   type NoAnswerKind,
 } from "@/lib/domains/https";
 import { preflightDomains } from "@/lib/domains/preflight";
-import { ensureAppWildcard, wildcardBlockedError } from "@/lib/domains/wildcard";
+import { checkAppWildcard, ensureAppWildcard } from "@/lib/domains/wildcard";
 import { listZones, registerDomainUrl, zoneUrl } from "@/lib/domains/zones";
 import { ActionRequiredError, CancelledError, errorMessage, EveryAppError } from "@/lib/errors";
 import { checkCheckout, checkDowngrade, isLiveRelease } from "@/lib/gateway/apply";
@@ -130,7 +130,6 @@ export interface SetupFlags {
   /** The Gateway release to deploy: a GitHub repository or release URL, a tarball's URL, or a file (lib/gateway/source.ts). */
   release?: string;
   "account-id"?: string;
-  "force-dns"?: boolean;
   /** Replace a live Gateway newer than the one this run deploys. */
   downgrade?: boolean;
   /** From a checkout: replace a live Gateway from uncommitted changes or a commit off the main branch. */
@@ -455,8 +454,7 @@ export async function installGateway({
       (await pickDomain(cf, account.id, deps)),
     out,
   });
-  const newHost = !live?.liveDomains.includes(target.domain);
-  if (newHost) {
+  if (!live?.liveDomains.includes(target.domain)) {
     await preflightDomains({
       cf,
       names: gatewayNamesHere,
@@ -464,25 +462,13 @@ export async function installGateway({
       step: "gateway.domains",
       zone: target.zone,
       domains: [target.domain],
-      forceDns: flags["force-dns"],
-      cfAsks: deps.interactive && out.verbose,
     });
   }
-  // A new Gateway's first change: the one DNS record all its apps share,
-  // so every app name resolves long before anyone asks for one. A live
-  // Gateway from before it moves under the deploy's lease (lib/gateway/apply.ts).
-  if (!live) {
-    const wildcard = await ensureAppWildcard({
-      cf,
-      zone: target.zone,
-      base: target.appBaseDomain,
-      checkConflicts: true,
-      forceDns: flags["force-dns"],
-      out,
-      step: "gateway.domains",
-    });
-    if (wildcard.blocked) throw wildcardBlockedError(wildcard.blocked);
-  }
+  // Catch conflicts before a checkout build. Only a new setup creates DNS
+  // here. An upgrade checks again and writes under the deployment lease.
+  const address = { cf, zone: target.zone, base: target.appBaseDomain, ownHosts: live?.liveDomains };
+  if (live) await checkAppWildcard(address);
+  else await ensureAppWildcard(address);
   out.emit({
     type: "step",
     step: "setup.domain",
@@ -520,7 +506,6 @@ export async function installGateway({
     names: gatewayNamesHere,
     target,
     source,
-    checkedDomains: newHost ? [target.domain] : [],
     flags,
     out,
     deps,
@@ -896,7 +881,6 @@ async function deployOrRepairGateway({
   names,
   target,
   source,
-  checkedDomains,
   flags,
   out,
   deps,
@@ -911,7 +895,6 @@ async function deployOrRepairGateway({
   names: GatewayNames;
   target: Awaited<ReturnType<typeof gatewayTarget>>;
   source: CandidateRelease;
-  checkedDomains: string[];
   flags: SetupFlags;
   out: EventSink;
   deps: SetupDeps;
@@ -996,10 +979,8 @@ async function deployOrRepairGateway({
       target,
       interactive: deps.interactive,
       ...(updateOnly && databaseId ? { existing: { databaseId } } : {}),
-      forceDns: flags["force-dns"],
       allowDowngrade: flags.downgrade,
       checkoutGuard: { source, allowUnmerged: flags.unmerged },
-      checkedDomains,
       releaseName: name,
       sleep: deps.seams?.sleep,
       leaseWaitMs: deps.seams?.leaseWaitMs,
@@ -1122,7 +1103,6 @@ async function repairGateway({
     interactive: deps.interactive,
     cliVersion: deps.cliVersion,
     force: true,
-    forceDns: flags["force-dns"],
     sleep: deps.seams?.sleep,
     leaseWaitMs: deps.seams?.leaseWaitMs,
   });

@@ -987,7 +987,7 @@ describe("one address for every app", () => {
       const uploads = account.deploys.length;
       seedApps([{ slug: "notes", worker: "every-acme-notes", status: "binding", hostname: `notes.${GW}` }]);
       for (const force of [true, false]) {
-        await expect(reconcile({ force, forceDns: true })).rejects.toMatchObject({ code: "GATEWAY_UPDATE_REQUIRED" });
+        await expect(reconcile({ force })).rejects.toMatchObject({ code: "GATEWAY_UPDATE_REQUIRED" });
       }
       expect(account.deploys).toHaveLength(uploads);
       expect(namesOf()).toEqual([GW, ...OLD_HOSTS]);
@@ -1031,11 +1031,13 @@ describe("one address for every app", () => {
       account.dnsRecords.push(placeholder(WILDCARD), placeholder(`blog.${GW}`));
       const uploads = account.deploys.length;
       await expect(deployOnSubdomain({ reason: "upgrade" })).rejects.toMatchObject({
-        code: "DNS_RECORD_CONFLICT", message: expect.stringContaining(`blog.${GW}`),
+        code: "DNS_NAME_TAKEN", message: expect.stringContaining(`blog.${GW}`),
       });
       expect(account.deploys).toHaveLength(uploads);
       expect(account.gatewayDomains()).toEqual([GW, ...OLD_HOSTS]);
-      await deployOnSubdomain({ reason: "upgrade", forceDns: true });
+      // Retry after moving the unrelated service out of the Gateway's subdomains.
+      account.dnsRecords.pop();
+      await deployOnSubdomain({ reason: "upgrade" });
       expect(account.gatewayDomains()).toEqual([GW]);
     });
 
@@ -1250,19 +1252,15 @@ describe("one address for every app", () => {
       expect(account.deploys).toEqual([]);
     });
 
-    it("stops before migrating or uploading when someone else's record holds the wildcard's name, --force-dns or not", async () => {
+    it("stops before migrating or uploading when someone else's record holds the wildcard's name", async () => {
       account.dnsRecords.push({ zoneId: "zone-1", name: WILDCARD, type: "CNAME", content: "site.example.net" });
 
-      for (const forceDns of [false, true]) {
-        const refused = await deployOnSubdomain({ forceDns }).catch((error: unknown) => error);
-        expect(refused).toMatchObject({
-          code: "DNS_NAME_TAKEN",
-          message: `${WILDCARD} already points somewhere else (CNAME site.example.net)\nThe Gateway answers every app through that one name.`,
-          fix: expect.stringContaining("delete the record in Cloudflare (example.com → DNS)"),
-        });
-        // Nothing --force-dns could do: no rerun offers it.
-        expect((refused as { rerun?: string }).rerun ?? "").not.toContain("--force-dns");
-      }
+      const refused = await deployOnSubdomain().catch((error: unknown) => error);
+      expect(refused).toMatchObject({
+        code: "DNS_NAME_TAKEN",
+        message: `${WILDCARD} already points somewhere else (CNAME site.example.net)\nThe Gateway answers every app through that one name.`,
+        fix: expect.stringContaining("choose a free Gateway address"),
+      });
 
       expect(migrated()).toBe(false);
       expect(dnsCalls("create")).toEqual([]);
@@ -1272,43 +1270,28 @@ describe("one address for every app", () => {
       expect(gatewayDb().all("SELECT * FROM _everyapp_deploy_lease")).toEqual([]);
     });
 
-    it("stops over a proxied name below its base, and takes it over with --force-dns, saying so", async () => {
+    it("never takes over a proxied subdomain", async () => {
       account.dnsRecords.push({ zoneId: "zone-1", name: `blog.${GW}`, type: "A", content: "192.0.2.7", proxied: true });
-
       await expect(deployOnSubdomain()).rejects.toMatchObject({
-        code: "DNS_RECORD_CONFLICT",
-        message: `blog.${GW} is proxied to something else\nThe Gateway answers every proxied name below ${GW}, so it would take it over.`,
-        fix: `move it off ${GW}, or give the Gateway a domain of its own`,
+        code: "DNS_NAME_TAKEN",
+        message: expect.stringContaining(`blog.${GW}`),
       });
       expect(migrated()).toBe(false);
       expect(account.deploys).toEqual([]);
-      expect(account.workers.has("every-app-gateway")).toBe(false);
-
-      await expect(deployOnSubdomain({ forceDns: true })).resolves.toMatchObject({
-        firstDeploy: true,
-        domains: [GW],
-        newWildcard: true,
-      });
-      expect(warnings("DNS_RECORD_REPLACED")).toEqual([
-        expect.objectContaining({ data: { hosts: [`blog.${GW}`] } }),
-      ]);
-      expect(namesOf()).toEqual([WILDCARD, GW, `blog.${GW}`].sort());
-      expect([...account.routes]).toEqual([[ROUTE, "every-app-gateway"]]);
+      expect(namesOf()).toEqual([`blog.${GW}`]);
+      expect(account.routes.size).toBe(0);
     });
 
-    it("warns, unattended, that cf moves its host from another Worker without asking", async () => {
+    it("refuses another Worker's Custom Domain even without a DNS record", async () => {
+      account.workers.set("some-other-worker", { versions: ["v1"], config: { name: "some-other-worker" }, secrets: {} });
       account.customDomains.set(GW, "some-other-worker");
 
-      await deployOnSubdomain();
-
-      expect(events).toContainEqual(
-        expect.objectContaining({
-          type: "warning",
-          code: "CUSTOM_DOMAIN_OWNER_UNCHECKED",
-          data: { hosts: [GW] },
-        }),
-      );
-      expect(account.customDomains.get(GW)).toBe("every-app-gateway");
+      await expect(deployOnSubdomain()).rejects.toMatchObject({
+        code: "DNS_RECORD_CONFLICT", message: expect.stringContaining("some-other-worker"),
+      });
+      expect(account.customDomains.get(GW)).toBe("some-other-worker");
+      expect(account.deploys).toEqual([]);
+      expect(dnsCalls("create")).toEqual([]);
     });
   });
 

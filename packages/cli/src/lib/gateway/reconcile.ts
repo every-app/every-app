@@ -50,8 +50,6 @@ interface ReconcileGatewayOptions {
    */
   openRelease: () => Promise<GatewayRelease>;
   interactive: boolean;
-  /** Publish new app hosts over the DNS records that answer them. */
-  forceDns?: boolean;
   /** Asks a person before replacing a version everyapp didn't record (tests). */
   confirm?: Confirm;
   cliVersion: string;
@@ -131,7 +129,6 @@ export async function reconcileGateway(
         gatewayHost: current.gatewayHost,
         zone: { id: current.zoneId, name: current.zoneName },
         appBaseDomain: current.appBaseDomain,
-        forceDns: options.forceDns,
         resources: {
           d1Id: databaseId,
           oauthKvId: current.oauthKvId,

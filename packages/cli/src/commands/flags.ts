@@ -70,13 +70,6 @@ export const yesFlag = {
   optional: true,
 } as const;
 
-export const forceDnsFlag = {
-  kind: "boolean",
-  brief:
-    "Take the Gateway's hostname, and proxied names below it, even where a DNS record answers them (the one at the hostname is replaced)",
-  optional: true,
-} as const;
-
 /** `setup` and `update`: replace a live Gateway that is newer than the one this run deploys. */
 export const downgradeFlag = {
   kind: "boolean",
@@ -95,7 +88,7 @@ export const unmergedFlag = {
 
 /**
  * What a deploy of an app may take over, with the person's yes: `deploy`
- * and `install` declare all five, and each refusal's `rerun` adds the one
+ * and `install` declare these flags, and each refusal's `rerun` adds the one
  * it needs (TAKEOVER_FLAGS in lib/errors.ts).
  */
 export const appTakeoverFlags = {
@@ -108,11 +101,6 @@ export const appTakeoverFlags = {
     kind: "boolean",
     brief: "Deploy even though Workflows were removed, deleting them and their instances",
     optional: true,
-  },
-  "force-dns": {
-    ...forceDnsFlag,
-    brief:
-      "Only when installing a new Gateway, take its hostname and proxied names below it even where a DNS record answers them",
   },
   "enable-email-routing": {
     kind: "boolean",
@@ -147,7 +135,6 @@ export interface AppDeployFlags extends GatewayCommandFlags {
   yes?: boolean;
   "allow-delete-durable-object-data"?: boolean;
   "allow-delete-workflows"?: boolean;
-  "force-dns"?: boolean;
   "enable-email-routing"?: boolean;
   "replace-mx"?: boolean;
   "register-providers"?: boolean;

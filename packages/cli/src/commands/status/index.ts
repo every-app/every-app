@@ -15,6 +15,7 @@ import {
   oauthProvidersSetUp,
 } from "@/lib/app/settings";
 import { getWorkerDeployment } from "@/lib/cf/workers";
+import { checkAppWildcard } from "@/lib/domains/wildcard";
 import { certificateStatus } from "@/lib/domains/certificates";
 import { isOneLabelBelow } from "@/lib/domains/hostnames";
 import { readDesiredState, workerExistence } from "@/lib/gateway/desiredState";
@@ -61,6 +62,7 @@ interface StatusFlags {
   json?: boolean;
   verbose?: boolean;
   all?: boolean;
+  "check-dns"?: boolean;
 }
 
 /**
@@ -97,6 +99,7 @@ export async function status(flags: StatusFlags,
       gateway,
       out,
       checkout: root ? () => checkoutSource(root) : null,
+      checkDns: flags["check-dns"],
       allSettings: flags.all === true || flags.verbose === true,
     });
   });
@@ -123,10 +126,12 @@ export async function reportStatus({
   gateway,
   out,
   checkout,
+  checkDns = false,
   allSettings = false,
 }: {
   gateway: FoundGateway;
   out: EventSink;
+  checkDns?: boolean;
   /** List every app setting, not only those an app is waiting for. */
   allSettings?: boolean;
   /**
@@ -151,6 +156,14 @@ export async function reportStatus({
       },
     });
     return;
+  }
+  if (checkDns) {
+    await checkAppWildcard({
+      cf,
+      zone: { id: install.zoneId, name: install.zoneName },
+      base: install.appBaseDomain,
+      ownHosts: install.liveDomains,
+    });
   }
   const uploaded = install.liveVersionId !== null;
   // Access is the Gateway Worker's: a hosted Gateway ignores its settings,

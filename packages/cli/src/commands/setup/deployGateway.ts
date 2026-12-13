@@ -142,7 +142,6 @@ export async function deployGatewayRelease({
 } & Pick<
   ApplyGatewayOptions,
   | "afterMigrations"
-  | "forceDns"
   | "allowDowngrade"
   | "checkoutGuard"
   | "confirm"
@@ -150,7 +149,6 @@ export async function deployGatewayRelease({
   | "sleep"
   | "leaseWaitMs"
   | "deploymentMode"
-  | "checkedDomains"
 > & {
     certificates?: Pick<
       Parameters<typeof waitForCertificates>[0],

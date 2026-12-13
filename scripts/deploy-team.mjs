@@ -36,8 +36,10 @@ function syncMain() {
 }
 
 // Stream the device login prompt while the CLI waits. Never echo the full status payload.
-async function status() {
-  const child = spawn(process.execPath, [cli, "status", "--gateway", gateway, "--json"], {
+async function status({ checkDns = false } = {}) {
+  const flags = [cli, "status", "--gateway", gateway, "--json"];
+  if (checkDns) flags.push("--check-dns");
+  const child = spawn(process.execPath, flags, {
     cwd: root, stdio: ["ignore", "pipe", "inherit"],
   });
   const closed = once(child, "close");
@@ -51,7 +53,8 @@ async function status() {
   }
   const [code] = await closed;
   if (code !== 0 || last?.type !== "done") {
-    throw new Error(last?.message || "Could not read Gateway status.");
+    const fix = last?.data?.fix;
+    throw new Error([last?.message || "Could not read Gateway status.", fix && "Fix: " + fix].filter(Boolean).join("\n"));
   }
   const state = last.data;
   if (!state?.installed || state.gatewayUrl !== gateway || !Array.isArray(state.apps)) {
@@ -130,7 +133,7 @@ async function main() {
   }
   const target = syncMain();
   console.log("Checking " + gateway + " …");
-  const before = await status();
+  const before = await status({ checkDns: args.includes("--dry-run") });
   showChanges(before, target);
   if (args.includes("--dry-run")) return console.log("Dry run. No Gateway update requested.");
   checkMain();

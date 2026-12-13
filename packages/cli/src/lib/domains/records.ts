@@ -32,9 +32,9 @@ export function dnsRecordsAt(cf: CfRunner, zoneId: string, name: string) {
 /** The most records `listDnsRecords` reads; a result this long may be cut short. */
 export const ZONE_RECORDS_READ = 5000;
 
-/** Every record in the zone, up to ZONE_RECORDS_READ. */
-export function listDnsRecords(cf: CfRunner, zoneId: string) {
-  return listAll(cf, ["dns", "records", "list", "-z", zoneId], DnsRecordListOutput, {
+/** Only records below this Gateway count towards the listing limit. */
+export function listDnsRecords(cf: CfRunner, zoneId: string, base: string) {
+  return listAll(cf, ["dns", "records", "list", "-z", zoneId, "--name-endswith", `.${base}`], DnsRecordListOutput, {
     perPage: 100,
     maxPages: ZONE_RECORDS_READ / 100,
   });

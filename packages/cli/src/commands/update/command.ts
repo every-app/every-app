@@ -1,6 +1,6 @@
 import { buildCommand } from "@stricli/core";
 import { CLI } from "@/lib/output/command";
-import { downgradeFlag, accountFlag, forceDnsFlag, gatewayFlag, jsonFlag, verboseFlag, yesFlag, unmergedFlag } from "../flags";
+import { downgradeFlag, accountFlag, gatewayFlag, jsonFlag, verboseFlag, yesFlag, unmergedFlag } from "../flags";
 
 export const updateCommand = buildCommand({
   loader: async () => {
@@ -19,7 +19,6 @@ export const updateCommand = buildCommand({
           "The Gateway release to deploy: a GitHub repository URL (its latest release) or release page, a release tarball's URL, or a downloaded every-app-gateway-release.tar.gz (default: this checkout's build, or without a checkout, the published release for this everyapp version)",
         optional: true,
       },
-      "force-dns": forceDnsFlag,
       downgrade: downgradeFlag,
       unmerged: unmergedFlag,
       redeploy: {

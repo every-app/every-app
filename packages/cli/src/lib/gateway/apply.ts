@@ -68,7 +68,6 @@ import {
   appWildcardName,
   ensureAppWildcard,
   isAppWildcardRecord,
-  wildcardBlockedError,
 } from "@/lib/domains/wildcard";
 import { afterMigration, EveryAppError, type Rollback } from "@/lib/errors";
 import type { Confirm } from "@/lib/output/prompt";
@@ -124,13 +123,6 @@ export interface ApplyGatewayOptions {
   db: D1Database;
   /** Apply setup choices that must be in place before the first upload. */
   afterMigrations?: (db: D1Database) => Promise<void>;
-  /** Publish new hostnames over the DNS records that answer them (--force-dns). */
-  forceDns?: boolean;
-  /**
-   * Hostnames the caller checked already (lib/domains/preflight.ts), before
-   * it said anything was starting: setup's own host.
-   */
-  checkedDomains?: readonly string[];
   /** Replace a live Gateway that is newer than this release (--downgrade). */
   allowDowngrade?: boolean;
   /** Setup's pre-build checkout state, which the built bundle does not carry. */
@@ -324,12 +316,12 @@ export function checkCheckout(release: CandidateRelease, allowUnmerged = false):
 
 /**
  * Check the Gateway's own host before it is first published (DNS records
- * that answer it, who may hold it), unless the install already serves it
- * or the caller checked.
+ * that answer it, who may hold it). Repeat the pre-build check under the
+ * lease in case the address was taken while the Gateway was building.
  */
 async function checkGatewayHost(options: ApplyGatewayOptions, liveDomains: readonly string[]): Promise<void> {
   const { gatewayHost } = options;
-  if (liveDomains.includes(gatewayHost) || options.checkedDomains?.includes(gatewayHost)) return;
+  if (liveDomains.includes(gatewayHost)) return;
   await preflightDomains({
     cf: options.cf,
     names: options.names ?? DEFAULT_GATEWAY_NAMES,
@@ -337,8 +329,6 @@ async function checkGatewayHost(options: ApplyGatewayOptions, liveDomains: reado
     step: "gateway.domains",
     zone: options.zone,
     domains: [gatewayHost],
-    forceDns: options.forceDns,
-    cfAsks: options.interactive && options.out.verbose,
   });
 }
 
@@ -348,7 +338,7 @@ async function ensureAddressing(
   install: InstallRecord | null,
   probeHost?: string,
 ): Promise<void> {
-  const { cf, out, zone, appBaseDomain: base, forceDns } = options;
+  const { cf, out, zone, appBaseDomain: base } = options;
   const step = "gateway.domains";
   let result: Awaited<ReturnType<typeof ensureAppWildcard>>;
   try {
@@ -358,9 +348,9 @@ async function ensureAddressing(
       });
     }
     result = await ensureAppWildcard({
-      cf, zone, base, forceDns, out, step,
+      cf, zone, base,
       ownHosts: install?.liveDomains,
-      checkConflicts: probeHost !== undefined,
+      rebind: install?.appWildcard && options.reason === "reconcile",
     });
   } catch (error) {
     // A rebind on an already migrated Gateway needs no DNS permissions.
@@ -380,7 +370,6 @@ async function ensureAddressing(
     }
     throw error;
   }
-  if (result.blocked) throw wildcardBlockedError(result.blocked);
   if (install?.appWildcard && result.created) {
     out.emit({
       type: "warning",

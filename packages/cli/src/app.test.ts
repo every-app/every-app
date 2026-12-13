@@ -131,8 +131,14 @@ describe("argument problems", () => {
     });
   });
 
+  it.each(["setup", "update", "deploy", "install"])("rejects the retired DNS override on %s", async (command) => {
+    const args = command === "install" ? ["https://github.com/acme/todo"] : [];
+    const { problems } = await parse(command, ...args, "--force-dns");
+    expect(problems[0]).toMatchObject({ code: "UNKNOWN_FLAG", message: `Unknown flag --force-dns for ${command}` });
+  });
+
   it("lets install take over what deploy can, so a takeover's rerun parses", async () => {
-    const takeovers = ["--force-dns", "--allow-delete-durable-object-data", "--allow-delete-workflows", "--enable-email-routing"];
+    const takeovers = ["--allow-delete-durable-object-data", "--allow-delete-workflows", "--enable-email-routing"];
     for (const command of ["deploy", "install"]) {
       const args = command === "install" ? ["https://github.com/acme/todo"] : [];
       // The command is loaded (and would run) once the arguments parse; a

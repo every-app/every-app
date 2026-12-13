@@ -73,7 +73,7 @@ Then offer, one at a time: an AI key (`everyapp provider add openrouter`), email
 
 - Never ask for a key, token or password in the chat, and never put one on a command line. Hand the person `everyapp configure <app>` or `everyapp secret set NAME` to run in their terminal.
 - Never post the owner link, an invite link or a reset link anywhere public.
-- Never add a takeover flag (`--force-dns`, `--allow-delete-*`, `--yes`, `--enable-email-routing`, `--register-providers`) without the person's yes to that exact thing.
+- Never add a takeover flag (`--allow-delete-*`, `--yes`, `--enable-email-routing`, `--register-providers`) without the person's yes to that exact thing.
 - Never add `--yes` to delete, or to a production write (`CONFIRMATION_REQUIRED`), without the person's yes.
 - Never `delete --purge` or `db restore` unless the person asked.
 - Never run `teardown` on a person's account; it's for a dedicated test account the person names. Run it with `--dry-run --json` first, and never add `--confirm` unless they explicitly asked.

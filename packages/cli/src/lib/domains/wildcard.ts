@@ -13,14 +13,12 @@
  * Before creating it, this refuses what the wildcard would take over: a
  * record of someone else's at `*.<base>`, and any proxied name below the
  * base that isn't the Gateway's (the route answers every proxied name
- * there, whatever its record says). `--force-dns` takes those names over;
- * it never replaces another wildcard record.
+ * there).
  */
 import { isCfError } from "@/lib/cf/errors";
 import type { CfRunner } from "@/lib/cf/runner";
 import { EveryAppError } from "@/lib/errors";
-import { thisCommand, thisCommandWithout } from "@/lib/output/command";
-import type { EventSink } from "@/lib/output/events";
+import { thisCommand } from "@/lib/output/command";
 import { createDnsRecord, describeRecord, dnsRecordsAt, listDnsRecords, ZONE_RECORDS_READ } from "./records";
 import type { Zone } from "./zones";
 
@@ -54,38 +52,23 @@ export function isAppWildcardRecord(record: DnsRecord): boolean {
   );
 }
 
-/** Why the wildcard can't be set up, as a person reads it, with what to do. */
-interface WildcardBlock {
-  message: string;
-  fix: string;
-  /** Whether `--force-dns` gets past it. */
-  forceable: boolean;
-}
-
-interface EnsureWildcardOptions {
+interface WildcardOptions {
   cf: CfRunner;
   zone: Zone;
-  /** The app base domain. */
   base: string;
-  /** Names below the base that are the Gateway's own (its apps' old Custom Domains). */
+  /** The Gateway's own Custom Domains, including its apps before migration. */
   ownHosts?: readonly string[];
-  /** Check other names even when a previous attempt created DNS. */
-  checkConflicts?: boolean;
-  /** Take over proxied names below the base (--force-dns). */
-  forceDns?: boolean;
-  out: EventSink;
-  step: string;
 }
 
-/**
- * Make sure the base's wildcard record exists. `created` when this call
- * made it; `blocked` when something in the zone is in the way (nothing was
- * changed).
- */
-export async function ensureAppWildcard(
-  options: EnsureWildcardOptions,
-): Promise<{ created: boolean; blocked?: undefined } | { blocked: WildcardBlock }> {
-  const { cf, zone, base, out, step } = options;
+function conflict(message: string, fix: string): EveryAppError {
+  return new EveryAppError("DNS_NAME_TAKEN", message, {
+    fix, rerun: thisCommand(), rerunNote: "after clearing the conflict",
+  });
+}
+
+/** Read-only. Returns whether the shared record is already in place. */
+export async function checkAppWildcard(options: WildcardOptions, rebind = false): Promise<boolean> {
+  const { cf, zone, base } = options;
   const name = appWildcardName(base);
   let missing = false;
   try {
@@ -94,79 +77,60 @@ export async function ensureAppWildcard(
     missing = !present;
     const answering = at.filter((record) => !isAppWildcardRecord(record) && ANSWERING_TYPES.has(record.type.toUpperCase()));
     if (answering.length > 0) {
-      return {
-        blocked: {
-          message: `${name} already points somewhere else (${answering.map(describeRecord).join(", ")})\nThe Gateway answers every app through that one name.`,
-          fix: `delete the record in Cloudflare (${zone.name} → DNS), or install the Gateway on another name`,
-          forceable: false,
-        },
-      };
+      throw conflict(
+        `${name} already points somewhere else (${answering.map(describeRecord).join(", ")})\nThe Gateway answers every app through that one name.`,
+        `choose a free Gateway address or move the existing service before retrying`,
+      );
     }
-    if (present && !options.checkConflicts) return { created: false };
+    // Binding an app on an already migrated Gateway doesn't change the route.
+    if (present && rebind) return true;
     const own = new Set((options.ownHosts ?? []).map((host) => host.toLowerCase()));
-    const all = await listDnsRecords(cf, zone.id);
-    // The listing stops at ZONE_RECORDS_READ: past it, a name the Gateway
-    // would take over could go unseen, so only --force-dns goes on.
-    if (all.length >= ZONE_RECORDS_READ && !options.forceDns) {
-      return {
-        blocked: {
-          message: `${zone.name} has more DNS records than everyapp reads (${ZONE_RECORDS_READ})\nThe Gateway answers every proxied name below ${base}, and it can't tell whether one is in use.`,
-          fix: `check that nothing else is proxied below ${base}, or give the Gateway a domain of its own`,
-          forceable: true,
-        },
-      };
-    }
-    // An exact record left behind after its Custom Domain goes shadows
-    // the wildcard. Even TXT and MX records can break a working app.
+    const all = await listDnsRecords(cf, zone.id, base);
     if (all.length >= ZONE_RECORDS_READ) {
-      // --force-dns can consent to taking over other names, but cannot
-      // waive the check that removing an app domain would break its URL.
-      for (const host of own) {
-        if (host !== base) all.push(...(await dnsRecordsAt(cf, zone.id, host)));
-      }
+      throw new EveryAppError("DNS_UNREADABLE", `Can't check every subdomain below ${base}. The DNS listing reached ${ZONE_RECORDS_READ} records.`, {
+        fix: "use a dedicated Gateway hostname with fewer records below it", rerun: thisCommand(), data: { missing },
+      });
     }
+    // Even TXT and MX records can hide the wildcard after a Custom Domain goes.
     const shadow = all.find((record) =>
       record.name.toLowerCase() !== base && own.has(record.name.toLowerCase()) && !isAppWildcardRecord(record),
     );
     if (shadow) {
-      return {
-        blocked: {
-          message: `${shadow.name} also has a ${shadow.type} record that would hide the shared address`,
-          fix: `move the extra record in ${zone.name} before updating. Keep the app's Custom Domain in place`,
-          forceable: false,
-        },
-      };
-    }
-    const taken = all.filter((record) => {
-      const host = record.name.toLowerCase();
-      return (
-        host.endsWith(`.${base}`) &&
-        host !== name &&
-        record.proxied === true &&
-        !own.has(host)
+      throw conflict(
+        `${shadow.name} also has a ${shadow.type} record that would hide the shared address`,
+        `move the extra record in ${zone.name} before updating. Keep the app's Custom Domain in place`,
       );
-    });
-    const names = [...new Set(taken.map((record) => record.name.toLowerCase()))].sort();
-    if (names.length > 0 && !options.forceDns) {
-      return {
-        blocked: {
-          message: `${names.length === 1 ? `${names[0]} is` : `${names.length} names below ${base} are`} proxied to something else${names.length === 1 ? "" : `: ${names.join(", ")}`}\nThe Gateway answers every proxied name below ${base}, so it would take ${names.length === 1 ? "it" : "them"} over.`,
-          fix: `move ${names.length === 1 ? "it" : "them"} off ${base}, or give the Gateway a domain of its own`,
-          forceable: true,
-        },
-      };
     }
-    if (names.length > 0) {
-      out.emit({
-        type: "warning",
-        code: "DNS_RECORD_REPLACED",
-        step,
-        message: `The Gateway now answers ${names.join(", ")}\n${names.length === 1 ? "It is" : "They are"} proxied below ${base}, where the Gateway answers every name.`,
-        data: { hosts: names },
-      });
+    const names = [...new Set(all.filter((record) => record.proxied)
+      .map((record) => record.name.toLowerCase())
+      .filter((host) => host.endsWith(`.${base}`) && host !== name && !own.has(host)))].sort();
+    if (names.length) {
+      throw conflict(
+        `Only Gateway apps can use proxied subdomains of ${base}\nAlready in use: ${names.join(", ")}`,
+        `move ${names.length === 1 ? "that service" : "those services"} outside ${name}, then remove the old DNS ${names.length === 1 ? "record" : "records"} and retry`,
+      );
     }
-    if (present) return { created: false };
-    await createDnsRecord(cf, zone.id, {
+    return present;
+  } catch (error) {
+    if (!isCfError(error, "auth")) throw error;
+    throw dnsPermissionError(zone, name, missing);
+  }
+}
+
+function dnsPermissionError(zone: Zone, name: string, missing: boolean): EveryAppError {
+  return new EveryAppError(
+    "DNS_UNREADABLE",
+    `Can't read or change ${zone.name}'s DNS records with this Cloudflare login\nThe Gateway needs one record there, ${name}, for its apps.`,
+    { fix: "give the API token Zone → DNS → Edit", rerun: thisCommand(), data: { missing } },
+  );
+}
+
+/** Repeat the check under the deployment lease before publishing the route. */
+export async function ensureAppWildcard(options: WildcardOptions & { rebind?: boolean }): Promise<{ created: boolean }> {
+  if (await checkAppWildcard(options, options.rebind)) return { created: false };
+  const name = appWildcardName(options.base);
+  try {
+    await createDnsRecord(options.cf, options.zone.id, {
       ...PLACEHOLDER,
       name,
       proxied: true,
@@ -175,23 +139,6 @@ export async function ensureAppWildcard(
     return { created: true };
   } catch (error) {
     if (!isCfError(error, "auth")) throw error;
-    throw new EveryAppError(
-      "DNS_UNREADABLE",
-      `Can't read or change ${zone.name}'s DNS records with this Cloudflare login\nThe Gateway needs one record there, ${name}, for its apps.`,
-      { fix: "give the API token Zone → DNS → Edit", rerun: thisCommandWithout("--force-dns"), authorize: false, data: { missing } },
-    );
+    throw dnsPermissionError(options.zone, name, true);
   }
-}
-
-/**
- * The error a blocked wildcard is when the run can't go on without it:
- * DNS_RECORD_CONFLICT where --force-dns gets past it (the rerun says so),
- * DNS_NAME_TAKEN where only the person can clear the way.
- */
-export function wildcardBlockedError(block: WildcardBlock): EveryAppError {
-  return new EveryAppError(
-    block.forceable ? "DNS_RECORD_CONFLICT" : "DNS_NAME_TAKEN",
-    block.message,
-    { fix: block.fix, ...(!block.forceable ? { rerun: thisCommandWithout("--force-dns"), rerunNote: "after clearing the conflict" } : {}) },
-  );
 }

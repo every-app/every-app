@@ -58,7 +58,6 @@ export async function install(flags: AppDeployFlags & { "dry-run"?: boolean }, s
         verbose: flags.verbose,
         allowDeleteDurableObjectData: flags["allow-delete-durable-object-data"],
         allowDeleteWorkflows: flags["allow-delete-workflows"],
-        forceDns: flags["force-dns"],
         enableEmailRouting: flags["enable-email-routing"],
         replaceMx: flags["replace-mx"],
         waitForLive: !flags["no-wait"],

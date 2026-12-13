@@ -179,8 +179,6 @@ interface DeployAppOptions {
   allowDeleteDurableObjectData?: boolean;
   /** Delete the Workflows the app dropped, with their instances (`--allow-delete-workflows`). */
   allowDeleteWorkflows?: boolean;
-  /** Publish a new hostname over the DNS record that answers it (`--force-dns`). */
-  forceDns?: boolean;
   /**
    * Turn Email Routing on for the domains the app's inbound addresses name
    * that don't route mail yet, without asking (`--enable-email-routing`).
@@ -333,7 +331,6 @@ async function deploySteps(
                 accountId: options.accountId,
                 yes: offer.yes,
                 confirm: offer.confirm,
-                forceDns: options.forceDns,
                 verbose: options.verbose,
                 deps: {
                   ...setupDeps({ gateway: setupGateway, interactive }),

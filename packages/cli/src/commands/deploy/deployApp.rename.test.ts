@@ -323,12 +323,12 @@ describe("deploy with previousIds", () => {
     account.dnsRecords.push({ zoneId: "zone-1", name: "scribe.example.com", type: "A", content: "192.0.2.1" });
 
     // The wildcard doesn't answer a name with a record, and everyapp never
-    // deletes one: --force-dns is no way past it, again and again.
-    for (const forceDns of [false, true, false]) {
-      const error = await errorOf(deploy(SCRIBE, { yes: true, forceDns }));
+    // deletes one, even on a retry.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const error = await errorOf(deploy(SCRIBE, { yes: true }));
       expect(error.code).toBe("DNS_NAME_TAKEN");
       expect(error.message).toContain("scribe.example.com has a DNS record of its own (A 192.0.2.1)");
-      expect(error.rerun ?? "").not.toContain("--force-dns");
+      expect(error.rerun).toBeUndefined();
       expect(appRows()).toEqual(before);
       expect(previousIds()).toEqual([]);
     }

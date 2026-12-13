@@ -62,12 +62,12 @@ describe("createNdjsonSink", () => {
     const { sink, events } = ndjson();
     const unchecked = {
       type: "warning",
-      code: "CUSTOM_DOMAIN_OWNER_UNCHECKED",
-      message: "If another Worker already serves todo.example.com, it will be replaced by this deployment.",
+      code: "APP_DNS_UNCHECKED",
+      message: "Could not check todo.example.com.",
     } as const;
     sink.emit({ ...unchecked, step: "app.domain" });
     sink.emit({ ...unchecked, step: "gateway.domains" });
-    sink.emit({ type: "warning", code: "CUSTOM_DOMAIN_OWNER_UNCHECKED", message: "Another host." });
+    sink.emit({ type: "warning", code: "APP_DNS_UNCHECKED", message: "Another host." });
     sink.emit({ type: "done" });
     expect(events()).toEqual([
       expect.objectContaining({ step: "app.domain" }),
@@ -1012,13 +1012,13 @@ describe("createHumanSink", () => {
     });
     sink.emit({
       type: "error",
-      code: "DNS_RECORD_CONFLICT",
+      code: "WORKFLOW_REMOVED",
       message:
-        "todo.apps.example.com already points somewhere else\ntodo.apps.example.com (A 203.0.113.7).",
+        "A workflow was removed\nIts instances will be deleted.",
       retryable: false,
       data: {
-        fix: "delete the record in Cloudflare (example.com → DNS)",
-        rerun: "pnpm everyapp deploy --force-dns",
+        fix: "restore the workflow before deploying",
+        rerun: "pnpm everyapp deploy --allow-delete-workflows",
         authorize: true,
       },
     });
@@ -1027,10 +1027,10 @@ describe("createHumanSink", () => {
     expect(problems()).toEqual([
       "! No certificate yet.",
       "  It usually comes within five minutes.",
-      "✗ todo.apps.example.com already points somewhere else",
-      "  todo.apps.example.com (A 203.0.113.7).",
-      "  Fix: delete the record in Cloudflare (example.com → DNS)",
-      "  To go ahead anyway: pnpm everyapp deploy --force-dns",
+      "✗ A workflow was removed",
+      "  Its instances will be deleted.",
+      "  Fix: restore the workflow before deploying",
+      "  To go ahead anyway: pnpm everyapp deploy --allow-delete-workflows",
     ]);
     expect(sink.exitCode).toBe(1);
   });

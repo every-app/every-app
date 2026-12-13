@@ -173,10 +173,10 @@ describe("what the offered update suggests running again", () => {
     const { asCommand } = await import("@/lib/output/command");
 
     const during = await asCommand(["update", "--gateway", "https://apps.example.com"], async () =>
-      thisCommand(["--force-dns"]),
+      thisCommand(["--downgrade"]),
     );
 
-    expect(during).toMatch(/everyapp update --gateway https:\/\/apps\.example\.com --force-dns$/);
+    expect(during).toMatch(/everyapp update --gateway https:\/\/apps\.example\.com --downgrade$/);
     // Afterwards it is this process's own arguments again.
     expect(thisCommand()).not.toContain("--gateway https://apps.example.com");
   });

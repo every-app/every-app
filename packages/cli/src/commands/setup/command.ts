@@ -1,6 +1,6 @@
 import { buildCommand } from "@stricli/core";
 import { CLI } from "@/lib/output/command";
-import { downgradeFlag, forceDnsFlag, jsonFlag, yesFlag, unmergedFlag } from "../flags";
+import { downgradeFlag, jsonFlag, yesFlag, unmergedFlag } from "../flags";
 
 export const setupCommand = buildCommand({
   loader: async () => {
@@ -14,7 +14,7 @@ export const setupCommand = buildCommand({
         kind: "parsed",
         parse: String,
         brief:
-          "Where the Gateway lives: any hostname under one of the account's domains, e.g. apps.example.com (asked at a terminal)",
+          "A free Gateway hostname under one of the account's domains, e.g. apps.example.com (asked at a terminal)",
         optional: true,
       },
       "account-id": {
@@ -39,7 +39,6 @@ export const setupCommand = buildCommand({
           "The Gateway release to deploy: a GitHub repository URL (its latest release) or release page, a release tarball's URL, or a downloaded every-app-gateway-release.tar.gz (default: this checkout's build, or without a checkout, the published release for this everyapp version)",
         optional: true,
       },
-      "force-dns": forceDnsFlag,
       downgrade: downgradeFlag,
       unmerged: unmergedFlag,
       redeploy: {
@@ -91,8 +90,8 @@ export const setupCommand = buildCommand({
       "",
       "  1. Logs in to Cloudflare (cf auth login, or CLOUDFLARE_API_TOKEN) and finds the Gateway in",
       "     the login's accounts; with none, picks the account to install it in",
-      "  2. Picks where the Gateway lives (--domain, or asked): any hostname under one of the",
-      "     account's domains, apps.example.com; apps get one each below it, todo.apps.example.com",
+      "  2. Picks a free Gateway hostname (--domain, or asked) under one of the",
+      "     account's domains. Reserve proxied subdomains below it for Gateway apps.",
       "  3. Installs the Gateway, or repairs it, and waits until its address answers",
       "  4. Opens a one-time link to create the owner account and waits up to 15 minutes for it;",
       "     in CI there is no link, and the run ends with a warning to run setup at a terminal",

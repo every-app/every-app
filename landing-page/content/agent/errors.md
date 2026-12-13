@@ -145,8 +145,6 @@ The sign-in `provider link composio` started at Composio ran out (about 10 minut
 `provider link composio` ran while Composio is off for the organization. Nothing was linked. An owner or admin turns it on with the `rerun` (`everyapp workspace composio on`): tell them first that requests to the accounts people use from Composio pass through Composio. Then link again.
 ### CONFIRMATION_REQUIRED
 A step needs a yes and nobody could answer. Ask the person; if they agree, run the `rerun` (it adds `--yes`). `--yes` never approves bundled providers: that's `--register-providers`.
-### CUSTOM_DOMAIN_OWNER_UNCHECKED
-Which Worker holds a Custom Domain couldn't be read unattended; the deploy went on.
 ### D1_NOT_FOUND
 The app has no production D1 database for that binding yet. Deploy it first.
 ### DATABASE_URL_INVALID
@@ -170,13 +168,11 @@ The app's dev server didn't listen within 90 seconds. Make it listen on the port
 ### DEV_WRONG_HOST
 A request for another host was refused (421).
 ### DNS_NAME_TAKEN
-A DNS record of someone else's sits where the Gateway needs none: at a new app's own name, or at `*.<gateway host>`, the one record all its apps share. Delete it (Cloudflare → DNS), or use another app id or Gateway address. `--force-dns` doesn't get past it.
+A DNS record occupies an app name or the shared wildcard, or another service uses a proxied subdomain below the Gateway. Pick a free app name or move the other service and remove its old record.
 ### DNS_RECORD_CONFLICT
-A DNS record already answers the Gateway's hostname, or a proxied name below it that the Gateway would take over. Delete or move it (Cloudflare → DNS) or pick another address; the `rerun` adds `--force-dns`, which replaces or takes it over: ask first.
-### DNS_RECORD_REPLACED
-`--force-dns` replaced the DNS records at the Gateway's hostname, or the Gateway now answers proxied names below it.
+A DNS record, wildcard, or another Worker already serves this hostname. Choose a free Gateway address.
 ### DNS_UNREADABLE
-The login can't read or change the zone's DNS records. Give the token Zone → DNS → Edit, then run it again.
+The CLI couldn't check or change DNS. Follow the reported fix. A shared address requires a complete DNS check.
 ### DOCS_PAGE_NOT_FOUND
 `everyapp docs <page>` names no page, on the site or in the bundled copy. `everyapp docs` lists them; a setup guide is `setup/<name>`.
 ### DOMAIN_CHANGE_UNSUPPORTED
@@ -272,7 +268,7 @@ A helper Worker the manifest dropped keeps running. Delete it in the dashboard i
 ### HOSTNAME_TAKEN
 Another app on this Gateway has that hostname. Pick another app id.
 ### HOST_OWNED_BY_OTHER_GATEWAY
-The hostname belongs to another Gateway in the account, even with `--force-dns`. Use another.
+The hostname belongs to another Gateway in the account. Use another.
 ### HYPERDRIVE_ORIGIN_MISSING
 The deploy must create a Hyperdrive config and has no database URL. Set `POSTGRES_DATABASE_URL` (or `<BINDING>_ORIGIN_URL`) in `.everyapp/secrets.env`.
 ### IDENTITY_KEY_UNKNOWN

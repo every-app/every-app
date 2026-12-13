@@ -27,6 +27,10 @@ function fixture(t) {
     const env = process.env;
     fs.appendFileSync(env.CALLS, args.join(" ") + "\\n");
     if (args[0] === "update") process.exit(env.FAIL_UPDATE ? 1 : 0);
+    if (env.CONFLICT && args.includes("--check-dns")) {
+      console.log(JSON.stringify({type: "error", message: "agents.example.com is in use", data: {fix: "Move the service first"}}));
+      process.exit(1);
+    }
     const updated = fs.readFileSync(env.CALLS, "utf8").includes("update --");
     const state = JSON.parse(updated ? env.AFTER : env.BEFORE);
     console.log(JSON.stringify({type: "step"}));
@@ -91,7 +95,17 @@ test("dry run reads status but never updates or probes", (t) => {
   assert.match(result.stdout, /shared DNS/);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Change Gateway routing/);
-  assert.deepEqual(result.calls, [status]);
+  assert.deepEqual(result.calls, [status + " --check-dns"]);
+});
+
+test("a dry run reports the DNS conflict and fix without building or updating", (t) => {
+  const { run, env } = fixture(t);
+  env.CONFLICT = "1";
+  const result = run("--dry-run");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /agents.example.com is in use/);
+  assert.match(result.stderr, /Move the service first/);
+  assert.deepEqual(result.calls, [status + " --check-dns"]);
 });
 
 test("refuses local edits, other branches, unpublished commits and a public origin before any CLI call", (t) => {

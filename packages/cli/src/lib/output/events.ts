@@ -11,7 +11,7 @@
  * `data.rerunNote`), where one helps, and `data.url`, a page to open; an
  * action always has `data.rerun`, or `data.choices` when the way on is one
  * of several commands (each `{ rerun, label }`). An
- * error whose rerun takes something over (a flag like --force-dns) has
+ * error whose rerun takes something over (a flag like --allow-delete-workflows) has
  * `data.authorize: true`: show it and ask before running it. An error with
  * code CANCELLED is a person declining a prompt. A warning is emitted once
  * per run, however often it is raised, and `done` carries the run's
@@ -300,7 +300,6 @@ export function createHumanSink(options: HumanSinkOptions = {}): EventSink {
         } else if (verbose) screen.lines(chalk.dim(event.message));
         return;
       case "warning": {
-        if (QUIET_WARNINGS.has(event.code) && !verbose) return;
         warned += 1;
         problem([
           ...headed(chalk.yellow("!"), event.message),
@@ -915,13 +914,6 @@ const MILESTONES: Readonly<Record<string, Milestone>> =
       };
     },
   };
-
-/**
- * Warnings a person sees only with --verbose: nothing can be done about
- * them (other Workers' Custom Domains can't be listed, so whether one serves
- * a new hostname is unknown until cf, attached with --verbose, asks).
- */
-const QUIET_WARNINGS = new Set(["CUSTOM_DOMAIN_OWNER_UNCHECKED"]);
 
 /** A lease came free after a wait (lib/gateway/lease.ts): "✓ Other deploy finished · 41s". */
 function leaseWaited(event: StepEvent): Shown | null {

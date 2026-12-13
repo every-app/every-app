@@ -552,7 +552,8 @@ export class FakeCloudflare {
             .filter(
               (record) =>
                 record.zoneId === flag(call.args, "-z") &&
-                // Without a name, the whole zone, on its first page.
+                record.name.toLowerCase().endsWith(flag(call.args, "--name-endswith") ?? "") &&
+                // Without an exact name, return the matching records on the first page.
                 (flag(call.args, "--name-exact") === undefined
                   ? (flag(call.args, "--page") ?? "1") === "1"
                   : record.name === flag(call.args, "--name-exact")),

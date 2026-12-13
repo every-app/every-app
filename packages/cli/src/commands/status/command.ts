@@ -13,6 +13,11 @@ export const statusCommand = buildCommand({
       gateway: gatewayFlag,
       json: jsonFlag,
       verbose: verboseFlag,
+      "check-dns": {
+        kind: "boolean",
+        brief: "Check for DNS conflicts before updating the Gateway, without changing DNS",
+        optional: true,
+      },
       all: {
         kind: "boolean",
         brief: "List every app setting, set or not (by default only the ones an app is waiting for)",

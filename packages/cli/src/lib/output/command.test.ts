@@ -18,8 +18,8 @@ describe("thisCommand", () => {
     expect(thisCommand([], { argv: ["setup", "--domain", "apps.example.com", "--json"] })).toBe(
       "pnpm everyapp setup --domain apps.example.com --json",
     );
-    expect(thisCommand(["--force-dns"], { argv: ["deploy", "--json"] })).toBe(
-      "pnpm everyapp deploy --json --force-dns",
+    expect(thisCommand(["--allow-delete-workflows"], { argv: ["deploy", "--json"] })).toBe(
+      "pnpm everyapp deploy --json --allow-delete-workflows",
     );
   });
 
@@ -37,11 +37,11 @@ describe("thisCommand", () => {
       "pnpm everyapp setup --domain apps.example.com",
     );
     expect(thisCommand([], { terminal: true, argv: ["deploy"] })).toBe("pnpm everyapp deploy");
-    expect(thisCommand(["--force-dns"], { argv: ["deploy"] })).toBe(
-      "pnpm everyapp deploy --force-dns",
+    expect(thisCommand(["--allow-delete-workflows"], { argv: ["deploy"] })).toBe(
+      "pnpm everyapp deploy --allow-delete-workflows",
     );
-    expect(thisCommand(["--force-dns"], { argv: ["deploy", "--force-dns"] })).toBe(
-      "pnpm everyapp deploy --force-dns",
+    expect(thisCommand(["--allow-delete-workflows"], { argv: ["deploy", "--allow-delete-workflows"] })).toBe(
+      "pnpm everyapp deploy --allow-delete-workflows",
     );
     expect(thisCommand(["--yes"], { argv: ["delete", "todo", "--yes"] })).toBe(
       "pnpm everyapp delete todo --yes",

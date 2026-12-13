@@ -1,24 +1,10 @@
 /**
  * Checks before a hostname becomes the Gateway's.
  *
- * The Gateway's own host is a Workers Custom Domain. cf publishes it, and
- * when nobody is at a terminal it replaces any DNS record that holds the
- * hostname, and moves a hostname another Worker serves to this one, without
- * asking. So before a deploy first publishes it, no A, AAAA, CNAME or NS
- * record may answer it (unless --force-dns): not one at the name, which cf
- * would replace along with whatever it served (mail and TXT records stay,
- * next to the Custom Domain), and not a wildcard (`*.<parent>`) over a name
- * with no records of its own, whose answer for that name publishing takes
- * over.
- * A Custom Domain has a DNS record of its own (Cloudflare's placeholder,
- * `AAAA 100::`, proxied), and `cf workers list` says which Worker each
- * belongs to (`references.domains`). So a hostname whose record is the
- * Gateway's own Custom Domain, which a run that stopped after publishing
- * it leaves behind (a workers.dev subdomain to register, Ctrl+C), is
- * already the Gateway's and no conflict. Another Worker's Custom Domain is
- * a record like any other: this refuses it, and cf attached to a terminal
- * (--verbose) asks before moving one; otherwise this warns that a hostname
- * with no record may be moved from a Worker without asking.
+ * A noninteractive upload can silently replace a DNS record or move a
+ * Custom Domain from another Worker. Check both before first publishing a
+ * hostname. A previous setup may have stopped after attaching this Gateway's
+ * own Custom Domain, so allow that setup to resume.
  *
  * An app has no address of its own: the Gateway's wildcard record answers
  * its name (./wildcard.ts). The one thing that can be in its way is a
@@ -26,9 +12,9 @@
  * (`checkAppHost`).
  */
 import { belongsToGateway, gatewayNameOf, type GatewayNames } from "@every-app/perimeter/manifest";
-import { CfError, isCfError } from "@/lib/cf/errors";
+import { isCfError } from "@/lib/cf/errors";
 import type { CfRunner } from "@/lib/cf/runner";
-import { listWorkers, workerCustomDomains } from "@/lib/cf/workers";
+import { listWorkers, WORKER_LIST_LIMIT } from "@/lib/cf/workers";
 import { EveryAppError } from "@/lib/errors";
 import { thisCommand } from "@/lib/output/command";
 import type { EventSink } from "@/lib/output/events";
@@ -42,133 +28,90 @@ const CONFLICTING_TYPES = new Set(["A", "AAAA", "CNAME", "NS"]);
 
 interface DomainPreflightOptions {
   cf: CfRunner;
-  /** The Gateway's names: its Worker's own Custom Domains are no conflict; another Gateway's are never taken, even with --force-dns. */
   names: GatewayNames;
   out: EventSink;
   step: string;
   zone: Zone;
   /** The hostnames to check: ones the gateway doesn't publish yet. */
   domains: readonly string[];
-  /** Publish new hostnames over the DNS records that answer them. */
-  forceDns?: boolean;
-  /** cf runs attached to a person's terminal, where it asks before taking a hostname. */
-  cfAsks: boolean;
 }
 
-/** Check the hostnames; returns them. Throws DNS_RECORD_CONFLICT. */
-export async function preflightDomains(
-  options: DomainPreflightOptions,
-): Promise<string[]> {
-  const added = [...new Set(options.domains)];
-  if (added.length === 0) return [];
-  const { out, step } = options;
-
-  const own = await checkDnsRecords(options, added);
-
-  const unknown = added.filter((host) => !own.includes(host));
-  if (!options.cfAsks && unknown.length > 0) {
-    out.emit({
-      type: "warning",
-      code: "CUSTOM_DOMAIN_OWNER_UNCHECKED",
-      step,
-      message: `If another Worker already serves ${unknown.length === 1 ? unknown[0] : `any of ${unknown.join(", ")}`}, it will be replaced by this deployment.`,
-      data: { hosts: unknown },
+/** Read ownership even when a Custom Domain has no visible DNS record. */
+async function domainOwners(cf: CfRunner): Promise<Map<string, string>> {
+  const owners = new Map<string, string>();
+  try {
+    const workers = await listWorkers(cf);
+    if (workers.length >= WORKER_LIST_LIMIT) {
+      throw new EveryAppError("DNS_UNREADABLE", `Can't verify the Gateway address. The Worker listing reached ${WORKER_LIST_LIMIT} entries.`, {
+        fix: "use a Cloudflare account with fewer Workers",
+      });
+    }
+    for (const worker of workers) {
+      for (const domain of worker.references?.domains ?? []) {
+        owners.set(domain.hostname.toLowerCase(), worker.name);
+      }
+    }
+  } catch (error) {
+    if (!isCfError(error, "auth")) throw error;
+    throw new EveryAppError("DNS_UNREADABLE", "Can't check which Worker owns the Gateway address", {
+      fix: "use a Cloudflare login that can list the account's Workers",
+      rerun: thisCommand(),
     });
   }
-  return added;
-}
-
-/**
- * The hostnames that are the Gateway Worker's live Custom Domains, read
- * from the account's Workers once, and only once a record is in the way
- * (not the list the next upload publishes: that is `gatewayDomains` in
- * lib/gateway/patchBuildOutput.ts). A login that can't list the Workers
- * learns nothing: the record stands.
- */
-function readGatewayCustomDomains(cf: CfRunner, gatewayWorker: string): () => Promise<Set<string>> {
-  let read: Promise<Set<string>> | undefined;
-  return () =>
-    (read ??= workerCustomDomains(cf, gatewayWorker)
-      .then((hosts) => new Set(hosts))
-      .catch((error: unknown) => {
-        if (error instanceof CfError) return new Set<string>();
-        throw error;
-      }));
-}
-
-/**
- * Every hostname a Worker of another Gateway in the account (that Gateway
- * itself, or one of its apps) holds as a Custom Domain, with the Worker's
- * name: never this Gateway's to take.
- */
-async function hostsOfOtherGateways(cf: CfRunner, names: GatewayNames): Promise<Map<string, string>> {
-  const hosts = new Map<string, string>();
-  for (const worker of await listWorkers(cf)) {
-    const ours = worker.name === names.worker || belongsToGateway(names, worker.name);
-    const another = gatewayNameOf(worker.name) !== null || worker.name.startsWith("every-");
-    if (ours || !another) continue;
-    for (const domain of worker.references?.domains ?? []) {
-      hosts.set(domain.hostname.toLowerCase(), worker.name);
-    }
-  }
-  return hosts;
+  return owners;
 }
 
 /** The records at `host` in the zone, through the Cloudflare API. */
 async function recordsAt(
-  { cf, zone, forceDns }: DomainPreflightOptions,
+  { cf, zone }: DomainPreflightOptions,
   host: string,
 ) {
   try {
     return await dnsRecordsAt(cf, zone.id, host);
   } catch (error) {
     if (!isCfError(error, "auth")) throw error;
-    if (forceDns) return [];
     throw new EveryAppError(
       "DNS_UNREADABLE",
       `Can't read ${zone.name}'s DNS records with this Cloudflare login\nSo it can't tell whether publishing ${host} would replace one.`,
       {
         fix: "give the API token Zone → DNS → Read",
-        rerun: thisCommand(["--force-dns"]),
-        authorize: true,
+        rerun: thisCommand(),
       },
     );
   }
 }
 
-/**
- * Refuse new hostnames that a record answers, at the name itself or as the
- * wildcard over a name with no records of its own. A record at a name that
- * is the Gateway's own Custom Domain is the domain's: that hostname is
- * returned instead of refused.
- */
-async function checkDnsRecords(
-  options: DomainPreflightOptions,
-  added: string[],
-): Promise<string[]> {
-  const { cf, out, step, zone, forceDns } = options;
-  // Each hostname a record answers, and the records that answer it.
+export async function preflightDomains(options: DomainPreflightOptions): Promise<string[]> {
+  const added = [...new Set(options.domains)];
+  if (added.length === 0) return [];
+  const { cf, out, step, zone, names } = options;
+  const owners = await domainOwners(cf);
   const conflicts: Array<{ host: string; records: string }> = [];
-  // The hostnames already published on the Gateway, by a run that stopped.
-  const own: string[] = [];
-  const ownDomains = readGatewayCustomDomains(cf, options.names.worker);
-  let viaWildcard = false;
   const answering = (records: Array<{ type: string }>) =>
     records.filter((r) => CONFLICTING_TYPES.has(r.type.toUpperCase()));
-  // Each wildcard is read once: app hosts share their parent.
+  // Several requested hosts may share a parent.
   const wildcards = new Map<string, ReturnType<typeof recordsAt>>();
   for (const host of added) {
     const records = await recordsAt(options, host);
     const conflicting = answering(records);
-    if (conflicting.length > 0 && (await ownDomains()).has(host)) {
+    const owner = owners.get(host);
+    if (owner === names.worker) {
       out.emit({
         type: "progress",
         step,
         message: `${host} is already this Gateway's Custom Domain (an earlier run published it, then stopped)`,
         data: { host },
       });
-      own.push(host);
       continue;
+    }
+    if (owner) {
+      const otherGateway = !belongsToGateway(names, owner) &&
+        (gatewayNameOf(owner) !== null || owner.startsWith("every-"));
+      throw new EveryAppError(
+        otherGateway ? "HOST_OWNED_BY_OTHER_GATEWAY" : "DNS_RECORD_CONFLICT",
+        `${host} is already served by ${owner}`,
+        { fix: "choose a free Gateway address", data: { hosts: [host] } },
+      );
     }
     if (conflicting.length > 0) {
       conflicts.push({ host, records: conflicting.map(describeRecord).join(", ") });
@@ -181,26 +124,10 @@ async function checkDnsRecords(
       const covering = answering(await wildcards.get(name)!);
       if (covering.length > 0) {
         conflicts.push({ host, records: `${covering.map(describeRecord).join(", ")}, through ${name}` });
-        viaWildcard = true;
       }
     }
   }
-  if (conflicts.length === 0) return own;
-  // A hostname another Gateway in this account (or one of its apps)
-  // publishes is refused outright: --force-dns moves a record, never a
-  // production Gateway's address onto this one.
-  const otherGateways = await hostsOfOtherGateways(cf, options.names).catch((error: unknown) => {
-    if (error instanceof CfError) return new Map<string, string>();
-    throw error;
-  });
-  const taken = conflicts.filter((conflict) => otherGateways.has(conflict.host));
-  if (taken.length > 0) {
-    throw new EveryAppError(
-      "HOST_OWNED_BY_OTHER_GATEWAY",
-      `${taken.map((c) => `${c.host} is ${otherGateways.get(c.host)}'s`).join("; ")}\nAnother Gateway in this account publishes ${taken.length === 1 ? "it" : "them"}, so this one can't take ${taken.length === 1 ? "it" : "them"}, even with --force-dns.`,
-      { fix: "use a hostname of this Gateway's own, or remove it from the other Gateway first", data: { hosts: taken.map((c) => c.host) } },
-    );
-  }
+  if (conflicts.length === 0) return added;
   const one = conflicts.length === 1;
   const which = one
     ? `${conflicts[0]!.host} already points somewhere else`
@@ -208,27 +135,10 @@ async function checkDnsRecords(
   const records = one
     ? `Its DNS record: ${conflicts[0]!.records}.`
     : `${conflicts.map((c) => `${c.host} (${c.records})`).join("; ")}.`;
-  const wildcardStays = viaWildcard
-    ? " A wildcard record stays, and keeps answering every other name."
-    : "";
-  if (forceDns) {
-    out.emit({
-      type: "warning",
-      code: "DNS_RECORD_REPLACED",
-      step,
-      message: one
-        ? `Replacing ${conflicts[0]!.host}'s DNS record (${conflicts[0]!.records})${wildcardStays ? `\n${wildcardStays.trim()}` : ""}`
-        : `Replacing the DNS records of ${conflicts.length} hostnames\n${records}${wildcardStays}`,
-      data: { conflicts },
-    });
-    return own;
-  }
   throw new EveryAppError(
     "DNS_RECORD_CONFLICT",
-    `${which}\n${records} Publishing ${one ? "it replaces the record" : "them replaces those records"}.${wildcardStays}`,
-    {
-      fix: `delete ${one ? "the record" : "the records"} in Cloudflare (${zone.name} → DNS), or use another name`,
-    },
+    `${which}\n${records}`,
+    { fix: "choose a free Gateway address outside any existing wildcard" },
   );
 }
 
@@ -236,8 +146,7 @@ async function checkDnsRecords(
  * An app's hostname against the Gateway's: one not one label below the base
  * is never served (`outsideBase`); one the Gateway doesn't serve yet must
  * have no DNS record of its own, since the wildcard answers only names
- * without any (DNS_NAME_TAKEN; the Gateway never deletes a record, so
- * --force-dns is no way past it).
+ * without any (DNS_NAME_TAKEN).
  */
 export async function checkAppHost({
   cf,

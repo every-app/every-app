@@ -222,6 +222,20 @@ describe("everyapp status", () => {
     );
   });
 
+  it("only checks the shared address on request and never creates DNS on a preview", async () => {
+    account.publishAsBeforeWildcard("example.com", []);
+    const gateway = await found();
+    const preview = () => reportStatus({ gateway, out: out(), checkout, checkDns: true });
+    const start = account.cf.calls.length;
+    await preview();
+    const dnsCalls = account.cf.calls.slice(start).filter((call) => call.args[0] === "dns");
+    expect(dnsCalls.length).toBeGreaterThan(0);
+    expect(dnsCalls.every((call) => call.args[2] === "list")).toBe(true);
+    account.dnsRecords.push({ zoneId: "zone-1", name: "agents.example.com", type: "A", content: "192.0.2.7", proxied: true });
+    expect((await status())["type"]).toBe("done");
+    await expect(preview()).rejects.toMatchObject({ code: "DNS_NAME_TAKEN", message: expect.stringContaining("agents.example.com") });
+  });
+
   it("reports a Gateway from before the apps' wildcard address by the Custom Domain each app still has", async () => {
     await deployed("todo");
     await deployed("chef");

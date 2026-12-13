@@ -45,8 +45,9 @@ The command fast-forwards to private `origin/main`, reads live status,
 shows the commits since the live build when available, then runs the
 checkout's `everyapp update --gateway https://everyapp.team` with its usual
 prompts. To review first, use `pnpm deploy:team --dry-run`. That still
-updates your local checkout and runs status against the team account.
-The next real run fetches again.
+updates your local checkout and checks live status and DNS. Only Gateway
+apps can use proxied subdomains of everyapp.team. Move any other services
+elsewhere before retrying. The next real run fetches and checks again.
 
 The update can migrate the database and move existing apps to shared
 wildcard DNS. Downgrading the code won't undo either. Afterward the

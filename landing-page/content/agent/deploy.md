@@ -9,7 +9,7 @@ The credential is the Cloudflare login (`everyapp login`), or `CLOUDFLARE_API_TO
 
 ## Older Gateways
 
-If the CLI says `GATEWAY_UPDATE_REQUIRED`, ask the owner to run `everyapp update --gateway https://<gateway host>` once, then retry the original command. Existing app URLs stay the same. You can still deploy code to an already bound app at the same address. Adding an app, renaming it, retiring or restoring an old name, and deleting it require the update first. Neither `--yes` nor `--force-dns` lets an app deploy make that switch.
+If the CLI says `GATEWAY_UPDATE_REQUIRED`, ask the owner to run `everyapp update --gateway https://<gateway host>` once, then retry the original command. Existing app URLs stay the same. You can still deploy code to an already bound app at the same address. Adding an app, renaming it, retiring or restoring an old name, and deleting it require the update first. An app deploy cannot make that switch, even with `--yes`.
 
 ## The steps
 
@@ -20,7 +20,7 @@ Each is a `step` event ([json](/docs/agent/json)):
 3. `app.providers`: provider specs the app bundles in `.everyapp/providers/*.json` are registered only with the person's yes (`--register-providers`; `--yes` doesn't cover them).
 4. `app.rename`: only when `previousIds` names the app this one was ([below](#renaming-an-app)): what moves, then a confirmation (`--yes` gives it; unattended without it, `CONFIRMATION_REQUIRED`).
 5. `app.register`: the registry row. The Worker name, hostname and resource names are assigned once and kept. A new app grants nobody: owners and admins open every app, and with `access: "everyone"` it is available to every member.
-6. A new hostname must have no DNS record of its own (`DNS_NAME_TAKEN`). With no DNS read permission, `APP_DNS_UNCHECKED` warns that the name was not checked. Ask the zone owner to check it. `--force-dns` cannot remove a conflicting app record.
+6. A new hostname must have no DNS record of its own (`DNS_NAME_TAKEN`). With no DNS read permission, `APP_DNS_UNCHECKED` warns that the name was not checked. Ask the zone owner to check it.
 7. `app.lease`: one deploy per app at a time (`LEASE_HELD` waits up to 5 minutes).
 8. Dropped Durable Object classes or Workflows stop the deploy until the person agrees (`--allow-delete-durable-object-data`, `--allow-delete-workflows`).
 9. `app.resources`: creates or reuses every resource the manifest declares, R2 buckets included, recorded as the app's (`RESOURCE_NAME_TAKEN` when a same-named one isn't). The install engine here is the same one a Gateway's browser installs run.
