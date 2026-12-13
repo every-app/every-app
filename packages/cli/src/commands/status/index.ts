@@ -37,7 +37,7 @@ import {
 } from "@every-app/sdk/internal";
 import { composioOrganizations, gatewayRegistry, readUploadedClients } from "@/lib/gateway/providers";
 import { listApps, writeAppSecretNames, type RegisteredAppInfo } from "@/lib/gateway/registry";
-import { hasGatewaySchema } from "@/lib/gateway/schema";
+import { hasGatewaySchema, requireGatewaySchema } from "@/lib/gateway/schema";
 import { readOwnerOrganization } from "@/lib/gateway/setup-link";
 import type { EventSink } from "@/lib/output/events";
 import { existingGateway, requestedGatewayUrl } from "@/lib/gateway/connect";
@@ -180,7 +180,14 @@ export async function reportStatus({
       // The Gateway Worker's secret names, once: Access, each app's settings
       // and the next steps read them. Nothing to list before the first upload.
       uploaded ? readOrUnread(() => listGatewaySecretNames(cf, gateway.names)) : null,
-    ]);
+    ]).catch(async (error: unknown): Promise<never> => {
+      // Status normally describes even an older Gateway. If the report
+      // needs a missing column, give the same update path as other commands.
+      if (uploaded && /no such (table|column)/i.test(errorMessage(error))) {
+        await requireGatewaySchema(db);
+      }
+      throw error;
+    });
   const owner = claimed?.owner ?? null;
   // An MCP app (tier `provider`) has no Worker or host to report on; `mcp
   // list` is its command. Its row says whether it is on, for the next steps.

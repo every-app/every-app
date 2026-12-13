@@ -160,6 +160,16 @@ const nextCodes = (done: Record<string, any>) =>
   (done["data"]["next"] as Array<{ code: string }>).map((step) => step.code);
 
 describe("everyapp status", () => {
+  it("reports an outdated Gateway when status cannot read newer app columns", async () => {
+    const sqlite = account.database("every-app-gateway").sqlite;
+    sqlite.prepare("DELETE FROM d1_migrations WHERE name = ?").run(`${GATEWAY_SCHEMA}.sql`);
+    sqlite.exec("ALTER TABLE apps DROP COLUMN secret_names");
+    await expect(status()).rejects.toMatchObject({
+      code: "GATEWAY_OUTDATED",
+      rerun: "pnpm everyapp update",
+    });
+  });
+
   it("reads the gateway, its apps and owner from D1 and cf, and asks nothing of the gateway", async () => {
     const fetch = vi.spyOn(globalThis, "fetch");
     await deployed("todo");
