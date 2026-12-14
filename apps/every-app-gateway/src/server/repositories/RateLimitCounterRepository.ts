@@ -1,4 +1,4 @@
-import { and, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { rateLimitCounters } from "@/db/schema";
 
@@ -65,6 +65,32 @@ async function claimOnce(key: string, expiresAt: Date): Promise<boolean> {
   return claimed.length === 1;
 }
 
+/** Unique holds expire even when a Worker disappears without cleanup.
+ * The range on the primary key is restricted to one fixed-length digest. */
+async function reserveListen(holder: string, limit: number, until: number) {
+  const hash = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(holder),
+  );
+  const prefix =
+    "listen:" +
+    Array.from(new Uint8Array(hash), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join("");
+  const key = prefix + ":" + crypto.randomUUID();
+  const rows = await db.all(sql`
+    INSERT INTO rate_limit_counters (key, count, expires_at)
+    SELECT ${key}, 1, ${until}
+    WHERE (SELECT count(*) FROM rate_limit_counters
+           WHERE key >= ${prefix + ":"} AND key < ${prefix + ";"} AND expires_at > ${Date.now()}) < ${limit}
+    RETURNING key
+  `);
+  if (!rows.length) return null;
+  return async () => {
+    await db.delete(rateLimitCounters).where(eq(rateLimitCounters.key, key));
+  };
+}
+
 /** Delete counters whose window ended; returns how many. */
 async function deleteExpired(now = new Date()): Promise<number> {
   const deleted = await db
@@ -79,5 +105,6 @@ export const RateLimitCounterRepository = {
   increment,
   incrementReturning,
   claimOnce,
+  reserveListen,
   deleteExpired,
 } as const;

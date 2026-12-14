@@ -277,6 +277,12 @@ export interface ToolBusDeps {
   callTimeoutMs?: number;
   /** How often a held `subscriptions/listen` stream re-reads the view. Default 30 s. */
   listenPollMs?: number;
+  /** Reserve a stream across hosts, returning its release callback or null at capacity. */
+  reserveListen?(
+    holder: string,
+    limit: number,
+    until: number,
+  ): Promise<(() => void) | null>;
   /** How long a `subscriptions/listen` stream is held before it ends gracefully. Default 10 min. */
   listenMaxMs?: number;
 }
