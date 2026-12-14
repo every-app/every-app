@@ -59,7 +59,14 @@ describe("deep links", () => {
     expect(parseDeepLink("everyapp-dev://scribe/record", ["everyapp-dev"])).toBeDefined();
   });
 
-  it("strips control characters from the title and starts at once only for a known event", () => {
+  it("asks before recording or joining a known event, using the calendar's details", () => {
+    const event = { id: "e1", title: "Standup", start: "2026-11-07T10:00:00Z", attendees: [], conferenceUrl: "https://meet.example.test" };
+    const link = parseDeepLink("everyapp://scribe/record?event=e1&title=Other&join=1")!;
+    expect(resolveDeepLink(link, [event], "Now")).toEqual({ kind: "confirm", title: "Standup", event, join: true });
+    expect(resolveDeepLink(link, [], "Now")).toEqual({ kind: "confirm", title: "Other", eventId: "e1" });
+  });
+
+  it("strips control characters from the title and asks before recording", () => {
     const link = parseDeepLink("everyapp://scribe/record?event=nope&title=a%00b")!;
     expect(link.title).toBe("ab");
     expect(resolveDeepLink(link, [], "Now")).toEqual({ kind: "confirm", title: "ab", start: undefined, eventId: "nope" });

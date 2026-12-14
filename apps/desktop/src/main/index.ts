@@ -793,8 +793,7 @@ async function main(): Promise<void> {
     },
   }, origin);
 
-  // everyapp://scribe/record links (from the Scribe web app). Any page can open one: start at once only for an
-  // event in our own upcoming list, otherwise ask.
+  // everyapp://scribe/record links (from the Scribe web app). Any page can open one, so always ask.
   let handlingUrl = false;
   handleUrl = (raw) => {
     if (isOpenLink(raw, urlSchemes)) return window.show();
@@ -810,19 +809,21 @@ async function main(): Promise<void> {
       try {
         if (!calendar.state.lastRefresh) await calendar.refresh();
         const action = resolveDeepLink(request, calendar.state.events, RecordingController.nowTitle());
-        if (action.kind === "start") return await startRecording({ event: action.event, join: action.join });
         window.show();
         const parent = BrowserWindow.getFocusedWindow();
         const options = {
           type: "question" as const,
-          message: `Start taking notes for “${action.title}”?`,
+          message: "join" in action && action.join
+            ? `Join “${action.title}” and start taking notes?`
+            : `Start taking notes for “${action.title}”?`,
           detail: "Scribe will transcribe your microphone and your Mac's sound.",
-          buttons: ["Take Notes", "Cancel"],
-          defaultId: 0,
+          buttons: ["join" in action && action.join ? "Join and Take Notes" : "Take Notes", "Cancel"],
+          defaultId: 1,
           cancelId: 1,
         };
         const { response } = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
-        if (response !== 0 || recording.isActive) return;
+        if (response !== 0 || recording.isActive || auth.state.status !== "signedIn") return;
+        if ("event" in action) return await startRecording({ event: action.event, join: action.join });
         await recording.start({ title: action.title, startsAt: action.start, calendarEventId: action.eventId });
       } catch (error) {
         notifyError("Scribe couldn't start", error);

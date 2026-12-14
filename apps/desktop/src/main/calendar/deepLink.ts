@@ -3,8 +3,7 @@
 // `everyapp://scribe`, which only brings the window up (the page Scribe shows after connecting
 // Google Calendar). The first
 // segment is the feature (src/shared/features.ts), so later features get their own links. Any web
-// page can open one, so nothing in it is trusted: Scribe starts at once only for an event in its
-// own upcoming list.
+// page can open one, so Scribe asks before recording or joining even for a known event.
 
 import { flexibleDate, type CalendarEvent } from "@shared/api";
 import { SCRIBE } from "@shared/features";
@@ -55,13 +54,13 @@ export function parseDeepLink(raw: string, schemes: readonly string[] = ["everya
 }
 
 export type DeepLinkAction =
-  /** An event the app already knows: start at once, with the app's own details. */
-  | { kind: "start"; event: CalendarEvent; join: boolean }
+  /** For a known event, use only the calendar’s details. */
+  | { kind: "confirm"; title: string; event: CalendarEvent; join: boolean }
   /** Anything else: ask the person first. Never opens a link from the URL. */
   | { kind: "confirm"; title: string; start?: string; eventId?: string };
 
 export function resolveDeepLink(request: DeepLink, upcoming: CalendarEvent[], fallbackTitle: string): DeepLinkAction {
   const event = request.eventId ? upcoming.find((e) => e.id === request.eventId) : undefined;
-  if (event) return { kind: "start", event, join: request.join };
+  if (event) return { kind: "confirm", title: event.title, event, join: request.join && !!event.conferenceUrl?.startsWith("https://") };
   return { kind: "confirm", title: request.title ?? fallbackTitle, start: request.start, eventId: request.eventId };
 }
