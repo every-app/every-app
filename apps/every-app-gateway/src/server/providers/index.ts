@@ -80,6 +80,7 @@ export function registryFromRows(
   settings: HostEnv = env as unknown as HostEnv,
 ): ProviderRegistry {
   const registry = providerRegistry(rows, {
+    settings: settings as Readonly<Record<string, unknown>>,
     refuseHost: (host) => refusedGatewayHost(host, settings),
   });
   for (const refusal of registry.rejected) {

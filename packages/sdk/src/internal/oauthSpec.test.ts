@@ -398,6 +398,15 @@ describe("the presets", () => {
 describe("an OAuth row in the registry", () => {
   const row = { id: "github-oauth", spec: GITHUB };
 
+  it("rejects literal endpoint addresses before serving an OAuth row", () => {
+    const spec = withAuth({ tokenUrl: "https://[2001:db8::1]/token" });
+    const registry = providerRegistry([{ ...row, spec }]);
+    expect(registry.get(row.id)).toBeUndefined();
+    expect(registry.rejected).toMatchObject([
+      { code: "PROVIDER_HOST_REFUSED" },
+    ]);
+  });
+
   it("is served as a row with every endpoint host checked by the host rules", () => {
     const registry = providerRegistry([row]);
     expect(registry.rejected).toEqual([]);
