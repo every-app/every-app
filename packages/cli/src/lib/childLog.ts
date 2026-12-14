@@ -2,7 +2,7 @@
  * The children everyapp runs itself (pnpm, the manifest's install and build
  * commands, git, the Gateway's release build) write to a log file, never to
  * stdout, which --json keeps for events alone:
- * `$TMPDIR/everyapp/<command>-<time>.log`. When one fails, the error says
+ * `$TMPDIR/everyapp-log-<id>/<command>-<time>.log`. When one fails, the error says
  * what ran, its last 20 lines and where the whole log is (also as `data`,
  * for a caller that says it its own way). With `echo` (--verbose) the
  * output goes to stderr too, as it comes, dim and indented under its
@@ -45,7 +45,7 @@ export async function runLogged(
 ): Promise<void> {
   const commandLine = [command, ...args].join(" ");
   const file = await newLogFile(options.logName ?? commandLine);
-  const log = fs.createWriteStream(file, { flags: "a", mode: 0o600 });
+  const log = fs.createWriteStream(file, { flags: "wx", mode: 0o600 });
   const header = `$ ${commandLine}\n# in ${options.cwd ?? process.cwd()}\n\n`;
   log.write(header);
   const echo = options.echo ? echoed(commandLine) : null;
@@ -116,10 +116,9 @@ function echoed(commandLine: string): { write: (chunk: Buffer) => void; end: () 
   };
 }
 
-/** A new private log file under $TMPDIR/everyapp, named after `name`'s first two words. */
+/** A new private log file in a fresh directory under $TMPDIR, named after `name`'s first two words. */
 async function newLogFile(name: string): Promise<string> {
-  const dir = path.join(os.tmpdir(), "everyapp");
-  await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "everyapp-log-"));
   const base =
     name
       .split(/\s+/)
