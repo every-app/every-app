@@ -100,6 +100,46 @@ final class DictationRig: @unchecked Sendable {
     #expect(out.response(4)?["result"]?["text"] == "Hello there.")
   }
 
+  @Test func permissionAfterShutdownDoesNotStartDictation() async {
+    let prompt = Gate()
+    var env = environment(worker: .happy(), rig: rig)
+    env.dictation = dictation.environment
+    env.requestMic = { await prompt.wait(); return true }
+    let out = self.out
+    let s = HelperServer(environment: env, write: { out.write($0) })
+    let start = Task { await s.handle(#"{"id":7,"cmd":"dictation.start"}"#) }
+    #expect(await out.waitFor { prompt.arrived == 1 })
+    await s.shutdown()
+    prompt.release()
+    await start.value
+    #expect(out.response(7)?["error"]?["code"] == "shutting_down")
+    #expect(rig.mic == nil)
+  }
+
+  @Test(arguments: [true, false])
+  func anotherRecordingTakesPriorityWhileDictationWaits(meeting: Bool) async {
+    let prompt = Gate()
+    let tick = Gate()
+    var env = environment(worker: .happy(), rig: rig)
+    env.dictation = dictation.environment
+    env.requestMic = { await prompt.wait(); return true }
+    env.selfTestTick = { await tick.wait() }
+    let out = self.out
+    let s = HelperServer(environment: env, write: { out.write($0) })
+    let start = Task { await s.handle(#"{"id":7,"cmd":"dictation.start"}"#) }
+    #expect(await out.waitFor { prompt.arrived == 1 })
+    let command = meeting ? OfflineStopTests.start : #"{"id":1,"cmd":"selftest.run","params":{"seconds":1}}"#
+    let other = Task { await s.handle(command) }
+    #expect(await out.waitFor { prompt.arrived == 2 })
+    prompt.release()
+    await start.value
+    let expected: JSONValue = meeting ? "meeting" : "busy"
+    #expect(out.response(7)?["error"]?["code"] == expected)
+    tick.release()
+    await other.value
+    if meeting { await s.handle(#"{"id":2,"cmd":"record.stop"}"#) }
+  }
+
   @Test func refusedDuringAMeetingAndCancelDropsTheAudio() async {
     let (s, _) = server()
     await s.handle(#"{"id":1,"cmd":"dictation.start"}"#)

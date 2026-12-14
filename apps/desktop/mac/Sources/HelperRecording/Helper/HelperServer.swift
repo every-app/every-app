@@ -521,12 +521,16 @@ public final class HelperServer {
     return ["status": .string(keyTap?.status.rawValue ?? KeyTapStatus.off.rawValue)]
   }
 
-  /// `dictation.start`: the mic into memory, with `dictation.level` events. Refused during a
-  /// meeting recording or an audio check.
-  private func startDictation() async throws -> JSONValue {
+  private func checkDictationAvailability() throws {
     guard !closing else { throw HelperError("shutting_down", "The helper is exiting") }
     guard pipeline == nil, !starting else { throw HelperError("meeting", "Scribe is recording a meeting") }
     guard selfTest == nil else { throw HelperError("busy", "An audio check is running") }
+  }
+
+  /// `dictation.start`: the mic into memory, with `dictation.level` events. Refused during a
+  /// meeting recording or an audio check.
+  private func startDictation() async throws -> JSONValue {
+    try checkDictationAvailability()
     guard dictationCapture == nil, !dictationStarting else { throw HelperError("busy", "Already dictating") }
     dictationStarting = true
     defer { dictationStarting = false }
@@ -534,6 +538,8 @@ public final class HelperServer {
     guard await env.requestMic() else {
       throw HelperError("mic_denied", "Every App needs the microphone. Allow it in System Settings → Privacy & Security → Microphone.")
     }
+    // Other requests can run on the main actor while the permission prompt is open.
+    try checkDictationAvailability()
     let capture = DictationCapture()
     let write = self.write
     do {
