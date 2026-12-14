@@ -119,7 +119,7 @@ import { canPromptInTerminal, confirmAtTerminal, confirmYesAtTerminal, type Conf
 import { runCommand } from "@/lib/output/run";
 import { commandLines, factLines, finish as finishResult } from "@/lib/output/result";
 import { formatFacts, formatTable, type Fact } from "@/lib/output/table";
-import { listed, plural } from "@/lib/output/text";
+import { listed, plural, terminalValue } from "@/lib/output/text";
 import { readSecretValue } from "@/lib/secretValue";
 import { cliVersion } from "@/lib/version";
 import type { GatewayCommandFlags } from "../flags";
@@ -548,7 +548,7 @@ export async function addServer(options: McpOptions<AddFlags>, url: string): Pro
 
   out.emit({ type: "step", step: "mcp.probe", status: "start", message: `Looking at ${url}...` });
   const probe = await probeRemoteMcp(url, { version: cliVersion, fetch: fetcher });
-  out.emit({ type: "step", step: "mcp.probe", status: "ok", message: probeLine(url, probe), data: { probe } });
+  out.emit({ type: "step", step: "mcp.probe", status: "ok", message: terminalValue(probeLine(url, probe)), data: { probe } });
 
   // What the credential is: what was asked for, else what the server said.
   let chosen: Exclude<AskedCredential, { kind: "auto" }> = asked.kind === "auto"

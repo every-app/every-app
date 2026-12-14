@@ -2,6 +2,7 @@
  * `everyapp call <tool> [json]` and `everyapp call --list`: any tool on
  * the Gateway's `/mcp`, as the signed-in person (lib/gatewayApi).
  */
+import { terminalValue } from "@/lib/output/text";
 import { EveryAppError } from "@/lib/errors";
 import { formatTable } from "@/lib/output/table";
 import { runCommand } from "@/lib/output/run";
@@ -49,9 +50,9 @@ export async function call(
     if (flags.list) {
       const tools = await api.list();
       const rows = tools.map((listed) => [
-        listed.name,
+        terminalValue(listed.name),
         listed.annotations?.["readOnlyHint"] === true ? "read" : "write",
-        listed.title ?? "",
+        terminalValue(listed.title ?? ""),
       ]);
       out.emit({
         type: "done",
@@ -65,7 +66,7 @@ export async function call(
       tool: tool!,
       args,
       done: () => `${tool} on ${api.gateway}`,
-      display: (answer) => (typeof answer["text"] === "string" && Object.keys(answer).length === 1 ? answer["text"] : JSON.stringify(answer, null, 2)),
+      display: (answer) => (typeof answer["text"] === "string" && Object.keys(answer).length === 1 ? terminalValue(answer["text"], true) : terminalValue(JSON.stringify(answer, null, 2), true)),
     });
   });
 }

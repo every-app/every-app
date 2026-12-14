@@ -31,7 +31,7 @@ import { GatewayChange } from "@/lib/gateway/change";
 import { onInterruptNotice } from "@/lib/interrupt";
 import { CLI } from "./command";
 import { formatFacts, type Fact } from "./table";
-import { capitalize, listed, plural, strings, text } from "./text";
+import { capitalize, listed, plural, strings, terminalValue, text } from "./text";
 import { duration, roughly } from "./time";
 import { onTerminalHandoff } from "./terminal";
 
@@ -1086,7 +1086,7 @@ function publicValue(routes: readonly PublicRouteSummary[]): string {
     ...(routes.some((route) => !route.asset) ? ["public"] : []),
     ...(routes.some((route) => route.asset) ? ["publicAssets"] : []),
   ].join(", ");
-  return `Open to the internet without sign-in: ${shown}${
+  return `Open to the internet without sign-in: ${terminalValue(shown)}${
     more > 0 ? chalk.dim(` … and ${more} more (everyapp.config.ts ${fields})`) : ""
   }`;
 }

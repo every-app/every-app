@@ -7,7 +7,7 @@
 import chalk from "chalk";
 import type { D1Result } from "@/lib/cf/d1";
 import { formatTable } from "@/lib/output/table";
-import { plural } from "@/lib/output/text";
+import { plural, terminalValue } from "@/lib/output/text";
 
 /** The database a query runs against. */
 export type Database = "production" | "local";
@@ -41,15 +41,15 @@ function table({ rows }: D1Result): string[] {
   const columns = Object.keys(rows[0] ?? {});
   if (columns.length === 0) return [chalk.dim("0 rows")];
   return formatTable(
-    columns,
+    columns.map((column) => terminalValue(column)),
     rows.map((row) => columns.map((column) => cell(row[column]))),
   );
 }
 
 function cell(value: unknown): string {
   if (value === null || value === undefined) return chalk.dim("NULL");
-  if (typeof value === "string") return value.replaceAll("\n", "\\n");
-  return typeof value === "object" ? JSON.stringify(value) : String(value);
+  if (typeof value === "string") return terminalValue(value);
+  return typeof value === "object" ? terminalValue(JSON.stringify(value)) : String(value);
 }
 
 /** D1 reports fractions of a millisecond. */
