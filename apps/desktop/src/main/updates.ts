@@ -7,7 +7,7 @@
 
 import { EventEmitter } from "node:events";
 import type { UpdateSnapshot } from "@shared/ipc";
-import { updateRequest } from "./updateAuth";
+import { sameOrigin, updateRequest } from "./updateAuth";
 
 export const CHECK_INTERVAL_MS = 6 * 3600_000;
 
@@ -15,7 +15,6 @@ export const CHECK_INTERVAL_MS = 6 * 3600_000;
 export interface Updater {
   autoDownload: boolean;
   autoInstallOnAppQuit: boolean;
-  requestHeaders: Record<string, string> | null;
   checkForUpdates(): Promise<unknown>;
   quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void;
   on(event: "checking-for-update" | "update-not-available", listener: () => void): unknown;
@@ -50,6 +49,7 @@ export interface UpdateEvents {
 export class UpdateController extends EventEmitter<UpdateEvents> {
   private snapshot: UpdateSnapshot = { enabled: true, state: "idle" };
   private checking = false;
+  private feedHeaders: Record<string, string> | null = null;
   private announced: string | undefined;
 
   constructor(private readonly options: UpdateControllerOptions) {
@@ -140,11 +140,25 @@ export class UpdateController extends EventEmitter<UpdateEvents> {
     this.emit("offer", { version: this.snapshot.version ?? "" });
   }
 
+  /** The updater session calls this for each request, including redirects
+   * and downloads. Never put the bearer in updater-wide request headers. */
+  headersFor(url: string, headers: Record<string, string>): Record<string, string> {
+    const result = { ...headers };
+    for (const key of Object.keys(result)) {
+      if (key.toLowerCase() === "authorization") delete result[key];
+    }
+    if (this.feedHeaders && sameOrigin(url, this.options.feedUrl) && sameOrigin(url, this.options.appUrl())) {
+      Object.assign(result, this.feedHeaders);
+    }
+    return result;
+  }
+
   private async prepare(fresh: boolean): Promise<boolean> {
+    this.feedHeaders = null;
     const token = fresh ? await this.options.freshAccessToken() : await this.options.accessToken();
     const r = updateRequest(this.options.feedUrl, this.options.appUrl(), token);
     if (r.skip) return false;
-    this.options.updater.requestHeaders = r.headers;
+    this.feedHeaders = r.headers;
     return true;
   }
 
@@ -185,7 +199,6 @@ export function fakeUpdater(version: string, log: (line: string) => void = () =>
   const fake = {
     autoDownload: false,
     autoInstallOnAppQuit: false,
-    requestHeaders: null as Record<string, string> | null,
     installs: 0,
     on(event: string, listener: (arg?: unknown) => void) {
       listeners.set(event, [...(listeners.get(event) ?? []), listener]);
