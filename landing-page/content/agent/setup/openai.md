@@ -191,7 +191,7 @@ when they want a project of their own.
    the shell history keeps) and `unset` it after.
 
    ```bash
-   curl -s https://api.openai.com/v1/models -H "Authorization: Bearer $OPENAI_API_KEY" | head -c 300
+   printf 'Authorization: Bearer %s\n' "$OPENAI_API_KEY" | curl -s https://api.openai.com/v1/models -H @- | head -c 300
    ```
 
    Expected: `{"object":"list","data":[{"id":"…","object":"model",…`.

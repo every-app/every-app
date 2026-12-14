@@ -313,3 +313,12 @@ describe("the everyapp skill", () => {
     expect(skill).toContain("https://everyapp.com/llms.txt");
   });
 });
+
+it.each(["openai", "openrouter"])("feeds %s authorization headers to curl through stdin", (provider) => {
+  const examples = readPage(`setup/${provider}`).split("\n").filter((line) => line.includes("curl ") && line.includes("Bearer"));
+  expect(examples.length).toBeGreaterThan(0);
+  for (const line of examples) {
+    expect(line).toMatch(/printf 'Authorization: Bearer %s\\n' "\$[A-Z_]+" \| curl .* -H @-/);
+    expect(line.split("curl ")[1]).not.toContain("Bearer");
+  }
+});

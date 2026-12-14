@@ -143,7 +143,7 @@ try the apps.
    step 6 is verified. Alternative, the setup rules' way two, when the person
    exported a management key (made at
    https://openrouter.ai/settings/management-keys) before starting you:
-   `curl -s -X POST https://openrouter.ai/api/v1/keys -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY" -H 'Content-Type: application/json' -d '{"name":"every-app gateway <gateway host>","limit":20,"limit_reset":"monthly"}' | jq -r '.key' | pnpm everyapp secret set OPENROUTER_API_KEY --json`
+   `printf 'Authorization: Bearer %s\n' "$OPENROUTER_MANAGEMENT_KEY" | curl -s -X POST https://openrouter.ai/api/v1/keys -H @- -H 'Content-Type: application/json' -d '{"name":"every-app gateway <gateway host>","limit":20,"limit_reset":"monthly"}' | jq -r '.key' | pnpm everyapp secret set OPENROUTER_API_KEY --json`
    creates the key and sets it without showing it (the response's
    top-level `key`; `data.hash` names it later). A management key can
    create and delete every key and read spend, so prefer the console unless
@@ -198,7 +198,7 @@ try the apps.
    nobody but the Gateway holds the key: don't ask them to export it for a
    check; go to 3, the app, where a $0 balance also shows (as a 402). In
    their terminal, never yours:
-   `curl -s -w '\n%{http_code}\n' https://openrouter.ai/api/v1/key -H "Authorization: Bearer $OPENROUTER_API_KEY"`.
+   `printf 'Authorization: Bearer %s\n' "$OPENROUTER_API_KEY" | curl -s -w '\n%{http_code}\n' https://openrouter.ai/api/v1/key -H @-`.
    A `{"data":{...}}` body and 200 means the key works: read `data.label`,
    `data.limit` (the step 5 limit, or null), `data.limit_reset` (null means
    a lifetime limit), `data.limit_remaining`, `data.usage`,
