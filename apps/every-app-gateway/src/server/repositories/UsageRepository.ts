@@ -43,6 +43,33 @@ const PRUNE_BATCH_SIZE = 1000;
  */
 const PRUNE_MAX_BATCHES = 10;
 
+// Keep the breakdown finite while preserving every call and cost. Check
+// capacity in the insert itself so concurrent first calls share the limit.
+const MODEL_LABEL_LIMIT = 128;
+// An empty model never produces a model row. Reserve that key for overflow
+// and keep every nonempty provider label, including the display name, distinct.
+const OTHER_MODELS = "";
+const OTHER_MODELS_LABEL = "(other models)";
+const MODEL_PREFIX = "model: ";
+
+function displayModel(model: string): string {
+  if (model === OTHER_MODELS) return OTHER_MODELS_LABEL;
+  return model === OTHER_MODELS_LABEL || model.startsWith(MODEL_PREFIX)
+    ? MODEL_PREFIX + model
+    : model;
+}
+
+function modelLabel(event: UsageEvent, model: string, month: string) {
+  if (model.length > 256 || /[\x00-\x1f\x7f]/.test(model)) return OTHER_MODELS;
+  const scope = sql`organization_id = ${event.organizationId}
+    AND app_row_id = ${event.appRowId} AND provider = ${event.target} AND month = ${month}`;
+  return sql<string>`CASE
+    WHEN EXISTS (SELECT 1 FROM usage_models WHERE ${scope} AND model = ${model}) THEN ${model}
+    WHEN EXISTS (SELECT 1 FROM usage_models WHERE ${scope} AND model <> ${OTHER_MODELS}
+      LIMIT 1 OFFSET ${MODEL_LABEL_LIMIT - 1}) THEN ${OTHER_MODELS}
+    ELSE ${model} END`;
+}
+
 /**
  * Count one provider call, or add to one: the day's row for (organization,
  * app, user, kind, target), upserted with the event's deltas, and the
@@ -79,7 +106,7 @@ async function record(event: UsageEvent): Promise<void> {
             organizationId: event.organizationId,
             appRowId: event.appRowId,
             provider: event.target,
-            model: event.model,
+            model: modelLabel(event, event.model, utcMonth(at)),
             month: utcMonth(at),
             ...deltas,
           })
@@ -569,7 +596,9 @@ async function summarize({
     byApp: [...appRows.values()].sort(byCallsThenName),
     byMember: [...memberRows.values()].sort(byCalls),
     byTarget: byTarget.sort((a, b) => b.calls - a.calls),
-    byModel: (byModel as UsageModelRow[]).sort((a, b) => b.calls - a.calls),
+    byModel: (byModel as UsageModelRow[])
+      .map((row) => ({ ...row, model: displayModel(row.model) }))
+      .sort((a, b) => b.calls - a.calls),
   };
 }
 
