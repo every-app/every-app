@@ -52,7 +52,16 @@ const CREATE_INSTALL_TABLE = `CREATE TABLE IF NOT EXISTS _everyapp_install (
  * check (its job is to bring an outdated Gateway up to date), and the table
  * is the CLI's own, not a migration's.
  */
-const ADDED_COLUMNS = ["release_origin", "release_git_sha", "app_wildcard"] as const;
+const ADDED_COLUMNS = {
+  release_schema: "INTEGER",
+  release_committed_at: "INTEGER",
+  source_tree_sha256: "TEXT",
+  jwt_public_key: "TEXT",
+  deployment_mode: "TEXT",
+  release_origin: "TEXT",
+  release_git_sha: "TEXT",
+  app_wildcard: "TEXT",
+} as const;
 
 export interface InstallRecord {
   accountId: string;
@@ -178,8 +187,8 @@ export async function readInstall(
     releaseVersion: String(row["release_version"]),
     releaseSha256: String(row["release_sha256"]),
     releaseOrder: {
-      schema: Number(row["release_schema"]),
-      committedAt: Number(row["release_committed_at"]),
+      schema: Number(row["release_schema"] ?? 1),
+      committedAt: Number(row["release_committed_at"] ?? row["release_built_at"] ?? row["updated_at"]),
     },
     sourceTreeSha256: textOrNull(row["source_tree_sha256"]),
     releaseOrigin: parseReleaseOrigin(row["release_origin"]),
@@ -226,20 +235,23 @@ export async function writeInstall(
     { sql: "PRAGMA table_info(_everyapp_install)" },
   ]);
   const have = new Set(columns.map((column) => String(column["name"])));
-  const missing = ADDED_COLUMNS.filter((column) => !have.has(column));
+  const missing = Object.entries(ADDED_COLUMNS).filter(([column]) => !have.has(column));
   if (missing.length > 0) {
     await db.run(
-      missing.map((column) => ({ sql: `ALTER TABLE _everyapp_install ADD COLUMN ${column} TEXT` })),
+      missing.map(([column, type]) => ({ sql: `ALTER TABLE _everyapp_install ADD COLUMN ${column} ${type}` })),
     );
   }
+  // A retired column was NOT NULL. SQLite checks that constraint even
+  // on an upsert. Leave its existing value untouched on update.
+  const legacy = have.has("deploy_kv_id");
   await db.run([
     {
       sql: `INSERT INTO _everyapp_install (id, account_id, zone_id, zone_name, gateway_host,
   app_base_domain, oauth_kv_id, release_version, release_sha256, release_schema,
   release_committed_at, source_tree_sha256, live_version_id, live_domains,
   live_app_workers, updated_at, updated_by, jwt_public_key, deployment_mode,
-  release_origin, release_git_sha, app_wildcard)
-VALUES ('install', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)
+  release_origin, release_git_sha, app_wildcard${legacy ? ", deploy_kv_id" : ""})
+VALUES ('install', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21${legacy ? ", ''" : ""})
 ON CONFLICT(id) DO UPDATE SET account_id = excluded.account_id,
   zone_id = excluded.zone_id, zone_name = excluded.zone_name,
   gateway_host = excluded.gateway_host, app_base_domain = excluded.app_base_domain,

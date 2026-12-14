@@ -126,3 +126,23 @@ VALUES ('install', 'acct', 'zone', 'example.com', 'apps.example.com', 'apps.exam
     await expect(readInstall(db)).resolves.toMatchObject({ releaseVersion: "0.3.0-rc.4", appWildcard: true });
   });
 });
+
+it("preserves the old install row across the move from build time to commit time", async () => {
+  const db = createSqliteD1();
+  await db.run([
+    { sql: OLD_TABLE
+      .replace("release_committed_at INTEGER NOT NULL, source_tree_sha256 TEXT", "release_built_at INTEGER, deploy_kv_id TEXT NOT NULL")
+      .replace(", deployment_mode TEXT", "") },
+    { sql: `INSERT INTO _everyapp_install (id, account_id, zone_id, zone_name, gateway_host, app_base_domain,
+      oauth_kv_id, release_version, release_sha256, release_schema, release_built_at, deploy_kv_id, updated_at)
+      VALUES ('install', 'acct', 'zone', 'example.com', 'apps.example.com', 'apps.example.com',
+        'kv', '0.1.0', 'old', 1, 1200, 'previous', 1300)` },
+  ]);
+  await expect(readInstall(db)).resolves.toMatchObject({ releaseOrder: { schema: 1, committedAt: 1200 } });
+  const current = { ...RECORD, sourceTreeSha256: "c".repeat(64) };
+  await writeInstall(db, current);
+  await writeInstall(db, current);
+  await expect(readInstall(db)).resolves.toEqual(current);
+  const [rows] = await db.run([{ sql: "SELECT deploy_kv_id, release_built_at FROM _everyapp_install" }]);
+  expect(rows).toEqual([{ deploy_kv_id: "previous", release_built_at: 1200 }]);
+});
