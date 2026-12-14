@@ -18,12 +18,13 @@
 // EVERYAPP_DESKTOP_PREVIEW_HOME (default ~/.everyapp-desktop-preview).
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   DEFAULT_PORT,
   PREVIEW_CHANNEL,
+  backupApp,
   compareVersions,
   feedUrlFor,
   manifestVersion,
@@ -348,12 +349,12 @@ async function install(version) {
 async function restore(backup) {
   const all = existsSync(BACKUPS) ? readdirSync(BACKUPS).sort() : [];
   const dir = backup ? resolve(backup) : join(BACKUPS, all.at(-1) ?? die(`No backups in ${BACKUPS}.`));
-  const app = join(dir, `${PRODUCT}.app`);
-  if (!existsSync(app)) die(`No ${PRODUCT}.app in ${dir}.`);
+  const app = backupApp(BACKUPS, dir, `${PRODUCT}.app`);
   const v = plist(app, "CFBundleShortVersionString");
   step(`Restoring ${PRODUCT} ${v} from ${dir}`);
   await swapApp(app, `${PRODUCT} ${v}`);
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(app, { recursive: true });
+  if (readdirSync(dirname(app)).length === 0) rmdirSync(dirname(app));
   console.log(`\n✓ ${PRODUCT} ${v} is back${/-preview\./.test(v) ? "" : ", on its own feed"}. The previews stay in ${BUILDS}.`);
 }
 

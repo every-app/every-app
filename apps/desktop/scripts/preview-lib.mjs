@@ -1,7 +1,7 @@
 // The pure parts of scripts/preview-mac.mjs (docs/preview.md), tested in test/preview.test.ts.
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { lstatSync, realpathSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 
 export const PREVIEW_CHANNEL = "mac-preview";
 export const DEFAULT_PORT = 47823;
@@ -110,4 +110,16 @@ export function recordingActive(log, helperStartedAt) {
   }
   if (!last?.started) return false;
   return !(helperStartedAt && helperStartedAt > last.at);
+}
+
+/** A dated backup created by swapApp, with no links at either level. */
+export function backupApp(root, dir, name) {
+  const match = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z-(.+)$/.exec(basename(dir));
+  if (!match || !parseVersion(match[1]) || dirname(resolve(dir)) !== resolve(root) ||
+      !lstatSync(root).isDirectory() || !lstatSync(dir).isDirectory() || dirname(realpathSync(dir)) !== realpathSync(root)) {
+    throw new Error("Choose a backup from the preview backups folder.");
+  }
+  const app = join(realpathSync(dir), name);
+  if (!lstatSync(app).isDirectory()) throw new Error("Expected an app folder in the backup.");
+  return app;
 }

@@ -10,3 +10,4 @@ export function manifestFiles(text: string | undefined): string[];
 export function publishToFeed(options: { buildDir: string; feedDir: string; now?: Date }): { version: string; previous: string | undefined; files: string[]; at: string };
 export function rollbackFeed(options: { feedDir: string; to: string }): string;
 export function recordingActive(log: string, helperStartedAt?: Date): boolean;
+export function backupApp(root: string, dir: string, name: string): string;
