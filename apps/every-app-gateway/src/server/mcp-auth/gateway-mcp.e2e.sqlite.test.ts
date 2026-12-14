@@ -127,7 +127,10 @@ import { createTestDb, seedMember, seedOrganization } from "@/test/sqlite-db";
 import { getMcpAuth, resetMcpAuthForTests } from "./config";
 import { buildConsentContext, type ConsentContext } from "./consent";
 import { runMcpMaintenance } from "./maintenance";
-import { resetRegistrationLimitsForTests } from "./registration-limit";
+import {
+  allowRegistration,
+  resetRegistrationLimitsForTests,
+} from "./registration-limit";
 import { resetAppResourcesForTests } from "./resources";
 import { serveMcpAuthRoute } from "./routes";
 
@@ -1383,6 +1386,26 @@ describe("dynamic client registration", () => {
     });
     expect(response.status).toBe(413);
     expect(registeredClients()).toEqual([]);
+  });
+
+  it("reserves the last registration before the client is written", async () => {
+    const now = new Date("2026-10-13T08:00:00Z");
+    const key = "oauth-register:gateway:2026-10-13";
+    await db.insert(rateLimitCounters).values({
+      key,
+      count: 199,
+      expiresAt: new Date("2026-10-14T00:00:00Z"),
+    });
+    const attempt = () =>
+      allowRegistration(
+        new Request("https://gateway.example/oauth/register"),
+        now,
+      );
+    const attempts = await Promise.all([attempt(), attempt()]);
+    expect(attempts.filter((a) => a.allowed)).toHaveLength(1);
+    const winner = attempts.find((a) => a.allowed)!;
+    if (winner.allowed) await winner.release();
+    expect((await attempt()).allowed).toBe(true);
   });
 
   it("limits registrations per address and per gateway, per day", async () => {

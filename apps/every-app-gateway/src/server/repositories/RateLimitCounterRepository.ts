@@ -16,6 +16,51 @@ async function read(keys: string[], now = new Date()) {
   return new Map(rows.map((row) => [row.key, row.count]));
 }
 
+/** Reserve one unit per distinct address, and the same total for the
+ * gateway, in a single SQLite statement. Keys include their UTC day.
+ * The read after a refusal only chooses the message, never admission. */
+async function reserveDaily(
+  gatewayKey: string,
+  addressKeys: readonly string[],
+  limits: { perGateway: number; perAddress: number },
+  dayEnds: Date,
+): Promise<"address" | "gateway" | null> {
+  const addresses = [...new Set(addressKeys)];
+  if (!addresses.length) return null;
+  const requested = [
+    [gatewayKey, addresses.length, limits.perGateway],
+    ...addresses.map((key) => [key, 1, limits.perAddress]),
+  ];
+  const rows = await db.all<{ key: string }>(sql`
+    WITH requested(key, units, ceiling) AS (
+      SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]')
+      FROM json_each(${JSON.stringify(requested)})
+    )
+    INSERT INTO rate_limit_counters (key, count, expires_at)
+    SELECT key, units, ${dayEnds.getTime()} FROM requested
+    WHERE NOT EXISTS (
+      SELECT 1 FROM requested AS r
+      LEFT JOIN rate_limit_counters AS c ON c.key = r.key
+      WHERE coalesce(c.count, 0) + r.units > r.ceiling
+    )
+    ON CONFLICT(key) DO UPDATE SET count = count + excluded.count
+    RETURNING key
+  `);
+  if (rows.length === requested.length) return null;
+  const counts = await read([gatewayKey], new Date(dayEnds.getTime() - 1));
+  return (counts.get(gatewayKey) ?? 0) + addresses.length > limits.perGateway
+    ? "gateway"
+    : "address";
+}
+
+/** Undo one pending registration for each of its date-specific counters. */
+async function release(keys: string[]): Promise<void> {
+  await db
+    .update(rateLimitCounters)
+    .set({ count: sql`max(0, ${rateLimitCounters.count} - 1)` })
+    .where(inArray(rateLimitCounters.key, keys));
+}
+
 /** Count one more against each key, in windows ending at `expiresAt`. */
 async function increment(keys: string[], expiresAt: Date): Promise<void> {
   const [first, ...rest] = keys.map((key) =>
@@ -102,6 +147,8 @@ async function deleteExpired(now = new Date()): Promise<number> {
 
 export const RateLimitCounterRepository = {
   read,
+  reserveDaily,
+  release,
   increment,
   incrementReturning,
   claimOnce,

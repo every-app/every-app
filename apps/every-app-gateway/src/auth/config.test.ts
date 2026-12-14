@@ -120,6 +120,7 @@ vi.mock("@/server/organization/owner-membership", () => ({
 // tests in sendEmail.test.ts).
 vi.mock("@/server/repositories/RateLimitCounterRepository", () => ({
   RateLimitCounterRepository: {
+    reserveDaily: async () => null,
     read: async () => new Map(),
     increment: async () => undefined,
   },

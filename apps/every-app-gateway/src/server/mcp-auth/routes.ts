@@ -238,13 +238,18 @@ async function serveRegistration(
   if (normalized instanceof Response) return normalized;
   const allowance = await allowRegistration(request);
   if (!allowance.allowed) return allowance.response;
-  const response = await mcpAuth.authorizationServer.fetch(
-    normalized,
-    env,
-    requestContext(),
-  );
-  if (response.status === 201) await allowance.spend();
-  return response;
+  let registered = false;
+  try {
+    const response = await mcpAuth.authorizationServer.fetch(
+      normalized,
+      env,
+      requestContext(),
+    );
+    registered = response.status === 201;
+    return response;
+  } finally {
+    if (!registered) await allowance.release();
+  }
 }
 
 /**
