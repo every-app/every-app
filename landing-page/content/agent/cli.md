@@ -930,7 +930,7 @@ everyapp events add https://n8n.example.com/webhook/x --secret-from-env N8N_SECR
 ### `everyapp events list`
 List the organization's subscriptions: where each goes, what it takes, how its last delivery went.
 
-A webhook shows its URL's host and path (never its query or secret); an email one, whom it mails.
+A webhook shows only its host and port. An email subscription shows who receives it.
 
 ```sh
 everyapp events list

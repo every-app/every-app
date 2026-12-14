@@ -2141,7 +2141,7 @@ describe("the events tools over /mcp", () => {
   const idOf = (answer: Record<string, unknown>) =>
     (answer["subscription"] as { id: string }).id;
 
-  it("adds a webhook and returns the generated secret once: the list never carries it, nor a URL's query, and the row records the agent", async () => {
+  it("adds a webhook and returns the generated secret once: the list never carries it, nor a URL's path or query, and the row records the agent", async () => {
     const added = await addHook({
       url: `${HOOK}?token=receiver-own-token`,
       name: "Slack #ops",
@@ -2154,7 +2154,7 @@ describe("the events tools over /mcp", () => {
       id: expect.stringMatching(/^sub_[0-9a-f]{24}$/),
       name: "Slack #ops",
       sink: "webhook",
-      target: "hooks.example.net/every-app",
+      target: "hooks.example.net",
       events: ["member.*", "cap.reached"],
       enabled: true,
       builtin: null,
@@ -2173,7 +2173,7 @@ describe("the events tools over /mcp", () => {
     const listed = await call("everyapp_workspace_events", {}, admin());
     if (!listed.ok) throw new Error("the list was refused");
     expect(listed.data["subscriptions"]).toEqual([
-      expect.objectContaining({ id, target: "hooks.example.net/every-app" }),
+      expect.objectContaining({ id, target: "hooks.example.net" }),
     ]);
     expect(
       (listed.data["subscriptions"] as Record<string, unknown>[])[0],
@@ -2181,6 +2181,7 @@ describe("the events tools over /mcp", () => {
     for (const text of [listed.text, JSON.stringify(listed.data)]) {
       expect(text).not.toContain(secret);
       expect(text).not.toContain("receiver-own-token");
+      expect(text).not.toContain("/every-app");
     }
     const changed = await data(
       "everyapp_workspace_events_set",
