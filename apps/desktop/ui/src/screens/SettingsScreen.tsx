@@ -70,7 +70,7 @@ export interface TranscriptionSettingsProps {
 export const TRANSCRIPTION_HINTS: Record<Transcriber, string> = {
   local: "Audio never leaves this Mac.",
   openai: "Audio goes to OpenAI through your Gateway and isn't kept.",
-  server: "Audio goes only to your server.",
+  server: "Audio goes only to your server. Scribe receives meeting transcripts and uses AI to write notes.",
 };
 
 const TRANSCRIBERS: { value: Transcriber; title: string; detail: string }[] = [

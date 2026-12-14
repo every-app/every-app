@@ -867,7 +867,7 @@ describe("SettingsScreen transcription", () => {
     );
     expect(
       screen.getByText(
-        "For meetings and dictation. Audio goes only to your server.",
+        "For meetings and dictation. Audio goes only to your server. Scribe receives meeting transcripts and uses AI to write notes.",
       ),
     ).toBeTruthy();
     // On, but nothing filled in: Test is off and the person is told a recording won't start.
