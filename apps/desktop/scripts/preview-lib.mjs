@@ -84,9 +84,11 @@ export function publishToFeed({ buildDir, feedDir, now = new Date() }) {
 /** Points the feed back at an earlier published version (its manifest from history/). Copies that
  * already updated stay where they are (the updater never downgrades); the rest stop at that one. */
 export function rollbackFeed({ feedDir, to }) {
+  if (typeof to !== "string" || parseVersion(to)?.preview === undefined) throw new Error("No published manifest for this version. Expected a preview version.");
   const saved = join(feedDir, "history", `${to}.latest-mac.yml`);
   if (!existsSync(saved)) throw new Error(`No published manifest for ${to} in ${join(feedDir, "history")}`);
   const manifest = readFileSync(saved, "utf8");
+  if (manifestVersion(manifest) !== to) throw new Error("Saved manifest does not match the requested version");
   for (const name of manifestFiles(manifest)) {
     if (!existsSync(join(feedDir, PREVIEW_CHANNEL, name))) throw new Error(`${name} is gone from the feed`);
   }
