@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -427,6 +427,45 @@ describe("the history", () => {
     const dev = new DictationHistory(path(), { ...cipher, isAvailable: () => false }, true);
     dev.add(record("x"));
     expect(dev.list()).toHaveLength(1);
+  });
+
+  it("keeps the last committed records when encryption fails", () => {
+    let available = true;
+    const p = path();
+    const h = new DictationHistory(p, { ...cipher, isAvailable: () => available });
+    h.add(record("a"));
+    h.add(record("b"));
+    const revision = h.revision;
+    available = false;
+    expect(() => h.add(record("c"))).toThrow(/save/);
+    expect(() => h.remove("b")).toThrow(/save/);
+    expect(h.list().map((r) => r.id)).toEqual(["b", "a"]);
+    expect(h.revision).toBe(revision);
+    const again = new DictationHistory(p, cipher);
+    again.load();
+    expect(again.list()).toEqual(h.list());
+  });
+
+  it("clears disk without reading history when retention is off", () => {
+    const p = path();
+    new DictationHistory(p, cipher).add(record("a"));
+    const decrypt = vi.fn(cipher.decrypt);
+    const h = new DictationHistory(p, { ...cipher, decrypt });
+    h.load(false);
+    expect(decrypt).not.toHaveBeenCalled();
+    expect(h.list()).toEqual([]);
+    expect(existsSync(p)).toBe(false);
+  });
+
+  it("reports an unsuccessful clear and forgets the in-memory copy", () => {
+    const p = path();
+    const h = new DictationHistory(p, cipher);
+    h.add(record("a"));
+    rmSync(p);
+    mkdirSync(p);
+    expect(() => h.clear()).toThrow(/delete/);
+    expect(h.list()).toEqual([]);
+    expect(() => h.clear()).toThrow(/delete/);
   });
 
   it("an unreadable file starts a new history", () => {

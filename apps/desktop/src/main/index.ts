@@ -201,7 +201,16 @@ async function main(): Promise<void> {
     noKeychain,
     log,
   );
-  history.load();
+  // The history page handles its own IPC errors. A background failure must
+  // be visible too, without interrupting sign-out or delivery of the text.
+  const updateHistory = (change: () => void) => {
+    try {
+      change();
+    } catch (error) {
+      void dialog.showMessageBox({ type: "warning", message: errorMessage(error) });
+    }
+  };
+  updateHistory(() => history.load(settings.value.dictationHistory));
   history.on("change", () => broadcast());
   const dictation = new DictationController({
     request: (cmd, params) => helper.request(cmd, params),
@@ -218,7 +227,7 @@ async function main(): Promise<void> {
     writeClipboard: (text) => clipboard.writeText(text),
     log,
     onDictated: (record) => {
-      if (settings.value.dictationHistory) history.add(record);
+      if (settings.value.dictationHistory) updateHistory(() => history.add(record));
     },
   });
   /** Copy last dictation: this run's, else the history's newest. */
@@ -516,7 +525,7 @@ async function main(): Promise<void> {
       } else {
         online.reset();
         dictation.forget();
-        history.clear();
+        updateHistory(() => history.clear());
         if (recording.isActive) void recording.stop().catch(() => {});
       }
     }
@@ -569,7 +578,7 @@ async function main(): Promise<void> {
     if (changed.recordShortcut !== undefined) shortcut.set(value.recordShortcut);
     if (changed.floatingRecorder !== undefined) syncPill();
     if (changed.dictation !== undefined || changed.dictationKey !== undefined || changed.dictationCustomKey !== undefined) void dictation.syncKey();
-    if (changed.dictationHistory === false) history.clear();
+    if (changed.dictationHistory === false) updateHistory(() => history.clear());
     broadcast();
   });
   let wasRecording = false;

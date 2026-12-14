@@ -31,7 +31,8 @@ export class DictationHistory extends EventEmitter<{ change: [] }> {
     super();
   }
 
-  load(): void {
+  load(enabled = true): void {
+    if (!enabled) return this.clear();
     if (this.memoryOnly || !existsSync(this.path)) return;
     try {
       const parsed = JSON.parse(this.cipher.decrypt(readFileSync(this.path))) as { version?: number; records?: unknown[] };
@@ -58,43 +59,54 @@ export class DictationHistory extends EventEmitter<{ change: [] }> {
 
   /** Adds one, or replaces it (a "Try again" that worked replaces its failure). */
   add(record: DictationRecord): void {
-    this.records = [record, ...this.records.filter((r) => r.id !== record.id)].slice(0, HISTORY_LIMIT);
-    this.changed();
+    this.commit([record, ...this.records.filter((r) => r.id !== record.id)].slice(0, HISTORY_LIMIT));
   }
 
   remove(id: string): void {
-    const before = this.records.length;
-    this.records = this.records.filter((r) => r.id !== id);
-    if (this.records.length !== before) this.changed();
+    const remaining = this.records.filter((r) => r.id !== id);
+    if (remaining.length !== this.records.length) this.commit(remaining);
   }
 
   clear(): void {
-    if (this.records.length === 0 && (this.memoryOnly || !existsSync(this.path))) return;
-    this.records = [];
-    this.changed();
+    // Sign-out and turning history off must also forget the in-memory copy
+    // when the disk is unavailable. A later clear retries the deletion.
+    try {
+      this.commit([]);
+    } finally {
+      if (this.records.length) this.replace([]);
+    }
   }
 
-  private changed(): void {
+  private replace(records: DictationRecord[]): void {
+    this.records = records;
     this.revision++;
-    try {
-      this.write();
-    } catch (error) {
-      this.log(`dictation history: couldn't save (${(error as Error).message})`);
-    }
     this.emit("change");
   }
 
-  private write(): void {
-    if (this.memoryOnly) return;
-    if (this.records.length === 0) {
+  private commit(records: DictationRecord[]): void {
+    if (!this.memoryOnly) {
+      try {
+        this.write(records);
+      } catch {
+        throw new Error(records.length ? "Couldn't save dictation history." : "Couldn't delete dictation history from this Mac.");
+      }
+    }
+    this.replace(records);
+  }
+
+  private write(records: DictationRecord[]): void {
+    if (records.length === 0) {
       rmSync(this.path, { force: true });
       return;
     }
-    // Nothing in plaintext: without the Keychain the history isn't kept.
     if (!this.cipher.isAvailable()) throw new Error("The Keychain isn't available");
     mkdirSync(dirname(this.path), { recursive: true });
     const tmp = `${this.path}.${process.pid}.tmp`;
-    writeFileSync(tmp, this.cipher.encrypt(JSON.stringify({ version: 1, records: this.records })), { mode: 0o600 });
-    renameSync(tmp, this.path);
+    try {
+      writeFileSync(tmp, this.cipher.encrypt(JSON.stringify({ version: 1, records })), { mode: 0o600 });
+      renameSync(tmp, this.path);
+    } finally {
+      rmSync(tmp, { force: true });
+    }
   }
 }
