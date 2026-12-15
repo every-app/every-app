@@ -3,6 +3,7 @@ import {
   argumentsValidator,
   gatewayCheckableSchema,
   measureJson,
+  unusableSchemaReason,
 } from "./validation";
 
 const object = (properties: Record<string, unknown>, extra = {}) => ({
@@ -114,5 +115,80 @@ describe("measureJson", () => {
     let hostile: unknown = [];
     for (let i = 0; i < 200_000; i += 1) hostile = [hostile];
     expect(measureJson({ hostile }, 64)).toEqual({ tooDeep: true });
+  });
+});
+
+describe("unusableSchemaReason", () => {
+  const VALUE_KEYWORDS = {
+    default: (v: unknown) => v,
+    const: (v: unknown) => v,
+    enum: (v: unknown) => [v],
+    examples: (v: unknown) => [v],
+  };
+
+  it.each(Object.entries(VALUE_KEYWORDS))(
+    "ignores a $ref that sits in the data of %s",
+    (keyword, wrap) => {
+      for (const ref of ["https://example.com/a", "#/$defs/missing", "#nope"]) {
+        const schema = object({ a: { [keyword]: wrap({ $ref: ref }) } });
+        expect(unusableSchemaReason(schema)).toBeNull();
+      }
+    },
+  );
+
+  it.each(Object.entries(VALUE_KEYWORDS))(
+    "does not let an $anchor in the data of %s resolve a $ref",
+    (keyword, wrap) => {
+      const schema = object({
+        a: { $ref: "#hidden" },
+        b: { [keyword]: wrap({ $anchor: "hidden" }) },
+      });
+      expect(unusableSchemaReason(schema)).toBe(
+        '$ref "#hidden" does not resolve in the schema',
+      );
+    },
+  );
+
+  it("still resolves references and anchors in every subschema position", () => {
+    const schema = object(
+      {
+        a: { $ref: "#/$defs/item" },
+        b: { $ref: "#viaDefs" },
+        c: { $ref: "#viaDefinitions" },
+        d: { type: "array", items: { $anchor: "viaItems", type: "string" } },
+        e: { $ref: "#viaItems" },
+        f: { anyOf: [{ $anchor: "viaAnyOf", type: "number" }] },
+        g: { $ref: "#viaAnyOf" },
+        h: { not: { $anchor: "viaNot" } },
+        i: { $ref: "#viaNot" },
+      },
+      {
+        $defs: {
+          item: { type: "string" },
+          anchored: { $anchor: "viaDefs", type: "string" },
+        },
+        definitions: { old: { $anchor: "viaDefinitions", type: "string" } },
+      },
+    );
+    expect(unusableSchemaReason(schema)).toBeNull();
+  });
+
+  it("still rejects a dangling $ref in a subschema position", () => {
+    const where = {
+      $defs: object({}, { $defs: { x: { $ref: "#/$defs/missing" } } }),
+      definitions: object({}, { definitions: { x: { $ref: "#nope" } } }),
+      properties: object({ x: { $ref: "https://example.com/a" } }),
+      items: object({ x: { type: "array", items: { $ref: "#nope" } } }),
+      anyOf: object({ x: { anyOf: [{ $ref: "#nope" }] } }),
+      prefixItems: object({ x: { prefixItems: [{ $ref: "#nope" }] } }),
+    };
+    for (const schema of Object.values(where)) {
+      expect(unusableSchemaReason(schema)).toMatch(/does not resolve/);
+    }
+  });
+
+  it("keeps a property named like a value keyword a subschema position", () => {
+    const schema = object({ default: { $ref: "#nope" } });
+    expect(unusableSchemaReason(schema)).toMatch(/does not resolve/);
   });
 });
