@@ -230,6 +230,43 @@ describe("installWorkerConfig", () => {
     expect(env.BUCKET).toEqual({ type: "r2", name: "every-acme-seo" });
   });
 
+  it("takes an undeclared R2 bucket named after the Worker as one bound by hand", () => {
+    const { app } = build();
+    const { R2: _r2, ...r2 } = TARGET.resources.r2 ?? {};
+    const installed = installWorkerConfig(app, {
+      ...TARGET,
+      resources: { ...TARGET.resources, r2 },
+      declared: { r2: ["MEDIA"] },
+    });
+    expect(installed["env"].R2).toEqual({ type: "r2", name: "every-acme-seo" });
+  });
+
+  it("installs a bucket from an older SDK's placeholder", () => {
+    const { app } = build();
+    app["env"].MEDIA = { type: "r2", name: resourceSentinel("MEDIA") };
+    expect(installWorkerConfig(app, TARGET)["env"].MEDIA).toEqual({
+      type: "r2",
+      name: "every-acme-seo--media",
+    });
+  });
+
+  it("refuses a declared bucket the deploy didn't provision", () => {
+    const { app } = build();
+    const { MEDIA: _media, ...r2 } = TARGET.resources.r2 ?? {};
+    expect(() =>
+      installWorkerConfig(app, {
+        ...TARGET,
+        resources: { ...TARGET.resources, r2 },
+        declared: { r2: ["R2", "MEDIA"] },
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        code: "INSTALL_INPUTS_MISSING",
+        message: expect.stringContaining("R2 bucket MEDIA"),
+      }),
+    );
+  });
+
   it("refuses an output a placeholder survives in", () => {
     const { app } = build();
     app["env"].KEYS = {
