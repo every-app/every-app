@@ -38,6 +38,8 @@ function fakeCheckout(): string {
   });
   fs.mkdirSync(path.join(template, ".cloudflare", "state"), { recursive: true });
   fs.writeFileSync(path.join(template, ".dev.vars"), "SECRET=1");
+  fs.writeFileSync(path.join(template, ".dev.vars.preview"), "fixture");
+  fs.writeFileSync(path.join(template, "src", ".env.staging"), "fixture");
   for (const [dir, name] of [
     ["sdk", "@every-app/sdk"],
     ["cli", "everyapp"],
@@ -82,6 +84,8 @@ describe("the starter template", () => {
     expect(fs.existsSync(path.join(target, ".github"))).toBe(false);
     expect(fs.existsSync(path.join(target, ".cloudflare"))).toBe(false);
     expect(fs.existsSync(path.join(target, ".dev.vars"))).toBe(false);
+    expect(fs.existsSync(path.join(target, ".dev.vars.preview"))).toBe(false);
+    expect(fs.existsSync(path.join(target, "src", ".env.staging"))).toBe(false);
     // The checkout's pnpm-workspace.yaml covers it.
     expect(fs.existsSync(path.join(target, "pnpm-workspace.yaml"))).toBe(false);
   });

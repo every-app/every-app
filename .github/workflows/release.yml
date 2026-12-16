@@ -112,13 +112,10 @@ jobs:
             exit 1
           fi
           test -f packages/cli/starter/everyapp.config.ts
-          # What npm would publish: a dist/, and no local secrets file.
-          for dir in packages/sdk packages/cli; do
-            files="$(cd "$dir" && npm pack --dry-run --json --ignore-scripts | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[0].files.map(f=>f.path).join("\n")))')"
-            grep -q '^dist/' <<< "$files" || { echo "::error::$dir would publish no dist/"; exit 1; }
-            if grep -E '(^|/)(\.dev\.vars|\.env)(\.|$)' <<< "$files" | grep -v '\.example$'; then
-              echo "::error::$dir would publish a .dev.vars or .env file"; exit 1
-            fi
+          # Inspect the exact archives before publishing any part of this version.
+          for package in sdk cli; do
+            pnpm -C "packages/$package" pack --pack-destination "$RUNNER_TEMP/$package"
+            node scripts/check-package.mjs "$RUNNER_TEMP/$package"/*.tgz
           done
       - name: The Gateway release (gateway-v${{ steps.state.outputs.version }})
         if: steps.state.outputs.gateway == 'false'
@@ -153,13 +150,11 @@ jobs:
         if: steps.state.outputs.sdk == 'false'
         run: |
           set -euo pipefail
-          pnpm -C packages/sdk pack --pack-destination "$RUNNER_TEMP/sdk"
           npm publish "$RUNNER_TEMP"/sdk/*.tgz --access public --tag latest
       - name: npm publish everyapp
         if: steps.state.outputs.cli == 'false'
         run: |
           set -euo pipefail
-          pnpm -C packages/cli pack --pack-destination "$RUNNER_TEMP/cli"
           npm publish "$RUNNER_TEMP"/cli/*.tgz --access public --tag latest
       - name: Check npm has both
         if: steps.state.outputs.todo == 'true'

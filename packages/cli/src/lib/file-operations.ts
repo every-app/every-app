@@ -3,6 +3,7 @@ import path from "node:path";
 
 interface CopyOptions {
   exclude?: string[];
+  excludePrefixes?: string[];
 }
 
 /**
@@ -27,7 +28,7 @@ export async function copyDirectory(
     const destPath = path.join(dest, entry.name);
 
     // Check if this entry should be excluded
-    if (exclude.some((pattern) => entry.name === pattern)) {
+    if (exclude.includes(entry.name) || options.excludePrefixes?.some((prefix) => entry.name.startsWith(prefix))) {
       continue;
     }
 

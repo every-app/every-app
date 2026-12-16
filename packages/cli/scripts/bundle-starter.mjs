@@ -21,10 +21,8 @@ const LOCAL_ONLY = new Set([
   ".git",
   "pnpm-lock.yaml",
   "package-lock.json",
-  ".env",
-  ".env.local",
-  ".env.production",
-  ".dev.vars",
+  ".npmrc",
+  "everyapp-release.tar.gz",
   ".cloudflare",
   ".everyapp",
   ".wrangler",
@@ -41,7 +39,10 @@ if (!fs.existsSync(path.join(SOURCE, "everyapp.config.ts"))) {
 fs.rmSync(TARGET, { recursive: true, force: true });
 fs.cpSync(SOURCE, TARGET, {
   recursive: true,
-  filter: (file) => !LOCAL_ONLY.has(path.basename(file)),
+  filter: (file) => {
+    const name = path.basename(file);
+    return !LOCAL_ONLY.has(name) && !name.startsWith(".env") && !name.startsWith(".dev.vars");
+  },
 });
 const gitignore = path.join(TARGET, ".gitignore");
 if (fs.existsSync(gitignore)) fs.renameSync(gitignore, path.join(TARGET, "gitignore"));
