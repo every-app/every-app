@@ -149,11 +149,7 @@ export function isDevHost(host: string, baseHost?: string): boolean {
 }
 
 /**
- * Whether a request came from a web page rather than a terminal or a
- * script. Browsers send `Origin`, `Referer` or Fetch Metadata on every
- * cross-site POST they make, including the simple ones that skip the
- * preflight; curl and scripts send none unless told to. The dev cron
- * trigger takes the terminal's POST only.
+ * A lone `Sec-Fetch-Mode: cors` is Node's fetch: browsers send it with `Sec-Fetch-Site` (https://w3c.github.io/webappsec-fetch-metadata/#abstract-opdef-append-the-fetch-metadata-headers-for-a-request).
  */
 export function isBrowserRequest(headers: {
   origin?: string | string[] | undefined;
@@ -164,7 +160,7 @@ export function isBrowserRequest(headers: {
   return (
     headers.origin !== undefined ||
     headers.referer !== undefined ||
-    headers["sec-fetch-mode"] !== undefined ||
+    (headers["sec-fetch-mode"] !== undefined && headers["sec-fetch-mode"] !== "cors") ||
     headers["sec-fetch-site"] !== undefined
   );
 }
