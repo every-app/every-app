@@ -1,12 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("cloudflare:workers", () => ({ env: {} }));
+// Whether the Gateway holds Slack's client, as D1 says: a write on another
+// isolate flips it without touching this one's cache.
+const slackClient = vi.hoisted(() => ({ held: false }));
+vi.mock("@/server/oauth/client", () => ({
+  resolveOAuthClient: async () => (slackClient.held ? {} : null),
+}));
+vi.mock("@/server/providers", async () => {
+  const { OAUTH_PRESETS, providerRegistry } = await import(
+    "@every-app/sdk/internal"
+  );
+  const registry = providerRegistry([
+    { id: "slack", spec: OAUTH_PRESETS["slack"] },
+  ]);
+  return {
+    gatewayProviders: async () => registry,
+    readGatewayProviders: async () => registry,
+  };
+});
 
 import { BUILTIN_PROVIDERS } from "@every-app/sdk/internal";
 import {
   appIsReady,
   appSetupFor,
   appSettingsReport,
+  currentAppSetupDeps,
   resetAppSetupCacheForTests,
   type AppSetupDeps,
   type AppSetupInput,
@@ -259,5 +278,30 @@ describe("appSetupFor", () => {
     );
     expect(redeployed).not.toBe(first);
     expect(await appIsReady(input(ANALYTICS), deps({}))).toBe(true);
+  });
+});
+
+describe("currentAppSetupDeps", () => {
+  const CHAT = {
+    id: "chat",
+    capabilities: {
+      slack: { access: "write", scopes: ["chat:write"], why: "Posts." },
+    },
+  };
+
+  beforeEach(() => {
+    resetAppSetupCacheForTests();
+    slackClient.held = false;
+  });
+
+  it("shows a client set on another isolate on the next list, where the gate's cache catches up later", async () => {
+    expect(await appIsReady(input(CHAT))).toBe(false);
+    slackClient.held = true;
+    expect(await appIsReady(input(CHAT))).toBe(false);
+    expect(await appSetupFor(input(CHAT), currentAppSetupDeps())).toMatchObject(
+      { ready: true },
+    );
+    // The list's read refreshed this isolate's cache too.
+    expect(await appIsReady(input(CHAT))).toBe(true);
   });
 });

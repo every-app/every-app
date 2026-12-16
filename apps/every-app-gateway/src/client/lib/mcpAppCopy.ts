@@ -1,7 +1,7 @@
 /**
  * Every string of the MCP app screens, in one place like FIRST_SCREEN
  * (firstScreen.ts), so the copy is read and edited as a whole and the
- * tests read one source: the MCP apps section of Admin → Apps, the
+ * tests read one source: the MCP apps section of Settings → Installed apps, the
  * "Add an MCP server" form and result, the MCP app edit dialog, the row menu, the remove
  * confirmation and the launcher dialog's example for a remote server.
  * A person reads "MCP app"; the code's tier is "provider".
@@ -39,7 +39,7 @@ const RISK_DEFAULT_ITEMS: readonly {
 ];
 
 export const MCP_APP_COPY = {
-  /** Admin → Apps' section under the apps table. */
+  /** Settings → Installed apps' section under the apps table. */
   section: {
     title: "MCP apps",
     hint: "Agents connected to this Gateway can use the tools in these apps.",
@@ -85,11 +85,14 @@ export const MCP_APP_COPY = {
     providerLabel: "Provider",
     providersLoading: "Loading providers…",
     providersNone:
-      "No API-key or OAuth provider is on this Gateway yet. Add one under Manage workspace → Providers.",
+      "No API-key or OAuth provider is on this Gateway yet. Add one under Settings → Integrations → Providers.",
     /** Numbered, for a server that can't register the Gateway as a client itself. */
     clientRegisterStep:
       "In the server's console, create an OAuth client with this redirect URI",
     clientPasteStep: "Paste its client ID and secret",
+    scopesLabel: "OAuth scopes (optional)",
+    scopesHelp:
+      "Leave blank to request all permissions the server offers, including write access. To limit access, enter up to 40 scopes separated by commas.",
     clientIdLabel: "Client ID",
     clientSecretLabel: "Client secret (optional)",
     riskLabel: "Risk default",
@@ -130,7 +133,7 @@ export const MCP_APP_COPY = {
         `${name} was set for a different server. Set it again:`,
       ready: (name: string) => `${name} is set for this server.`,
       no_client:
-        "The Gateway holds no OAuth client for this server. Add the server again, or add a client under Manage workspace → Providers.",
+        "The Gateway holds no OAuth client for this server. Add the server again, or add a client under Settings → Integrations → Providers.",
       not_connected: "No accounts connected yet.",
       connected: (count: number) =>
         count === 1 ? "1 account connected." : `${count} accounts connected.`,
@@ -213,6 +216,10 @@ export const MCP_APP_COPY = {
     confirm: "Remove",
     body: (users: number) =>
       `Agents can no longer use its tools${users > 0 ? `, and ${users} ${users === 1 ? "user loses" : "users lose"} access` : ""}.`,
+    remote:
+      "This also removes saved connections used only by this app. Turn it off instead to keep them.",
+    operator: (id: string) =>
+      `The Gateway kept ${id}. Ask your operator to check Manage workspace → Providers and remove its credential and provider if unused.`,
     againBuiltinCommand: (id: string) => `pnpm everyapp mcp on ${id}`,
     againBuiltin: "turns it on again.",
   },

@@ -95,7 +95,7 @@ Three checks, one list (the Gateway's members and invitations):
 
 External Evaluation is checked at Access sign-in, not on every request, and
 an Access session lasts `720h`. Take someone off by **deactivating** them in
-the Gateway (**Manage workspace → Users → ⋯ → Deactivate**): their sessions,
+the Gateway (**Settings → Members → ⋯ → Deactivate**): their sessions,
 personal tokens and AI connections end at once, the Gateway refuses them on
 every request, and Access refuses them at their next Access sign-in. Revoke
 their Access session in **Zero Trust → My Team → Users** to end that sooner.
@@ -134,7 +134,7 @@ Instead of, or beside, the outer ring: a "Continue with Company SSO" button
 backed by an Access for SaaS application. `access on` doesn't make it.
 
 ```sh
-npx cf@1.0.0-beta.14 zero-trust access applications create --body '{
+npx cf@1.0.0 zero-trust access applications create --body '{
   "name": "EveryApp",
   "type": "saas",
   "saas_app": {
@@ -208,7 +208,7 @@ cover the same ground: `src/auth/cloudflare-access/*.test.ts` and
 - **Locked out behind the outer ring** (a wrong AUD tag, Access
   misconfigured). `pnpm everyapp secret unset CLOUDFLARE_ACCESS_AUD` turns
   the outer ring off at once (Access still guards the hostnames). Without a
-  checkout: `npx cf@1.0.0-beta.14 workers secrets delete CLOUDFLARE_ACCESS_AUD --worker every-app-gateway`.
+  checkout: `npx cf@1.0.0 workers secrets delete CLOUDFLARE_ACCESS_AUD --worker every-app-gateway`.
 - **"This gateway signs people in through Cloudflare Access, and this
   request didn't come through it."** Access isn't in front of that hostname,
   the path is bypassed, or the AUD tag is wrong (an application recreated

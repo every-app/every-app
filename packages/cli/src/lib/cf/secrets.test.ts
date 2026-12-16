@@ -25,7 +25,7 @@ describe("patchWorkerSecrets", () => {
       DATAFORSEO_API_KEY: "d",
     });
     expect(account.workers.get("every-acme-todo")!.versions).toHaveLength(2);
-    const call = account.cf.calls.find((c) => c.args.includes("bulk"))!;
+    const call = account.cf.calls.find((c) => c.args.includes("bulk-edit"))!;
     expect(call.args).not.toContain("new");
     expect(call.args).not.toContain("d");
     expect(call.args).not.toContain("--file");

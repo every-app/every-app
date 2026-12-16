@@ -27,6 +27,28 @@ import type { ResolvedOAuthClient } from "./client";
 import { accessTokenFor, type Fetch, type RefreshOutcome } from "./tokens";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Keys {@link claimUsedToday} holds before it starts over. */
+const USED_CLAIMS_MAX_ENTRIES = 1000;
+const usedClaims = new Set<string>();
+
+/**
+ * Claim the day's `connection.used` for (connection, app): true for the
+ * one call that writes its counter, whichever isolate it runs in. This
+ * isolate asks D1 once per key, so a busy connection costs one claim a
+ * day per isolate, not one a call; a claim that fails is tried again on
+ * the next call.
+ */
+async function claimUsedToday(key: string, expiresAt: Date): Promise<boolean> {
+  if (usedClaims.has(key)) return false;
+  if (usedClaims.size >= USED_CLAIMS_MAX_ENTRIES) usedClaims.clear();
+  usedClaims.add(key);
+  try {
+    return await RateLimitCounterRepository.claimOnce(key, expiresAt);
+  } catch (error) {
+    usedClaims.delete(key);
+    throw error;
+  }
+}
 
 /** What the proxy learns about a connection: never a token. */
 export interface HeldConnection {
@@ -86,9 +108,9 @@ export interface HeldTokenPort {
     appRowId: string;
   }): Promise<void>;
   /**
-   * The call went through: `last_used_at`, and the app's first call of a
-   * UTC day on the connection a `connection.used` event (after the
-   * response).
+   * The call went through: `last_used_at` (at most every ten minutes),
+   * and the app's first call of a UTC day on the connection a
+   * `connection.used` event, both after the response.
    */
   used(input: {
     connection: HeldConnection;
@@ -206,13 +228,14 @@ export function gatewayHeldTokens(options: {
       appId,
       appRowId,
     }) {
-      await ProviderConnectionRepository.touchLastUsed(connection.id).catch(
-        () => undefined,
-      );
       const now = new Date();
       const day = now.toISOString().slice(0, 10);
       const tomorrow = Date.parse(`${day}T00:00:00.000Z`) + DAY_MS;
-      const task = RateLimitCounterRepository.claimOnce(
+      const touched = ProviderConnectionRepository.touchLastUsed(
+        connection.id,
+        now,
+      ).catch(() => undefined);
+      const announced = claimUsedToday(
         `connection:used:${connection.id}:${appRowId}:${day}`,
         new Date(tomorrow),
       )
@@ -240,6 +263,7 @@ export function gatewayHeldTokens(options: {
             "warn",
           );
         });
+      const task = Promise.all([touched, announced]);
       try {
         waitUntil(task);
       } catch {

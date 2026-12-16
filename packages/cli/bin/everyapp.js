@@ -147,6 +147,17 @@ function staleness() {
   return { sdk, cli };
 }
 
+// The CLI's own progress display isn't available until the build finishes.
+function prepare(label, command, args, cwd) {
+  const terminal = process.stderr.isTTY && !process.env.CI && process.env.TERM !== "dumb";
+  if (terminal) process.stderr.write(dim(label.slice(0, (process.stderr.columns || 80) - 1)));
+  try {
+    return spawnSync(command, args, { cwd, encoding: "utf8" });
+  } finally {
+    if (terminal) process.stderr.write("\r\x1b[2K");
+  }
+}
+
 /**
  * Run one build command; whether it succeeded. A failure prints the build's
  * output and what failed, and is reported rather than exited on: the caller
@@ -154,7 +165,7 @@ function staleness() {
  * releases it.
  */
 function rebuild(command, args, cwd) {
-  const result = spawnSync(command, args, { cwd, encoding: "utf8" });
+  const result = prepare("Preparing the CLI…", command, args, cwd);
   if (result.status === 0) return true;
   process.stderr.write(result.stdout ?? "");
   process.stderr.write(result.stderr ?? "");
@@ -203,7 +214,7 @@ function pendingInstall() {
 
 /** `pnpm install --frozen-lockfile` in the checkout's root; null when it worked, else what it exited with. */
 function installDependencies() {
-  const result = spawnSync("pnpm", ["install", "--frozen-lockfile"], { cwd: rootDir, encoding: "utf8" });
+  const result = prepare("Installing dependencies…", "pnpm", ["install", "--frozen-lockfile"], rootDir);
   if (result.status === 0) return null;
   process.stderr.write(result.stdout ?? "");
   process.stderr.write(result.stderr ?? "");

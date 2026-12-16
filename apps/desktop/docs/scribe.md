@@ -47,7 +47,7 @@ The person types Scribe's **app URL**, the one they use in the browser (`https:/
 
 The backend lists `/api/v1/**` as a bearer route (`public: [{ path: "/api/v1/**", bearer: true }]`), so behind Cloudflare Access the calls aren't sent to Access's login page.
 
-**Fallback:** a personal access token (Manage workspace → Tokens → New token, bound to the app), pasted into the sign-in screen and sent as `Authorization: Bearer epat_…`. In `everyapp dev`'s stub mode any bearer is the dev user.
+**Fallback:** a personal access token (Settings → Access tokens → New token, bound to the app), pasted into the sign-in screen and sent as `Authorization: Bearer epat_…`. In `everyapp dev`'s stub mode any bearer is the dev user.
 
 ## The API the desktop calls
 
@@ -56,7 +56,7 @@ The window and the helper call only `/api/v1` (no server functions). The contrac
 | Route | Does |
 | --- | --- |
 | `GET /api/v1/me` | `{ user: { id, email, orgName }, google: { connected, connectUrl } }` |
-| `GET /api/v1/calendar/upcoming?hours=24` | `{ events: [{ id, title, start, end, attendees, conferenceUrl, location }], connected }`; 409 with `connectUrl` when Google isn't connected |
+| `GET /api/v1/calendar/upcoming?hours=24` | `{ events: [{ id, title, start, end, attendees, conferenceUrl, location }], connected }`; 409 with `connectUrl` when Google isn't connected, and `calendar` saying why when there is nothing to connect; 502 with `error` and `problem` when the events can't be read |
 | `GET/PATCH /api/v1/settings` | the default template |
 | `GET/POST /api/v1/meetings`, `GET/PATCH/DELETE /api/v1/meetings/:id` | meetings (list newest first with `folderId`, `shared`, `mine`, `q`, `cursor`, `limit`) |
 | `GET /api/v1/search?q&limit&cursor` | full-text search over titles, notes, transcripts and your own jottings |
@@ -71,9 +71,13 @@ The window and the helper call only `/api/v1` (no server functions). The contrac
 ## Meeting reminders and links
 
 1. Every 5 minutes, and on wake, the app asks `/api/v1/calendar/upcoming`. Not connected → it shows "Connect Google Calendar", which opens `connectUrl` in the browser. That link ends on Scribe's `/mac/calendar-connected`, which opens `everyapp://scribe`; the window reads the calendar again whenever it comes back to the front.
+
+   **When Google can't be connected**, Home's "Coming up" card and Settings' Google Calendar row say what is wrong and who does what next, from the same snapshot (`calendarTrouble` in `src/renderer/src/calendar.ts`; the words are `ui/src/lib/calendar-copy.ts`). Scribe's `calendar` object carries the reason (`reason`: `not_configured`, `not_listed`, `no_gateway`), the Gateway's own sentence (`setup`), whether the person is an owner or admin (`admin`) and, for an admin, the Gateway's Providers page (`providersUrl`); a 502's `problem` carries `reason` (`reconnect`, `scope`, `api_disabled`, `not_configured`, `not_listed`, `unreachable`), `detail` and `connectUrl`. A member is told to ask an owner or admin; an admin is told where (Settings → Integrations → Providers, with **Open Providers**). A Scribe from before 2026-12 sends none of these: "not available" then reads as "not set up, an owner or admin adds Google", never as a Connect button.
+
+   **A click always shows something** (`CalendarService.connect`, `src/main/calendar/connect.ts`). With no link in hand the app asks Scribe once more; if there is still nothing to open, a notice says why (nothing to connect, already connected, no link, the browser wouldn't open). Once the browser opens, the card says "Finish connecting in your browser" and the app asks Scribe every 4 seconds for up to 5 minutes. Connected → the card shows the meetings. Back in the window without a connection, or 5 minutes gone → "Google Calendar isn't connected yet", with who looks at a browser error, and **Try again**; finishing late within the 5 minutes still counts. The Gateway's connect pages never call the app, so a refusal there (declined consent, a wrong client, a redirect URI Google doesn't know) is seen only as "back without a connection": the browser shows what it was.
 2. The lead time (default one minute) before each event that has other attendees or a call link, it notifies: **Join & take notes** (when there's a link) and **Take notes**.
 3. A meeting that started without notes gets one nudge in its first minutes. A meeting Scribe is already taking notes for gets neither.
-4. `everyapp://scribe/record` (from the Scribe web app) takes notes now; `everyapp://scribe/record?event=<id>&title=…&start=…[&join=1]` takes notes for that event. Any web page can open such a link, so the app starts at once only for an event in its own calendar list, and asks first otherwise. (The web app still opens `talk://record`; it has to move to the new link.)
+4. `everyapp://scribe/record` (from the Scribe web app) takes notes now; `everyapp://scribe/record?event=<id>&title=…&start=…[&join=1]` takes notes for that event. Any web page can open such a link, so the app always asks before recording or joining. Only a meeting in its own calendar list can be joined. (The web app still opens `talk://record`; it has to move to the new link.)
 
 ## While it records
 
@@ -86,14 +90,15 @@ The rule is `mainWindowInFront` and `shouldShowPill` in `src/main/pill.ts` (pure
 
 ## A recording left running
 
-A recording goes on until someone stops it, so a forgotten one would record whatever comes after the meeting. Scribe asks **Still recording?** when a recording looks forgotten, and stops it when nobody answers. Setting: "Stop a recording I forgot" (`autoStop`), on by default.
+A recording goes on until someone stops it, so a forgotten one would record whatever comes after the meeting. Setting: "Stop a recording I forgot" (`autoStop`), on by default.
 
-It asks when:
+**You left the call:** the call app (Zoom, Meet in a browser, …) let go of the microphone, and the other side has been quiet for 30 seconds. Scribe stops without asking, like Granola, and a notification says so ("You left the call in Google Chrome. Your notes are being written."). It needs "Ask to record calls" on, and the other side heard at least once (system audio working). Sound in those 30 seconds starts them over; sound that comes back later is another call, and the rules below apply to it. Leaving the call also stops a recording that is asking, or that was told **Keep recording**.
+
+Otherwise Scribe asks **Still recording?** when a recording looks forgotten, and stops it when nobody answers. It asks when:
 
 | Sign | Asks after |
 | --- | --- |
 | The other side (system audio) was heard earlier and has gone quiet | 5 minutes of quiet |
-| The call app (Zoom, Meet in a browser, …) let go of the microphone, and the other side is quiet | 2 minutes of quiet |
 | The calendar meeting's end time passed 5 minutes ago, and the other side is quiet | 2 minutes of quiet |
 | Nobody on either side has said anything (no transcript line) | 10 minutes |
 
@@ -118,9 +123,33 @@ The rules are `StillRecordingWatch` in `src/main/stillRecording.ts` (pure, the t
 
 **Fallback:** when the token route answers `ai_route_not_allowed`, the helper sends 30-second WAV chunks to `/audio-chunk` instead. Near-live, no key on the Mac.
 
+## Settings → Transcription
+
+Three ways, one chosen at a time (setting `transcriber`):
+
+| Choice | Setting | Where the audio goes | Transcript |
+| --- | --- | --- | --- |
+| **OpenAI through Scribe** (default) | `openai` | OpenAI, through the Realtime key Scribe's backend mints (above) | word by word |
+| **On this Mac** | `local` | nowhere: a model downloaded to the Mac transcribes it (below) | every 20 to 30 s |
+| **My own server** | `server` | the person's OpenAI-compatible server (below) | every 20 to 30 s |
+
+A settings file from before "On this Mac" had a switch, `ownTranscription`; `true` reads as `server`.
+
+## Transcription on this Mac
+
+Settings → Transcription → **On this Mac** transcribes meetings with a speech model on the Mac, through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), the engine Handy uses. The person picks a model and downloads it once; **Cohere Transcribe 2 Nano** (Apache 2.0, 528 MB, 14 languages) is suggested. The list is the [Handy model catalog](https://models.handy.computer) (`@handy-computer/models`): speech-to-text models it curates, that the bundled engine can run, minus non-commercial licences (`cc-by-nc-*`). Each shows its size, languages, the catalog's accuracy grade for the Mac's first language, its licence (linking to its page on Hugging Face) and hints such as "English only" or "Too slow for meetings on this Mac".
+
+1. **Download**: from Hugging Face at the revision the catalog pins, the catalog's default quantization, into `~/Library/Application Support/<app>/models/<id>/<revision>/`. It resumes after a cancel, a quit or a dropped connection, retries a failure that may pass (three times), checks there's room first (the file plus 512 MB), and is accepted only when its size and SHA-256 match the catalog. Delete removes the folder.
+2. **A recording**: main starts a server on `127.0.0.1` (a random port and an API key made at each launch) and hands it to the helper exactly as it would the person's own server (below). So everything there applies: the start check, 20 to 30 s chunks, audio kept and retried for about 5 minutes per side if transcription stops answering. The meeting page says "On this Mac" instead of "Your server".
+3. **The engine**: one model loaded at a time, in its own process (an Electron utility process), loaded when a recording starts, kept for 5 minutes after the last request, then unloaded. Requests queue: the two sides' chunks take turns. Apple silicon runs the model on the GPU (Metal), an Intel Mac on the CPU; a model the GPU won't load is loaded again on the CPU. Silence is answered without the model, which would make words up from it.
+
+**The audio never leaves the Mac.** As with the person's own server there is no fallback to OpenAI or to `/audio-chunk`, and a recording whose model isn't downloaded doesn't start ("Cohere Transcribe 2 Nano isn't downloaded yet. Download it in Settings → Transcription, or choose another way to transcribe."). **The transcript text still goes to Scribe's backend, which writes the notes from it**, and Settings says so.
+
+Dictation (voice typing) uses the same models, downloads and engine (`src/main/localModels/index.ts`: `LocalModels`).
+
 ## Your own transcription server
 
-Settings → Transcription → **Use my own transcription server** sends meeting audio to an OpenAI-compatible server the person runs (a Whisper server on the Mac, on the local network, or anywhere over https) instead of to OpenAI. Off by default.
+Settings → Transcription → **My own server** sends meeting audio to an OpenAI-compatible server the person runs (a Whisper server on the Mac, on the local network, or anywhere over https) instead of to OpenAI.
 
 | Field | Holds |
 | --- | --- |
@@ -136,7 +165,7 @@ What happens in a recording:
 3. The text that comes back is posted to `/segments` like any live turn (through the echo check), and `/finish` writes the notes. So the transcript arrives every 20 to 30 seconds, and there's no word-by-word preview.
 4. If the server stops answering mid-meeting, the audio waits in memory (about 5 minutes of speech per side) and the same chunk is retried until it answers; the meeting page, and the recording bar on every other page, say "Your transcription server isn't answering. Audio is kept for up to 5 minutes." (the floating recorder says it too) Past that, the oldest waiting audio is dropped, with a warning. On stop, audio the server still won't take after two more tries is given up, and the stop says how much.
 
-**The audio never goes anywhere else.** With the setting on there is no fallback to OpenAI or to the backend's `/audio-chunk`: not when the server is down, and not when the setting is incomplete (the recording then refuses to start). **The transcript text still goes to Scribe's backend, and the backend's AI model (OpenAI, through the Gateway) writes the notes from it.** Settings says so under the switch.
+**The audio never goes anywhere else.** With this choice there is no fallback to OpenAI or to the backend's `/audio-chunk`: not when the server is down, and not when the setting is incomplete (the recording then refuses to start). **The transcript text still goes to Scribe's backend, and the backend's AI model (OpenAI, through the Gateway) writes the notes from it.** Settings says so under the choices.
 
 Servers known to serve this endpoint: WhisperKit's local server (`argmax-cli serve`, `/v1/audio/transcriptions`) and speaches (`/v1/audio/transcriptions`). whisper.cpp's `whisper-server` serves `/inference` unless started with `--inference-path`. Ollama and LM Studio don't transcribe.
 

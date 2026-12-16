@@ -503,6 +503,9 @@ export const SEARCH = {
     // only as a bearer token (X-Treg-Token answers 401 there, and Bearer
     // answers 401 on the API; both checked live 2026-11-16).
     mcp: { url: "https://treg.to/mcp/", auth: { kind: "bearer" } },
+    // OpenSEO buys DataForSEO's calls through Treg when the Gateway has no
+    // DataForSEO key, so it needs one of the two.
+    resells: { dataforseo: "SEO data" },
     data: "per-call",
     access: ["read"],
     // A call is a POST (or a GET) to /call/<endpoint id>, relayed to the

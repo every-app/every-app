@@ -1,9 +1,10 @@
 /**
  * DNS records in a Cloudflare zone, read through the Cloudflare API
  * (`cf dns records list`): those at a name, and the wildcard that answers
- * a name with no records of its own; and deleting one (the teardown).
+ * a name with no records of its own; creating one (the apps' wildcard,
+ * ./wildcard.ts); and deleting one (the teardown).
  */
-import { runCfJson, type CfRunner } from "@/lib/cf/runner";
+import { listAll, runCfJson, type CfRunner } from "@/lib/cf/runner";
 import { DnsRecordListOutput } from "@/lib/cf/schemas";
 
 /** The records at exactly `name` in the zone (a wildcard's name too: `*.example.com`). */
@@ -28,10 +29,34 @@ export function dnsRecordsAt(cf: CfRunner, zoneId: string, name: string) {
   );
 }
 
+/** The most records `listDnsRecords` reads; a result this long may be cut short. */
+export const ZONE_RECORDS_READ = 5000;
+
+/** Only records below this Gateway count towards the listing limit. */
+export function listDnsRecords(cf: CfRunner, zoneId: string, base: string) {
+  return listAll(cf, ["dns", "records", "list", "-z", zoneId, "--name-endswith", `.${base}`], DnsRecordListOutput, {
+    perPage: 100,
+    maxPages: ZONE_RECORDS_READ / 100,
+  });
+}
+
+/** Create one record (`cf dns records create`). */
+export async function createDnsRecord(
+  cf: CfRunner,
+  zoneId: string,
+  record: { type: string; name: string; content: string; proxied: boolean; comment?: string },
+): Promise<void> {
+  await cf.run({
+    plane: "account",
+    mode: "json",
+    args: ["dns", "records", "create", "-z", zoneId, "--body", JSON.stringify({ ttl: 1, ...record })],
+  });
+}
+
 /**
  * Delete one record (`cf dns records delete`, `--force` answering cf's
- * confirmation). Only the teardown does: everyapp otherwise leaves a
- * zone's records alone, Custom Domains' own going with their Worker.
+ * confirmation). Only the teardown does: the Gateway's Custom Domain's own
+ * record goes with its Worker.
  */
 export async function deleteDnsRecord(cf: CfRunner, zoneId: string, recordId: string): Promise<void> {
   await cf.run({

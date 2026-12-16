@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Info } from "lucide-react";
+import { InfoIcon as Info } from "@phosphor-icons/react";
 import {
   Alert,
   AlertDescription,
@@ -9,7 +9,7 @@ import { useUsageReports } from "@/client/hooks/useUsageReports";
 
 /**
  * The notice owners and admins read before this Gateway's first usage
- * report, at the top of Manage workspace: what will be sent, from when,
+ * report, at the top of Settings: what will be sent, from when,
  * and where to see it or turn it off. Gone once the first report's day
  * has come or reports are off.
  */
@@ -22,7 +22,7 @@ export function UsageReportsNotice() {
       <AlertTitle>{status.notice.headline}</AlertTitle>
       <AlertDescription>
         {status.notice.detail}{" "}
-        <Link to="/admin/usage-reports" className="underline">
+        <Link to="/admin/general" className="underline">
           See the exact report, or turn it off
         </Link>
         .

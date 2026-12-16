@@ -55,6 +55,10 @@ const SLOW: Partial<Record<HelperCommand, number>> = {
   "selftest.run": 6 * 60_000,
   // One request to the person's own server; a cold model can take a while.
   "transcribe.test": 75_000,
+  // A first-time microphone prompt waits on the person.
+  "dictation.start": 5 * 60_000,
+  // The clip to a speech model: a cold local model loads first.
+  "dictation.transcribe": 3 * 60_000,
 };
 
 export interface SupervisorEvents {

@@ -87,14 +87,14 @@ describe("capRefusalMessage", () => {
     expect(
       capRefusalMessage("chef", { standing: { ...standing, source: "app" } }),
     ).toBe(
-      "chef has reached its monthly cap of $20.00 of provider-reported cost for this organization. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Manage workspace → Usage.",
+      "chef has reached its monthly cap of $20.00 of provider-reported cost for this organization. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Settings → Usage & limits.",
     );
     expect(
       capRefusalMessage("chef", {
         standing: { ...standing, source: "default" },
       }),
     ).toBe(
-      "chef has reached its monthly cap of $20.00 of provider-reported cost for this organization (the workspace default). Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Manage workspace → Usage.",
+      "chef has reached its monthly cap of $20.00 of provider-reported cost for this organization (the workspace default). Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Settings → Usage & limits.",
     );
   });
 });

@@ -92,9 +92,56 @@ describe("ConnectAgentSteps", () => {
     );
     act(() => tab("Codex").click());
     expect(panelText()).toContain(`codex mcp add everyapp --url ${address()}`);
-    expect(panelText()).toContain("codex mcp login everyapp");
+    expect(panelText()).not.toContain("codex mcp login");
+    expect(panelText()).not.toContain("Callback URL");
+    expect(panelText()).toContain("everyapp_list_apps");
     act(() => tab("Cursor").click());
     expect(panelText()).toContain(`"url": "${address()}"`);
+  });
+
+  it("configures the remote server once, then uses only its hidden sign-in prompt", () => {
+    render(<ConnectAgentSteps role="member" />);
+    act(() => tab("Codex").click());
+    const group = document.querySelector(
+      '[aria-label="Where does Codex run?"]',
+    )!;
+    const [local, remote] =
+      group.querySelectorAll<HTMLElement>('[role="radio"]');
+    expect(local?.getAttribute("aria-checked")).toBe("true");
+    expect(local?.textContent).toBe("On this computer");
+    expect(remote?.textContent).toBe("On another computer");
+    act(() => remote!.click());
+    const panel = document.getElementById(
+      tab("Codex").getAttribute("aria-controls")!,
+    )!;
+    const snippets = () =>
+      [...panel.querySelectorAll("code")].map((code) => code.textContent);
+    const login = "codex mcp login everyapp --no-browser";
+    expect(snippets()).toEqual([
+      `[mcp_servers.everyapp]\nurl = "${address()}"`,
+      login,
+    ]);
+    expect(panelText()).toContain("~/.codex/config.toml");
+    expect(panelText()).toContain("only the latest link");
+    expect(panelText()).toContain("Callback URL (input hidden)");
+    expect(panelText()).toContain("Ctrl+C");
+    expect(panelText()).toContain("at least one tool");
+    expect(panelText()).toContain("everyapp_list_apps");
+    expect(panel.querySelector("textarea, input[type=text]")).toBeNull();
+
+    act(() =>
+      panel.querySelector<HTMLElement>('input[type="checkbox"]')!.click(),
+    );
+    expect(snippets()).toEqual([login]);
+    expect(panelText()).not.toContain("config.toml");
+    expect(panelText()).toContain(`codex mcp get everyapp shows ${address()}`);
+    expect(panelText()).toContain("close old tabs");
+    expect(panelText().indexOf("everyapp_list_apps")).toBeLessThan(
+      panelText().indexOf(login),
+    );
+    act(() => local!.click());
+    expect(snippets()).toEqual(["codex mcp login everyapp"]);
+    expect(panelText()).not.toContain("Callback URL");
   });
 
   it("numbers each client's own steps under its tab", () => {
@@ -104,12 +151,13 @@ describe("ConnectAgentSteps", () => {
       const panel = document.getElementById(
         tab(client.label).getAttribute("aria-controls") ?? "",
       );
-      const steps = [...(panel?.querySelectorAll("ol > li") ?? [])];
+      // The numbers are the ordered list's own (Optic's o-ws-steps draws
+      // them), so the steps are its items, in order.
+      const list = panel?.querySelector("ol");
+      expect(list?.className).toContain("o-ws-steps");
+      const steps = [...(list?.querySelectorAll(":scope > li") ?? [])];
       expect(steps.map((step) => step.querySelector("p")?.textContent)).toEqual(
         client.steps.map((step) => step.text),
-      );
-      expect(steps.map((step) => step.firstElementChild?.textContent)).toEqual(
-        client.steps.map((_, index) => String(index + 1)),
       );
     }
   });

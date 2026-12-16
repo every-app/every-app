@@ -1,0 +1,533 @@
+/* Every App for Mac on Optic: the window (sidebar on the ground, the page on
+   an inset canvas, as in OpenSEO's AppShell) and the few pieces the desktop
+   screens need that Optic doesn't have. Tokens only, never raw colours,
+   except the recorder pill, which is always dark. */
+
+/* ═══════════════ Window ═══════════════ */
+.o-mac-window {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--o-ground);
+  color: var(--o-ink);
+  font-family: var(--o-font);
+}
+
+/* The sidebar sits on the ground, as OpenSEO's does: no fill, no edge; the
+   canvas's own edge is the boundary. */
+.o-mac-sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 232px;
+  height: 100%;
+  font-family: var(--o-font);
+}
+/* The traffic lights' strip (a hiddenInset title bar). */
+.o-mac-lights {
+  flex: none;
+  height: 52px;
+}
+.o-mac-side-pad {
+  padding: 0 8px;
+}
+.o-mac-side-foot {
+  flex: none;
+  padding: 8px;
+  box-shadow: inset 0 1px 0 var(--o-line);
+}
+
+/* Search: a recessed well in the row's shape, opening ⌘K. */
+.o-mac-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: var(--o-h-md);
+  margin-bottom: 12px;
+  padding: 0 6px 0 8px;
+  border: 0;
+  border-radius: var(--o-r-ctl);
+  background: var(--o-well);
+  box-shadow:
+    inset 0 1px 2px var(--o-well-shade),
+    inset 0 -1px 0 var(--o-well-lip);
+  color: var(--o-ink-3);
+  font: inherit;
+  font-size: var(--o-t-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: color 120ms;
+}
+.o-mac-search:hover {
+  color: var(--o-ink-2);
+}
+.o-mac-search:focus-visible {
+  outline: 2px solid var(--o-focus);
+  outline-offset: 2px;
+}
+.o-mac-search > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* A feature's name over its rows, when the app has more than one. */
+.o-mac-feature {
+  display: flex;
+  align-items: center;
+  height: var(--o-h-sm);
+  padding: 0 8px;
+  margin-bottom: -8px;
+  color: var(--o-ink-3);
+  font-size: var(--o-t-xs);
+  font-weight: 600;
+}
+
+/* New folder: a quiet row, a step below the folders it adds to. */
+:root[data-finish="optic"] [data-slot="sidebar-menu-button"].o-mac-row-quiet {
+  color: var(--o-ink-3);
+  font-weight: 400;
+}
+:root[data-finish="optic"]
+  [data-slot="sidebar-menu-button"].o-mac-row-quiet:is(:hover, [data-popup-open]) {
+  background: var(--o-hover);
+  color: var(--o-ink);
+}
+.o-mac-menu-two-line {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+/* The account: who is signed in, and the way to Settings. */
+:root[data-finish="optic"] [data-slot="sidebar-menu-button"].o-mac-account {
+  height: var(--o-h-lg);
+  line-height: 16px;
+}
+.o-mac-account-org {
+  display: block;
+  overflow: hidden;
+  color: var(--o-ink-3);
+  font-size: var(--o-t-xs);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The letter tile: the switcher's plain ink tile, at a row icon's size. */
+.o-mac-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--o-r-sm);
+  background: light-dark(#1b232c, #e2e7ec);
+  color: light-dark(#ffffff, #0e1318);
+  font-size: var(--o-t-xs);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+/* In the sidebar's row the tile takes the icon's box (16px + its gap), so the
+   name starts where every label does; the tile overhangs to the left. */
+.o-mac-account-tile {
+  width: 20px;
+  height: 20px;
+  margin: 0 -2px;
+  border-radius: var(--o-r-xs);
+  font-size: 10px;
+}
+
+/* A downloaded update: a raised note above the account. */
+.o-mac-update {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--o-h-lg);
+  margin-bottom: 8px;
+  padding: 6px 4px 6px 8px;
+  border-radius: var(--o-r-ctl);
+  background: var(--o-raised);
+  box-shadow:
+    inset 0 1px 0 var(--o-edge-hi),
+    inset 0 0 0 1px var(--o-line-2);
+  color: var(--o-ink);
+  font-size: var(--o-t-xs);
+  font-weight: 500;
+}
+.o-mac-update-ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--o-accent-text);
+}
+.o-mac-update-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 16px;
+}
+.o-mac-update-version {
+  color: var(--o-ink-2);
+  font-weight: 400;
+}
+
+/* ═══════════════ Canvas ═══════════════ */
+/* The page: a rounded canvas inset from the ground, so the sidebar ends where
+   the canvas begins (OpenSEO's AppShell). It owns its scroll. */
+.o-mac-canvas {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 8px 8px 8px 0;
+  overflow: hidden;
+  border-radius: var(--o-r-panel);
+  background: var(--o-canvas);
+  box-shadow: 0 0 0 1px var(--o-canvas-edge);
+}
+/* The title bar strip on top of the canvas: it moves the window. Its buttons
+   sit on the traffic lights' centre line, its edges on the page's gutter. */
+.o-mac-titlebar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 var(--o-gutter);
+}
+/* A quiet icon button leading the strip: its glyph, not its hover face, sits
+   on the gutter. */
+.o-mac-titlebar > .o-btn-quiet.o-icon-btn:first-child {
+  margin-left: -6px;
+}
+/* Under the strip, a page's title needs less air than OpenSEO's 32px. */
+.o-mac-canvas .o-page-head {
+  padding-top: 12px;
+}
+.o-mac-canvas .o-trail-head {
+  padding-top: 4px;
+}
+
+/* ═══════════════ Notices at the top of the canvas ═══════════════ */
+/* Offline, sign in again: a strip on the content's edges under the title bar. */
+.o-mac-banner {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: var(--o-h-lg);
+  margin: 4px var(--o-gutter) 0;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--o-r-ctl);
+  background: var(--o-fill);
+  box-shadow: inset 0 0 0 1px var(--o-line);
+  color: var(--o-ink-2);
+  font-size: var(--o-t-sm);
+  line-height: 20px;
+}
+.o-mac-banner[data-tone="attention"] {
+  background: var(--o-warn-tint);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--o-warn) 22%, transparent);
+  color: var(--o-ink);
+}
+.o-mac-banner-text {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 0;
+}
+.o-mac-banner-text > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 2px;
+  color: var(--o-ink-3);
+}
+.o-mac-banner[data-tone="attention"] .o-mac-banner-text > svg {
+  color: var(--o-warn);
+}
+.o-mac-banner-error {
+  display: block;
+  margin-top: 2px;
+  color: var(--o-bad);
+  font-size: var(--o-t-xs);
+}
+.o-mac-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ═══════════════ The recorder bar ═══════════════ */
+/* While this Mac records: a frosted bar at the bottom of the canvas (Optic's
+   selection bar), with quiet notes above it. */
+.o-mac-float {
+  position: absolute;
+  inset: auto 0 20px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 var(--o-gutter);
+  pointer-events: none;
+}
+.o-mac-float > * {
+  pointer-events: auto;
+}
+.o-mac-recbar {
+  --fresnel-r: 12px;
+  --z: 0.9;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  height: var(--o-h-lg);
+  padding: 0 4px;
+  border-radius: var(--o-r-panel);
+  background: var(--o-float-face);
+  color: var(--o-ink);
+  font-size: var(--o-t-sm);
+}
+.o-mac-recbar[data-opens] {
+  cursor: pointer;
+}
+.o-mac-recbar-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: var(--o-h-md);
+  padding: 0 8px 0 12px;
+  border: 0;
+  border-radius: var(--o-r-ctl);
+  background: none;
+  color: var(--o-ink);
+  font: inherit;
+  font-weight: 500;
+}
+button.o-mac-recbar-name {
+  cursor: pointer;
+}
+button.o-mac-recbar-name:hover {
+  background: var(--o-hover);
+}
+button.o-mac-recbar-name:focus-visible {
+  outline: 2px solid var(--o-focus);
+  outline-offset: 2px;
+}
+.o-mac-recbar-name .o-mac-recbar-title {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.o-mac-recbar-time {
+  color: var(--o-ink);
+  font-variant-numeric: tabular-nums;
+}
+.o-mac-recbar-name .o-mac-recbar-title + .o-mac-recbar-time {
+  color: var(--o-ink-2);
+  font-weight: 400;
+}
+.o-mac-recbar .o-btn[aria-pressed="true"] {
+  background: var(--o-nav-on);
+  color: var(--o-ink);
+}
+.o-mac-float-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: var(--o-h-sm);
+  padding: 4px 12px;
+  border-radius: var(--o-r-ctl);
+  background: var(--o-float-face);
+  backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow:
+    0 0 0 0.5px var(--o-frost-outline),
+    0 1px 2px var(--o-shade-2);
+  color: var(--o-ink-2);
+  font-size: var(--o-t-xs);
+  line-height: 16px;
+}
+.o-mac-wait-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--o-ink-3);
+}
+.o-mac-warn-ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--o-warn);
+}
+.o-mac-rec-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--record);
+}
+.o-mac-token-input {
+  width: 192px;
+}
+
+/* A notice at the bottom of the window ("Couldn't save the notes."), on the
+   floating face. */
+.o-mac-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(520px, calc(100% - 32px));
+  padding: 8px 14px;
+  border-radius: var(--o-r-panel);
+  background: var(--o-float-face);
+  backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow:
+    0 0 0 0.5px var(--o-outline),
+    inset 0 1px 0 var(--o-edge-hi),
+    calc(var(--lx) * -6px) calc(var(--ly) * -10px) 26px -8px var(--o-shade-1);
+  color: var(--o-ink);
+  font-family: var(--o-font);
+  font-size: var(--o-t-sm);
+  line-height: 20px;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.o-mac-notice > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--o-bad);
+}
+
+/* ── The recorder pill and its transcript panel ───────────────────────
+   They float over other apps, so they stay dark in both themes:
+   color-scheme: dark resolves every Optic token to its dark value here.
+   Their text is checked at 3:1 against their own face, not the window. */
+.o-pill,
+.o-pill-panel {
+  color-scheme: dark;
+  --o-pill-face: #23282d;
+  --o-pill-edge: rgb(255 255 255 / 0.16);
+  color: var(--o-ink);
+  font-family: var(--o-font, inherit);
+}
+.o-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: 34px;
+  height: 60px;
+  padding: 9px 0 10px;
+  border: 1px solid var(--o-pill-edge);
+  border-radius: 999px;
+  background: var(--o-pill-face);
+  outline: none;
+  user-select: none;
+  touch-action: none;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.o-pill:hover {
+  background: #2c3238;
+  border-color: rgb(255 255 255 / 0.24);
+}
+/* Inside the edge: the pill's window is its own size, so a ring outside it
+   would be cut off. */
+.o-pill:focus-visible {
+  outline: 2px solid var(--o-focus);
+  outline-offset: -2px;
+}
+.o-pill-mark {
+  width: 17px;
+  height: 17px;
+}
+.o-pill-mark-tile {
+  fill: var(--o-ink);
+}
+.o-pill-mark-bar {
+  fill: var(--o-pill-face);
+}
+.o-pill-bar {
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--o-ink);
+  transition: height 75ms ease-out;
+}
+.o-pill-dot {
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: var(--o-ink-2);
+}
+.o-pill-panel {
+  display: flex;
+  flex-direction: column;
+  width: 292px;
+  height: 342px;
+  overflow: hidden;
+  border: 1px solid var(--o-pill-edge);
+  border-radius: var(--o-r-panel, 14px);
+  background: var(--o-pill-face);
+}
+.o-pill-lines {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  padding: 10px 8px 8px;
+  scrollbar-width: none;
+  /* Older lines fade out under the top edge instead of being cut. */
+  mask-image: linear-gradient(to bottom, transparent, black 24px);
+}
+.o-pill-line {
+  padding: 6px 10px;
+  border-radius: var(--o-r-sm, 6px);
+  background: rgb(255 255 255 / 0.07);
+  color: var(--o-ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.o-pill-line[data-speaker="them"] {
+  margin-right: 24px;
+}
+/* You, in the in-app transcript's tint. */
+.o-pill-line[data-speaker="me"] {
+  margin-left: 24px;
+  background: var(--o-accent-tint);
+}
+.o-pill-line[data-partial] {
+  background: rgb(255 255 255 / 0.035);
+  color: var(--o-ink-2);
+}
+.o-pill-line[data-speaker="me"][data-partial] {
+  background: color-mix(in srgb, var(--o-accent-tint) 55%, transparent);
+}
+.o-pill-notice {
+  padding: 4px 4px 0;
+  color: var(--o-ink-2);
+  font-size: 12px;
+}

@@ -5,17 +5,25 @@ import { SettingsScreen, useThemePreference, type SelfTestState, type ThemePrefe
 import { BASE_URL_HINT, parseTranscriptionBaseUrl } from "@shared/transcriptionServer";
 import { api, cleanError, keys } from "../api";
 import { useDeviceSettings } from "../device-settings";
-import { accountFrom, calendarConnectionFrom, loadable } from "../map";
+import { accountFrom, calendarConnectionFrom, calendarConnectionOf, loadable } from "../map";
+import { connectCalendar, openCalendarSetup } from "../connectCalendar";
 import { notify } from "../notice";
 import { grantPermission, loginItemHint, selfTestBlockedReason, uiPermissions } from "../settings-logic";
 import { resetSelfTestProgress, useLevels, useSelfTestProgress } from "../live";
 import { bridge, useAppState } from "../bridge";
+import { allowMic, micOf, openAccessibility, useAccessibility } from "../dictation-setup";
+import { dictationStatus, keyLabel } from "@shared/dictation";
+import { useLocation, useNavigate } from "@tanstack/react-router";
+import { localModelsView, useLocalModels } from "../local-models";
 
 const granted: Record<PermissionKind, string> = {
   mic: "Microphone is on.",
   systemAudio: "System audio is on.",
   notifications: "Notifications are on.",
 };
+
+/** "Set up my own server": the Transcription section, further down. */
+const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
 export function SettingsPage() {
   const state = useAppState();
@@ -27,6 +35,7 @@ export function SettingsPage() {
   const [serverTest, setServerTest] = useState<TranscriptionTest>({ kind: "idle" });
   const [baseUrlError, setBaseUrlError] = useState<string>();
   const levels = useLevels(); // the helper's levels, live while the check runs
+  const localModels = useLocalModels();
   const progress = useSelfTestProgress();
   // The audio check runs until Stop, or until the person leaves Settings or hides the window.
   const checking = useRef(false);
@@ -48,6 +57,19 @@ export function SettingsPage() {
     void set(patch).catch((e: unknown) => notify(`Couldn't save that. ${cleanError(e)}`, "error"));
 
   const account = accountFrom(me.data, state?.auth);
+  // Main's calendar snapshot, the one Home draws: why there's nothing to connect, and how a
+  // connect in the browser is going. /me answers until main has asked Scribe once.
+  const calendar = calendarConnectionOf(state?.calendar, me.data?.user.email ?? state?.auth.email, me.data?.user.orgName ?? state?.auth.orgName);
+  const accessibility = useAccessibility();
+  const status = state?.dictation ? dictationStatus(state.dictation, accessibility, micOf(state)) : undefined;
+  const navigate = useNavigate();
+  // Opened at a section (the Dictation page's "Open Speech to text"): go there once it's drawn.
+  const hash = useLocation({ select: (l) => l.hash });
+  useEffect(() => {
+    if (!hash) return;
+    const t = setTimeout(() => scrollTo(hash), 50);
+    return () => clearTimeout(t);
+  }, [hash]);
 
   return (
     <SettingsScreen
@@ -60,7 +82,7 @@ export function SettingsPage() {
       }
       permissions={state ? { status: "ready", data: permissions } : { status: "loading" }}
       permissionHints={hints}
-      calendar={loadable(me, calendarConnectionFrom)}
+      calendar={calendar ? { status: "ready", data: calendar } : loadable(me, calendarConnectionFrom)}
       launchAtLogin={settings?.launchAtLogin ?? false}
       detectCalls={settings?.callDetection ?? true}
       recordShortcut={settings?.recordShortcut}
@@ -99,16 +121,41 @@ export function SettingsPage() {
         onOpenSettings: (pane) =>
           void bridge["permissions:openSettings"](pane).catch((e: unknown) => notify(cleanError(e), "error")),
       }}
+      dictation={
+        settings && state?.dictation
+          ? {
+              setUp: settings.dictationSetUp,
+              enabled: settings.dictation,
+              keyChoice: settings.dictationKey,
+              customKey: settings.dictationCustomKey,
+              keyLabel: keyLabel(settings.dictationKey, settings.dictationCustomKey),
+              ...(status?.problem ? { problem: status.problem } : {}),
+              onSetUp: () => void navigate({ to: "/dictation/setup" }),
+              onEnabledChange: (dictation) => change({ dictation }),
+              onKeyChange: (dictationKey, custom) => change(custom ? { dictationKey, dictationCustomKey: custom } : { dictationKey }),
+              onFix: (fix) => (fix === "accessibility" ? openAccessibility() : fix === "mic" ? allowMic(state) : scrollTo("settings-speech")),
+            }
+          : undefined
+      }
+      accessibility={accessibility}
+      onOpenAccessibility={openAccessibility}
       transcription={
         settings && state
           ? {
-              enabled: settings.ownTranscription,
+              transcriber: settings.transcriber,
+              onTranscriberChange: (transcriber) => change({ transcriber }),
+              local: {
+                ...localModelsView(localModels, settings.localModel),
+                onChoose: (localModel) => change({ localModel }),
+                onDownload: (id) => void bridge["localModels:download"](id).catch((e: unknown) => notify(cleanError(e), "error")),
+                onCancel: (id) => void bridge["localModels:cancel"](id).catch((e: unknown) => notify(cleanError(e), "error")),
+                onDelete: (id) => void bridge["localModels:delete"](id).catch((e: unknown) => notify(cleanError(e), "error")),
+              },
               baseUrl: settings.transcriptionBaseUrl,
               model: settings.transcriptionModel,
               keySaved: state.transcriptionKey?.saved ?? false,
               baseUrlError,
               test: serverTest,
-              onEnabledChange: (ownTranscription) => change({ ownTranscription }),
               onBaseUrlChange: (text) => {
                 const parsed = text ? parseTranscriptionBaseUrl(text) : "";
                 setBaseUrlError(parsed === null ? BASE_URL_HINT : undefined);
@@ -133,7 +180,8 @@ export function SettingsPage() {
             }
           : undefined
       }
-      onConnectCalendar={() => void bridge["calendar:connect"]()}
+      onConnectCalendar={connectCalendar}
+      onOpenCalendarSetup={openCalendarSetup}
       onLaunchAtLoginChange={(launchAtLogin) => change({ launchAtLogin })}
       onDetectCallsChange={(callDetection) => change({ callDetection })}
       onThemeChange={(theme: ThemePreference) => {
@@ -143,3 +191,4 @@ export function SettingsPage() {
     />
   );
 }
+

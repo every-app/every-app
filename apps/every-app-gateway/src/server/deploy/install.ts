@@ -47,6 +47,7 @@ import { InstallationError } from "@every-app/perimeter/install";
 import { env } from "cloudflare:workers";
 import {
   installOrganizationId,
+  requireAppAddressing,
   selfHostedInstallEnabled,
 } from "./gateway-app-installs";
 import { bundleRefused, DeployError } from "./errors";
@@ -320,6 +321,8 @@ export function serveInstall(request: Request): Promise<Response> {
       fresh: body?.review !== true,
     });
     assertAvailable();
+    const selfHosted = platformPolicy(env).mode === "self_hosted";
+    if (selfHosted) await requireAppAddressing(env.APP_BASE_DOMAIN!);
     // Nothing is downloaded for a gateway that couldn't deploy it.
     deployerSettings();
     if (body?.releaseUrl !== undefined && body.repoUrl !== undefined)
@@ -328,7 +331,6 @@ export function serveInstall(request: Request): Promise<Response> {
         400,
         "Send one repoUrl or releaseUrl.",
       );
-    const selfHosted = platformPolicy(env).mode === "self_hosted";
     const release =
       body?.releaseUrl !== undefined
         ? await fetchReleaseUrl(body.releaseUrl, selfHosted)

@@ -10,7 +10,8 @@
  *                                   provider specs the app bundles
  *                                   (`providers`: .everyapp/providers/*.json,
  *                                   which `install` registers)
- *   .cloudflare/output/v0/...       the Build Output, placeholders and all
+ *   .cloudflare/output/v1/...       the Build Output, placeholders and all
+ *                                   (v0 from an app pinning a cf beta)
  *   migrations/                     the manifest's migrations directory,
  *                                   as it is (when there is one)
  *
@@ -47,14 +48,12 @@ import type { EventSink } from "@/lib/output/events";
 import { fetchReleaseTarball, githubRepository, isUrl } from "@/lib/release/fetch";
 import { readBundledProviderSpecs } from "./bundledProviders";
 import { appSdkVersion } from "./sdkVersion";
-import { isProductionBuild } from "./buildOutput";
+import { BUILD_OUTPUT_PARENT, findBuildOutput, isProductionBuild } from "./buildOutput";
 
 /** The asset an app's GitHub release carries. */
 export const APP_RELEASE_TARBALL = "everyapp-release.tar.gz";
 /** Where a release keeps the app's migrations; its manifest's `migrations.dir`. */
 const RELEASE_MIGRATIONS_DIR = "migrations";
-const BUILD_OUTPUT_DIR = path.join(".cloudflare", "output");
-const BUILD_OUTPUT_VERSION = "v0";
 /** Never staged: what macOS leaves beside files. Tar readers see them as files. */
 const OS_LITTER = /^(\.DS_Store|\._.*)$/;
 
@@ -195,17 +194,14 @@ export async function packAppRelease({
   cfVersion: string;
   builtAt?: Date;
 }): Promise<AppReleaseManifest> {
-  const outputRoot = path.join(cwd, BUILD_OUTPUT_DIR);
-  const versions = fs.existsSync(outputRoot)
-    ? (await fsp.readdir(outputRoot)).filter((entry) => !OS_LITTER.test(entry))
-    : [];
-  if (versions.length !== 1 || versions[0] !== BUILD_OUTPUT_VERSION) {
-    throw new EveryAppError(
-      "RELEASE_PACK_FAILED",
-      `Expected the Build Output ${BUILD_OUTPUT_VERSION} alone in ${outputRoot}, found ${versions.length ? versions.join(", ") : "none"}.`,
-    );
+  let built;
+  try {
+    built = await findBuildOutput(cwd);
+  } catch (error) {
+    if (!(error instanceof EveryAppError)) throw error;
+    throw new EveryAppError("RELEASE_PACK_FAILED", error.message, { data: error.data });
   }
-  const outputDir = path.join(outputRoot, BUILD_OUTPUT_VERSION);
+  const { version: buildOutputVersion, dir: outputDir } = built;
   if (!(await isProductionBuild(outputDir))) {
     throw new EveryAppError(
       "RELEASE_PACK_FAILED",
@@ -231,7 +227,7 @@ export async function packAppRelease({
         dereference: true,
         filter: (source) => !OS_LITTER.test(path.basename(source)),
       });
-    await copy(outputDir, path.join(BUILD_OUTPUT_DIR, BUILD_OUTPUT_VERSION));
+    await copy(outputDir, path.join(BUILD_OUTPUT_PARENT, buildOutputVersion));
     const migrationsFrom = migrations ? path.resolve(cwd, migrations) : null;
     const hasMigrations =
       migrationsFrom !== null && fs.existsSync(migrationsFrom) && fs.statSync(migrationsFrom).isDirectory();
@@ -253,7 +249,7 @@ export async function packAppRelease({
       cfVersion,
       cliVersion,
       sdkVersion: appSdkVersion(cwd),
-      buildOutputVersion: BUILD_OUTPUT_VERSION,
+      buildOutputVersion,
       sha256: await hashReleaseTree(stageDir),
       migrations: hasMigrations ? await readJournal(path.join(stageDir, RELEASE_MIGRATIONS_DIR)) : [],
       ...(providers.length > 0 ? { providers } : {}),

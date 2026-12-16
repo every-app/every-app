@@ -44,19 +44,38 @@ export async function installOrganizationId(): Promise<string | null> {
   return rows[0]?.id ?? null;
 }
 
+/**
+ * Before review, before installation, and under the publication lease.
+ * SELECT * also works on rows predating app_wildcard. An older CLI may
+ * republish individual domains without knowing to clear that flag.
+ */
+export async function requireAppAddressing(
+  base: string,
+): Promise<{ zoneId: string }> {
+  const [row] = await db.all<{
+    zone_id: string;
+    app_wildcard?: string | null;
+    live_domains: string;
+  }>(sql`SELECT * FROM _everyapp_install WHERE id = 'install'`);
+  if (row?.app_wildcard !== "1" || row.live_domains !== JSON.stringify([base]))
+    throw new DeployError(
+      "GATEWAY_UPDATE_REQUIRED",
+      409,
+      `Ask the Gateway owner to run this once.\n\neveryapp update --gateway https://${base}\n\nNew apps will share one address. Existing URLs stay the same. Then try installing again.`,
+    );
+  return { zoneId: row.zone_id };
+}
+
 /** Keep CLI reconciliation aware of the Gateway settings this install published. */
 export async function recordInstallerGatewayDeployment(
   versionId: string,
   workerName: string,
-  hostname: string,
   actor: string | null,
 ): Promise<void> {
   const updated = await db.all(sql`UPDATE _everyapp_install SET
     live_version_id = ${versionId},
     live_app_workers = CASE WHEN EXISTS (SELECT 1 FROM json_each(live_app_workers) WHERE value = ${workerName})
       THEN live_app_workers ELSE json_insert(live_app_workers, '$[#]', ${workerName}) END,
-    live_domains = CASE WHEN EXISTS (SELECT 1 FROM json_each(live_domains) WHERE value = ${hostname})
-      THEN live_domains ELSE json_insert(live_domains, '$[#]', ${hostname}) END,
     updated_at = ${Date.now()}, updated_by = ${actor}
     WHERE id = 'install' RETURNING id`);
   if (!updated.length)

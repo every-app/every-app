@@ -1,4 +1,7 @@
-import { ExternalLink, TriangleAlert } from "lucide-react";
+import {
+  ArrowSquareOutIcon as ExternalLink,
+  WarningIcon as TriangleAlert,
+} from "@phosphor-icons/react";
 import { CodeBlock } from "@/client/components/CodeBlock";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { Badge } from "@/client/components/ui/badge";
@@ -71,7 +74,7 @@ export function SignInProviderSetupDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-lg">
+      <DialogContent showCloseButton={false} size="lg">
         <DialogHeader>
           <DialogTitle>{model.title}</DialogTitle>
         </DialogHeader>

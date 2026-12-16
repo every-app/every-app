@@ -76,10 +76,7 @@ export function LinkRevealModal({ link, onClose }: LinkRevealModalProps) {
         if (!open) onClose();
       }}
     >
-      <DialogContent
-        showCloseButton={false}
-        className="grid-cols-1 sm:max-w-md"
-      >
+      <DialogContent showCloseButton={false}>
         <LinkRevealContent
           title={link.title}
           description={link.description}

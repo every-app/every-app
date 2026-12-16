@@ -46,7 +46,7 @@ const defaultCommand = buildCommand({
   docs: {
     brief: "Choose the default model (provider and model) for every app that asks for one, or off for the shipped order",
     fullDescription: [
-      "The workspace's one AI setting, the same as Manage workspace → Usage → AI default. The",
+      "The workspace's one AI setting, the same as Settings → Usage & limits → AI default. The",
       "provider id is everything up to the first slash, the model everything after it (a model id",
       "may hold slashes); without a model, the provider's catalog model serves. Embeddings always",
       "use the provider's catalog model. A provider whose key isn't set is accepted; one the",

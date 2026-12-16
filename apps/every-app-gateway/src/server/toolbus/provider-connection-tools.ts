@@ -12,10 +12,10 @@
  * whether it did, and with `app` it takes that one app's access away and
  * leaves the connection.
  */
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { JsonObject, McpPrincipal } from "@every-app/toolbus";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { members, users } from "@/db/schema";
 import { userActor } from "@/server/events/subjects";
 import {
   disconnect,
@@ -94,21 +94,22 @@ function listed(connection: ConnectionSummary): JsonObject {
  * case. Null when no such user exists (the caller learns only that; the
  * service then checks the connection is in the caller's organization).
  */
-async function userIdOf(user: string): Promise<string | null> {
+async function userIdOf(ctx: OrgContext, user: string): Promise<string | null> {
   const trimmed = user.trim();
   if (!trimmed) return null;
-  if (trimmed.includes("@")) {
-    const [row] = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(sql`lower(${users.email})`, trimmed.toLowerCase()))
-      .limit(1);
-    return row?.id ?? null;
-  }
   const [row] = await db
     .select({ id: users.id })
     .from(users)
-    .where(eq(users.id, trimmed))
+    .innerJoin(members, eq(members.userId, users.id))
+    .where(
+      and(
+        eq(members.organizationId, ctx.orgId),
+        isAdmin(ctx) ? undefined : eq(users.id, ctx.userId),
+        trimmed.includes("@")
+          ? eq(sql`lower(${users.email})`, trimmed.toLowerCase())
+          : eq(users.id, trimmed),
+      ),
+    )
     .limit(1);
   return row?.id ?? null;
 }
@@ -138,7 +139,7 @@ export const PROVIDER_CONNECTION_HANDLERS: Record<string, Handler> = {
       next:
         connections.length === 0
           ? "No connections. A person connects a provider once, from inside an app that lists it; everyapp_provider_list says which providers have a client."
-          : "A connection with needsReconnect stopped working, or an app lists a scope the provider was never asked for: its person reconnects it, under Your connections → Accounts or from inside an app that uses it. `permissions` says how many of the scopes its apps list were granted; fewer than all is the person's choice at the provider and works as it is, so don't report it as a problem. everyapp_provider_disconnect removes one, or with `app` takes one app's access away.",
+          : "A connection with needsReconnect stopped working, or an app lists a scope the provider was never asked for: its person reconnects it, under Settings → Linked accounts or from inside an app that uses it. `permissions` says how many of the scopes its apps list were granted; fewer than all is the person's choice at the provider and works as it is, so don't report it as a problem. everyapp_provider_disconnect removes one, or with `app` takes one app's access away.",
     };
   },
 
@@ -163,17 +164,17 @@ export const PROVIDER_CONNECTION_HANDLERS: Record<string, Handler> = {
     }
     let userId: string | undefined;
     if (user) {
-      const found = await userIdOf(user);
+      const found = await userIdOf(ctx, user);
       if (!found) {
+        if (!isAdmin(ctx)) {
+          return refuse(
+            "ADMIN_REQUIRED",
+            "only an owner or admin removes another person's connection",
+          );
+        }
         return refuse(
           "PROVIDER_CONNECTION_NOT_FOUND",
-          `no member ${user} on this Gateway`,
-        );
-      }
-      if (found !== ctx.userId && !isAdmin(ctx)) {
-        return refuse(
-          "ADMIN_REQUIRED",
-          "only an owner or admin removes another person's connection",
+          `no member ${user} in this organization`,
         );
       }
       userId = found;

@@ -30,12 +30,12 @@ export const callCommand = buildCommand({
   docs: {
     brief: "Call one of the Gateway's tools: every admin action (everyapp_*) and every app's tools",
     fullDescription: [
-      "The Gateway's tools are its one admin API: the same services as Manage workspace and the",
+      "The Gateway's tools are its one admin API: the same services as Settings and the",
       "same tools an AI app gets on <gateway>/mcp, run as you. The workspace, events and ai",
       "commands are each one of them; this reaches all of them, and the apps' tools too. The",
       "answer is printed as the tool gives it; --json puts it in the done event's data.",
       "",
-      "As whom: EVERYAPP_TOKEN (a personal access token from Manage workspace → Tokens), else the",
+      "As whom: EVERYAPP_TOKEN (a personal access token from Settings → Access tokens), else the",
       `sign-in ${CLI} login --gateway stored, else a sign-in now in the browser.`,
       "",
       "Examples:",

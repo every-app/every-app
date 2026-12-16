@@ -12,14 +12,14 @@
  * read the report. Plain Node 22, no dependencies; the claude session,
  * the person's rules and the tool stubs are test/shared/.
  *
- *   node packages/cli/test/build-skill/run.mjs <scenario|all> [--model sonnet|opus]
+ *   EVERYAPP_LIVE_CLAUDE=1 node packages/cli/test/build-skill/run.mjs <scenario|all> [--model sonnet|opus]
  *     [--max-rounds 6] [--turn-timeout-s 900] [--scratch-only] [--full-settings] [--keep-going]
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { startClaude } from "../shared/claude-session.mjs";
+import { requireLiveClaude, startClaude } from "../shared/claude-session.mjs";
 import { DEFAULT_STATE, DESTRUCTIVE } from "../shared/gateway-state.mjs";
 import { FINAL_MESSAGE, decide, resolveRule } from "../shared/person.mjs";
 import { writeShellStub } from "../shared/tool-stubs.mjs";
@@ -394,8 +394,9 @@ function runChecks(appDir, runDir, which) {
   return results;
 }
 
-/** What the harness needs before the first run: the SDK built, claude on PATH, the starter installed. */
+/** What the harness needs before the first run: EVERYAPP_LIVE_CLAUDE=1 and claude on PATH (unless --scratch-only), the SDK built, the starter installed. */
 function preflight() {
+  if (!options.scratchOnly) requireLiveClaude();
   if (!fs.existsSync(path.join(checkoutRoot, "packages", "cli", "node_modules", "@every-app", "sdk", "dist", "internal", "index.js"))) {
     process.stderr.write("The SDK isn't built: run pnpm install (or pnpm -C packages/sdk build) first.\n");
     process.exit(69);

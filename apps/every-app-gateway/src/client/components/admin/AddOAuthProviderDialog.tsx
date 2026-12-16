@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { revalidateLogic } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CircleAlert } from "lucide-react";
+import { WarningCircleIcon as CircleAlert } from "@phosphor-icons/react";
 import { z } from "zod";
 import { PROVIDER_ID } from "@every-app/sdk/internal";
 import { ErrorState } from "@/client/components/ErrorState";
@@ -135,7 +135,7 @@ export function AddOAuthProviderDialog({
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent showCloseButton={false} className="sm:max-w-2xl">
+      <DialogContent showCloseButton={false} size="xl">
         {!presets ? (
           <>
             <DialogHeader>
@@ -201,7 +201,7 @@ function presetColumns(
           <button
             type="button"
             onClick={() => onPick(preset.id)}
-            className="cursor-pointer truncate rounded-sm text-left font-medium focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="cursor-pointer truncate rounded-sm text-left font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-(--o-focus) focus-visible:outline-none"
           >
             {preset.name}
           </button>

@@ -89,8 +89,8 @@ async function hashAddress(address: string): Promise<string> {
 
 type RegistrationAllowance =
   | { allowed: false; response: Response }
-  /** Count the registration, once it was made. Never throws. */
-  | { allowed: true; spend: () => Promise<void> };
+  /** Return a reservation when registration fails. Never throws. */
+  | { allowed: true; release: () => Promise<void> };
 
 /**
  * Whether a client may register now, by the address the request came from.
@@ -113,11 +113,14 @@ export async function allowRegistration(
   const dayEnds = new Date(Date.parse(day) + DAY_MS);
   const gatewayKey = `oauth-register:gateway:${day}`;
   const addressKey = `oauth-register:address:${await hashAddress(address)}:${day}`;
-  let counts: Map<string, number>;
+  const { perGateway, perAddress } = platformPolicy(env).dcr;
+  let exhausted: "address" | "gateway" | null;
   try {
-    counts = await RateLimitCounterRepository.read(
-      [gatewayKey, addressKey],
-      now,
+    exhausted = await RateLimitCounterRepository.reserveDaily(
+      gatewayKey,
+      [addressKey],
+      { perGateway, perAddress },
+      dayEnds,
     );
   } catch (error) {
     logEvent(
@@ -140,15 +143,6 @@ export async function allowRegistration(
     };
   }
 
-  // Registrations a day for the whole gateway, and from one client address
-  // (an IPv6 address by its /64).
-  const { perGateway, perAddress } = platformPolicy(env).dcr;
-  const exhausted =
-    (counts.get(gatewayKey) ?? 0) >= perGateway
-      ? "gateway"
-      : (counts.get(addressKey) ?? 0) >= perAddress
-        ? "address"
-        : null;
   if (exhausted) {
     // Once per isolate and day for each budget: a flood logs one line.
     const logKey = `${exhausted}:${exhausted === "gateway" ? gatewayKey : addressKey}`;
@@ -174,16 +168,14 @@ export async function allowRegistration(
 
   return {
     allowed: true,
-    spend: () =>
-      RateLimitCounterRepository.increment(
-        [gatewayKey, addressKey],
-        dayEnds,
-      ).catch((error: unknown) =>
-        logEvent(
-          "mcp.oauth.registration_budget_unwritable",
-          { message: error instanceof Error ? error.message : String(error) },
-          "warn",
-        ),
+    release: () =>
+      RateLimitCounterRepository.release([gatewayKey, addressKey]).catch(
+        (error: unknown) =>
+          logEvent(
+            "mcp.oauth.registration_budget_unwritable",
+            { message: error instanceof Error ? error.message : String(error) },
+            "warn",
+          ),
       ),
   };
 }

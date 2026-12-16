@@ -33,7 +33,7 @@
     "zod": "^4.2.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "2.0.0-beta.sha-91c870c02",
+    "@cloudflare/vite-plugin": "2.0.1",
     "@cloudflare/workers-types": "^4.20251014.0",
     "@libsql/client": "^0.15.15",
     "@tailwindcss/vite": "^4.1.11",
@@ -41,7 +41,7 @@
     "@types/react": "^19.0.8",
     "@types/react-dom": "^19.0.3",
     "@vitejs/plugin-react": "^4.6.0",
-    "cf": "1.0.0-beta.14",
+    "cf": "1.0.0",
     "drizzle-kit": "^0.31.11",
     "everyapp": "workspace:*",
     "knip": "^5.66.4",

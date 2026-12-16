@@ -218,16 +218,8 @@ describe("usage counting at the AppGateway entrypoint (SQLite)", () => {
         costMicros: 0,
       }),
     ]);
-    expect(await db.select().from(usageMonthly)).toEqual([
-      expect.objectContaining({
-        organizationId: acme,
-        appRowId: "app-row-chef",
-        month: MONTH,
-        calls: 1,
-        inputTokens: 12,
-        outputTokens: 5,
-      }),
-    ]);
+    // No cost reported: the month's row, read for the cap, has nothing to add.
+    expect(await db.select().from(usageMonthly)).toEqual([]);
   });
 
   it("counts a call the provider refused as a call and a failure, tokens or not", async () => {
@@ -269,9 +261,7 @@ describe("usage counting at the AppGateway entrypoint (SQLite)", () => {
         outputTokens: 0,
       }),
     ]);
-    expect(await db.select().from(usageMonthly)).toEqual([
-      expect.objectContaining({ appRowId: "app-row-chef", calls: 1 }),
-    ]);
+    expect(await db.select().from(usageMonthly)).toEqual([]);
   });
 
   it("counts a capability call the app never read, without the cost its body would have reported", async () => {
@@ -323,12 +313,13 @@ describe("usage counting at the AppGateway entrypoint (SQLite)", () => {
         costMicros: 2_500,
       }),
     ]);
+    // The cost, which came after the call: the month's row holds it alone.
     expect(await db.select().from(usageMonthly)).toEqual([
       expect.objectContaining({
         organizationId: acme,
         appRowId: "app-row-openseo",
         month: MONTH,
-        calls: 1,
+        calls: 0,
         costMicros: 2_500,
       }),
     ]);
@@ -341,7 +332,7 @@ describe("usage counting at the AppGateway entrypoint (SQLite)", () => {
       aiRequest({ "x-everyapp-identity": await identity(app, acme, member) }),
       async () => Response.json({ id: "resp_1" }),
     );
-    expect(await db.select().from(usageMonthly)).toEqual([
+    expect(await db.select().from(usageDaily)).toEqual([
       expect.objectContaining({
         organizationId: acme,
         appRowId: "app-row-openseo",

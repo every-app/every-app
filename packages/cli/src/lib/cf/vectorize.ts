@@ -3,9 +3,10 @@ export { describeVectorizeShape, hasVectorizeShape } from "@every-app/perimeter/
  * Vectorize indexes through `cf vectorize`, by name: an index has no other
  * id. Its shape (dimensions and metric, or a preset of Cloudflare's) is
  * fixed when it is created. A create always sends a request body file
- * (`--body @<file>`), because cf 1.0.0-beta.14 reads a flag value that
- * starts with `@` as a file to load, and the Workers AI presets do
- * (`--config-preset @cf/baai/…` fails with ENOENT; seen live 2026-10-24).
+ * (`--body @<file>`, ./runner.ts `argFilesPreload`): cf 1.0.0-beta.14 read
+ * any flag value that starts with `@` as a file to load, and the Workers
+ * AI presets do (`--config-preset @cf/baai/…` failed with ENOENT; seen
+ * live 2026-10-24).
  */
 import { isCfError } from "./errors";
 import { runCfJson, type CfRunner } from "./runner";

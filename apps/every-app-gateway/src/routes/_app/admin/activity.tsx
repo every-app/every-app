@@ -149,6 +149,7 @@ function ActivityPage() {
         title={view === "audit" ? "Audit log" : "Agent activity"}
         action={
           <SegmentedToggle
+            label="View"
             size={SegmentedToggleSize.Toolbar}
             items={VIEW_ITEMS}
             value={view}
@@ -175,6 +176,7 @@ interface ViewProps {
 function RangeToggle({ range, setRange }: ViewProps): ReactNode {
   return (
     <SegmentedToggle
+      label="Time range"
       size={SegmentedToggleSize.Filter}
       items={ACTIVITY_RANGE_ITEMS}
       value={range}

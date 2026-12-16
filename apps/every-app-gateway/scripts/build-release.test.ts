@@ -8,8 +8,8 @@ const BUILD = {
   version: "0.2.0",
   gitSha: "abc123",
   builtAt: "2026-10-12T00:00:00.000Z",
-  cfVersion: "1.0.0-beta.14",
-  pluginVersion: "2.0.0-beta.sha-91c870c02",
+  cfVersion: "1.0.0",
+  pluginVersion: "2.0.1",
   configVersion: "0.24.1",
 };
 
@@ -52,7 +52,7 @@ function write(file: string, content: string | object): void {
 function workerConfig(change: (config: any) => void): void {
   const config = structuredClone(WORKER_CONFIG);
   change(config);
-  write(".cloudflare/output/v0/workers/default/worker.config.json", config);
+  write(".cloudflare/output/v1/workers/default/worker.config.json", config);
 }
 
 function stagedFiles(): string[] {
@@ -76,16 +76,16 @@ beforeEach(() => {
     fs.mkdtempSync(path.join(os.tmpdir(), "gateway-stage-")),
     "release",
   );
-  write(".cloudflare/output/v0/config.json", {
+  write(".cloudflare/output/v1/config.json", {
     buildContext: { isPreview: false, mode: "production" },
   });
   workerConfig(() => undefined);
-  write(".cloudflare/output/v0/workers/default/bundle/index.js", "export {}");
+  write(".cloudflare/output/v1/workers/default/bundle/index.js", "export {}");
   write(
-    ".cloudflare/output/v0/workers/default/bundle/assets/index-abc.js.map",
+    ".cloudflare/output/v1/workers/default/bundle/assets/index-abc.js.map",
     "{}",
   );
-  write(".cloudflare/output/v0/workers/default/assets/_shell.html", "<html>");
+  write(".cloudflare/output/v1/workers/default/assets/_shell.html", "<html>");
   // Local dev state and types next to the output never ship.
   write(".cloudflare/state/v3/d1/db.sqlite", "real users");
   write(".cloudflare/types/index.d.ts", "declare const x: 1;");
@@ -111,11 +111,11 @@ describe("stageRelease", () => {
     const manifest = stageRelease({ gatewayDir, stageDir, build: BUILD });
 
     expect(stagedFiles()).toEqual([
-      ".cloudflare/output/v0/config.json",
-      ".cloudflare/output/v0/workers/default/assets/_shell.html",
-      ".cloudflare/output/v0/workers/default/bundle/assets/index-abc.js.map",
-      ".cloudflare/output/v0/workers/default/bundle/index.js",
-      ".cloudflare/output/v0/workers/default/worker.config.json",
+      ".cloudflare/output/v1/config.json",
+      ".cloudflare/output/v1/workers/default/assets/_shell.html",
+      ".cloudflare/output/v1/workers/default/bundle/assets/index-abc.js.map",
+      ".cloudflare/output/v1/workers/default/bundle/index.js",
+      ".cloudflare/output/v1/workers/default/worker.config.json",
       "drizzle/0000_init.sql",
       "drizzle/0001_more.sql",
       "release.json",
@@ -124,7 +124,7 @@ describe("stageRelease", () => {
       schema: 1,
       kind: "gateway",
       ...BUILD,
-      buildOutputVersion: "v0",
+      buildOutputVersion: "v1",
       sha256: hashTree(stageDir),
       migrations: [
         { tag: "0000_init", when: 1000 },
@@ -172,7 +172,7 @@ describe("stageRelease", () => {
   });
 
   it("refuses a development build", () => {
-    write(".cloudflare/output/v0/config.json", {
+    write(".cloudflare/output/v1/config.json", {
       buildContext: { isPreview: false, mode: "development" },
     });
     expect(() => stageRelease({ gatewayDir, stageDir, build: BUILD })).toThrow(
@@ -181,8 +181,8 @@ describe("stageRelease", () => {
   });
 
   it("refuses to ship secrets that ended up in the Build Output", () => {
-    write(".cloudflare/output/v0/workers/default/assets/.dev.vars", "x=1");
-    write(".cloudflare/output/v0/workers/default/bundle/key.pem", "-----");
+    write(".cloudflare/output/v1/workers/default/assets/.dev.vars", "x=1");
+    write(".cloudflare/output/v1/workers/default/bundle/key.pem", "-----");
     expect(() => stageRelease({ gatewayDir, stageDir, build: BUILD })).toThrow(
       /\.dev\.vars[\s\S]*key\.pem/,
     );

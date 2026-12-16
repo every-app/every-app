@@ -1,8 +1,9 @@
 /**
  * An app release on GitHub, as `everyapp` packs it: the repository's
  * latest release carries `everyapp-release.tar.gz`, holding release.json,
- * the tenant-neutral Build Output (.cloudflare/output/v0, built with the
- * hosted sentinel inputs) and the app's migrations. The gateway downloads
+ * the tenant-neutral Build Output (.cloudflare/output/v1 from cf 1.0, v0
+ * from the cf betas; built with the hosted sentinel inputs) and the app's
+ * migrations. The gateway downloads
  * it with no credentials, reads it in memory (./tar.ts), checks its
  * SHA-256 the way the CLI does (packages/cli/src/lib/gateway/release.ts
  * `hashFiles`), and makes of it the DeployBundle a multipart upload makes
@@ -13,7 +14,13 @@ import {
   bundleModuleType,
   HOSTED_DEPLOY_PROTOCOL,
 } from "@every-app/perimeter/manifest";
-import { OSS_NEW_RELEASE_URL } from "../../schemas/app-install";
+import {
+  BUILD_OUTPUT_ROOT,
+  BUILD_OUTPUT_VERSIONS,
+  isBuildOutputVersion,
+  type BuildOutputVersion,
+} from "@every-app/perimeter/install";
+import { GITHUB_APP_URL, OSS_NEW_RELEASE_URL } from "../../schemas/app-install";
 import { parseStamp, type DeployBundle } from "./bundle";
 import { bundleRefused, DeployError } from "./errors";
 import { readTar, TarError } from "./tar";
@@ -24,9 +31,15 @@ const APP_RELEASE_ASSET = "everyapp-release.tar.gz";
 const MAX_RELEASE_BYTES = 100 * 1024 * 1024;
 const MAX_FILES = 10_000;
 const MAX_REDIRECTS = 5;
-const BUILD_OUTPUT = ".cloudflare/output/v0";
-const WORKERS = `${BUILD_OUTPUT}/workers/`;
-const DEFAULT_WORKER = `${WORKERS}default/`;
+/** The release's Build Output Workers, at its version. */
+const workersDir = (version: BuildOutputVersion) =>
+  `${BUILD_OUTPUT_ROOT}/${version}/workers/`;
+/**
+ * Where a Worker's files are in the trees `workerBundle` reads: the
+ * release's default Worker, or a helper's moved there.
+ */
+const defaultWorkerDir = (version: BuildOutputVersion) =>
+  `${workersDir(version)}default/`;
 /** All a release holds at its top level, as `openRelease` in the CLI. */
 const RELEASE_ENTRIES = new Set([".cloudflare", "migrations", "release.json"]);
 
@@ -39,6 +52,7 @@ interface AppRelease {
 
 interface ReleaseManifest {
   appId: string;
+  buildOutputVersion: BuildOutputVersion;
   version: string;
   gitSha: string;
   sdkVersion: string | null;
@@ -50,11 +64,12 @@ interface ReleaseManifest {
 const invalid = (message: string) =>
   new DeployError("RELEASE_INVALID", 422, message);
 
-/** `https://github.com/<owner>/<repo>`, or INVALID_REPO_URL. */
+/** A GitHub repository or its release tag, or INVALID_REPO_URL. */
 export function parseRepoUrl(raw: unknown): {
   owner: string;
   repo: string;
   repoUrl: string;
+  tag?: string;
 } {
   const refused = () =>
     new DeployError(
@@ -63,13 +78,15 @@ export function parseRepoUrl(raw: unknown): {
       "Paste a GitHub repository URL: https://github.com/<owner>/<repo>.",
     );
   if (typeof raw !== "string") throw refused();
-  const match =
-    /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?\/?$/.exec(
-      raw.trim(),
-    );
+  const match = GITHUB_APP_URL.exec(raw.trim());
   if (!match || match[2] === "." || match[2] === "..") throw refused();
   const [, owner, repo] = match as unknown as [string, string, string];
-  return { owner, repo, repoUrl: `https://github.com/${owner}/${repo}` };
+  return {
+    owner,
+    repo,
+    tag: match[3],
+    repoUrl: `https://github.com/${owner}/${repo}`,
+  };
 }
 
 function hex(bytes: ArrayBuffer): string {
@@ -129,9 +146,9 @@ function parseReleaseJson(bytes: Uint8Array | undefined): ReleaseManifest {
       "The release isn't an app release (release.json kind isn't \"app\").",
     );
   }
-  if (raw["buildOutputVersion"] !== "v0") {
+  if (!isBuildOutputVersion(raw["buildOutputVersion"])) {
     throw unsupported(
-      `The release's Build Output is ${String(raw["buildOutputVersion"])}; this gateway deploys v0.`,
+      `The release's Build Output is ${String(raw["buildOutputVersion"])}; this gateway deploys ${BUILD_OUTPUT_VERSIONS.join(" or ")}.`,
     );
   }
   for (const key of ["appId", "version", "gitSha", "cliVersion"] as const) {
@@ -187,6 +204,19 @@ export async function bundleFromRelease(
     );
   }
 
+  const version = release.buildOutputVersion;
+  const WORKERS = workersDir(version);
+  const DEFAULT_WORKER = defaultWorkerDir(version);
+  const outputs = new Set(
+    [...files.keys()]
+      .filter((path) => path.startsWith(`${BUILD_OUTPUT_ROOT}/`))
+      .map((path) => path.slice(BUILD_OUTPUT_ROOT.length + 1).split("/")[0]!),
+  );
+  if (outputs.size !== 1 || !outputs.has(version)) {
+    throw invalid(
+      `The release's release.json says Build Output ${version}, but it holds ${outputs.size ? [...outputs].join(", ") : "none"}.`,
+    );
+  }
   const helpers = new Set(
     [...files.keys()]
       .filter((path) => path.startsWith(WORKERS))
@@ -228,6 +258,7 @@ export async function bundleFromRelease(
     modules: new Map(),
     assets: new Map(),
     migrations: [],
+    buildOutputVersion: version,
   };
   const bundleDir = `${DEFAULT_WORKER}bundle/`;
   const assetsDir = `${DEFAULT_WORKER}assets/`;
@@ -266,7 +297,7 @@ export async function bundleFromRelease(
           tree.set(`${DEFAULT_WORKER}${path.slice(prefix.length)}`, bytes);
       }
       // Integrity was checked over the original tree above, not this view.
-      bundle.helpers.set(helper, workerBundle(tree, bundle));
+      bundle.helpers.set(helper, workerBundle(tree, bundle, version));
     }
   }
   bundle.migrations.sort(byName);
@@ -338,7 +369,7 @@ const fetchFailed = (message: string) =>
   new DeployError("RELEASE_FETCH_FAILED", 502, message);
 
 /**
- * Download the repository's latest everyapp release: GitHub redirects the
+ * Download a specific tag when supplied. For the latest release, GitHub redirects the
  * `latest/download` URL to the release's tag and then to its storage, each
  * hop followed here (https only, a few at most) so the tag is known. No
  * credentials are sent: only public releases install.
@@ -346,17 +377,19 @@ const fetchFailed = (message: string) =>
 async function download(
   owner: string,
   repo: string,
+  requested?: string,
 ): Promise<{ body: ReadableStream<Uint8Array>; tag: string | null }> {
   const noRelease = () =>
     new DeployError(
       "NO_RELEASE",
       404,
-      `${owner}/${repo} publishes no everyapp release (its latest GitHub release has no ${APP_RELEASE_ASSET}). Clone it and run \`pnpm everyapp deploy\` with a deploy key (Admin → Tokens → Deploy key).`,
+      `${owner}/${repo} publishes no everyapp release (its latest GitHub release has no ${APP_RELEASE_ASSET}). Clone it and run \`pnpm everyapp deploy\` with a deploy key (Settings → Access tokens → Deploy key).`,
     );
+  const path = requested ? "download/" + requested : "latest/download";
   let url = new URL(
-    `https://github.com/${owner}/${repo}/releases/latest/download/${APP_RELEASE_ASSET}`,
+    `https://github.com/${owner}/${repo}/releases/${path}/${APP_RELEASE_ASSET}`,
   );
-  let tag: string | null = null;
+  let tag: string | null = requested ?? null;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     let response: Response;
     try {
@@ -380,6 +413,8 @@ async function download(
               url.pathname,
             )
           : null;
+      if (named && requested && decodeURIComponent(named[1]!) !== requested)
+        throw fetchFailed("GitHub returned a different release tag.");
       if (named && tag === null) tag = decodeURIComponent(named[1]!);
       continue;
     }
@@ -403,16 +438,17 @@ async function download(
   throw fetchFailed("GitHub redirected the download too many times.");
 }
 
-/** The repository's latest release, checked and ready to deploy. */
+/** The selected release, checked and ready to deploy. */
 export async function fetchAppRelease(
   repo: {
     owner: string;
     repo: string;
     repoUrl: string;
+    tag?: string;
   },
   selfHosted = false,
 ): Promise<AppRelease> {
-  const { body, tag } = await download(repo.owner, repo.repo);
+  const { body, tag } = await download(repo.owner, repo.repo, repo.tag);
   const { release, bundle, sha256 } = await unpackRelease(body, selfHosted);
   return {
     appId: release.appId,
@@ -501,7 +537,9 @@ async function unpackRelease(
 function workerBundle(
   files: ReadonlyMap<string, Uint8Array>,
   parent: DeployBundle,
+  version: BuildOutputVersion,
 ): DeployBundle {
+  const DEFAULT_WORKER = defaultWorkerDir(version);
   const bytes = files.get(`${DEFAULT_WORKER}worker.config.json`);
   if (!bytes) throw invalid("A helper Worker has no worker.config.json.");
   let worker: unknown;
@@ -519,6 +557,7 @@ function workerBundle(
     modules: new Map(),
     assets: new Map(),
     migrations: [],
+    buildOutputVersion: version,
   };
   const declared =
     (

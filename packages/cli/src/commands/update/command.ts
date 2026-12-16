@@ -1,6 +1,6 @@
 import { buildCommand } from "@stricli/core";
 import { CLI } from "@/lib/output/command";
-import { downgradeFlag, accountFlag, forceDnsFlag, gatewayFlag, jsonFlag, verboseFlag, yesFlag, unmergedFlag } from "../flags";
+import { downgradeFlag, accountFlag, gatewayFlag, jsonFlag, verboseFlag, yesFlag, unmergedFlag } from "../flags";
 
 export const updateCommand = buildCommand({
   loader: async () => {
@@ -19,7 +19,6 @@ export const updateCommand = buildCommand({
           "The Gateway release to deploy: a GitHub repository URL (its latest release) or release page, a release tarball's URL, or a downloaded every-app-gateway-release.tar.gz (default: this checkout's build, or without a checkout, the published release for this everyapp version)",
         optional: true,
       },
-      "force-dns": forceDnsFlag,
       downgrade: downgradeFlag,
       unmerged: unmergedFlag,
       redeploy: {
@@ -44,7 +43,9 @@ export const updateCommand = buildCommand({
       "",
       "  1. Logs in to Cloudflare (cf auth login, or CLOUDFLARE_API_TOKEN) and finds the Gateway in",
       "     the login's accounts (--account-id when there is one in more than one)",
-      "  2. Upgrades it (migrations first, with a restore point). When it runs that Gateway",
+      "  2. Sets up one shared app address on older Gateways, even on the current release.",
+      "     Keeps individual addresses until the shared address reaches this Gateway over HTTPS.",
+      "  3. Upgrades it (migrations first, with a restore point). When it runs that Gateway",
       "     already, binds and publishes every registered app if the live Gateway doesn't, and",
       "     otherwise says it is up to date. A live Gateway newer than this one is left alone",
       "     (GATEWAY_DOWNGRADE) unless --downgrade says to replace it: that is how a rollback",

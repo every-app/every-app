@@ -78,7 +78,15 @@ export interface EveryAppWorkerLimits {
 export interface EveryAppResources {
   readonly d1?: readonly string[];
   readonly kv?: readonly string[];
-  readonly r2?: readonly string[];
+  /** A catalog adds a JSON binding. sql provisions a bucket-scoped BASIN_TOKEN on deploy. */
+  readonly r2?: readonly (
+    | string
+    | {
+        readonly name: string;
+        readonly catalog: Record<string, never>;
+        readonly sql?: true;
+      }
+  )[];
   readonly durableObjects?: readonly EveryAppClassResource[];
   readonly workflows?: readonly EveryAppClassResource[];
   readonly hyperdrive?: readonly {

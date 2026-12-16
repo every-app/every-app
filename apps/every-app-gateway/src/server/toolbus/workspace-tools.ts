@@ -402,24 +402,18 @@ function findSubscription(
   return found;
 }
 
-/**
- * Where a webhook delivers, as the tools show it: the host (with a port
- * that isn't the default) and the path, never a user name, password or
- * query, since a query often carries the receiver's own token. The CLI's
- * `events list` shows the same.
- */
+/** Receiver credentials can be in the path or query. Show only the host and port. */
 function shownTarget(url: string): string {
   try {
     const parsed = new URL(url);
-    const path = parsed.pathname === "/" ? "" : parsed.pathname;
     const scheme = parsed.protocol === "http:" ? "http://" : "";
-    return `${scheme}${parsed.host}${path}`;
+    return `${scheme}${parsed.host}`;
   } catch {
     return "(unreadable URL)";
   }
 }
 
-/** A subscription as the events tools answer it: never its secret, never a URL's query. */
+/** A subscription as the events tools answer it: never its secret, never a URL's path or query. */
 function listedSubscription(subscription: EventSubscription) {
   const email = subscription.sink === "email";
   let target: string;
@@ -607,8 +601,8 @@ const HANDLERS: Record<string, Handler> = {
         ? {}
         : {
             next: invited.emailConfigured
-              ? "The email could not be sent. An admin copies the invitation link from Admin → Users, or runs everyapp workspace invite-link."
-              : "This Gateway sends no email. An admin copies the invitation link from Admin → Users, or runs everyapp workspace invite-link.",
+              ? "The email could not be sent. An admin copies the invitation link from Settings → Members, or runs everyapp workspace invite-link."
+              : "This Gateway sends no email. An admin copies the invitation link from Settings → Members, or runs everyapp workspace invite-link.",
           }),
     };
   },

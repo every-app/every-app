@@ -1,21 +1,23 @@
 import { cn } from "cn";
-import { AlertCircle, ArrowUpRight, Check, ChevronDown, Copy, RefreshCw } from "lucide-react";
+import { ArrowClockwiseIcon, ArrowUpRightIcon, CaretDownIcon, CheckIcon, CopyIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../components/ui/button";
 import type { PermissionKind, Permissions, PermissionStatus } from "../types";
 import { TITLE_BAR_HEIGHT, TitleBar } from "./AppFrame";
 import { permissionInfo } from "./SettingsScreen";
+import { DictationSetup, SpeechSetup, type DictationSetupProps, type SpeechSetupProps } from "./DictationSetup";
 
 /**
- * First run: connect your Gateway, then permissions. When the Gateway answers but hasn't got
- * the app yet, one more step asks to install it (sign-in waits for it: a desktop sign-in is for
- * one app). The app's home page follows.
+ * First run, one job per screen: 1 connect your Gateway, 2 let Scribe listen (permissions),
+ * 3 how speech becomes text (meetings and dictation), 4 type with your voice (dictation,
+ * skippable). When the Gateway answers but hasn't got the app yet, one more step asks to install
+ * it (sign-in waits for it: a desktop sign-in is for one app). The app's home page follows.
  *
  * The window is two halves: Every App's brand panel on the left (always the brand's dark forest,
  * in both themes) and one job per screen on the right. The panel's headline and the right side's
  * heading start at the same height on every screen.
  */
-export type OnboardingStep = "gateway" | "permissions" | "add-app";
+export type OnboardingStep = "gateway" | "permissions" | "add-app" | "speech" | "dictation";
 
 /** Onboarding's setup commands, by id; the app copies them (the window can't write free text). */
 export type SetupCommandId = "cli" | "gateway" | "scribe";
@@ -51,6 +53,11 @@ export interface OnboardingScreenProps {
   onContinue?: () => void;
   onLater?: () => void;
 
+  /* speech: how speech becomes text, after the sign-in (SpeechSetup) */
+  speech?: SpeechSetupProps;
+  /* dictation: the skippable last step (DictationSetup) */
+  dictation?: DictationSetupProps;
+
   /* add-app */
   gatewayHost?: string;
   onCheckAgain?: () => void;
@@ -77,29 +84,32 @@ const FOREST = "#0a0f0d";
 const TOP = "27vh";
 /** The step label above the heading, so the heading (not the label) lines up with the panel's headline. */
 const EYEBROW = 28;
+/** The card's inner padding, which sits between its top edge and the step label. */
+const CARD_PAD = 32;
 
-const H2 = "text-[24px] font-semibold leading-tight tracking-[-0.022em]";
-const LEAD = "mt-2 text-[14px] leading-relaxed text-muted-foreground";
-/** Primary buttons: Mac-sized, and quiet while disabled. */
-const PRIMARY = "h-9 px-4 text-[13px] disabled:bg-foreground/[0.08] disabled:text-foreground/35 disabled:opacity-100";
+const H2 = "o-ob-h";
+const LEAD = "o-ob-lead";
 
 export function OnboardingScreen(props: OnboardingScreenProps) {
-  const eyebrow = props.step === "add-app" ? "One more thing" : `Step ${props.step === "gateway" ? 1 : 2} of 2`;
+  const number = { gateway: 1, permissions: 2, speech: 3, dictation: 4 } as const;
+  const eyebrow = props.step === "add-app" ? "One more thing" : `Step ${number[props.step]} of 4`;
   return (
-    <div className="flex h-full w-full bg-background text-foreground">
+    <div className="o-area-auth o-mac-ob">
       <BrandPanel appName={props.appName} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TitleBar />
         <div
-          className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto px-10 pb-12 motion-safe:scroll-smooth min-[1100px]:px-14"
-          style={{ paddingTop: `max(16px, calc(${TOP} - ${TITLE_BAR_HEIGHT + EYEBROW}px))` }}
+          className="o-mac-ob-scroll"
+          style={{ paddingTop: `max(16px, calc(${TOP} - ${TITLE_BAR_HEIGHT + EYEBROW + CARD_PAD}px))` }}
         >
-          <div className="w-full max-w-[400px]">
-            <p className="mb-2.5 h-[18px] text-[12px] font-medium tabular-nums text-muted-foreground">{eyebrow}</p>
+          <div className="o-panel o-thick o-cast o-mac-ob-card">
+            <p className="o-mac-ob-eyebrow">{eyebrow}</p>
             {props.step === "gateway" &&
               (props.connecting === "browser" ? <Browser {...props} /> : <Connect {...props} />)}
             {props.step === "permissions" && <Grant {...props} />}
             {props.step === "add-app" && <AddApp {...props} />}
+            {props.step === "speech" && props.speech && <SpeechSetup {...props.speech} />}
+            {props.step === "dictation" && props.dictation && <DictationSetup {...props.dictation} />}
           </div>
         </div>
       </div>
@@ -139,8 +149,8 @@ function BrandPanel({ appName }: { appName: string }) {
 
 function ErrorLine({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="mt-2.5 flex items-start gap-1.5 text-left text-[12.5px] leading-snug text-destructive">
-      <AlertCircle className="mt-px size-3.5 shrink-0" />
+    <p role="alert" className="o-mac-ob-error">
+      <WarningCircleIcon aria-hidden />
       {children}
     </p>
   );
@@ -159,12 +169,9 @@ function Command({
   onCopy?: (id: SetupCommandId) => void;
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-border bg-background pl-3 pr-1.5 dark:bg-black/20">
-      <code
-        data-selectable
-        className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap py-2 font-mono text-[12px] [mask-image:linear-gradient(to_right,black_88%,transparent)] [scrollbar-width:none]"
-      >
-        <span className="select-none text-muted-foreground/60">$ </span>
+    <div className="o-mac-ob-cmd">
+      <code data-selectable>
+        <span className="o-mac-ob-prompt">$ </span>
         {text}
       </code>
       {onCopy && (
@@ -172,12 +179,10 @@ function Command({
           type="button"
           aria-label={copied ? "Copied" : `Copy ${text}`}
           onClick={() => onCopy(id)}
-          className={cn(
-            "inline-flex shrink-0 items-center rounded-md p-1 transition-colors",
-            copied ? "text-success" : "text-muted-foreground hover:bg-foreground/6 hover:text-foreground",
-          )}
+          className="o-mac-ob-copy"
+          data-copied={copied || undefined}
         >
-          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+          {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
         </button>
       )}
     </div>
@@ -190,10 +195,10 @@ function LinkOut({ href, children }: { href?: string; children: ReactNode }) {
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="inline-flex items-center gap-0.5 font-medium text-foreground underline decoration-foreground/25 underline-offset-[3px] hover:decoration-foreground/60"
+      className="o-auth-link o-mac-ob-out"
     >
       {children}
-      <ArrowUpRight className="size-3.5" />
+      <ArrowUpRightIcon aria-hidden />
     </a>
   );
 }
@@ -238,20 +243,15 @@ function Connect({
       <h1 className={H2}>Connect your Gateway</h1>
       <p className={LEAD}>The address you sign in to Every App with.</p>
       <form
-        className="mt-7"
+        className="o-mac-ob-form"
         onSubmit={(event) => {
           event.preventDefault();
           if (address.trim() && !connecting) onConnect?.();
         }}
       >
-        <div className="flex gap-2">
-          <div
-            className={cn(
-              "flex h-9 min-w-0 flex-1 items-center rounded-lg border bg-card pl-3 text-[13.5px] shadow-xs focus-within:border-ring/50 focus-within:ring-3 focus-within:ring-ring/15 dark:shadow-none",
-              error ? "border-destructive/60 ring-3 ring-destructive/12" : "border-input",
-            )}
-          >
-            {!plainHttp && <span className="select-none text-muted-foreground/70">https://</span>}
+        <div className="o-mac-ob-row">
+          <div className="o-field o-mac-ob-addr" data-invalid={error ? true : undefined}>
+            {!plainHttp && <span className="o-mac-ob-scheme">https://</span>}
             <input
               id="gateway-address"
               aria-label="Your Gateway address"
@@ -265,10 +265,9 @@ function Connect({
               value={address}
               disabled={!!connecting}
               onChange={(event) => onAddressChange?.(event.target.value.replace(/^https:\/\//i, ""))}
-              className="h-full min-w-0 flex-1 bg-transparent pr-3 outline-none placeholder:text-muted-foreground/45"
             />
           </div>
-          <Button type="submit" className={PRIMARY} disabled={!address.trim()} pending={connecting === "checking"}>
+          <Button type="submit" disabled={!address.trim()} pending={connecting === "checking"}>
             {connecting === "checking" ? "Checking" : "Continue"}
           </Button>
         </div>
@@ -276,7 +275,7 @@ function Connect({
       </form>
 
       {setupCommands && (
-        <section ref={setup} className="mt-7 scroll-mb-12">
+        <section ref={setup} className="o-mac-ob-setup">
           <button
             type="button"
             aria-expanded={showSetup}
@@ -284,31 +283,34 @@ function Connect({
               openedSetup.current = !showSetup;
               setShowSetup(!showSetup);
             }}
-            className="inline-flex items-center gap-1 text-left text-[12.5px] text-muted-foreground hover:text-foreground"
+            className="o-ob-disclosure o-mac-ob-disclosure"
+            data-panel-open={showSetup || undefined}
           >
-            <span>
-              <span className="font-medium text-foreground">No Gateway yet?</span> Set one up in about 15 minutes
+            <b>No Gateway yet?</b> Set one up in about{" "}
+            {/* The caret stays with the last words when the line wraps. */}
+            <span className="o-mac-ob-nowrap">
+              15 minutes
+              <CaretDownIcon aria-hidden />
             </span>
-            <ChevronDown className={cn("size-3.5 shrink-0 transition-transform", showSetup && "rotate-180")} />
           </button>
           {showSetup && (
-            <div className="mt-4 border-l border-border pl-4">
-              <p className="text-[12px] leading-relaxed text-muted-foreground">
+            <div className="o-mac-ob-steps">
+              <p className="o-mac-ob-small">
                 Every App runs in your Cloudflare account, so you can share meeting notes with participants and your
                 team. You need a Cloudflare Workers Paid plan ($5 a month) and a domain on Cloudflare.
               </p>
-              <ol className="mt-4 space-y-3.5">
+              <ol>
                 {steps.map((s, i) => (
                   <li key={s.id}>
-                    <p className="mb-1.5 text-[12.5px] font-medium">
-                      <span className="mr-1.5 tabular-nums text-muted-foreground">{i + 1}.</span>
+                    <p className="o-mac-ob-step">
+                      <span className="o-mac-ob-num">{i + 1}.</span>
                       {s.title}
                     </p>
                     <Command id={s.id} text={setupCommands[s.id]} copied={copiedCommand === s.id} onCopy={onCopyCommand} />
                   </li>
                 ))}
               </ol>
-              <p className="mt-4 text-[12px] text-muted-foreground">
+              <p className="o-mac-ob-small">
                 Then enter its address above.{guideUrl && " "}
                 {guideUrl && <LinkOut href={guideUrl}>Full guide</LinkOut>}
               </p>
@@ -320,19 +322,20 @@ function Connect({
       {/* Signing in with a token is for a local `everyapp dev` (Cloudflare Access refuses
           tokens on a real Gateway's app hosts), so it's offered only for a plain http:// address. */}
       {onSubmitToken && plainHttp && (
-        <div className="mt-4">
+        <div className="o-mac-ob-token">
           <button
             type="button"
             aria-expanded={showToken}
             onClick={() => setShowToken(!showToken)}
-            className="inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground"
+            className="o-ob-disclosure o-mac-ob-disclosure"
+            data-panel-open={showToken || undefined}
           >
             Paste a token instead
-            <ChevronDown className={cn("size-3 transition-transform", showToken && "rotate-180")} />
+            <CaretDownIcon aria-hidden />
           </button>
           {showToken && (
             <form
-              className="mt-2 flex gap-2"
+              className="o-mac-ob-row"
               onSubmit={(event) => {
                 event.preventDefault();
                 if (token.trim()) onSubmitToken(token.trim());
@@ -346,9 +349,9 @@ function Connect({
                 placeholder="Access token"
                 value={token}
                 onChange={(event) => setToken(event.target.value)}
-                className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-card px-2.5 text-[13px] outline-none focus:border-ring/50 focus:ring-3 focus:ring-ring/15"
+                className="o-input o-mac-ob-grow"
               />
-              <Button size="sm" variant="outline" className="h-8" type="submit" disabled={!token.trim() || !address.trim()}>
+              <Button variant="outline" type="submit" disabled={!token.trim() || !address.trim()}>
                 Continue
               </Button>
             </form>
@@ -365,11 +368,11 @@ function Browser({ address, onCancelConnect, error }: OnboardingScreenProps) {
       <h1 className={H2}>Finish in your browser</h1>
       <p className={LEAD}>
         Sign in to {address || "your Gateway"} if it asks, then select{" "}
-        <span className="font-medium text-foreground">Allow</span>. You'll come straight back here.
+        <b>Allow</b>. You'll come straight back here.
       </p>
       {error && <ErrorLine>{error}</ErrorLine>}
       {onCancelConnect && (
-        <Button variant="outline" className="mt-7 h-9 px-4 text-[13px]" onClick={onCancelConnect}>
+        <Button variant="outline" className="o-mac-ob-act" onClick={onCancelConnect}>
           Cancel
         </Button>
       )}
@@ -410,38 +413,35 @@ function Grant({
   return (
     <>
       <h1 className={H2}>Let {appName} listen</h1>
-      <ul className="mt-7 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+      <ul className="o-mac-ob-perms">
         {permissionKinds.map((row) => {
           const status = statuses[row.kind];
           const info = permissionInfo[row.kind];
           return (
-            <li key={row.kind} className="flex min-h-14 items-center gap-3.5 px-4 py-3">
-              <info.icon
-                className={cn("size-[17px] shrink-0", status === "granted" ? "text-success" : "text-foreground/60")}
-              />
-              <span className="min-w-0 flex-1 text-left">
-                <span className="block text-[13px] font-medium">
+            <li key={row.kind} className="o-mac-ob-perm" data-granted={status === "granted" || undefined}>
+              <info.icon aria-hidden className="o-mac-ob-perm-ic" />
+              <span className="o-mac-ob-perm-text">
+                <span className="o-mac-ob-perm-title">
                   {info.title}
-                  {row.optional && <span className="font-normal text-muted-foreground"> · recommended</span>}
+                  {row.optional && <span className="o-mac-ob-quiet"> · recommended</span>}
                 </span>
-                {info.detail && (
-                  <span className="block text-[12px] leading-snug text-muted-foreground">{info.detail}</span>
-                )}
+                {info.detail && <span className="o-mac-ob-perm-desc">{info.detail}</span>}
               </span>
-              <PermissionAction status={status} isNext={row.kind === next} onGrant={() => onGrant?.(row.kind)} />
+              <PermissionAction status={status} isNext={!ready && row.kind === next} onGrant={() => onGrant?.(row.kind)} />
             </li>
           );
         })}
       </ul>
-      <div className="mt-7 flex items-center gap-4">
-        <Button className={PRIMARY} disabled={!ready} onClick={onContinue}>
+      <div className="o-mac-ob-foot">
+        {/* One primary: the next Allow until the required ones are asked, then Continue. */}
+        <Button variant={ready ? "default" : "outline"} disabled={!ready} onClick={onContinue}>
           Continue
         </Button>
         {!ready && (
           <button
             type="button"
             onClick={onLater ?? onContinue}
-            className="text-[12.5px] text-muted-foreground hover:text-foreground"
+            className="o-auth-link o-auth-link-quiet"
           >
             Set up later in Settings
           </button>
@@ -454,19 +454,19 @@ function Grant({
 function PermissionAction({ status, isNext, onGrant }: { status: RowStatus; isNext: boolean; onGrant: () => void }) {
   if (status === "granted") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-success">
-        <Check className="size-3.5" /> Allowed
+      <span className="o-mac-ob-allowed">
+        <CheckIcon aria-hidden /> Allowed
       </span>
     );
   }
   // macOS can't report the system-audio grant: it was asked for, which is as far as we know.
   if (status === "asked") {
-    return <span className="shrink-0 text-[12.5px] text-muted-foreground">Asked</span>;
+    return <span className="o-mac-ob-quiet o-mac-ob-state">Asked</span>;
   }
   if (status === "denied") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-3">
-        <span className="text-[12px] text-destructive">Blocked</span>
+      <span className="o-mac-ob-state o-mac-ob-blocked">
+        <span>Blocked</span>
         <Button size="sm" variant="outline" onClick={onGrant}>
           Open System Settings
         </Button>
@@ -474,7 +474,7 @@ function PermissionAction({ status, isNext, onGrant }: { status: RowStatus; isNe
     );
   }
   return (
-    <Button size="sm" variant={isNext ? "default" : "outline"} className="shrink-0 px-3" onClick={onGrant}>
+    <Button size="sm" variant={isNext ? "default" : "outline"} className="o-mac-ob-state" onClick={onGrant}>
       Allow
     </Button>
   );
@@ -502,22 +502,22 @@ function AddApp({
       </p>
       {setupCommands && (
         <>
-          <p className="mb-2 mt-7 text-[12.5px] font-medium">Run this where you set up the Gateway</p>
+          <p className="o-mac-ob-step o-mac-ob-gap">Run this where you set up the Gateway</p>
           <Command id="scribe" text={setupCommands.scribe} copied={copiedCommand === "scribe"} onCopy={onCopyCommand} />
         </>
       )}
-      <p className="mt-2.5 text-[12px] text-muted-foreground">
+      <p className="o-mac-ob-small">
         Didn't set it up? Send this to whoever runs your Gateway.
         {guideUrl && " "}
         {guideUrl && <LinkOut href={guideUrl}>Guide</LinkOut>}
       </p>
       {error && <ErrorLine>{error}</ErrorLine>}
-      <Button className={cn("mt-8", PRIMARY)} onClick={onCheckAgain} pending={checking}>
+      <Button className="o-mac-ob-act" onClick={onCheckAgain} pending={checking}>
         {checking ? (
           "Checking your Gateway"
         ) : (
           <>
-            <RefreshCw className="size-3.5" /> I've installed it
+            <ArrowClockwiseIcon aria-hidden /> I've installed it
           </>
         )}
       </Button>

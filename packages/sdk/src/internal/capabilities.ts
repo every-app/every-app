@@ -190,6 +190,14 @@ export interface ApiKeyCapability extends ProviderDetails {
   /** The provider's own MCP server, when it takes the same key another way ({@link ProviderMcp}). */
   mcp?: ProviderMcp;
   /**
+   * Other catalog providers whose calls this one sells from its own
+   * balance, each with what that data is, in a few words (Treg sells
+   * DataForSEO's: "SEO data"). An app that has each of the two as an
+   * optional feature of its own needs one of them, not both, and
+   * `everyapp configure` says so. The catalog's alone: a row has none.
+   */
+  resells?: Readonly<Record<string, string>>;
+  /**
    * Whose data the key reaches: `per-call` (search, scrape, inference:
    * each call is its own) or `account` (every list is the whole account).
    * A hosted gateway, where one key would be every tenant's, serves
@@ -810,7 +818,7 @@ export function capabilityIdsOf(lookup: CapabilityLookup): string[] {
 /**
  * The settings `capability` needs on a request, read from the Gateway's
  * settings (or `.dev.vars`): the headers to set and the query parameters
- * to add, or null while any setting its `auth` names is unset or blank.
+ * to add, or null without a usable host or any setting its `auth` needs.
  * Values are trimmed. A Basic key without a username is `login:password`
  * to encode, or taken as already encoded when it holds no colon.
  */
@@ -824,6 +832,11 @@ export function authorizationFor(
   for (const name of capabilitySettings(capability)) {
     declared[name] = settings[name];
   }
+  if (
+    capability.mode === "api_key" &&
+    !apiKeyHosts(capability, declared).length
+  )
+    return null;
   return authorizationOf(capability.auth, declared);
 }
 

@@ -33,3 +33,14 @@ export function listed(items: readonly string[]): string {
 /** A list of strings from event data, else empty. */
 export const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.map(String) : [];
+
+/** Render external text before adding our own terminal styles. Only a
+ * free-form answer can supply line breaks. Structured data stays intact. */
+export function terminalValue(value: string, multiline = false): string {
+  return value.replace(/\p{Cc}/gu, (char) => {
+    if (char === "\n") return multiline ? char : "\\n";
+    if (char === "\r") return "\\r";
+    if (char === "\t") return "\\t";
+    return "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0");
+  });
+}

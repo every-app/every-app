@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
-import { BadgeCheck, TriangleAlert } from "lucide-react";
+import {
+  SealCheckIcon as BadgeCheck,
+  WarningIcon as TriangleAlert,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import {
@@ -20,9 +23,9 @@ import {
   revokeMyMcpConnection,
 } from "@/serverFunctions/mcpConnections";
 
-// What Your connections' Agents and Accounts tabs share about the signed-in
+// What the Agents and Devices pages share about the signed-in
 // person's own grants on the Gateway: the AI apps on /mcp (Agents) and the
-// native apps signed in on a device (Accounts → Apps on your devices). Only
+// native apps signed in on a device (Devices). Only
 // the person's own connections are listed, and only they can revoke them.
 // Revoking stops the app on its next request.
 

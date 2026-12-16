@@ -1,4 +1,4 @@
-/* The @every-app/desktop-ui look (system font, quiet neutrals, translucent sidebar), plus this window. */
+/* The @every-app/desktop-ui look (Optic, OpenSEO's design system, plus the Mac window), plus this window. */
 @import "../../../ui/src/styles/desktop.css";
 @source "../../../ui/src";
 @source "./";

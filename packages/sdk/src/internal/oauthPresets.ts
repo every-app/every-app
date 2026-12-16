@@ -362,6 +362,35 @@ const PRESETS = {
       },
     },
   },
+  "x-oauth": {
+    id: "x-oauth",
+    name: "X",
+    description:
+      "Posts, timelines, metrics and the person's profile on X, over the v2 API.",
+    docs: "https://console.x.com",
+    api: "https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code#scopes",
+    hosts: ["api.x.com"],
+    auth: {
+      kind: "oauth2-user",
+      authorizeUrl: "https://x.com/i/oauth2/authorize",
+      tokenUrl: "https://api.x.com/2/oauth2/token",
+      revokeUrl: "https://api.x.com/2/oauth2/revoke",
+      clientId: "X_OAUTH_CLIENT_ID",
+      clientSecret: "X_OAUTH_CLIENT_SECRET",
+      inject: "basic",
+      pkce: true,
+      scopeSeparator: "space",
+      identity: {
+        url: "https://api.x.com/2/users/me",
+        label: "data.username",
+        id: "data.id",
+        // `GET /2/users/me` requires both `users.read` and `tweet.read`;
+        // `offline.access` is what makes X issue a refresh token.
+        scopes: ["users.read", "tweet.read", "offline.access"],
+      },
+    },
+    hint: "A Web App (Confidential Client) with OAuth 2.0 user authentication enabled on X's v2 API. X's OAuth 1.0a keys stay an app secret.",
+  },
 } as const satisfies Record<string, OAuthPresetSpec>;
 
 /** The id of an OAuth provider the SDK ships a preset for (`google-workspace`, `github-oauth`, ...). */

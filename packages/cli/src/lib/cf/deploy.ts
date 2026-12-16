@@ -18,32 +18,40 @@
  * over a Worker changed outside everyapp: at a terminal, it then runs again
  * attached to ask. Unattended runs can't answer: cf aborts, and this says
  * what to do. cf counts any upload through Cloudflare's API as such a
- * change, the Gateway's own included (`recordedVersionIds`).
+ * change, the Gateway's own included (`recordedVersionIds`). cf 1.0 asks
+ * the same way before it replaces a traffic split (a gradual rollout made
+ * outside everyapp) with the new version at 100%: at a terminal it runs
+ * again attached to ask, and unattended it stops before uploading.
  *
  * An upload the network drops (`fetch failed`, a reset connection, cf's
  * "Envelope Error") is tried again, twice, after 2 s and 5 s; uploading
  * the same Build Output again is harmless. Still dropped, it is
  * UPLOAD_NETWORK_FAILED, retryable, naming the command to run again (for
- * the Gateway, `update` brings it in step too).
+ * the Gateway, `update` brings it in step too). A brand-new Worker whose
+ * follow-up step (`subdomain`, `schedules`, `deployments`) briefly answers
+ * 10007 while Cloudflare propagates the script is retried the same way.
  */
 import { ActionRequiredError, errorMessage, EveryAppError } from "@/lib/errors";
 import { isInterrupted, onInterrupt } from "@/lib/interrupt";
 import { gatewayNameOf } from "@every-app/perimeter/manifest";
 import { CLI, thisCommand } from "@/lib/output/command";
-import type { EventSink } from "@/lib/output/events";
+import { during, type EventSink } from "@/lib/output/events";
 import { confirmAtTerminal, confirmOrCancel, type Confirm } from "@/lib/output/prompt";
 import { roughly } from "@/lib/output/time";
-import { CfError, isCfError, isNetworkDrop } from "./errors";
+import { CfError, isCfError, isNetworkDrop, isTrafficSplitRefusal, isWorkerNotFound } from "./errors";
 import type { CfRunner } from "./runner";
+import { uploadProgress } from "./uploadProgress";
 import { DeploymentTrigger, getWorkerDeployment, type WorkerDeployment } from "./workers";
 
 const DEPLOY_TIMEOUT_MS = 900_000;
-/** The waits before each new try of an upload the network dropped. */
+/** The waits before each new try of an upload the network dropped or a new Worker settling. */
 const NETWORK_RETRY_DELAYS_MS = [2_000, 5_000];
+/** The waits before asking Cloudflare again for a deployment it just uploaded. */
+const DEPLOYMENT_SETTLE_DELAYS_MS = [1_000, 2_000];
 
 interface CfDeployOptions {
   cf: CfRunner;
-  /** The directory holding `.cloudflare/output/v0`. */
+  /** The directory holding the Build Output (`.cloudflare/output/<version>`). */
   cwd: string;
   workerName: string;
   accountId: string;
@@ -114,7 +122,7 @@ export async function cfDeploy(options: CfDeployOptions): Promise<CfDeployResult
   const forget =
     options.onUploaded && !options.dryRun
       ? onInterrupt({
-          async: () => recordNewVersion(options, before, finished),
+          async: () => recordNewVersion(options, before, finished, []),
         })
       : undefined;
   try {
@@ -123,10 +131,14 @@ export async function cfDeploy(options: CfDeployOptions): Promise<CfDeployResult
     });
   } catch (error) {
     // cf can fail after its upload went live (publishing a Custom Domain,
-    // or the record itself): the version that went live is recorded all
-    // the same.
+    // a new Worker's 10007 propagation lag, or the record itself): the
+    // version that went live is recorded all the same.
     if (forget && !isInterrupted()) {
-      await recordNewVersion(options, before, finished).catch((recordError: unknown) => {
+      const settleDelays =
+        before === null && isWorkerNotFound(error)
+          ? DEPLOYMENT_SETTLE_DELAYS_MS
+          : [];
+      await recordNewVersion(options, before, finished, settleDelays).catch((recordError: unknown) => {
         // Said, not swallowed: a live row that still names no version after
         // this is otherwise a mystery to the next run (which treats the
         // Worker as its own stopped upload when it holds the row's host).
@@ -147,12 +159,32 @@ export async function cfDeploy(options: CfDeployOptions): Promise<CfDeployResult
   }
 }
 
+async function waitForNewDeployment(
+  options: CfDeployOptions,
+  before: { versionId: string | null } | null,
+  delays: readonly number[],
+): Promise<WorkerDeployment | null> {
+  const sleep =
+    options.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  let latest = await getWorkerDeployment(options.cf, options.workerName);
+  if (latest?.versionId && latest.versionId !== before?.versionId) return latest;
+  for (const delay of delays) {
+    if (isInterrupted()) break;
+    await sleep(delay);
+    latest = await getWorkerDeployment(options.cf, options.workerName);
+    if (latest?.versionId && latest.versionId !== before?.versionId) return latest;
+  }
+  return latest;
+}
+
 async function recordNewVersion(
   options: CfDeployOptions,
   before: { versionId: string | null } | null,
   finished: boolean,
+  settleDelays: readonly number[],
 ): Promise<void> {
-  const after = await getWorkerDeployment(options.cf, options.workerName);
+  const after = await waitForNewDeployment(options, before, settleDelays);
   if (after?.versionId && after.versionId !== before?.versionId) {
     await options.onUploaded?.(after.versionId, finished);
   }
@@ -169,8 +201,10 @@ async function deployAndRecord(
   const ownVersion = serving
     ? (options.recordedVersionIds?.includes(serving) ?? false)
     : false;
-  const deploy = (mode: "interactive" | "text") =>
-    options.cf.run({
+  const deploy = async (mode: "interactive" | "text") => {
+    const progress = mode === "text" && options.cliCf && options.out ? uploadProgress(options.out) : null;
+    const upload = options.cf.run({
+      onOutput: progress?.onOutput,
       plane: "project",
       cwd: options.cwd,
       cliCf: options.cliCf,
@@ -193,10 +227,20 @@ async function deployAndRecord(
         ...(ownVersion ? ["--force"] : []),
       ],
     });
+    try {
+      const result = await upload;
+      progress?.clear();
+      return result;
+    } catch (error) {
+      progress?.clear("fail");
+      throw error;
+    }
+  };
   const once = () =>
     deploy(attached ? "interactive" : "text").catch((error: unknown) => {
       // Piped, cf can't ask before replacing a Worker changed outside
-      // everyapp and aborts before uploading: a person is asked attached.
+      // everyapp, or its traffic split, and stops before uploading: a
+      // person is asked attached.
       if (options.interactive && isCfError(error, "strict_conflict")) {
         return deploy("interactive");
       }
@@ -206,22 +250,40 @@ async function deployAndRecord(
   let output: string;
   for (let attempt = 0; ; attempt += 1) {
     try {
-      // cf prints a deploy's steps on stderr (1.0.0-beta.30); the cf an app
+      // cf prints a deploy's steps on stderr (1.0); the cf an app
       // pins may be an older one that prints them on stdout.
       const ran = await once();
       output = `${ran.stdout}${ran.stderr}`;
       break;
     } catch (error) {
-      if (!isNetworkDrop(error) || isInterrupted()) throw explainDeployFailure(error, options);
+      const networkDrop = isNetworkDrop(error);
+      // Right after uploading a brand-new Worker, cf's immediate post-upload
+      // calls (workers.dev subdomain sync, schedules, triggers) can answer
+      // 10007 before Cloudflare propagates the new script. Retrying lets those
+      // steps finish cleanly.
+      const settling = before === null && isWorkerNotFound(error);
+      if ((!networkDrop && !settling) || isInterrupted()) {
+        throw explainDeployFailure(error, options);
+      }
       const delay = NETWORK_RETRY_DELAYS_MS[attempt];
-      if (delay === undefined) throw uploadNetworkFailed(error, options, attempt + 1);
-      options.out?.emit({
-        type: "progress",
-        step: options.step ?? "deploy",
-        message: `The network dropped while uploading ${options.workerName}; trying again`,
-        data: { workerName: options.workerName, attempt: attempt + 2 },
-      });
-      await sleep(delay);
+      if (delay === undefined) {
+        throw networkDrop
+          ? uploadNetworkFailed(error, options, attempt + 1)
+          : explainDeployFailure(error, options);
+      }
+      if (networkDrop) {
+        options.out?.emit({
+          type: "progress",
+          step: options.step ?? "deploy",
+          message: `Retrying upload in ${delay / 1000}s`,
+          data: { workerName: options.workerName, attempt: attempt + 2, retryInMs: delay },
+        });
+      }
+      try {
+        await sleep(delay);
+      } finally {
+        if (networkDrop) options.out?.emit({ type: "step", step: "upload.retry", status: "ok" });
+      }
     }
   }
   onFinished();
@@ -230,19 +292,22 @@ async function deployAndRecord(
   // An attached run printed to the terminal; ask Cloudflare what went live.
   // cf exits 0 without uploading when a person declines one of its prompts
   // (or it gives up on a conflict), so the same version means nothing went.
-  const deployment = await getWorkerDeployment(options.cf, options.workerName);
-  if (
-    !deployment?.versionId ||
-    deployment.versionId === before?.versionId
-  ) {
-    throw new EveryAppError(
-      "DEPLOY_NOT_UPLOADED",
-      `cf finished without uploading a new version of ${options.workerName}\nWas one of its questions answered no? The version that was serving still is.`,
-      { rerun: thisCommand(), rerunNote: "to deploy again" },
-    );
-  }
-  await options.onUploaded?.(deployment.versionId, true);
-  return { versionId: deployment.versionId, output };
+  const verify = async () => {
+    const deployment = await waitForNewDeployment(options, before, DEPLOYMENT_SETTLE_DELAYS_MS);
+    if (!deployment?.versionId || deployment.versionId === before?.versionId) {
+      throw new EveryAppError(
+        "DEPLOY_NOT_UPLOADED",
+        `cf finished without uploading a new version of ${options.workerName}\nWas one of its questions answered no? The version that was serving still is.`,
+        { rerun: thisCommand(), rerunNote: "to deploy again" },
+      );
+    }
+    return deployment.versionId;
+  };
+  const versionId = options.out
+    ? await during(options.out, "upload.verify", "Checking the new version", verify)
+    : await verify();
+  await options.onUploaded?.(versionId, true);
+  return { versionId, output };
 }
 
 /**
@@ -362,6 +427,18 @@ function explainDeployFailure(
   { workerName, accountId }: CfDeployOptions,
 ): unknown {
   if (!(error instanceof CfError)) return error;
+  if (isTrafficSplitRefusal(error)) {
+    return new ActionRequiredError(
+      "rerun_interactive",
+      `${workerName} is split between versions; confirm in a terminal\nIts traffic is shared between versions (a gradual rollout made outside everyapp), and cf won't send all of it to the new one unattended. Nothing was uploaded.`,
+      undefined,
+      {
+        rerun: thisCommand([], { terminal: true }),
+        rerunNote: "in a terminal, and confirm cf's prompt",
+        data: { needsTerminal: true },
+      },
+    );
+  }
   if (error.kind === "strict_conflict") {
     return new ActionRequiredError(
       "rerun_interactive",

@@ -10,9 +10,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { recordOwnedResource } from "@/lib/app/ownership";
 import { cfD1Database } from "@/lib/cf/d1";
 import type { RecordedCfCall } from "@/lib/cf/fakeCf";
 import { applyGateway } from "@/lib/gateway/apply";
+import { readInstall, writeInstall } from "@/lib/gateway/install";
 import { readApp } from "@/lib/gateway/registry";
 import { openRelease, type GatewayRelease } from "@/lib/gateway/release";
 import { gatewayNames } from "@every-app/perimeter/manifest";
@@ -41,6 +43,10 @@ const TODO: EveryAppCliManifest = {
   },
 };
 const TODO_WORKER = "every-acme-todo";
+/** The one record every app's hostname resolves through, which the install created. */
+const WILDCARD = `*.${HOST}`;
+/** A wildcard of someone else's: deeper in the zone, or (before the apps' wildcard) at its name. */
+const THEIR_WILDCARD = `*.dev.${HOST}`;
 
 let account: FakeCloudflare;
 let worker: GatewayWorker;
@@ -155,9 +161,25 @@ async function deploy(manifest: EveryAppCliManifest): Promise<string> {
  * secret, DNS left at our names, and a Worker, database, namespace,
  * bucket, config, index, gateway, store secret and record that are
  * someone else's (a gateway named `everyapp` among them: not every-*).
+ *
+ * `beforeWildcard` leaves the Gateway as one installed before the apps'
+ * wildcard address: no wildcard record or route, the app a Custom Domain
+ * on the Gateway Worker with a certificate pack of its own, and someone
+ * else's record at the wildcard's name.
  */
-async function populate({ foreignMailRule = true }: { foreignMailRule?: boolean } = {}): Promise<void> {
+async function populate({
+  foreignMailRule = true,
+  beforeWildcard = false,
+}: { foreignMailRule?: boolean; beforeWildcard?: boolean } = {}): Promise<void> {
   await deploy(TODO);
+  if (beforeWildcard) {
+    account.publishAsBeforeWildcard(HOST, [`todo.${HOST}`]);
+    await writeInstall(db(), {
+      ...(await readInstall(db()))!,
+      appWildcard: false,
+      liveDomains: [HOST, `todo.${HOST}`],
+    });
+  }
   // Access lets in the Gateway's members: an owner first.
   await db().run([
     { sql: "INSERT OR IGNORE INTO organizations (id, name, slug, created_at) VALUES ('org-1', 'Acme', 'acme', 0)" },
@@ -225,11 +247,11 @@ async function populate({ foreignMailRule = true }: { foreignMailRule?: boolean 
   });
   // At the app's host: a record a Custom Domain's kind (ours to clear once
   // the domain is gone) and a TXT that isn't; a wildcard and www that are
-  // someone else's.
+  // someone else's (the wildcard at `*.<base>` itself only where ours isn't).
   account.dnsRecords.push(
     { zoneId: "zone-1", name: `todo.${HOST}`, type: "A", content: "192.0.2.1" },
     { zoneId: "zone-1", name: `todo.${HOST}`, type: "TXT", content: "left by a check" },
-    { zoneId: "zone-1", name: `*.${HOST}`, type: "CNAME", content: "old.example.net" },
+    { zoneId: "zone-1", name: beforeWildcard ? WILDCARD : THEIR_WILDCARD, type: "CNAME", content: "old.example.net" },
     { zoneId: "zone-1", name: `www.${HOST}`, type: "CNAME", content: "site.example.net" },
   );
   account.workers.set("other-worker", { versions: ["v1"], config: { name: "other-worker" }, secrets: {} });
@@ -280,6 +302,37 @@ function run({
     ...options,
   });
 }
+
+describe("Basin teardown", () => {
+  it("stops before deleting anything when the ownership ledger cannot be read", async () => {
+    account.cf.override(["d1", "query"], { exitCode: 1, stderr: "ledger unavailable" });
+    await expect(run({ confirm: ACCOUNT_ID })).rejects.toThrow("ledger unavailable");
+    expect(writes()).toEqual([]);
+  });
+
+  it("keeps the bucket and ledger until every recorded token can be revoked", async () => {
+    const id = "e".repeat(32);
+    const bucket = TODO_WORKER + "--lake";
+    await recordOwnedResource(db(), TODO_WORKER, { kind: "basin-token", binding: id, resourceId: id, name: bucket });
+    account.buckets.set(bucket, { objects: 0 });
+    account.cf.override(["accounts", "tokens", "delete", id], { exitCode: 1, stderr: "403 forbidden" });
+    const other = "every-acme-other--lake";
+    const otherId = "f".repeat(32);
+    await recordOwnedResource(db(), "every-acme-other", { kind: "basin-token", binding: otherId, resourceId: otherId, name: other });
+    account.buckets.set(other, { objects: 0 });
+    account.cf.override(["accounts", "tokens", "delete", otherId], { stdout: "{}" });
+    await run({ confirm: ACCOUNT_ID });
+    expect(done()?.["data"].kept).toContainEqual(expect.objectContaining({ kind: "basinTokens", reason: expect.stringContaining(id) }));
+    expect(account.buckets.has(other)).toBe(false);
+    expect(account.cf.calls.some((call) => call.args[3] === otherId)).toBe(true);
+    expect(account.buckets.has(bucket)).toBe(true);
+    expect(dbNames()).toContain(GATEWAY);
+    account.cf.override(["accounts", "tokens", "delete", id], { stdout: "{}" });
+    await run({ confirm: ACCOUNT_ID });
+    expect(account.buckets.has(bucket)).toBe(false);
+    expect(dbNames()).not.toContain(GATEWAY);
+  });
+});
 
 describe("teardown refuses", () => {
   it("the forbidden account, even when the allowlist names it, with no cf call made", async () => {
@@ -467,8 +520,8 @@ describe("teardown --dry-run", () => {
     });
     expect(plan).toMatchObject({
       gateway: { gatewayHost: HOST },
-      // Apps are Custom Domains on the Gateway's Worker; the Gateway's goes last.
-      workers: [{ name: TODO_WORKER, domains: [] }, { name: GATEWAY, domains: [HOST, `todo.${HOST}`] }],
+      // The Gateway's Worker holds its own host alone (apps come through the wildcard); it goes last.
+      workers: [{ name: TODO_WORKER, domains: [] }, { name: GATEWAY, domains: [HOST] }],
       workflows: [`${TODO_WORKER}--rank-check`],
       d1: [{ name: TODO_WORKER }, { name: GATEWAY }],
       kv: [{ title: TODO_WORKER }, { title: `${GATEWAY}-OAUTH_KV` }],
@@ -505,17 +558,20 @@ describe("teardown --dry-run", () => {
     expect(plan.certificates.map((pack: { packId: string }) => pack.packId).sort()).toEqual(
       account.certificatePacks.filter((pack) => pack.type !== "universal").map((pack) => pack.id).sort(),
     );
-    // The Custom Domain records at our names alone (the Custom Domains' own
-    // placeholders, and the A record left at the app's): not the TXT there,
-    // not the wildcard, not www's, and not Email Routing's MX at the apex.
+    expect(plan.certificates).toHaveLength(1);
+    // The records at our names alone: the apps' wildcard record, the
+    // Gateway's Custom Domain placeholder, and the A record left at the
+    // app's. Not the TXT there, not someone else's wildcard, not www's, and
+    // not Email Routing's MX at the apex.
     expect(plan.dns.flatMap((name: { name: string; records: Array<{ type: string }> }) => name.records.map((record) => `${record.type} ${name.name}`))).toEqual(
-      [`AAAA ${HOST}`, `AAAA todo.${HOST}`, `A todo.${HOST}`],
+      [`AAAA ${WILDCARD}`, `AAAA ${HOST}`, `A todo.${HOST}`],
     );
+    expect(plan.dns[0]).toMatchObject({ name: WILDCARD, zoneName: HOST, records: [{ type: "AAAA", content: "100::" }] });
     expect(plan.kept).toContain(`the TXT record at todo.${HOST}, which EveryApp never created`);
     expect(plan.counts).toMatchObject({ workers: 2, workflows: 1, d1: 2, kv: 2, r2: 3, hyperdrive: 1, vectorize: 1, aiGateway: 1, secretsStore: 1, access: 3, email: 2, dns: 3 });
     expect(plan.secretsStore).toEqual([{ storeId: expect.any(String), name: `${TODO_WORKER}--stripe-key`, id: "ss-ours" }]);
     // Nothing of what isn't ours.
-    expect(JSON.stringify(plan)).not.toMatch(/other-worker|customer-data|customer-cache|customer-backups|warehouse|product-search|support-bot|"everyapp"|payroll-api-key|www\.|\*\./);
+    expect(JSON.stringify(plan)).not.toMatch(/other-worker|customer-data|customer-cache|customer-backups|warehouse|product-search|support-bot|"everyapp"|payroll-api-key|www\.|\*\.dev\./);
   });
 });
 
@@ -558,10 +614,11 @@ describe("teardown", () => {
     expect([...routing.rules.keys()]).toEqual(["rule-theirs"]);
     expect(routing.catchAll).toMatchObject({ enabled: false, actions: [{ type: "drop" }] });
     expect(routing.enabled).toBe(true);
-    // DNS: the Custom Domain's kind of record at our name gone; the TXT there, the
-    // wildcard and www's kept, and the MX stays with routing.
+    // DNS: the apps' wildcard record and the Custom Domain's kind of record at
+    // our name gone; the TXT there, someone else's wildcard and www's kept,
+    // and the MX stays with routing.
     expect(account.dnsRecords.map((record) => `${record.type} ${record.name}`).sort()).toEqual([
-      `CNAME *.${HOST}`,
+      `CNAME ${THEIR_WILDCARD}`,
       `CNAME www.${HOST}`,
       `MX ${HOST}`,
       `TXT todo.${HOST}`,
@@ -593,14 +650,20 @@ describe("teardown", () => {
         `R2 bucket "${TODO_WORKER}--media"`,
         `Hyperdrive config "${TODO_WORKER}--pg"`,
         `AI Gateway "${TODO_WORKER}-ai-gateway"`,
+        `DNS AAAA record at ${WILDCARD}`,
         `DNS A record at todo.${HOST}`,
       ]),
     );
-    // The Custom Domains' own records went with the Workers, before the
-    // DNS step read the names again: only the stray A record was deleted.
-    expect(removed.filter((item) => item.startsWith("DNS"))).toEqual([`DNS A record at todo.${HOST}`]);
-    expect(removed.filter((item) => item.startsWith("certificate pack"))).toHaveLength(2);
-    expect(removed.length).toBe(result["data"]["plan"]["total"] - 1 - 2);
+    // The Gateway's Custom Domain record went with its Worker, before the
+    // DNS step read the names again: the wildcard record, which no Worker
+    // owns, and the stray A record were deleted.
+    expect(removed.filter((item) => item.startsWith("DNS"))).toEqual([
+      `DNS AAAA record at ${WILDCARD}`,
+      `DNS A record at todo.${HOST}`,
+    ]);
+    expect(account.routes.size).toBe(0);
+    expect(removed.filter((item) => item.startsWith("certificate pack"))).toHaveLength(1);
+    expect(removed.length).toBe(result["data"]["plan"]["total"] - 1 - 1);
     // In order: Access, mail, Workflows, Workers (the Gateway's last), certificates, the apps' D1, KV, R2, Hyperdrive, DNS, and the Gateway's D1 last of all.
     const order = (item: string) => removed.indexOf(item);
     expect(order('Access application "Every App apps"')).toBeLessThan(order(`Access policy "${POLICY_NAME}"`));
@@ -643,7 +706,7 @@ describe("teardown", () => {
     expect(routing.enabled).toBe(false);
     expect(routing.rules.size).toBe(0);
     expect(account.dnsRecords.map((record) => `${record.type} ${record.name}`).sort()).toEqual([
-      `CNAME *.${HOST}`,
+      `CNAME ${THEIR_WILDCARD}`,
       `CNAME www.${HOST}`,
       `TXT todo.${HOST}`,
     ]);
@@ -746,7 +809,8 @@ describe("teardown", () => {
   });
 
   it("counts a certificate pack Cloudflare refused but had already removed with its Custom Domain as removed, and the Gateway's D1 goes", async () => {
-    await populate();
+    // A Gateway from before the apps' wildcard address: a pack per app host too.
+    await populate({ beforeWildcard: true });
     // The live wipe of 2026-10-24: deleting the hostname's pack answered 1406
     // while Cloudflare was removing it with the Custom Domain. One pack is gone
     // from the zone's list by the time it is read again, the other is listed
@@ -795,7 +859,7 @@ describe("teardown", () => {
   });
 
   it("keeps a certificate pack Cloudflare truly refused, with the note, and no longer holds the Gateway's D1 for it", async () => {
-    await populate();
+    await populate({ beforeWildcard: true });
     let refusals = 0;
     account.cf.override(
       (args) => args[0] === "ssl" && args[1] === "certificate-packs" && args[2] === "delete" && refusals++ === 0,
@@ -837,7 +901,7 @@ describe("teardown", () => {
   });
 
   it("keeps a certificate pack the re-list shows in a status that isn't deleting (deletion_timed_out)", async () => {
-    await populate();
+    await populate({ beforeWildcard: true });
     // Cloudflare refused, and the pack is still there: no longer active, so
     // the default listing hides it, but listed with every status as stuck.
     let refusals = 0;
@@ -888,7 +952,8 @@ describe("teardown", () => {
     expect(events.find((event) => event["type"] === "error")).toBeUndefined();
     expect(done()!["data"]["kept"]).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ kind: "dns", described: `DNS A record at todo.${HOST}` }),
+        // The first record it deletes: the apps' wildcard record.
+        expect.objectContaining({ kind: "dns", described: `DNS AAAA record at ${WILDCARD}` }),
         expect.objectContaining({
           described: `D1 database "${GATEWAY}"`,
           reason: "kept on purpose: the next run reads the hostnames of the 1 kept DNS record above from it",
@@ -901,9 +966,12 @@ describe("teardown", () => {
     account.buckets.delete(`${TODO_WORKER}--uploads`);
     await run({ confirm: ACCOUNT_ID });
     expect(events.find((event) => event["type"] === "error")).toBeUndefined();
-    expect(done()!["data"]["removed"]).toEqual([`DNS A record at todo.${HOST}`, `D1 database "${GATEWAY}"`]);
+    // The row still says the Gateway made the wildcard record: found, and removed.
+    expect(done()!["data"]["removed"]).toEqual([`DNS AAAA record at ${WILDCARD}`, `D1 database "${GATEWAY}"`]);
     expect(dbNames()).toEqual(["customer-data"]);
-    expect(account.dnsRecords.map((record) => `${record.type} ${record.name}`)).not.toContain(`A todo.${HOST}`);
+    const left = account.dnsRecords.map((record) => `${record.type} ${record.name}`);
+    expect(left).not.toContain(`AAAA ${WILDCARD}`);
+    expect(left).not.toContain(`A todo.${HOST}`);
   });
 
   it("cleans an account whose Gateway database is already gone, by name alone", async () => {
@@ -919,8 +987,14 @@ describe("teardown", () => {
     expect(plan.workers.map((worker: { name: string }) => worker.name)).toEqual([TODO_WORKER, GATEWAY]);
     expect(plan.access.applications).toHaveLength(2);
     expect(plan.access.policy).toMatchObject({ name: POLICY_NAME });
-    // The hostnames come from the Workers' Custom Domains now.
-    expect(plan.certificates.map((pack: { hostname: string }) => pack.hostname).sort()).toEqual([HOST, `todo.${HOST}`]);
+    // The hostnames come from the Workers' Custom Domains now: the Gateway's own.
+    expect(plan.certificates.map((pack: { hostname: string }) => pack.hostname).sort()).toEqual([HOST]);
+    expect(plan.dns.map((name: { name: string }) => name.name)).toEqual([HOST]);
+    // Only the install row says the apps' wildcard record is everyapp's:
+    // with the database gone it isn't planned, and stays in the zone (its
+    // route went with the Gateway Worker).
+    expect(account.routes.size).toBe(0);
+    expect(account.dnsRecords.filter((record) => record.name === WILDCARD).map((record) => record.type)).toEqual(["AAAA"]);
     expect([...account.workers.keys()]).toEqual(["other-worker"]);
     expect([...account.workflows.keys()]).toEqual([]);
     expect(dbNames()).toEqual(["customer-data"]);

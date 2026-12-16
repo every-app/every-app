@@ -28,6 +28,7 @@ import { isCfError } from "@/lib/cf/errors";
 import { deleteHyperdrive } from "@/lib/cf/hyperdrive";
 import { deleteQueue, deleteQueueConsumer, listQueues } from "@/lib/cf/queues";
 import { deleteAiGateway } from "@/lib/cf/aiGateway";
+import { revokeBasinToken } from "@/lib/cf/basin";
 import { deleteR2Bucket } from "@/lib/cf/r2";
 import { removeSavedReleases } from "@/lib/gateway/releaseStore";
 import { gatewayNames } from "@every-app/perimeter/manifest";
@@ -284,12 +285,33 @@ export async function executeTeardown({
     }
   });
 
+  // Revoke the ledger's exact token IDs before their bucket names could be reused.
+  const blockedWorkers = new Set<string>();
+  await kindStep("basinTokens", plan.basinTokens?.length ?? 0, async () => {
+    for (const token of plan.basinTokens ?? []) {
+      const before = kept.length;
+      await attempt("basinTokens", `Basin token ${token.id} for ${token.worker}`, () => revokeBasinToken(cf, token.id));
+      if (kept.length > before) blockedWorkers.add(token.worker);
+    }
+  });
+
   // 8. R2: a bucket with objects is refused, and kept. The Gateway's own
   // bucket of saved releases (lib/gateway/releaseStore.ts) is emptied of
   // them first: they are everyapp's, and of no use without the Gateway.
   const gateway = gatewayNames(plan.gatewayName);
   await kindStep("r2", plan.r2.length, async () => {
     for (const name of plan.r2) {
+      // Pending and retiring grants may no longer have a bucket name in
+      // the ledger. Hold this Worker's buckets until revocation succeeds.
+      if ([...blockedWorkers].some((worker) => name === worker || name.startsWith(`${worker}--`))) {
+        kept.push({
+          kind: "r2",
+          described: describe.r2(name),
+          place: PLACES.r2,
+          reason: "revoke the app's remaining Basin token and retry before freeing this bucket name",
+        });
+        continue;
+      }
       await attempt("r2", describe.r2(name), async () => {
         if (name === gateway.releases) await removeSavedReleases(cf, gateway);
         await deleteR2Bucket(cf, name);
@@ -375,12 +397,14 @@ export async function executeTeardown({
   await kindStep("d1", gatewayDatabase ? 1 : 0, async () => {
     if (!gatewayDatabase) return;
     const byHostname = kept.filter((item) => item.kind === "dns");
-    if (byHostname.length > 0) {
+    if (byHostname.length > 0 || blockedWorkers.size > 0) {
       kept.push({
         kind: "d1",
         described: describe.d1(gatewayDatabase.name),
         place: PLACES.d1,
-        reason: `kept on purpose: the next run reads the hostnames of the ${plural(byHostname.length, "kept DNS record")} above from it`,
+        reason: blockedWorkers.size > 0
+          ? "the next run needs the remaining Basin token IDs from this database"
+          : `kept on purpose: the next run reads the hostnames of the ${plural(byHostname.length, "kept DNS record")} above from it`,
       });
       return;
     }

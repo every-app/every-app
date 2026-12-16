@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
+  ArrowRight,
   Check,
   ChevronDown,
   Copy,
@@ -17,6 +18,8 @@ import {
   OPENSCRIBE_REPO,
   type Repo,
 } from "@/lib/openscribe-data";
+import { PublicLayout } from "@/home/layout";
+import { Print } from "@/home/print";
 import { buildPageSeo } from "@/lib/seo";
 
 const title = "OpenScribe: open-source AI meeting notes for Mac";
@@ -46,7 +49,7 @@ export const Route = createFileRoute("/openscribe")({
 });
 
 const linkClass =
-  "text-stone-300 underline decoration-stone-600 underline-offset-4 transition-colors hover:text-white hover:decoration-stone-400";
+  "text-(--ink) underline underline-offset-4 hover:text-(--accent)";
 
 const reasons: Array<{ title: string; line: string }> = [
   {
@@ -86,15 +89,15 @@ function CopyCommand({ command }: { command: string }) {
   };
 
   return (
-    <div className="mt-3 flex items-center gap-2 rounded-md border border-stone-800 bg-[#141a17] py-1.5 pr-1.5 pl-4">
-      <code className="min-w-0 flex-1 py-1.5 font-mono text-sm break-all text-stone-100">
+    <div className="mt-3 flex items-center gap-2 rounded-md border border-(--line) bg-(--surface) py-1.5 pr-1.5 pl-4">
+      <code className="min-w-0 flex-1 py-1.5 font-mono text-sm break-words text-(--ink)">
         {command}
       </code>
       <button
         type="button"
         onClick={copy}
         aria-label={copied ? "Copied" : `Copy: ${command}`}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded text-stone-400 transition-colors hover:bg-white/[0.06] hover:text-white"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded text-(--body) transition-colors hover:bg-(--soft) hover:text-(--ink)"
       >
         {copied ? (
           <Check className="h-4 w-4" aria-hidden="true" />
@@ -147,10 +150,10 @@ function DownloadButton() {
   }, []);
 
   return (
-    <div className="inline-flex text-[#0a0f0d]">
+    <div className="inline-flex max-w-full text-(--paper)">
       <a
         href={DOWNLOAD_URLS.appleSilicon}
-        className="inline-flex h-14 items-center gap-3 rounded-l-md bg-stone-100 pr-6 pl-5 text-base font-medium transition-colors hover:bg-white"
+        className="inline-flex h-12 items-center gap-2 rounded-l-md bg-(--button) px-2 text-sm font-medium transition-colors hover:bg-(--button-hover) sm:px-5 sm:text-base"
       >
         <AppleLogo className="h-5 w-5 -translate-y-px" />
         Download for macOS
@@ -158,29 +161,29 @@ function DownloadButton() {
       <details ref={menuRef} className="group relative">
         <summary
           aria-label="Other downloads"
-          className="ml-px flex h-14 w-12 cursor-pointer list-none items-center justify-center rounded-r-md bg-stone-100 transition-colors hover:bg-white [&::-webkit-details-marker]:hidden"
+          className="ml-px flex h-12 w-11 cursor-pointer list-none items-center justify-center rounded-r-md bg-(--button) transition-colors hover:bg-(--button-hover) [&::-webkit-details-marker]:hidden"
         >
           <ChevronDown
             className="h-4 w-4 transition-transform group-open:rotate-180"
             aria-hidden="true"
           />
         </summary>
-        <div className="absolute top-full right-0 z-10 mt-2 w-56 overflow-hidden rounded-md border border-stone-800 bg-[#141a17] py-1 text-sm text-stone-200 shadow-xl">
+        <div className="absolute top-full right-0 z-10 mt-2 w-56 overflow-hidden rounded-md border border-(--line) bg-(--surface) py-1 text-sm text-(--ink) shadow-xl">
           <a
             href={DOWNLOAD_URLS.appleSilicon}
-            className="block px-4 py-2.5 transition-colors hover:bg-white/[0.06] hover:text-white"
+            className="block px-4 py-2.5 transition-colors hover:bg-(--soft) hover:text-(--ink)"
           >
             Apple Silicon
-            <span className="block text-xs text-stone-500">
+            <span className="block text-xs text-(--muted)">
               Macs from late 2020 on
             </span>
           </a>
           <a
             href={DOWNLOAD_URLS.intel}
-            className="block px-4 py-2.5 transition-colors hover:bg-white/[0.06] hover:text-white"
+            className="block px-4 py-2.5 transition-colors hover:bg-(--soft) hover:text-(--ink)"
           >
             Intel
-            <span className="block text-xs text-stone-500">Older Macs</span>
+            <span className="block text-xs text-(--muted)">Older Macs</span>
           </a>
         </div>
       </details>
@@ -201,13 +204,13 @@ function Step({
     <li className="flex gap-5">
       <span
         aria-hidden="true"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-stone-700 text-sm text-stone-300"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-(--rule) text-sm text-(--body)"
       >
         {number}
       </span>
       <div className="min-w-0 flex-1">
-        <h3 className="text-lg font-medium text-white">{title}</h3>
-        <div className="mt-1.5 text-base leading-relaxed text-stone-400">
+        <h3 className="text-lg font-medium text-(--ink)">{title}</h3>
+        <div className="mt-1.5 text-base leading-relaxed text-(--body)">
           {children}
         </div>
       </div>
@@ -221,14 +224,7 @@ function formatCount(count: number): string {
     : String(count);
 }
 
-/**
- * A repository's page header as GitHub's dark theme draws it: name and
- * visibility, the Watch / Fork / Star buttons, then the About panel. The
- * whole block is one link to the repository, so the buttons are not buttons.
- * A repository GitHub's API doesn't serve yet (not public) has no badge and
- * no counts. The colours are GitHub's; the icons are lucide's, not Octicons,
- * and there is no GitHub logo.
- */
+// Each repository preview links to GitHub. Keep unpublished counts hidden.
 function RepoHeader({ repo }: { repo: Repo }) {
   const actions: Array<{
     label: string;
@@ -238,17 +234,22 @@ function RepoHeader({ repo }: { repo: Repo }) {
     {
       label: "Watch",
       count: repo.watchers,
-      icon: <Eye className="h-4 w-4 text-[#9198a1]" aria-hidden="true" />,
+      icon: <Eye className="h-4 w-4 text-(--muted)" aria-hidden="true" />,
     },
     {
       label: "Fork",
       count: repo.forks,
-      icon: <GitFork className="h-4 w-4 text-[#9198a1]" aria-hidden="true" />,
+      icon: <GitFork className="h-4 w-4 text-(--muted)" aria-hidden="true" />,
     },
     {
       label: "Star",
       count: repo.stars,
-      icon: <Star className="h-4 w-4 text-[#9198a1]" aria-hidden="true" />,
+      icon: (
+        <Star
+          className="h-4 w-4 fill-current text-[light-dark(#e9a90c,#ffca46)]"
+          aria-hidden="true"
+        />
+      ),
     },
   ];
 
@@ -258,9 +259,9 @@ function RepoHeader({ repo }: { repo: Repo }) {
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${repo.owner}/${repo.name} on GitHub`}
-      className="group block rounded-md border border-[#3d444d] bg-[#0d1117] font-[-apple-system,BlinkMacSystemFont,'Segoe_UI','Noto_Sans',Helvetica,Arial,sans-serif] text-[#f0f6fc] transition-colors hover:border-[#656c76]"
+      className="group block rounded-md border border-(--line) bg-(--surface) text-(--ink) transition-colors hover:border-(--rule)"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-[#3d444d] px-4 py-4 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-(--line) px-4 py-4 sm:px-5">
         <div className="flex min-w-0 items-center gap-2">
           <img
             src="/android-chrome-192x192.png"
@@ -269,15 +270,15 @@ function RepoHeader({ repo }: { repo: Repo }) {
             height={24}
             className="h-6 w-6 shrink-0 rounded-md"
           />
-          <span className="min-w-0 truncate text-xl">
-            <span className="text-[#9198a1]">{repo.owner}</span>
-            <span className="mx-1 text-[#9198a1]">/</span>
-            <span className="font-semibold group-hover:text-[#4493f8]">
+          <span className="min-w-0 text-base sm:text-xl">
+            <span className="text-(--muted)">{repo.owner}</span>
+            <span className="mx-1 text-(--muted)">/</span>
+            <span className="font-semibold group-hover:text-[light-dark(#325d9c,#92bcff)]">
               {repo.name}
             </span>
           </span>
           {repo.public ? (
-            <span className="shrink-0 rounded-full border border-[#3d444d] px-2 py-px text-xs font-medium text-[#9198a1]">
+            <span className="hidden sm:block shrink-0 rounded-full border border-(--line) px-2 py-px text-xs font-medium text-(--muted)">
               Public
             </span>
           ) : null}
@@ -286,12 +287,12 @@ function RepoHeader({ repo }: { repo: Repo }) {
           {actions.map((action) => (
             <span
               key={action.label}
-              className="inline-flex h-7 items-center gap-2 rounded-md border border-[#3d444d] bg-[#212830] px-3 text-xs font-medium"
+              className="inline-flex h-7 items-center gap-1 sm:gap-2 rounded-md border border-(--line) bg-(--soft) px-1 sm:px-3 text-xs font-medium"
             >
               {action.icon}
               {action.label}
               {action.count === null ? null : (
-                <span className="rounded-full bg-[#2f3742] px-1.5 py-px">
+                <span className="rounded-full bg-(--surface) px-1.5 py-px">
                   {formatCount(action.count)}
                 </span>
               )}
@@ -304,8 +305,8 @@ function RepoHeader({ repo }: { repo: Repo }) {
         <p className="text-base font-semibold">About</p>
         <p className="mt-2 text-base leading-normal">{repo.description}</p>
         {repo.homepage ? (
-          <p className="mt-3 flex items-center gap-2 text-base font-semibold text-[#4493f8]">
-            <LinkIcon className="h-4 w-4 text-[#9198a1]" aria-hidden="true" />
+          <p className="mt-3 flex items-center gap-2 text-base font-semibold text-[light-dark(#325d9c,#92bcff)]">
+            <LinkIcon className="h-4 w-4 text-(--muted)" aria-hidden="true" />
             {repo.homepage.replace(/^https?:\/\//, "")}
           </p>
         ) : null}
@@ -314,7 +315,7 @@ function RepoHeader({ repo }: { repo: Repo }) {
             {repo.topics.map((topic) => (
               <span
                 key={topic}
-                className="rounded-full bg-[#388bfd1a] px-2.5 py-0.5 text-xs font-medium text-[#4493f8]"
+                className="rounded-full bg-[#388bfd1a] px-2.5 py-0.5 text-xs font-medium text-[light-dark(#325d9c,#92bcff)]"
               >
                 {topic}
               </span>
@@ -322,7 +323,7 @@ function RepoHeader({ repo }: { repo: Repo }) {
           </div>
         ) : null}
         {repo.license ? (
-          <p className="mt-3 flex items-center gap-2 text-sm text-[#9198a1]">
+          <p className="mt-3 flex items-center gap-2 text-sm text-(--muted)">
             <Scale className="h-4 w-4" aria-hidden="true" />
             {repo.license} license
           </p>
@@ -353,7 +354,7 @@ function RepoHeader({ repo }: { repo: Repo }) {
                     style={{ backgroundColor: language.color }}
                   />
                   <span className="font-semibold">{language.name}</span>
-                  <span className="text-[#9198a1]">{language.percent}%</span>
+                  <span className="text-(--muted)">{language.percent}%</span>
                 </li>
               ))}
             </ul>
@@ -366,211 +367,117 @@ function RepoHeader({ repo }: { repo: Repo }) {
 
 function OpenScribe() {
   return (
-    <div className="min-h-screen bg-[#0a0f0d] text-stone-100">
-      <header className="px-6 py-6">
-        <div className="mx-auto flex max-w-4xl items-center justify-between">
-          <Link to="/" aria-label="EveryApp home">
-            <img
-              src="/transparent-logo-256.png"
-              alt="EveryApp logo"
-              className="h-12 w-12 opacity-80"
-              width={48}
-              height={48}
-            />
-          </Link>
-          <nav aria-label="Primary" className="flex items-center gap-6 text-sm">
-            <Link
-              to="/docs/$"
-              params={{ _splat: "" }}
-              className="text-stone-400 transition-colors hover:text-white"
-            >
-              Docs
-            </Link>
-            <a
-              href={OPENSCRIBE_REPO.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-stone-400 transition-colors hover:text-white"
-            >
-              GitHub
+    <PublicLayout>
+      <div className="frame reading">
+        <header className="grid items-center gap-x-6 md:grid-cols-[1fr_auto]">
+          <h1 className="max-w-4xl">
+            Open source alternative to Wispr Flow and Granola
+          </h1>
+          <p>
+            Own your transcriptions. Transcribe your meetings with OpenScribe
+            and save the notes in your own Cloudflare account.
+          </p>
+          <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2">
+            <DownloadButton />
+            <a className="text-link" href="#set-up">
+              Set up your Gateway <ArrowRight size={16} aria-hidden="true" />
             </a>
-            <a
-              href="https://discord.gg/c9uGs3cFXr"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-stone-400 transition-colors hover:text-white"
-            >
-              Discord
-            </a>
-          </nav>
-        </div>
-      </header>
-
-      <main>
-        <section className="px-6 pt-10 pb-14 md:pt-14">
-          <div className="mx-auto w-full max-w-4xl">
-            <h1 className="landing-reveal mb-6 max-w-3xl text-balance text-[clamp(2.25rem,5.5vw,3.75rem)] font-semibold leading-[1.08] tracking-[-0.015em] text-white">
-              Open source alternative to Wispr Flow and Granola
-            </h1>
-            <p
-              className="landing-reveal mb-8 max-w-2xl text-[clamp(1.125rem,2vw,1.375rem)] leading-snug text-stone-300"
-              style={{ animationDelay: "50ms" }}
-            >
-              Own your transcriptions. Don&apos;t give another company all your
-              meeting notes. Transcribe your meetings and save the notes in your
-              own Cloudflare account.
-            </p>
-            <div className="landing-reveal" style={{ animationDelay: "100ms" }}>
-              <DownloadButton />
-            </div>
           </div>
-        </section>
+          <div className="market-mark hidden md:col-start-2 md:row-start-1 md:row-span-3 md:block">
+            <Print id="scribe" />
+          </div>
+        </header>
 
-        <section aria-labelledby="on-github" className="px-6 pb-16">
-          <div className="mx-auto w-full max-w-4xl">
-            <h2
-              id="on-github"
-              className="mb-5 text-xl font-semibold text-white md:text-2xl"
-            >
-              Give our repos a star on GitHub ⭐
-            </h2>
-            <div className="space-y-4">
-              <RepoHeader repo={OPENSCRIBE_REPO} />
-              <RepoHeader repo={EVERY_APP_REPO} />
-            </div>
+        <section aria-labelledby="on-github" className="pb-16">
+          <h2 id="on-github" className="mb-6">
+            Star our projects on GitHub
+          </h2>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <RepoHeader repo={OPENSCRIBE_REPO} />
+            <RepoHeader repo={EVERY_APP_REPO} />
           </div>
         </section>
 
         <section
           aria-labelledby="why"
-          className="border-t border-stone-900 px-6 py-16"
+          className="border-t border-(--line) py-14"
         >
-          <div className="mx-auto w-full max-w-4xl">
-            <h2
-              id="why"
-              className="mb-10 text-2xl font-semibold text-white md:text-3xl"
+          <h2 id="why" className="mb-9">
+            Your meetings stay yours
+          </h2>
+          <ul className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
+            {reasons.map((reason) => (
+              <li key={reason.title}>
+                <h3 className="text-lg font-medium text-(--ink)">
+                  {reason.title}
+                </h3>
+                <p className="mt-1.5 text-base leading-relaxed text-(--body)">
+                  {reason.line}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-10 max-w-2xl text-base leading-relaxed text-(--body)">
+            The{" "}
+            <Link
+              to="/docs/$"
+              params={{ _splat: "how-it-works" }}
+              className={linkClass}
             >
-              Your meetings stay yours
-            </h2>
-            <ul className="grid gap-x-10 gap-y-8 sm:grid-cols-2">
-              {reasons.map((reason) => (
-                <li key={reason.title}>
-                  <h3 className="text-lg font-medium text-white">
-                    {reason.title}
-                  </h3>
-                  <p className="mt-1.5 text-base leading-relaxed text-stone-400">
-                    {reason.line}
-                  </p>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-10 max-w-2xl text-base leading-relaxed text-stone-400">
-              The{" "}
-              <Link
-                to="/docs/$"
-                params={{ _splat: "how-it-works" }}
-                className={linkClass}
-              >
-                Every App Gateway
-              </Link>{" "}
-              makes this possible by simplifying hosting in your Cloudflare
-              account.
-            </p>
-            <p className="mt-3 text-base text-stone-500">
-              Coming later: automatic emails.
-            </p>
-          </div>
+              Every App Gateway
+            </Link>{" "}
+            makes this possible by simplifying hosting in your Cloudflare
+            account.
+          </p>
+          <p className="mt-3 text-base text-(--muted)">
+            Coming later: automatic emails.
+          </p>
         </section>
 
         <section
           aria-labelledby="set-up"
-          className="border-t border-stone-900 px-6 py-16"
+          className="border-t border-(--line) py-14"
         >
-          <div className="mx-auto w-full max-w-4xl">
-            <h2
-              id="set-up"
-              className="mb-10 text-2xl font-semibold text-white md:text-3xl"
-            >
-              Set it up
-            </h2>
-            <ol className="max-w-2xl space-y-10">
-              <Step number={1} title="Download the Mac app">
-                <p>
-                  Open it and it walks you through the rest: the next two steps
-                  are the commands it shows.
-                </p>
-                <div className="mt-5">
-                  <DownloadButton />
-                </div>
-              </Step>
-              <Step number={2} title="Set up your Gateway">
-                <p>
-                  You need a Cloudflare account on Workers Paid and a domain on
-                  Cloudflare. It takes about 20 minutes.{" "}
-                  <Link
-                    to="/docs/$"
-                    params={{ _splat: "quickstart" }}
-                    className={linkClass}
-                  >
-                    The full guide
-                  </Link>
-                </p>
-                <CopyCommand command={SETUP_COMMANDS.cli} />
-                <CopyCommand command={SETUP_COMMANDS.gateway} />
-              </Step>
-              <Step number={3} title="Install OpenScribe on it">
-                <p>This deploys OpenScribe to your Cloudflare account.</p>
-                <CopyCommand command={SETUP_COMMANDS.scribe} />
-              </Step>
-              <Step number={4} title="Sign in">
-                <p>
-                  Back in the app, enter your Gateway&apos;s address and sign
-                  in.
-                </p>
-              </Step>
-            </ol>
-          </div>
+          <h2 id="set-up" className="mb-9">
+            Set it up
+          </h2>
+          <ol className="max-w-2xl space-y-10">
+            <Step number={1} title="Download the Mac app">
+              <p>
+                Open it and it walks you through the rest: the next two steps
+                are the commands it shows.
+              </p>
+              <div className="mt-5">
+                <DownloadButton />
+              </div>
+            </Step>
+            <Step number={2} title="Set up your Gateway">
+              <p>
+                You need a Cloudflare account on Workers Paid and a domain on
+                Cloudflare. It takes about 20 minutes.{" "}
+                <Link
+                  to="/docs/$"
+                  params={{ _splat: "quickstart" }}
+                  className={linkClass}
+                >
+                  The full guide
+                </Link>
+              </p>
+              <CopyCommand command={SETUP_COMMANDS.cli} />
+              <CopyCommand command={SETUP_COMMANDS.gateway} />
+            </Step>
+            <Step number={3} title="Install OpenScribe on it">
+              <p>This deploys OpenScribe to your Cloudflare account.</p>
+              <CopyCommand command={SETUP_COMMANDS.scribe} />
+            </Step>
+            <Step number={4} title="Sign in">
+              <p>
+                Back in the app, enter your Gateway&apos;s address and sign in.
+              </p>
+            </Step>
+          </ol>
         </section>
-      </main>
-
-      <footer className="border-t border-stone-900 px-6 py-12">
-        <div className="mx-auto flex w-full max-w-4xl flex-wrap gap-6 text-sm">
-          <Link
-            to="/"
-            className="text-stone-500 transition-colors hover:text-stone-300"
-          >
-            EveryApp
-          </Link>
-          <a
-            href="https://discord.gg/c9uGs3cFXr"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-stone-500 transition-colors hover:text-stone-300"
-          >
-            Discord
-          </a>
-          <a
-            href={EVERY_APP_REPO.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-stone-500 transition-colors hover:text-stone-300"
-          >
-            GitHub
-          </a>
-          <Link
-            to="/blogs"
-            className="text-stone-500 transition-colors hover:text-stone-300"
-          >
-            Blog
-          </Link>
-          <Link
-            to="/privacy"
-            className="text-stone-500 transition-colors hover:text-stone-300"
-          >
-            Privacy
-          </Link>
-        </div>
-      </footer>
-    </div>
+      </div>
+    </PublicLayout>
   );
 }

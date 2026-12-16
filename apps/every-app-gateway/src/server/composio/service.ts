@@ -1,5 +1,5 @@
 /**
- * Composio as Manage workspace → Providers, Your connections → Accounts,
+ * Composio as Settings → Integrations → Providers, Settings → Linked accounts,
  * the `everyapp_workspace_composio` and `everyapp_provider_composio*`
  * tools and the CLI call it (docs/design/2026-11-composio.md). The switch
  * is an owner's or admin's. A link is one person's, and a person acts
@@ -199,7 +199,7 @@ export async function startComposioLink(
   if (!(await OrgSettingsRepository.isComposioOn(org.orgId))) {
     throw new PublicError(
       "COMPOSIO_OFF",
-      "Composio is off for this organization. An owner or admin turns it on under Manage workspace → Providers.",
+      "Composio is off for this organization. An owner or admin turns it on under Settings → Integrations → Providers.",
     );
   }
   if (await Links.find(person)) {

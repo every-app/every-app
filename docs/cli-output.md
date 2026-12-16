@@ -30,6 +30,10 @@ for a command's result, `events.ts` for how it is drawn).
    `--json`: its code, `rerun` and `data` are the contract a script reads.
 8. **Same words everywhere:** Added / Removed / Turned on / Turned off / Set;
    "the Gateway" (capital G) or its host; secrets are named, never shown.
+9. **While someone waits, show one changing line.** Say what's happening,
+   use counts when the total is known, and leave sign-in instructions for
+   real prompts. Show elapsed time after five seconds. A quiet piped run
+   gets a reminder every 30 seconds. Keep individual timings in `--verbose`.
 
 In code: `finish(out, { headline, blocks, detail, data })` from
 `lib/output/result.ts`, with `factLines` and `commandLines` for the blocks. A

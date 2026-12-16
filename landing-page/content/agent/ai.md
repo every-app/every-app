@@ -37,7 +37,7 @@ if (refusal?.code === "ai_default_not_configured" || refusal?.code === "ai_provi
 
 ## How the default resolves
 
-The workspace has one AI setting, `<provider>[/<model>]` (`everyapp ai default`, Manage workspace → Usage → AI default, or `everyapp_ai_default`).
+The workspace has one AI setting, `<provider>[/<model>]` (`everyapp ai default`, Settings → Usage & limits → AI default, or `everyapp_ai_default`).
 
 1. The setting, when there is one: that provider, with the setting's model or else the provider's catalog model. It wins even while its key is unset; then calls refuse and setup asks for that key.
 2. Otherwise the first provider whose key is set, in this order: `openrouter`, `workers-ai`, `openai`, `anthropic`, `groq`, `mistral`, `gemini`, with its catalog model.
@@ -61,7 +61,7 @@ OpenRouter is first because it's one prepaid key in front of many models and rep
 
 ## Usage and caps
 
-Each call counts against the provider it went to (never `default`), with the model and tokens, and against the app's monthly dollar cap. Manage workspace → Usage and `everyapp workspace usage` show it. A capped app's calls answer `429 app_monthly_cap_exceeded`. [workspace](/docs/agent/workspace)
+Each call counts against the provider it went to (never `default`), with the model and tokens, and against the app's monthly dollar cap. Settings → Usage & limits and `everyapp workspace usage` show it. A capped app's calls answer `429 app_monthly_cap_exceeded`. [workspace](/docs/agent/workspace)
 
 ## Local development
 

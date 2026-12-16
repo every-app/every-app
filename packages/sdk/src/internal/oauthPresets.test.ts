@@ -297,6 +297,57 @@ describe("Slack's scopes", () => {
   });
 });
 
+describe("X's scopes", () => {
+  const x = flow("x-oauth");
+  const declared = ["tweet.read", "tweet.write"];
+
+  it("uses PKCE, Basic auth, revoke, and asks for space-separated scopes with users.read, tweet.read and offline.access", () => {
+    expect(x.pkce).toBe(true);
+    expect(x.inject).toBe("basic");
+    expect(x.revokeUrl).toBe("https://api.x.com/2/oauth2/revoke");
+    expect(x.identity).toEqual({
+      url: "https://api.x.com/2/users/me",
+      label: "data.username",
+      id: "data.id",
+    });
+    const asked = requestedScopes(x, declared);
+    expect(asked).toEqual([
+      "tweet.read",
+      "tweet.write",
+      "users.read",
+      "offline.access",
+    ]);
+    expect(joinScopes(x, asked)).toBe(
+      "tweet.read tweet.write users.read offline.access",
+    );
+  });
+
+  it("keeps a token holding the asked and identity scopes, and refuses extra ones", () => {
+    const asked = requestedScopes(x, ["tweet.read"]);
+    const ok = grantedScopes(
+      x,
+      {
+        access_token: "t",
+        scope: "tweet.read users.read offline.access",
+      },
+      asked,
+    );
+    expect(ok).toEqual(["tweet.read", "users.read", "offline.access"]);
+    expect(scopeExcess(x, ok!, asked)).toEqual([]);
+    expect(missingScopes(x, ok!, ["tweet.read"])).toEqual([]);
+
+    const wider = grantedScopes(
+      x,
+      {
+        access_token: "t",
+        scope: "tweet.read users.read offline.access dm.write",
+      },
+      asked,
+    );
+    expect(scopeExcess(x, wider!, asked)).toEqual(["dm.write"]);
+  });
+});
+
 describe("the rules every provider shares", () => {
   it.each(IDS)(
     "%s: an answer with no scope field is taken as granted exactly as asked",

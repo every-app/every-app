@@ -1,4 +1,9 @@
-import { AppWindow, Pencil, Trash2, Users } from "lucide-react";
+import {
+  AppWindowIcon as AppWindow,
+  PencilSimpleIcon as Pencil,
+  TrashIcon as Trash2,
+  UsersIcon as Users,
+} from "@phosphor-icons/react";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import {
   DropdownMenuItem,

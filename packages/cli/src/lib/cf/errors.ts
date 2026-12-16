@@ -98,6 +98,21 @@ export class CfOutputError extends Error {
  */
 const STRICT_CONFLICT = /Aborting the upload operation because of conflicts/;
 
+/**
+ * cf 1.0's refusal, before uploading, to replace a Worker's traffic split
+ * (a gradual rollout across versions, made outside everyapp) with the new
+ * version at 100% without a person's yes or `--force`: unattended it warns,
+ * prints "Deploy cancelled. The active traffic split is unchanged." and
+ * exits 1. The same kind as the strict-mode abort, a change made outside
+ * everyapp that a person confirms; {@link isTrafficSplitRefusal} tells it apart.
+ */
+const TRAFFIC_SPLIT = /replace the active traffic split|The active traffic split is unchanged/;
+
+/** A `strict_conflict` that is cf refusing to replace a traffic split. */
+export function isTrafficSplitRefusal(error: CfError): boolean {
+  return error.kind === "strict_conflict" && TRAFFIC_SPLIT.test(`${error.stdout}\n${error.stderr}`);
+}
+
 const KIND_RULES: Array<
   [CfErrorKind, (text: string, codes: number[]) => boolean]
 > = [
@@ -185,10 +200,12 @@ export function parseCfOutput(stderr: string, stdout = ""): ParsedCfError {
   const apiCodes = [...message.matchAll(/\[(?:code: )?(\d{4,})\]/g)].map(
     (match) => Number(match[1]),
   );
-  const kind = STRICT_CONFLICT.test(`${stdout}\n${stderr}`)
-    ? "strict_conflict"
-    : (KIND_RULES.find(([, matches]) => matches(message, apiCodes))?.[0] ??
-      "unknown");
+  const printed = `${stdout}\n${stderr}`;
+  const kind =
+    STRICT_CONFLICT.test(printed) || TRAFFIC_SPLIT.test(printed)
+      ? "strict_conflict"
+      : (KIND_RULES.find(([, matches]) => matches(message, apiCodes))?.[0] ??
+        "unknown");
   return { message, apiCodes, kind };
 }
 
@@ -255,4 +272,15 @@ export function isNetworkDrop(error: unknown): boolean {
   return /fetch failed|Envelope Error|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|socket hang up|network/i.test(
     message,
   );
+}
+
+/**
+ * Whether Cloudflare answered 10007 ("This Worker does not exist on your
+ * account"). Right after a brand-new Worker is uploaded, Cloudflare's
+ * follow-up endpoints (subdomain, schedules, deployments) can briefly answer
+ * 10007 while the new script propagates; narrower than `not_found` so a
+ * missing D1 database, KV namespace, Workflow or queue is never retried.
+ */
+export function isWorkerNotFound(error: unknown): boolean {
+  return error instanceof CfError && error.apiCodes.includes(10007);
 }

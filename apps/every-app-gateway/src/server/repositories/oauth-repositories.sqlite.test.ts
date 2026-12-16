@@ -541,6 +541,13 @@ describe("ProviderConnectionRepository", () => {
 
     await Connections.touchLastUsed(conn.id, new Date(15_000));
     expect((await Connections.byId(conn.id))?.lastUsedAt).toBe(15_000);
+    // A use is written at most every ten minutes.
+    await Connections.touchLastUsed(conn.id, new Date(15_000 + 9 * 60_000));
+    expect((await Connections.byId(conn.id))?.lastUsedAt).toBe(15_000);
+    await Connections.touchLastUsed(conn.id, new Date(15_000 + 11 * 60_000));
+    expect((await Connections.byId(conn.id))?.lastUsedAt).toBe(
+      15_000 + 11 * 60_000,
+    );
     expect(await Connections.remove(conn)).toBe(true);
     expect(await Connections.remove(conn)).toBe(false);
   });

@@ -87,7 +87,7 @@ plan.
    echo false | pnpm everyapp secret set EMAIL_PASSWORD_SIGN_IN --json
    ```
    The Gateway applies it only once an owner has signed in through Access, so it can't lock the owner out; `echo true | ...` turns passwords back on.
-5. **Later:** inviting someone needs nothing in Access: invite them in the Gateway, with the address Access will see, and they can sign in at once. Taking someone off is Deactivate in the Gateway (**Manage workspace → Users → ⋯ → Deactivate**), which ends their sessions, tokens and AI connections; Access turns them away at their next Access sign-in. A deploy that changes an app's public routes updates Access itself (`app.access`); if it warns `ACCESS_UPDATE_FAILED`, run `pnpm everyapp access on --json`.
+5. **Later:** inviting someone needs nothing in Access: invite them in the Gateway, with the address Access will see, and they can sign in at once. Taking someone off is Deactivate in the Gateway (**Settings → Members → ⋯ → Deactivate**), which ends their sessions, tokens and AI connections; Access turns them away at their next Access sign-in. A deploy that changes an app's public routes updates Access itself (`app.access`); if it warns `ACCESS_UPDATE_FAILED`, run `pnpm everyapp access on --json`.
 
 ## Verify
 
@@ -106,7 +106,7 @@ plan.
 
 | error or symptom | meaning | what to do |
 | --- | --- | --- |
-| `ACCESS_PERMISSION_MISSING` | the Cloudflare login or token can't manage Access | `cf auth logout`, then the next command logs in again with the Access permissions; a token needs Access: Apps and Policies (edit) and Access: Organizations, Identity Providers, and Groups (edit) (`data.url`) |
+| `ACCESS_PERMISSION_MISSING` | the Cloudflare login or token can't manage Access | `everyapp logout`, then the next command logs in again with the Access permissions; a token needs Access: Apps and Policies (edit) and Access: Organizations, Identity Providers, and Groups (edit) (`data.url`) |
 | `ACCESS_NOBODY_ALLOWED` | the Gateway has no owner yet | claim it first ([gateway.md](/docs/agent/setup/gateway)), then rerun |
 | `GATEWAY_OUTDATED` | the live Gateway can't answer Access's membership question yet | `pnpm everyapp update`, then rerun |
 | `ACCESS_TEAM_REQUIRED` | no Zero Trust team and no terminal to ask at | ask the person (step 1); rerun with `--team <name>` |

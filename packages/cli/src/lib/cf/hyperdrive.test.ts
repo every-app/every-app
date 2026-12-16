@@ -12,7 +12,7 @@ import { FakeCf } from "./fakeCf";
 const origin = { scheme: "postgres", host: "h", port: 5432, database: "d", user: "u" };
 const withPassword = { ...origin, scheme: "postgres" as const, password: "p" };
 
-/** The JSON body a recorded `cf hyperdrive create|update` read from its file. */
+/** The JSON body a recorded `cf hyperdrive create|edit` read from its file. */
 function bodyOf(cf: FakeCf, action: string): Record<string, unknown> {
   const call = cf.calls.find((c) => c.args[0] === "hyperdrive" && c.args[1] === action)!;
   return JSON.parse(call.files["hyperdrive.json"]!) as Record<string, unknown>;
@@ -65,17 +65,17 @@ describe("Hyperdrive query caching", () => {
   });
 
   it("changes only what it is given: the origin, the caching, or both", async () => {
-    const cf = new FakeCf().on(["hyperdrive", "update"], {
+    const cf = new FakeCf().on(["hyperdrive", "edit"], {
       stdout: JSON.stringify({ id: "hd-1", name: "c" }),
     });
     await updateHyperdrive(cf, "hd-1", { origin: withPassword });
     await updateHyperdrive(cf, "hd-1", { caching: "off" });
     await updateHyperdrive(cf, "hd-1", { origin: withPassword, caching: "default" });
     expect(cf.calls.map((call) => [call.args, JSON.parse(call.files["hyperdrive.json"]!)])).toEqual([
-      [["hyperdrive", "update", "hd-1", "--body", "@/fake-cf-files/hyperdrive.json"], { origin: withPassword }],
-      [["hyperdrive", "update", "hd-1", "--body", "@/fake-cf-files/hyperdrive.json"], { caching: { disabled: true } }],
+      [["hyperdrive", "edit", "hd-1", "--body", "@/fake-cf-files/hyperdrive.json"], { origin: withPassword }],
+      [["hyperdrive", "edit", "hd-1", "--body", "@/fake-cf-files/hyperdrive.json"], { caching: { disabled: true } }],
       [
-        ["hyperdrive", "update", "hd-1", "--body", "@/fake-cf-files/hyperdrive.json"],
+        ["hyperdrive", "edit", "hd-1", "--body", "@/fake-cf-files/hyperdrive.json"],
         { origin: withPassword, caching: { disabled: false } },
       ],
     ]);

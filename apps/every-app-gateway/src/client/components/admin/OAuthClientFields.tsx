@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { ArrowSquareOutIcon as ExternalLink } from "@phosphor-icons/react";
 import { CodeBlock } from "@/client/components/CodeBlock";
 
 /**

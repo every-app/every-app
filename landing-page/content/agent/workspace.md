@@ -3,7 +3,7 @@ title: "Managing the workspace: the CLI and the MCP tools"
 description: Everything the Gateway's admin UI does (people, roles, groups, who opens which app, caps, usage, activity, audit log, tokens, AI connections) as everyapp_workspace_* tools, which the everyapp workspace commands are thin clients of, who may do what, and what neither ever returns.
 ---
 
-The admin UI (**Manage workspace** in the sidebar: Users, Groups, Apps, Tokens, Usage, Activity, Events, Sign-in, Providers; AI connections under **Your connections**) is one of three equal ways to run a workspace. The other two are the same tools:
+The Gateway’s **Settings** page is one of three equal ways to run a workspace. The other two are the same tools:
 
 | Surface | Who acts | Authority |
 |---|---|---|
@@ -30,7 +30,7 @@ Each app's provider calls (AI and API providers) are counted per UTC month and c
 
 Each command is one Gateway tool, run as you through the Gateway's admin API: its flags become the tool's arguments and the tool's answer is `done.data` under `--json`. `everyapp call <tool> [json]` runs any tool by name, apps' tools too; `everyapp call --list` lists what your credential may call.
 
-**As whom.** `EVERYAPP_TOKEN` (a personal access token; a read-only or one-app token sees what it would on `/mcp`), else the sign-in `everyapp login --gateway <url>` stored in `~/.config/everyapp/gateways.json`, else that sign-in now: the browser opens at the Gateway's consent page (under `--json` its URL is in a `gateway.signin` progress event and the run waits). Choose read & write and all apps there: a grant narrowed to some apps sees no workspace tool. `everyapp login --gateway <url> --sign-out` revokes and forgets it. **Which Gateway**: `--gateway <url>`, else `EVERYAPP_GATEWAY_URL`, else the one this machine signed in to (`GATEWAY_AMBIGUOUS` among several), else the one the Cloudflare login finds. A refusal is `GATEWAY_TOOL_ERROR` with the Gateway's code in `data.code`; a refused credential `GATEWAY_REFUSED`.
+**As whom.** `EVERYAPP_TOKEN` (a personal access token; a read-only or one-app token sees what it would on `/mcp`), else the sign-in `everyapp login --gateway <url>` stored in `~/.config/everyapp/gateways.json`, else that sign-in now: the browser opens at the Gateway's consent page (under `--json` its URL is in a `gateway.signin` progress event and the run waits). Choose read & write and all apps there: a grant narrowed to some apps sees no workspace tool. `everyapp logout --gateway <url>` revokes and forgets it. **Which Gateway**: `--gateway <url>`, else `EVERYAPP_GATEWAY_URL`, else the one this machine signed in to (`GATEWAY_AMBIGUOUS` among several), else the one the Cloudflare login finds. A refusal is `GATEWAY_TOOL_ERROR` with the Gateway's code in `data.code`; a refused credential `GATEWAY_REFUSED`.
 
 People are named by email or user id, apps by manifest id or row id, groups by name or `grp_` id. `--yes` skips the confirmation of `remove`, `group delete` and `composio off`.
 
@@ -63,7 +63,7 @@ People are named by email or user id, apps by manifest id or row id, groups by n
 | `workspace invite-link <email\|id>` | none: a new link for a pending invitation, printed to hand over, written under the Cloudflare login (for a Gateway that sends no email) |
 | `workspace reset-link <email>` | none: the recovery link, a one-hour reset link printed to hand over, written under the Cloudflare login: the way back in for an owner who can't sign in |
 
-Nothing makes a personal access token but Manage workspace → Tokens.
+Nothing makes a personal access token but Settings → Access tokens.
 
 ## The MCP tools
 

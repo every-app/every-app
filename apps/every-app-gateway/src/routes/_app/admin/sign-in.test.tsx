@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Manage workspace → Sign-in rendered for real (React in a DOM) with the
+ * Settings → Sign-in rendered for real (React in a DOM) with the
  * server function mocked: each provider reads On, Needs setup or Off with
  * Set up; the dialog shows the redirect URL, the settings with which are
  * set, the command and who runs it; the page has nothing that changes a
@@ -154,7 +154,7 @@ async function press(element: HTMLElement) {
 
 const dialog = () => document.body.querySelector('[role="dialog"]');
 
-describe("Manage workspace → Sign-in", () => {
+describe("Settings → Sign-in", () => {
   it("lists passwords and every provider with its status", async () => {
     await render();
     expect(body()).toContain("Password");

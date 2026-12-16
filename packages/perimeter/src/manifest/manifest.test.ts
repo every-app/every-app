@@ -542,7 +542,7 @@ describe("capabilities manifest field", () => {
     [
       "an unknown capability",
       { nope: { access: "read" } },
-      /capabilities\.nope: unknown capability \(the gateway offers: dataforseo, context, email, members, stripe, .*, newsapi, treg, google-workspace, microsoft-365, slack, .*, spotify\)/,
+      /capabilities\.nope: unknown capability \(the gateway offers: dataforseo, context, email, members, stripe, .*, newsapi, treg, google-workspace, microsoft-365, slack, .*, spotify, x-oauth\)/,
     ],
     [
       "an access level the capability doesn't offer",
@@ -2872,5 +2872,21 @@ describe("previousIds (a rename, docs/design/2026-11-app-rename.md)", () => {
     expect(() =>
       validateManifestStrict({ id: "scribe", previousIds: ["talk"] }),
     ).not.toThrow(ManifestError);
+  });
+});
+
+describe("Basin resource declarations", () => {
+  const lake = { name: "lake", catalog: {}, sql: true };
+  it.each([
+    { r2: [lake, "lake"] },
+    { r2: [lake, { ...lake, name: "other" }] },
+    { r2: [lake], kv: ["LAKE_CATALOG"] },
+    { r2: [lake], kv: ["BASIN_TOKEN"] },
+    { r2: [{ ...lake, catalog: { bucket: "other" } }] },
+    { r2: [{ name: "lake", sql: true }] },
+  ])("rejects ambiguous or unsupported grants %j", (resources) => {
+    expect(() => validateManifestStrict({ id: "notes", resources })).toThrow(
+      ManifestError,
+    );
   });
 });

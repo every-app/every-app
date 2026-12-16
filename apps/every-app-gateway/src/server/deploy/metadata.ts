@@ -539,10 +539,13 @@ export function buildUserWorkerMetadata({
       subrequests: target.limits.subrequests,
     },
     tags: [`org-${target.organizationId}`, `app-${target.appId}`, "kind-org"],
+    // Every line the app logs, but no invocation log per request: Workers
+    // Observability bills per line, and Workers metrics count requests.
+    // No traces (off unless asked for), as before.
     observability: {
       enabled: true,
       head_sampling_rate: 1,
-      logs: { enabled: true, invocation_logs: true, head_sampling_rate: 1 },
+      logs: { enabled: true, invocation_logs: false, head_sampling_rate: 1 },
     },
     ...(migrations ? { migrations } : {}),
     ...(target.assetsJwt

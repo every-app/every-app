@@ -7,7 +7,7 @@ Every command takes `--json`. With it, stdout is one JSON event per line, nothin
 
 ## The stream
 
-- Each line is `{ "v": 1, "ts": "<ISO time>", "type": "<type>", … }`. Nothing else is written to stdout: child processes (pnpm, builds, git) write to a log under `$TMPDIR/everyapp/`, and a failure names that log.
+- Each line is `{ "v": 1, "ts": "<ISO time>", "type": "<type>", … }`. Nothing else is written to stdout: child processes (pnpm, builds, git) write to a log in a private directory under `$TMPDIR`, and a failure names that log.
 - `--json` is read before the arguments are parsed, so an unknown command or flag is an `error` event too.
 - `--help` and `--version` print text, not events.
 - Under Bun or Node older than 22.18 the run is one `error`, `UNSUPPORTED_RUNTIME`.
@@ -45,7 +45,6 @@ On `error` and `action_required` events, `data` may carry:
 - `fix`: a remedy in words. Do it; there is no command.
 - `rerun`: the exact command to run next, `--json` kept when this run had it. Run it as it is; never rebuild it. `rerunNote` says when ("once it's done", "in a terminal").
 - `authorize: true`: `rerun` adds a flag that takes something over. Show the error to the person and ask before running it. Never add these flags on your own:
-  - `--force-dns` for `DNS_RECORD_CONFLICT`, `DNS_UNREADABLE` and `CAA_BLOCKS_ISSUANCE`;
   - `--allow-delete-durable-object-data` for `DURABLE_OBJECT_REMOVED`;
   - `--allow-delete-workflows` for `WORKFLOW_REMOVED`;
   - `--enable-email-routing` for `EMAIL_ROUTING_DISABLED`;
@@ -114,7 +113,8 @@ Feature = { id, name, required, why?, steps: string[], capabilities: string[], p
 { id, name, required, why?, state: "off" | "incomplete" | "ready",
   steps: string[],  // Markdown, {appUrl} and {gatewayUrl} filled in
   values: [{ name, kind: "secret" | "setting", how?, set, generate, file }],
-  needs: [{ kind, id, label, set, command? }] }  // Gateway settings; command when unset: "everyapp provider add <id>"
+  needs: [{ kind, id, label, set, command? }],  // Gateway settings; command when unset: "everyapp provider add <id>"
+  oneOf?: string[] }  // the features, this one among them, of which the app needs one: ["dataforseo", "treg"]
 ```
 
 To set an app up, show the person each feature's `steps` and each value's `how`, and each Gateway setting's `why`, `hint` and `setup` guide (`https://everyapp.com/docs/agent/setup/<name>.md`). Then have the person run `everyapp configure <app>` at a terminal so values never pass through the chat. An agent that holds a value already pipes `NAME=value` lines in, or exports them and adds `--from-env` (a multi-line value such as a PEM is kept; a `file` value may be a path). Generated secrets without a `how` are made on the run; one with a `how` is made at a terminal, where it is shown once.

@@ -20,7 +20,7 @@ The trade-off: requests to those accounts pass through Composio on their way to 
 3. **Each app asks.** The first time an app needs an account, EveryApp asks, for example, **Allow OpenMail to use your Google account from Composio?** Yes makes the connection. Another app asks again.
 4. **The app calls the provider as before.** The Gateway sends the request through Composio, which adds the person's account. The app never sees a key or a token, and its code doesn't change.
 
-From there it is a connection like any other. It shows in **Your connections** → **Accounts**, where you can disconnect it or remove one app's access.
+From there it is a connection like any other. It shows in **Settings → Linked accounts**, where you can disconnect it or remove one app's access.
 
 A provider is used one way. Where the Gateway has an OAuth app for a provider, Composio is never used for it.
 
@@ -30,7 +30,7 @@ A provider is used one way. Where the Gateway has an OAuth app for a provider, C
 
 An owner or admin does this once.
 
-1. Open **Manage workspace** → **Providers**.
+1. Open **Settings → Integrations → Providers**.
 2. At the top, in **Composio**, select **Turn on**, and confirm.
 
 Or from a terminal:
@@ -43,7 +43,7 @@ everyapp workspace composio on
 
 Each person does this once. You need a Composio account with the accounts you want to use connected there.
 
-1. Open **Your connections** in the sidebar, then **Accounts**, and select **Link Composio**.
+1. Open **Settings → Linked accounts**, and select **Link Composio**.
 2. Sign in at Composio and approve.
 
 Or from a terminal:
@@ -72,8 +72,8 @@ If the account isn't in your Composio yet, the page links to where you connect i
 
 ## Stop
 
-- **One account.** Open **Your connections** → **Accounts**, open the connection's menu and select **Disconnect**. Every app stops using it at once.
+- **One account.** Open **Settings → Linked accounts**, open the connection's menu and select **Disconnect**. Every app stops using it at once.
 - **Your Composio.** On the same page, select **Unlink**. Every connection you made through Composio is removed. EveryApp deletes the key it held. The key still works at Composio until you revoke it there.
-- **Everyone.** An owner or admin opens **Manage workspace** → **Providers** and, in **Composio**, selects **Turn off**. Everyone's link and every connection made through Composio are removed.
+- **Everyone.** An owner or admin opens **Settings → Integrations → Providers** and, in **Composio**, selects **Turn off**. Everyone's link and every connection made through Composio are removed.
 
 For the full reference, see [the Composio guide](/docs/agent/setup/composio).

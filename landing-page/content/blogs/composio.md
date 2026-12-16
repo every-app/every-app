@@ -21,17 +21,17 @@ Composio is a service where you connect your accounts like Gmail, Calendar, Slac
 - **Each app asks for permission.** The first time an app like OpenSEO needs access to Google, the Gateway asks: **Allow OpenSEO to use your Google account from Composio?** It shows the access it needs, like Search Console.
 - **Connected apps just work.** Its code and its `everyapp.config.ts` don't change.
 
-After being set up, accounts in Composio are like any other connection. It shows in **Your connections > Accounts**, every app asks for permission to use it, and you can disconnect it or manage access for specific apps.
+After being set up, accounts in Composio are like any other connection. It shows in **Settings > Linked accounts**, every app asks for permission to use it, and you can disconnect it or manage access for specific apps.
 
 ## Set it up
 
-An owner or admin must enable it first, either through **Manage workspace > Providers > Composio > Turn on**, or from a terminal:
+An owner or admin must enable it first, either through **Settings > Integrations > Providers > Composio > Turn on**, or from a terminal:
 
 ```bash
 everyapp workspace composio on
 ```
 
-Then, individual users can link their own Composio, through **Your connections > Accounts > Link Composio**, or from a terminal:
+Then, individual users can link their own Composio, through **Settings > Linked accounts > Link Composio**, or from a terminal:
 
 ```bash
 everyapp provider link composio
@@ -62,10 +62,10 @@ You can still use an OAuth provider for specific services if you prefer. A provi
 
 ## Turning it off
 
-To stop using Composio for one of your connected accounts, you can disable it in **Your connections > Accounts** by clicking **Disconnect** on that account. Every app using it will stop immediately.
+To stop using Composio for one of your connected accounts, you can disable it in **Settings > Linked accounts** by clicking **Disconnect** on that account. Every app using it will stop immediately.
 
 To stop using Composio altogether, you can unlink it from the same page. Every connection you made through Composio will be removed.
 
-An owner or admin can disable Composio for every user in a Gateway by selecting **Turn off** under **Manage workspace > Providers > Composio**, or running `everyapp workspace composio off`. Everyone's Composio link and every connection made through Composio will be removed.
+An owner or admin can disable Composio for every user in a Gateway by selecting **Turn off** under **Settings > Integrations > Providers > Composio**, or running `everyapp workspace composio off`. Everyone's Composio link and every connection made through Composio will be removed.
 
 We want to provide the best experience for you to create apps with all of your services. EveryApp is early, so expect some rough edges. If something is harder than it should be, tell us in [Discord](https://discord.gg/c9uGs3cFXr).

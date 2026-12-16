@@ -145,7 +145,8 @@ the pushed branch is the repository's default.
   schema check).
 - The reader `install` uses is `openAppRelease` in
   `packages/cli/src/lib/app/release.ts`; the tarball's name and layout
-  (`release.json`, `.cloudflare/output/v0/`, `migrations/`) are what
+  (`release.json`, `.cloudflare/output/v1/` (`v0/` from a cf beta, which
+  it upgrades to v1), `migrations/`) are what
   `extractRelease` checks. `pnpm everyapp install ./everyapp-release.tar.gz`
   from an EveryApp checkout installs a downloaded asset without GitHub.
 - `everyapp install` fetches the **public** repository's latest release, so

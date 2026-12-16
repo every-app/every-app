@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { CaretRightIcon as ChevronRight } from "@phosphor-icons/react";
 import {
   Collapsible,
   CollapsibleContent,
@@ -21,7 +21,7 @@ export function ProviderHosts({
   if (hosts.length === 0) return null;
   return (
     <Collapsible className="text-xs text-muted-foreground">
-      <CollapsibleTrigger className="group/hosts flex cursor-pointer items-center gap-1 rounded outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+      <CollapsibleTrigger className="group/hosts flex cursor-pointer items-center gap-1 rounded outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-(--o-focus)">
         <ChevronRight
           className="-ml-1 size-3.5 shrink-0 transition-transform group-data-panel-open/hosts:rotate-90 motion-reduce:transition-none"
           aria-hidden

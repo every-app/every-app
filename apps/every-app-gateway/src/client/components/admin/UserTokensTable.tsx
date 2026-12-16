@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Unplug } from "lucide-react";
+import { PlugsConnectedIcon as Unplug } from "@phosphor-icons/react";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import {
   CardSlot,
@@ -36,6 +36,8 @@ interface UserTokensTableProps {
   error?: ReactNode;
   onRevoke: (token: UserAccessToken) => void;
   isRevoking: boolean;
+  /** "New token", for the empty state to carry while there are none. */
+  createAction?: ReactNode;
 }
 
 export function UserTokensTable({
@@ -44,6 +46,7 @@ export function UserTokensTable({
   error,
   onRevoke,
   isRevoking,
+  createAction,
 }: UserTokensTableProps) {
   const columns = useMemo<ColumnDef<UserAccessToken>[]>(
     () => [
@@ -170,7 +173,7 @@ export function UserTokensTable({
       isLoading={isLoading}
       error={error}
       search={search}
-      empty={{ title: "No tokens yet" }}
+      empty={{ title: "No tokens yet", action: createAction }}
     />
   );
 }

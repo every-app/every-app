@@ -1,10 +1,9 @@
-import { CheckCircle, XCircle, AlertTriangle } from "lucide-react";
-import { StatusScreen } from "@/client/components/StatusScreen";
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-} from "@/client/components/ui/alert";
+  CheckCircleIcon as CheckCircle,
+  WarningIcon as AlertTriangle,
+  XCircleIcon as XCircle,
+} from "@phosphor-icons/react";
+import { StatusScreen } from "@/client/components/StatusScreen";
 import { Button } from "@/client/components/ui/button";
 
 interface CpuTimeoutWarningProps {
@@ -29,36 +28,48 @@ export function CpuTimeoutWarning({
   isSuccess,
   onContinue,
 }: CpuTimeoutWarningProps) {
+  if (isSuccess) {
+    return (
+      <StatusScreen
+        logo
+        title={
+          <>
+            <CheckCircle aria-hidden className="text-(--o-good)!" />
+            You're signed in
+          </>
+        }
+        actions={
+          onContinue ? <Button onClick={onContinue}>Continue</Button> : null
+        }
+      />
+    );
+  }
+  if (hasExhaustedRetries) {
+    return (
+      <StatusScreen
+        logo
+        title={
+          <>
+            <XCircle aria-hidden />
+            Still timing out after {maxRetries} tries
+          </>
+        }
+        description="Wait a few minutes and try again. The gateway's owner can stop this by upgrading the Cloudflare plan ($5/month) and redeploying."
+      />
+    );
+  }
   return (
-    <StatusScreen logo>
-      {isSuccess ? (
-        <Alert variant="success">
-          <CheckCircle />
-          <AlertTitle>You're signed in</AlertTitle>
-        </Alert>
-      ) : hasExhaustedRetries ? (
-        <Alert variant="destructive">
-          <XCircle />
-          <AlertTitle>Still timing out after {maxRetries} tries</AlertTitle>
-          <AlertDescription>
-            Wait a few minutes and try again. The gateway&apos;s owner can stop
-            this by upgrading the Cloudflare plan ($5/month) and redeploying.
-          </AlertDescription>
-        </Alert>
-      ) : (
-        <Alert variant="warning">
-          <AlertTriangle />
-          <AlertTitle>
-            {secondsUntilRetry > 0
-              ? `Retrying in ${secondsUntilRetry}s (${attemptCount} of ${maxRetries})`
-              : `Retrying (${attemptCount} of ${maxRetries})`}
-          </AlertTitle>
-        </Alert>
-      )}
-
-      {isSuccess && onContinue && (
-        <Button onClick={onContinue}>Continue</Button>
-      )}
-    </StatusScreen>
+    <StatusScreen
+      logo
+      pending
+      title={
+        <>
+          <AlertTriangle aria-hidden className="text-(--o-warn)!" />
+          {secondsUntilRetry > 0
+            ? `Retrying in ${secondsUntilRetry}s (${attemptCount} of ${maxRetries})`
+            : `Retrying (${attemptCount} of ${maxRetries})`}
+        </>
+      }
+    />
   );
 }

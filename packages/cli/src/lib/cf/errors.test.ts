@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCfOutput } from "./errors";
+import { CfError, isTrafficSplitRefusal, isWorkerNotFound, parseCfOutput } from "./errors";
 
 // Captured from cf 1.0.0-beta.14 with NO_COLOR=1, logged out and offline.
 const D1_ID_REJECTED = `
@@ -150,6 +150,19 @@ describe("parseCfOutput", () => {
     expect(message.split("\n")).toEqual(build.slice(10));
   });
 
+  it("finds cf's refusal to replace a traffic split unattended", () => {
+    const stderr = [
+      "▲ Deploying will replace the active traffic split (5e1f2a3b (90%), 9c8d7e6f (10%)) and send 100% of traffic to the new version. A non-interactive deploy requires explicit approval.",
+      "  cf deploy --force",
+      "▲ Deploy cancelled. The active traffic split is unchanged.",
+    ].join("\n");
+    expect(parseCfOutput(stderr)).toMatchObject({ kind: "strict_conflict" });
+    const error = new CfError(parseCfOutput(stderr), { exitCode: 1, stderr });
+    expect(isTrafficSplitRefusal(error)).toBe(true);
+    const abort = "Aborting the upload operation because of conflicts.";
+    expect(isTrafficSplitRefusal(new CfError(parseCfOutput("", abort), { exitCode: 1, stderr: "", stdout: abort }))).toBe(false);
+  });
+
   it("finds the strict-mode abort cf prints on stdout, with no box", () => {
     expect(
       parseCfOutput(
@@ -160,5 +173,19 @@ describe("parseCfOutput", () => {
       kind: "strict_conflict",
       message: expect.stringContaining("Aborting the upload operation"),
     });
+  });
+});
+
+describe("isWorkerNotFound", () => {
+  const cfError = (message: string) =>
+    new CfError(parseCfOutput(box(message)), { exitCode: 1, stderr: box(message) });
+
+  it("matches only Cloudflare error code 10007, not other not_found resources", () => {
+    expect(isWorkerNotFound(cfError("[10007] This Worker does not exist on your account. [code: 10007]"))).toBe(true);
+    expect(isWorkerNotFound(cfError('Database "every-todo" not found [code: 7404]'))).toBe(false);
+    expect(isWorkerNotFound(cfError("get: 'key not found' [code: 10009]"))).toBe(false);
+    expect(isWorkerNotFound(cfError("[10200] workflows.api.error.workflow.not_found"))).toBe(false);
+    expect(isWorkerNotFound(cfError("Queue not found [code: 11000]"))).toBe(false);
+    expect(isWorkerNotFound(new Error("This Worker does not exist on your account. [code: 10007]"))).toBe(false);
   });
 });

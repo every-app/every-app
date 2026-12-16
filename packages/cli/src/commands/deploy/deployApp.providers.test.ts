@@ -164,6 +164,17 @@ describe("the providers an app bundles", () => {
     expect(await rows()).toEqual(["northwind"]);
   });
 
+  it.each([
+    ["host", { ...NORTHWIND, id: "southwind", hosts: ["example.com"], auth: { kind: "bearer", secret: "SOUTHWIND_KEY" } }, "PROVIDER_HOST_REFUSED"],
+    ["setting", { ...NORTHWIND, id: "southwind" }, "PROVIDER_SECRET_TAKEN"],
+    ["id", NORTHWIND, "PROVIDER_SPEC_INVALID"],
+  ] as const)("checks a later %s conflict before writing the first provider", async (_, spec, code) => {
+    bundle("northwind.json", NORTHWIND);
+    bundle("southwind.json", spec);
+    await expect(deploy({ registerProviders: true })).rejects.toMatchObject({ code });
+    expect(await rows()).toEqual([]);
+  });
+
   it("never overwrites a row with another spec, and says what to do", async () => {
     await addProvider(registry(), { spec: { ...NORTHWIND, hosts: ["api.northwind.dev"] }, deployer: { actor: "ops@example.com", email: "ops@example.com" }, install: INSTALL });
     bundle("northwind.json", NORTHWIND);

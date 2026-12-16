@@ -18,6 +18,9 @@ export function settingsPaneUrl(pane: PermissionKind, bundleId: string): string 
   }
 }
 
+/** Privacy & Security → Accessibility: the dictation key and its ⌘V need it. */
+export const ACCESSIBILITY_PANE = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility";
+
 /** macOS registers a login item only for a real bundle, so an unpackaged run is "unsupported". */
 export function loginItemSupported(): boolean {
   return process.platform === "darwin" && app.isPackaged;

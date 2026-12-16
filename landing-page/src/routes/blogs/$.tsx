@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { DocsBody } from "fumadocs-ui/layouts/docs/page";
 import { Suspense, use } from "react";
-import { BlogLayout, DraftBadge, PostDate } from "@/components/blog-layout";
+import { ArrowLeft } from "lucide-react";
+import { PublicLayout } from "@/home/layout";
+import { DraftBadge, PostDate } from "@/components/blog-layout";
 import { mdxComponents } from "@/components/mdx";
 import { getBlogPost } from "@/lib/content.functions";
 import { buildPageSeo } from "@/lib/seo";
@@ -36,51 +38,35 @@ function BlogPost() {
   const authorUrl = authorXUrls.get(data.author);
 
   return (
-    <BlogLayout>
-      <article className="mx-auto max-w-3xl px-6 py-12 md:py-20">
-        <header className="mb-10 border-b border-white/[0.08] pb-8">
-          <Link
-            to="/blogs"
-            className="text-sm font-medium text-stone-400 transition-colors hover:text-white"
-          >
-            <span aria-hidden="true">&larr;</span> Back to Blog
+    <PublicLayout>
+      <article className="frame reading article">
+        <header>
+          <Link to="/blogs" className="text-link">
+            <ArrowLeft size={16} /> Back to Blog
           </Link>
-          <h1 className="mt-6 mb-5 text-4xl font-semibold leading-tight tracking-tight text-white md:text-5xl">
-            {data.title}
-          </h1>
-          {data.description && (
-            <p className="max-w-2xl text-lg leading-8 text-stone-400">
-              {data.description}
-            </p>
-          )}
-          <p className="mt-6 flex items-center gap-2 text-sm text-stone-400">
+          <h1>{data.title}</h1>
+          {data.description && <p>{data.description}</p>}
+          <div className="author post-meta">
             <span>
               By{" "}
               {authorUrl ? (
-                <a
-                  href={authorUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-medium text-stone-100 underline decoration-stone-600 underline-offset-4"
-                >
+                <a href={authorUrl} target="_blank" rel="noopener noreferrer">
                   {data.author}
                 </a>
               ) : (
-                <span className="font-medium text-stone-100">
-                  {data.author}
-                </span>
+                data.author
               )}
             </span>
             <span aria-hidden="true">·</span>
             <PostDate date={data.date} />
             {data.draft && <DraftBadge />}
-          </p>
+          </div>
         </header>
         <Suspense>
           <PostBody entry={entry} />
         </Suspense>
       </article>
-    </BlogLayout>
+    </PublicLayout>
   );
 }
 

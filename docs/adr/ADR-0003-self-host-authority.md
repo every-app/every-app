@@ -51,13 +51,20 @@ is not built, and its deploy API is disabled by `GATEWAY_DEPLOYMENT_MODE`.
 6. **What the CLI writes (2026-11-02).** The Gateway's admin tools (the
    `everyapp_*` built-ins on its `/mcp`, which run through its real
    services) are the one admin API, for agents in chat and for the
-   terminal alike. The CLI's admin commands (`workspace`, `events`, `ai`
+   terminal alike. The CLI's admin commands (`mcp`, `workspace`, `events`, `ai`
    but `ai gateway`, and `everyapp call <tool> [json]`) are thin clients
    of those tools, run as the person: `EVERYAPP_TOKEN` (a personal access
    token) or an OAuth sign-in to `<gateway>/mcp` (`everyapp login
    --gateway`, the native sign-in flow linked dev uses, kept 0600 in
    `~/.config/everyapp/gateways.json`). They never touch D1, so their
    rules, roles and events are the Gateway's own.
+
+   Before adding or removing an MCP app or enabling a built-in, the CLI
+   checks for `managed-mcp-apps` in `everyapp_mcp_list`. Older Gateways
+   already have these tool names but may silently narrow a grant or leave
+   connections behind. Missing support stops the command before it writes.
+   The operator updates the Gateway once. Never fall back to writing its
+   database from the CLI. Static Worker secrets still use `secret set`.
 
    The CLI keeps direct D1 writes under the Cloudflare login only where
    nothing else can work:
@@ -86,7 +93,7 @@ is not built, and its deploy API is disabled by `GATEWAY_DEPLOYMENT_MODE`.
    Still writing D1 directly at the time of writing, to move to the tools
    or to the Gateway's own encrypted settings next: the Worker-secret
    commands' rows and events (`secret`, `signin`, `access`, `email set`,
-   `provider`, `mcp`; the remote MCP rows belong to the MCP-apps work).
+   `provider`).
    No new command may write D1 outside the list above; a command that
    needs a new admin action adds a Gateway tool and calls it.
 

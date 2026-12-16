@@ -21,6 +21,7 @@ import { Route as BlogsIndexRouteImport } from './routes/blogs/index'
 import { Route as BlogsSplatRouteImport } from './routes/blogs/$'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
 import { Route as DocsChar123Char125DotmdRouteImport } from './routes/docs/{$}[.]md'
+import { Route as ExploreSplatRouteImport } from './routes/explore.$'
 import { Route as DocsAgentSplatRouteImport } from './routes/docs/agent/$'
 import { Route as DocsAgentChar123Char125DotmdRouteImport } from './routes/docs/agent/{$}[.]md'
 
@@ -84,6 +85,11 @@ const DocsChar123Char125DotmdRoute = DocsChar123Char125DotmdRouteImport.update({
   path: '/docs/{$}.md',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ExploreSplatRoute = ExploreSplatRouteImport.update({
+  id: '/explore/$',
+  path: '/explore/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DocsAgentSplatRoute = DocsAgentSplatRouteImport.update({
   id: '/docs/agent/$',
   path: '/docs/agent/$',
@@ -108,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/blogs/$': typeof BlogsSplatRoute
   '/docs/$': typeof DocsSplatRoute
   '/docs/{$}.md': typeof DocsChar123Char125DotmdRoute
+  '/explore/$': typeof ExploreSplatRoute
   '/blogs/': typeof BlogsIndexRoute
   '/docs/agent/$': typeof DocsAgentSplatRoute
   '/docs/agent/{$}.md': typeof DocsAgentChar123Char125DotmdRoute
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/blogs/$': typeof BlogsSplatRoute
   '/docs/$': typeof DocsSplatRoute
   '/docs/{$}.md': typeof DocsChar123Char125DotmdRoute
+  '/explore/$': typeof ExploreSplatRoute
   '/blogs': typeof BlogsIndexRoute
   '/docs/agent/$': typeof DocsAgentSplatRoute
   '/docs/agent/{$}.md': typeof DocsAgentChar123Char125DotmdRoute
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   '/blogs/$': typeof BlogsSplatRoute
   '/docs/$': typeof DocsSplatRoute
   '/docs/{$}.md': typeof DocsChar123Char125DotmdRoute
+  '/explore/$': typeof ExploreSplatRoute
   '/blogs/': typeof BlogsIndexRoute
   '/docs/agent/$': typeof DocsAgentSplatRoute
   '/docs/agent/{$}.md': typeof DocsAgentChar123Char125DotmdRoute
@@ -159,6 +168,7 @@ export interface FileRouteTypes {
     | '/blogs/$'
     | '/docs/$'
     | '/docs/{$}.md'
+    | '/explore/$'
     | '/blogs/'
     | '/docs/agent/$'
     | '/docs/agent/{$}.md'
@@ -175,6 +185,7 @@ export interface FileRouteTypes {
     | '/blogs/$'
     | '/docs/$'
     | '/docs/{$}.md'
+    | '/explore/$'
     | '/blogs'
     | '/docs/agent/$'
     | '/docs/agent/{$}.md'
@@ -191,6 +202,7 @@ export interface FileRouteTypes {
     | '/blogs/$'
     | '/docs/$'
     | '/docs/{$}.md'
+    | '/explore/$'
     | '/blogs/'
     | '/docs/agent/$'
     | '/docs/agent/{$}.md'
@@ -208,6 +220,7 @@ export interface RootRouteChildren {
   BlogsSplatRoute: typeof BlogsSplatRoute
   DocsSplatRoute: typeof DocsSplatRoute
   DocsChar123Char125DotmdRoute: typeof DocsChar123Char125DotmdRoute
+  ExploreSplatRoute: typeof ExploreSplatRoute
   BlogsIndexRoute: typeof BlogsIndexRoute
   DocsAgentSplatRoute: typeof DocsAgentSplatRoute
   DocsAgentChar123Char125DotmdRoute: typeof DocsAgentChar123Char125DotmdRoute
@@ -299,6 +312,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocsChar123Char125DotmdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/explore/$': {
+      id: '/explore/$'
+      path: '/explore/$'
+      fullPath: '/explore/$'
+      preLoaderRoute: typeof ExploreSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/docs/agent/$': {
       id: '/docs/agent/$'
       path: '/docs/agent/$'
@@ -328,6 +348,7 @@ const rootRouteChildren: RootRouteChildren = {
   BlogsSplatRoute: BlogsSplatRoute,
   DocsSplatRoute: DocsSplatRoute,
   DocsChar123Char125DotmdRoute: DocsChar123Char125DotmdRoute,
+  ExploreSplatRoute: ExploreSplatRoute,
   BlogsIndexRoute: BlogsIndexRoute,
   DocsAgentSplatRoute: DocsAgentSplatRoute,
   DocsAgentChar123Char125DotmdRoute: DocsAgentChar123Char125DotmdRoute,

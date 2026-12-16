@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { List, Plus } from "lucide-react";
+import { ListIcon as List, PlusIcon as Plus } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import {
   AddEventSubscriptionDialog,
@@ -43,7 +43,7 @@ const SUBSCRIPTIONS_KEY = ["admin", "eventSubscriptions"] as const;
 type DeliveriesView = { subscription: EventSubscription | null };
 
 /**
- * Manage workspace → Events (docs/design/2026-10-events-out.md, section
+ * Settings → Integrations → Event subscriptions (docs/design/2026-10-events-out.md, section
  * 10): the organization's subscriptions with how each last delivered, the
  * Add and Edit dialog, the generated signing secret shown once, Send
  * test, the switch, Remove (a built-in row is turned off instead), and
@@ -77,8 +77,8 @@ function EventsPage() {
 
   const create = async (input: EventSubscriptionInput) => {
     const result = await createEventSubscription({ data: input });
-    setAdding(false);
     await refresh();
+    setAdding(false);
     if (result.secret) {
       setRevealed({ name: result.subscription.name, secret: result.secret });
     } else {
@@ -93,8 +93,8 @@ function EventsPage() {
     await updateEventSubscription({
       data: { id: subscription.id, name: input.name, events: input.events },
     });
-    setEditing(null);
     await refresh();
+    setEditing(null);
     toast.success("Subscription saved");
   };
 
@@ -172,8 +172,8 @@ function EventsPage() {
     mutationFn: (subscription: EventSubscription) =>
       deleteEventSubscription({ data: { id: subscription.id } }),
     onSuccess: async (result, subscription) => {
-      setRemoving(null);
       await refresh();
+      setRemoving(null);
       toast.success(
         result.disabled
           ? `${subscription.name} is turned off`
@@ -197,7 +197,7 @@ function EventsPage() {
   return (
     <SettingsTab>
       <SettingsSection
-        title="Events"
+        title="Event subscriptions"
         hint="Send a webhook or email when something happens in this workspace."
         action={
           subscriptions.length > 0 ? (

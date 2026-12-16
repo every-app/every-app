@@ -4,6 +4,7 @@
  * under --json, and a person sees it drawn as facts and tables. Nothing
  * here knows what a tool does; the Gateway's services decide everything.
  */
+import { terminalValue } from "@/lib/output/text";
 import { stripVTControlCharacters } from "node:util";
 import chalk from "chalk";
 import type { EventSink } from "@/lib/output/events";
@@ -90,12 +91,12 @@ const isObject = (value: unknown): value is JsonObject =>
 /** A cell: scalars as they are, lists joined, objects as compact JSON. */
 function cell(value: unknown): string {
   if (value === null || value === undefined) return chalk.dim("—");
-  if (typeof value === "string") return value;
+  if (typeof value === "string") return terminalValue(value);
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (Array.isArray(value) && value.every((item) => !isObject(item) && !Array.isArray(item))) {
-    return value.length ? value.map(String).join(", ") : chalk.dim("—");
+    return value.length ? value.map((item) => terminalValue(String(item))).join(", ") : chalk.dim("—");
   }
-  return JSON.stringify(value);
+  return terminalValue(JSON.stringify(value));
 }
 
 /** Rows of objects as a table, the columns every row's keys in order. */
@@ -104,7 +105,7 @@ export function formatRows(rows: readonly JsonObject[]): string {
   const columns: string[] = [];
   for (const row of rows) for (const key of Object.keys(row)) if (!columns.includes(key)) columns.push(key);
   return formatTable(
-    columns,
+    columns.map((column) => terminalValue(column)),
     rows.map((row) => columns.map((column) => cell(row[column]))),
   ).join("\n");
 }
@@ -119,11 +120,11 @@ export function formatAnswer(answer: JsonObject): string {
   const tables: string[] = [];
   const visit = (key: string, value: unknown, depth: number) => {
     if (Array.isArray(value) && value.some(isObject)) {
-      tables.push([chalk.bold(key), formatRows(value.filter(isObject))].join("\n"));
+      tables.push([chalk.bold(terminalValue(key)), formatRows(value.filter(isObject))].join("\n"));
     } else if (isObject(value) && depth === 0) {
       for (const [inner, innerValue] of Object.entries(value)) visit(`${key}.${inner}`, innerValue, depth + 1);
     } else {
-      facts.push({ label: key, value: cell(value) });
+      facts.push({ label: terminalValue(key), value: cell(value) });
     }
   };
   for (const [key, value] of Object.entries(answer)) visit(key, value, 0);

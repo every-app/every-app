@@ -9,7 +9,7 @@ import { catalogue } from "@/server/events/catalogue";
 import { actorFor } from "@/server/events/subjects";
 import type { OrgContext } from "@/server/organization/orgContext";
 import { platformPolicy } from "@/server/platform-policy";
-import { gatewayProviders } from "@/server/providers";
+import { currentAppSetupDeps } from "@/server/app-setup";
 import { McpConnectionService } from "@/server/services/McpConnectionService";
 import { appCapabilities } from "./appCapabilities";
 import { listedAppSetup } from "./listedAppSetup";
@@ -35,13 +35,14 @@ type UpdateAppInput = {
  * fix.
  */
 async function getAllWithAccessCounts(ctx: OrgContext) {
+  const deps = currentAppSetupDeps();
   const [own, shared, providers] = await Promise.all([
     AppRepository.findAllWithAccessCounts(ctx.orgId),
     platformPolicy(env).sharedApps
       ? AppRepository.findAllShared(ctx.orgId)
       : [],
     // The catalog and this gateway's registered providers, for the labels.
-    gatewayProviders(),
+    deps.providers(),
   ]);
   const listed = [
     ...own.map((app) => ({
@@ -78,7 +79,7 @@ async function getAllWithAccessCounts(ctx: OrgContext) {
     // The version only keys the evaluation's cache; it stays server-side.
     listed.map(async ({ versionId, ...app }) => ({
       ...app,
-      setup: await listedAppSetup({ ...app, versionId }, !app.readOnly),
+      setup: await listedAppSetup({ ...app, versionId }, !app.readOnly, deps),
     })),
   );
   return { apps };

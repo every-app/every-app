@@ -10,8 +10,8 @@ import { apps } from "./apps.schema";
 
 /**
  * What a remote MCP server listed, tool by tool, as the gateway last read
- * it (server/remote-mcp writes it at every listing, under the snapshot's
- * own write): the server's name for the tool, the ToolBus name it got
+ * it (server/remote-mcp writes it after a listing that changed it, under
+ * the snapshot's own write): the server's name for the tool, the ToolBus name it got
  * (null when it couldn't be normalized or collided with another's), what
  * its annotations said about risk, and whether it is in the catalog. The
  * catalog itself (`app_tools`) carries only ToolBus names and effective
@@ -36,6 +36,8 @@ export const remoteMcpTools = sqliteTable(
     listed: integer("listed", { mode: "boolean" }).notNull(),
     // Why it isn't listed, in plain words.
     problem: text("problem"),
+    // The listing that stored the row as it is: a listing that changes
+    // nothing writes nothing.
     listedAt: integer("listed_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [

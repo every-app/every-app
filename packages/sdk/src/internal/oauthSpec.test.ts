@@ -332,6 +332,7 @@ describe("the presets", () => {
       "zoom",
       "dropbox",
       "spotify",
+      "x-oauth",
     ]);
     for (const id of oauthPresetIds()) {
       const spec = OAUTH_PRESETS[id]!;
@@ -362,15 +363,8 @@ describe("the presets", () => {
     expect(oauthPreset("nope")).toBeNull();
   });
 
-  it("the social networks are gone, and the catalog reserves none of their names", () => {
-    for (const id of [
-      "x-oauth",
-      "linkedin",
-      "facebook",
-      "discord",
-      "reddit",
-      "youtube",
-    ]) {
+  it("the other social networks are gone, and the catalog reserves none of their names", () => {
+    for (const id of ["linkedin", "facebook", "discord", "reddit", "youtube"]) {
       expect(oauthPreset(id), id).toBeNull();
       expect(CAPABILITY_IDS.includes(id as never), id).toBe(false);
     }
@@ -403,6 +397,15 @@ describe("the presets", () => {
 
 describe("an OAuth row in the registry", () => {
   const row = { id: "github-oauth", spec: GITHUB };
+
+  it("rejects literal endpoint addresses before serving an OAuth row", () => {
+    const spec = withAuth({ tokenUrl: "https://[2001:db8::1]/token" });
+    const registry = providerRegistry([{ ...row, spec }]);
+    expect(registry.get(row.id)).toBeUndefined();
+    expect(registry.rejected).toMatchObject([
+      { code: "PROVIDER_HOST_REFUSED" },
+    ]);
+  });
 
   it("is served as a row with every endpoint host checked by the host rules", () => {
     const registry = providerRegistry([row]);

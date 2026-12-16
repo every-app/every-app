@@ -35,7 +35,6 @@ interface GatewayOffer {
   yes?: boolean;
   /** Asks the person at the terminal (tests answer for them). */
   confirm?: Confirm;
-  forceDns?: boolean;
   verbose?: boolean;
 }
 
@@ -97,7 +96,6 @@ export async function offerGateway({
     flags: {
       domain: host,
       "account-id": account.id,
-      "force-dns": offer.forceDns,
       // setup's own questions take the deploy's --yes too (Gateway app installs: No).
       yes: offer.yes,
       verbose: offer.verbose,

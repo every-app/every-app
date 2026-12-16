@@ -23,6 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe } from "vitest";
 import { z } from "zod";
+import { privateTempDir } from "@/lib/cf/privateDir";
 import { cfDeploy } from "@/lib/cf/deploy";
 import { isCfError } from "@/lib/cf/errors";
 import { createCfRunner, runCfJson, type CfRunner } from "@/lib/cf/runner";
@@ -153,18 +154,16 @@ function prebuiltWorkerConfig(worker: PrebuiltWorker): Record<string, unknown> {
 
 /**
  * Upload a tiny Worker binding `env` through the CLI's own
- * `cf deploy --prebuilt` path (lib/cf/deploy.ts), from a Build Output
- * written under the system temp directory (never under /tmp itself: cf
- * reads a `.cloudflare/cache` it finds in a parent directory, and /tmp
- * holds one for whoever ran cf there). Returns the version id.
+ * `cf deploy --prebuilt` path (lib/cf/deploy.ts), from the same private
+ * working directory tree as the CLI. Returns the version id.
  */
 export async function uploadPrebuilt(live: LiveAccount, worker: PrebuiltWorker): Promise<string> {
   if (!worker.workerName.startsWith(LIVE_PREFIX)) {
     throw new Error(`A live test's Worker is named ${LIVE_PREFIX}…, not ${worker.workerName}.`);
   }
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "everyapp-live-"));
+  const { dir: root, cleanup } = await privateTempDir("provisioner-");
   try {
-    const out = path.join(root, ".cloudflare", "output", "v0");
+    const out = path.join(root, ".cloudflare", "output", "v1");
     const bundle = path.join(out, "workers", "default", "bundle");
     fs.mkdirSync(bundle, { recursive: true });
     fs.writeFileSync(
@@ -198,7 +197,7 @@ export async function uploadPrebuilt(live: LiveAccount, worker: PrebuiltWorker):
     if (!result.versionId) throw new Error(`cf reported no version for ${worker.workerName}.`);
     return result.versionId;
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    await cleanup();
   }
 }
 

@@ -6,10 +6,11 @@
 import { Notification, powerMonitor } from "electron";
 import { EventEmitter } from "node:events";
 import type { CalendarEvent } from "@shared/api";
-import type { CalendarSnapshot } from "@shared/ipc";
+import type { CalendarConnectResult, CalendarSnapshot } from "@shared/ipc";
 import type { AuthService } from "../auth/service";
 import { errorMessage } from "../auth/oauth";
 import { POLL_INTERVAL_MS } from "../config";
+import { CONNECT_GIVE_UP_MS, CONNECT_POLL_MS, connectDone, connectTarget, nextProgress } from "./connect";
 import { dueStartedNudges, planReminders, startedId, type Reminder } from "./planner";
 import { parsePromptId, PromptLedger } from "./ledger";
 
@@ -41,6 +42,10 @@ export class CalendarService extends EventEmitter<{ change: [CalendarSnapshot] }
   /** Shown notifications, kept so they aren't garbage-collected (their click handlers die with them). */
   private shown = new Map<string, Notification>();
   private running = false;
+  /** A connect out in the browser: when it began, and the timer asking Scribe meanwhile. */
+  private attempt: { since: number; timer: NodeJS.Timeout } | undefined;
+  /** For an admin: the Gateway page a Google client is added on (Scribe's `providersUrl`). */
+  private setupUrl: string | undefined;
 
   constructor(
     private readonly auth: AuthService,
@@ -75,27 +80,99 @@ export class CalendarService extends EventEmitter<{ change: [CalendarSnapshot] }
     this.scheduled.clear();
     for (const n of this.shown.values()) n.close();
     this.shown.clear();
+    this.endAttempt();
+    this.setupUrl = undefined;
     this.snapshot = { connected: true, events: [] };
     this.emit("change", this.snapshot);
   }
 
-  async refresh(): Promise<void> {
+  /**
+   * "Connect Google Calendar" was clicked: open the connect link in the browser and start waiting
+   * for the answer, or say why nothing opened. Without a link in hand, Scribe is asked first, so
+   * the reason is today's. `usable`: the links this app will open.
+   */
+  async connect(open: (url: string) => Promise<void>, usable: (url: string) => boolean, fallbackUrl?: string): Promise<CalendarConnectResult> {
+    if (!this.auth.api) return { opened: false, reason: "signed_out" };
+    let target = connectTarget(this.snapshot, usable, fallbackUrl);
+    if ("refused" in target) {
+      await this.refresh();
+      if (!this.auth.api) return { opened: false, reason: "signed_out" };
+      target = connectTarget(this.snapshot, usable);
+    }
+    if ("refused" in target) {
+      this.log(`calendar: connect opened nothing (${target.refused}${this.snapshot.issue ? `, ${this.snapshot.issue.reason}` : ""})`);
+      return { opened: false, reason: target.refused };
+    }
+    try {
+      await open(target.url);
+    } catch (error) {
+      this.log(`calendar: couldn't open the connect link: ${errorMessage(error)}`);
+      return { opened: false, reason: "browser" };
+    }
+    this.endAttempt();
+    const since = Date.now();
+    // One question at a time: a slow answer doesn't stack the next ones behind it.
+    let asking = false;
+    const ask = () => {
+      if (asking) return;
+      asking = true;
+      void this.refresh().finally(() => (asking = false));
+    };
+    this.attempt = { since, timer: setInterval(ask, CONNECT_POLL_MS) };
+    this.snapshot = { ...this.snapshot, connect: { state: "waiting", since: new Date(since).toISOString() } };
+    this.log("calendar: connect opened in the browser, waiting");
+    this.emit("change", this.snapshot);
+    return { opened: true };
+  }
+
+  /** The Gateway page where an admin adds a Google client, when Scribe named one. */
+  get setupPage(): string | undefined {
+    return this.setupUrl;
+  }
+
+  private endAttempt(): void {
+    if (this.attempt) clearInterval(this.attempt.timer);
+    this.attempt = undefined;
+  }
+
+  /** After each answer from Scribe: is the connect in the browser done, still out, or abandoned? */
+  private advanceConnect(cameBack: boolean): void {
+    const before = this.snapshot.connect;
+    const connect = nextProgress(before, this.snapshot, { now: Date.now(), cameBack });
+    if (before && !connect) this.log(`calendar: connect ended (${connectDone(this.snapshot) ? "connected" : "nothing to connect"})`);
+    else if (before?.state === "waiting" && connect?.state === "unfinished") this.log("calendar: connect not finished (back in the app, or five minutes passed)");
+    this.snapshot = { ...this.snapshot, connect };
+    // Keep asking for the five minutes even after "unfinished": finishing late still counts.
+    if (this.attempt && (!connect || Date.now() - this.attempt.since >= CONNECT_GIVE_UP_MS)) this.endAttempt();
+  }
+
+  /** `cameBack`: the window just came to the front (the person is back from the browser). */
+  async refresh(cameBack = false): Promise<void> {
     const api = this.auth.api;
     if (!api) return;
     try {
       const upcoming = await api.upcoming(24);
+      this.setupUrl = upcoming.admin && upcoming.providersUrl?.startsWith("https://") ? upcoming.providersUrl : undefined;
       this.snapshot = {
         connected: upcoming.connected,
         connectUrl: upcoming.connectUrl,
-        events: upcoming.events,
+        // Google not answering this once keeps the events already on screen.
+        events: upcoming.issue?.reason === "unreachable" ? this.snapshot.events : upcoming.events,
         lastRefresh: new Date().toISOString(),
+        issue: upcoming.issue,
+        reconnect: upcoming.reconnect,
+        admin: upcoming.admin,
+        canOpenSetup: this.setupUrl !== undefined,
+        connect: this.snapshot.connect,
       };
-      this.log(`calendar: connected ${upcoming.connected}, ${upcoming.events.length} upcoming`);
+      // Not every 4 seconds while a connect is out: its end is logged on its own.
+      if (!this.attempt) this.log(`calendar: connected ${upcoming.connected}, ${upcoming.events.length} upcoming${upcoming.issue ? `, ${upcoming.issue.reason}` : ""}`);
       this.reconcile();
       this.nudgeStarted();
     } catch (error) {
       if (!this.auth.handleError(error)) this.snapshot = { ...this.snapshot, error: errorMessage(error) };
     }
+    this.advanceConnect(cameBack);
     this.emit("change", this.snapshot);
   }
 

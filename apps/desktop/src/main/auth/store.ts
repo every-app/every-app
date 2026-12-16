@@ -18,7 +18,7 @@ interface Contents {
   version: 1;
   credentials?: Credentials;
   clients: Record<string, { clientId: string; lastUsed: number; name?: string }>;
-  /** The API key for the person's own transcription server (Settings → Transcription). Not part
+  /** The API key for the person's own transcription server (Settings → Speech to text). Not part
    * of the sign-in: signing out keeps it. */
   transcriptionKey?: string;
 }

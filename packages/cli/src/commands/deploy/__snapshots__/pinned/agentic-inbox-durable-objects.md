@@ -2,9 +2,9 @@
 
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.connect","status":"start","message":"Finding your Gateway..."}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.connect","status":"ok","data":{"gatewayUrl":"https://example.com"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.prepare","status":"start","message":"Preparing your app"}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.deploy","status":"ok","message":"Deploying agentic-inbox to https://example.com.","data":{"appId":"agentic-inbox","organizationName":"Acme","firstDeploy":true,"gatewayUrl":"https://example.com","gatewayHost":"example.com"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.register","status":"ok","message":"Registered agentic-inbox as every-acme-agentic-inbox at https://agentic-inbox.example.com (pending).","data":{"appId":"agentic-inbox","workerName":"every-acme-agentic-inbox","hostname":"agentic-inbox.example.com","status":"pending","existingApp":false,"firstDeploy":true,"defaultAccess":true,"hasOwner":false,"publicRoutes":[],"scope":"org","organizationId":"<uuid-1>","organizationName":"Acme","gatewayUrl":"https://example.com"}}
-{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"warning","code":"CUSTOM_DOMAIN_OWNER_UNCHECKED","step":"app.domain","message":"If another Worker already serves agentic-inbox.example.com, it will be replaced by this deployment.","data":{"hosts":["agentic-inbox.example.com"]}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.resources","status":"start","message":"Preparing the app's resources..."}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.resources","status":"ok","message":"The app's resources are ready."}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.install","status":"start","message":"Installing dependencies..."}
@@ -13,15 +13,28 @@
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"progress","step":"app.build","message":"Created R2 bucket \"every-acme-agentic-inbox\".","data":{"bucket":"every-acme-agentic-inbox"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.build","status":"ok","message":"Built the app and checked its Worker.","data":{"release":false,"workflows":[]}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.upload","status":"start","message":"Uploading every-acme-agentic-inbox..."}
-{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.upload","status":"ok","message":"Uploaded version every-acme-agentic-inbox-version-6.","data":{"versionId":"every-acme-agentic-inbox-version-6"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"start","message":"Checking the new version"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"ok","data":{"label":"Checking the new version"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.upload","status":"ok","message":"Uploaded version every-acme-agentic-inbox-version-7.","data":{"versionId":"every-acme-agentic-inbox-version-7"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.prepare","status":"ok"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.finish","status":"start","message":"Finishing your deploy"}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"warning","code":"APP_NEEDS_SETUP","step":"app.secrets","message":"agentic-inbox won't open until WORKERS_AI_API_TOKEN and OPENROUTER_API_KEY are set","data":{"setup":{"ready":false,"settings":[{"kind":"provider","id":"workers-ai","label":"Workers AI","holder":"gateway","names":["WORKERS_AI_API_TOKEN"],"need":{"kind":"required"},"docs":"https://dash.cloudflare.com/profile/api-tokens","setup":"setup/workers-ai.md","hint":"A Cloudflare API token with Workers AI Read (the Workers AI page's prefilled token); the account is the Gateway's own.","set":false,"blocking":true},{"kind":"provider","id":"openrouter","label":"OpenRouter","holder":"gateway","names":["OPENROUTER_API_KEY"],"need":{"kind":"required"},"docs":"https://openrouter.ai/settings/keys","setup":"setup/openrouter.md","hint":"An API key from OpenRouter's keys page; the Gateway puts it on every call as a bearer token.","set":false,"blocking":true}],"unmet":[{"kind":"provider","id":"workers-ai","label":"Workers AI","holder":"gateway","names":["WORKERS_AI_API_TOKEN"],"need":{"kind":"required"},"docs":"https://dash.cloudflare.com/profile/api-tokens","setup":"setup/workers-ai.md","hint":"A Cloudflare API token with Workers AI Read (the Workers AI page's prefilled token); the account is the Gateway's own.","set":false,"blocking":true},{"kind":"provider","id":"openrouter","label":"OpenRouter","holder":"gateway","names":["OPENROUTER_API_KEY"],"need":{"kind":"required"},"docs":"https://openrouter.ai/settings/keys","setup":"setup/openrouter.md","hint":"An API key from OpenRouter's keys page; the Gateway puts it on every call as a bearer token.","set":false,"blocking":true}],"features":[],"command":{"command":"pnpm everyapp configure agentic-inbox"}}}}
-{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.bind","status":"start","message":"Binding APP__every-acme-agentic-inbox on the Gateway and publishing its hostname...","data":{"appId":"agentic-inbox"}}
-{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.deploy","status":"start","message":"Uploading Gateway 0.2.0 with 1 app","data":{"appWorkers":["every-acme-agentic-inbox"],"domains":["example.com","agentic-inbox.example.com"]}}
-{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.deploy","status":"ok","message":"Uploaded version every-app-gateway-version-8","data":{"versionId":"every-app-gateway-version-8"}}
-{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.bind","status":"ok","message":"The Gateway binds APP__every-acme-agentic-inbox (Gateway version every-app-gateway-version-8).","data":{"versionId":"every-app-gateway-version-8","newHosts":["agentic-inbox.example.com"]}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.bind","status":"start","message":"Binding APP__every-acme-agentic-inbox on the Gateway...","data":{"appId":"agentic-inbox"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.deploy","status":"start","message":"Uploading Gateway 0.2.0 with 1 app","data":{"appWorkers":["every-acme-agentic-inbox"],"domains":["example.com"]}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.save","status":"start","message":"Saving the Gateway build"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.save","status":"ok","data":{"label":"Saving the Gateway build"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.publish","status":"start","message":"Uploading the Gateway"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"start","message":"Checking the new version"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"ok","data":{"label":"Checking the new version"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.publish","status":"ok","data":{"label":"Uploading the Gateway"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.deploy","status":"ok","message":"Uploaded version every-app-gateway-version-9","data":{"versionId":"every-app-gateway-version-9"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.bind","status":"ok","message":"The Gateway binds APP__every-acme-agentic-inbox (Gateway version every-app-gateway-version-9).","data":{"versionId":"every-app-gateway-version-9","newHosts":[]}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.finish","status":"ok"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.live","status":"start","message":"Checking your app"}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.live","status":"ok","message":"agentic-inbox is live at https://agentic-inbox.example.com.","data":{"hostname":"agentic-inbox.example.com","url":"https://agentic-inbox.example.com"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.connect","status":"start","message":"Finding your Gateway..."}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.connect","status":"ok","data":{"gatewayUrl":"https://example.com"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.prepare","status":"start","message":"Preparing your app"}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.deploy","status":"ok","message":"Deploying agentic-inbox to https://example.com.","data":{"appId":"agentic-inbox","organizationName":"Acme","firstDeploy":false,"gatewayUrl":"https://example.com","gatewayHost":"example.com"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.register","status":"ok","message":"Updating agentic-inbox as every-acme-agentic-inbox at https://agentic-inbox.example.com (active).","data":{"appId":"agentic-inbox","workerName":"every-acme-agentic-inbox","hostname":"agentic-inbox.example.com","status":"active","existingApp":true,"firstDeploy":false,"defaultAccess":true,"hasOwner":false,"publicRoutes":[],"scope":"org","organizationId":"<uuid-1>","organizationName":"Acme","gatewayUrl":"https://example.com"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.resources","status":"start","message":"Preparing the app's resources..."}
@@ -31,14 +44,25 @@
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.build","status":"start","message":"Building..."}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.build","status":"ok","message":"Built the app and checked its Worker.","data":{"release":false,"workflows":[]}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.upload","status":"start","message":"Uploading every-acme-agentic-inbox..."}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"start","message":"Checking the new version"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"ok","data":{"label":"Checking the new version"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.upload","status":"ok","message":"Uploaded version every-acme-agentic-inbox-version-11.","data":{"versionId":"every-acme-agentic-inbox-version-11"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.prepare","status":"ok"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.finish","status":"start","message":"Finishing your deploy"}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"warning","code":"APP_NEEDS_SETUP","step":"app.secrets","message":"agentic-inbox won't open until WORKERS_AI_API_TOKEN and OPENROUTER_API_KEY are set","data":{"setup":{"ready":false,"settings":[{"kind":"provider","id":"workers-ai","label":"Workers AI","holder":"gateway","names":["WORKERS_AI_API_TOKEN"],"need":{"kind":"required"},"docs":"https://dash.cloudflare.com/profile/api-tokens","setup":"setup/workers-ai.md","hint":"A Cloudflare API token with Workers AI Read (the Workers AI page's prefilled token); the account is the Gateway's own.","set":false,"blocking":true},{"kind":"provider","id":"openrouter","label":"OpenRouter","holder":"gateway","names":["OPENROUTER_API_KEY"],"need":{"kind":"required"},"docs":"https://openrouter.ai/settings/keys","setup":"setup/openrouter.md","hint":"An API key from OpenRouter's keys page; the Gateway puts it on every call as a bearer token.","set":false,"blocking":true}],"unmet":[{"kind":"provider","id":"workers-ai","label":"Workers AI","holder":"gateway","names":["WORKERS_AI_API_TOKEN"],"need":{"kind":"required"},"docs":"https://dash.cloudflare.com/profile/api-tokens","setup":"setup/workers-ai.md","hint":"A Cloudflare API token with Workers AI Read (the Workers AI page's prefilled token); the account is the Gateway's own.","set":false,"blocking":true},{"kind":"provider","id":"openrouter","label":"OpenRouter","holder":"gateway","names":["OPENROUTER_API_KEY"],"need":{"kind":"required"},"docs":"https://openrouter.ai/settings/keys","setup":"setup/openrouter.md","hint":"An API key from OpenRouter's keys page; the Gateway puts it on every call as a bearer token.","set":false,"blocking":true}],"features":[],"command":{"command":"pnpm everyapp configure agentic-inbox"}}}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.finish","status":"ok"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.live","status":"start","message":"Checking your app"}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.live","status":"ok","message":"agentic-inbox is live at https://agentic-inbox.example.com.","data":{"hostname":"agentic-inbox.example.com","url":"https://agentic-inbox.example.com"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.delete","status":"start","message":"Removing agentic-inbox from the Gateway...","data":{"appId":"agentic-inbox"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.deploy","status":"start","message":"Uploading Gateway 0.2.0 with 0 apps","data":{"appWorkers":[],"domains":["example.com"]}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.save","status":"start","message":"Saving the Gateway build"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.save","status":"ok","data":{"label":"Saving the Gateway build"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.publish","status":"start","message":"Uploading the Gateway"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"start","message":"Checking the new version"}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"upload.verify","status":"ok","data":{"label":"Checking the new version"}}
+{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.publish","status":"ok","data":{"label":"Uploading the Gateway"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"gateway.deploy","status":"ok","message":"Uploaded version every-app-gateway-version-13","data":{"versionId":"every-app-gateway-version-13"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.delete","status":"ok","message":"agentic-inbox is deleted on the Gateway; agentic-inbox.example.com stops serving it.","data":{"appId":"agentic-inbox","hostname":"agentic-inbox.example.com","workerName":"every-acme-agentic-inbox","alreadyDeleted":false}}
-{"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.certificate","status":"ok","message":"Removed agentic-inbox.example.com's certificate.","data":{"hostname":"agentic-inbox.example.com","certificatePacks":["pack-10"]}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.purge","status":"start","message":"Deleting agentic-inbox's Worker and data...","data":{"appId":"agentic-inbox"}}
 {"v":1,"ts":"1970-01-01T00:00:00.000Z","type":"step","step":"app.purge","status":"ok","message":"Deleted Worker \"every-acme-agentic-inbox\", R2 bucket \"every-acme-agentic-inbox\".","data":{"appId":"agentic-inbox","removed":["Worker \"every-acme-agentic-inbox\"","R2 bucket \"every-acme-agentic-inbox\""],"kinds":["Worker","R2 bucket"]}}
 
@@ -59,14 +83,14 @@
     "redactQueryString": true,
     "logs": {
       "enabled": true,
-      "invocationLogs": true,
+      "invocationLogs": false,
       "persist": true,
       "headSamplingRate": 1
     },
     "traces": {
       "enabled": true,
       "persist": true,
-      "headSamplingRate": 0.1
+      "headSamplingRate": 0.01
     },
     "issues": {
       "enabled": true
@@ -174,6 +198,11 @@
     {
       "type": "scheduled",
       "schedule": "17 * * * *"
+    },
+    {
+      "type": "fetch",
+      "pattern": "*.example.com/*",
+      "zone": "example.com"
     }
   ],
   "observability": {
@@ -282,8 +311,7 @@
     }
   },
   "domains": [
-    "example.com",
-    "agentic-inbox.example.com"
+    "example.com"
   ]
 }
 ### every-acme-agentic-inbox (text; secrets EVERY_APP_ORG_ID,GATEWAY_URL)
@@ -301,14 +329,14 @@
     "redactQueryString": true,
     "logs": {
       "enabled": true,
-      "invocationLogs": true,
+      "invocationLogs": false,
       "persist": true,
       "headSamplingRate": 1
     },
     "traces": {
       "enabled": true,
       "persist": true,
-      "headSamplingRate": 0.1
+      "headSamplingRate": 0.01
     },
     "issues": {
       "enabled": true
@@ -416,6 +444,11 @@
     {
       "type": "scheduled",
       "schedule": "17 * * * *"
+    },
+    {
+      "type": "fetch",
+      "pattern": "*.example.com/*",
+      "zone": "example.com"
     }
   ],
   "observability": {
@@ -540,7 +573,6 @@ account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-f
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf dns records list -z zone-1 --name-exact agentic-inbox.example.com --per-page 100
-account json cf dns records list -z zone-1 --name-exact *.example.com --per-page 100
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
@@ -581,13 +613,13 @@ account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-f
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
+account json cf dns records list -z zone-1 --name-exact *.example.com --per-page 100
 account json cf workers deployments list --worker every-app-gateway --per-page 10
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf workers deployments list --worker every-acme-agentic-inbox --per-page 10
-account json cf dns records list -z zone-1 --name-exact agentic-inbox.example.com --per-page 100
-account json cf dns records list -z zone-1 --name-exact *.example.com --per-page 100
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf r2 objects list --bucket-name every-app-gateway--releases --per-page 100
+account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf workers deployments list --worker every-app-gateway --per-page 10
 project text cf deploy --prebuilt --no-provision --mode production --message everyapp <version> gateway 0.2.0 (reconcile) --force cwd=<home>/.everyapp/cf/tmp/gateway-deploy-<tmp>
 account json cf workers deployments list --worker every-app-gateway --per-page 10
@@ -657,20 +689,18 @@ account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-f
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
+account json cf dns records list -z zone-1 --name-exact *.example.com --per-page 100
 account json cf workers deployments list --worker every-app-gateway --per-page 10
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf r2 objects list --bucket-name every-app-gateway--releases --per-page 100
+account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf workers deployments list --worker every-app-gateway --per-page 10
 project text cf deploy --prebuilt --no-provision --mode production --message everyapp <version> gateway 0.2.0 (reconcile) --force cwd=<home>/.everyapp/cf/tmp/gateway-deploy-<tmp>
 account json cf workers deployments list --worker every-app-gateway --per-page 10
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
-account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
-account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
-account json cf ssl certificate-packs list -z zone-1 --per-page 50 --page 1
-account json cf ssl certificate-packs delete pack-10 -z zone-1 --force
 account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-files/query.json files=query.json
 account json cf workflows list --search every-acme-agentic-inbox --per-page 100 --page 1
 account json cf workers deployments list --worker every-acme-agentic-inbox --per-page 10
@@ -682,7 +712,7 @@ account json cf d1 query 00000001-0000-4000-8000-000000000000 --body @/fake-cf-f
 ## ledger after the first deploy
 
 r2 "every-acme-agentic-inbox" every-acme-agentic-inbox every-acme-agentic-inbox null
-worker "" every-acme-agentic-inbox every-acme-agentic-inbox every-acme-agentic-inbox-version-6
+worker "" every-acme-agentic-inbox every-acme-agentic-inbox every-acme-agentic-inbox-version-7
 
 ## ledger after the redeploy
 

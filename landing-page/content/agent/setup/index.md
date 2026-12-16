@@ -46,10 +46,10 @@ Then offer, one at a time: an AI key (`everyapp provider add openrouter`), email
 - **Create**: `everyapp create my-app` makes `./my-app`, its own git repository, with dependencies installed and a local database. Then build it with the `build-every-app` skill ([Build an app](/docs/agent/build)).
 - **Run**: `pnpm dev` in its directory (in the background), then `http://my-app.localhost:8787`. [dev](/docs/agent/dev)
 - **Deploy**: `everyapp deploy --json` in its directory. With no Gateway yet it offers to install one. A takeover (`authorize: true`) needs the person's yes. [deploy](/docs/agent/deploy)
-- **After a deploy**, tell the person the URL, who can open it (new apps are private to owners and admins until shared in Admin → Apps), and anything it needs set (`APP_NEEDS_SETUP`: they run `everyapp configure <app>`).
+- **After a deploy**, tell the person the URL, who can open it (new apps are private to owners and admins until shared in Settings → Installed apps), and anything it needs set (`APP_NEEDS_SETUP`: they run `everyapp configure <app>`).
 - **Install an open app**: `everyapp install <GitHub URL>`, then `everyapp configure <id>`. [apps](/docs/agent/apps)
-- **Invite people**: Manage workspace → Users, or `everyapp workspace invite <email>` (mailed when the Gateway sends email; otherwise `everyapp workspace invite-link <email>` prints a link to hand over). [workspace](/docs/agent/workspace)
-- **Manage the workspace from the terminal**: `workspace`, `events`, `ai show|default` and `call` run the Gateway's own tools as the person, so they need a Gateway credential, not the Cloudflare login: `EVERYAPP_TOKEN` (a personal access token from Manage workspace → Tokens), or `everyapp login --gateway https://<gateway> --json`, which emits a `gateway.signin` progress event with a URL to hand the person (they choose **Read & write** and **All apps**) and waits. The first admin command signs in the same way when nothing is stored.
+- **Invite people**: Settings → Members, or `everyapp workspace invite <email>` (mailed when the Gateway sends email; otherwise `everyapp workspace invite-link <email>` prints a link to hand over). [workspace](/docs/agent/workspace)
+- **Manage the workspace from the terminal**: `workspace`, `events`, `ai show|default` and `call` run the Gateway's own tools as the person, so they need a Gateway credential, not the Cloudflare login: `EVERYAPP_TOKEN` (a personal access token from Settings → Access tokens), or `everyapp login --gateway https://<gateway> --json`, which emits a `gateway.signin` progress event with a URL to hand the person (they choose **Read & write** and **All apps**) and waits. The first admin command signs in the same way when nothing is stored.
 - **Connect an AI client**: [/docs/connect-ai](/docs/connect-ai).
 
 ## Keeping things up to date
@@ -73,7 +73,7 @@ Then offer, one at a time: an AI key (`everyapp provider add openrouter`), email
 
 - Never ask for a key, token or password in the chat, and never put one on a command line. Hand the person `everyapp configure <app>` or `everyapp secret set NAME` to run in their terminal.
 - Never post the owner link, an invite link or a reset link anywhere public.
-- Never add a takeover flag (`--force-dns`, `--allow-delete-*`, `--yes`, `--enable-email-routing`, `--register-providers`) without the person's yes to that exact thing.
+- Never add a takeover flag (`--allow-delete-*`, `--yes`, `--enable-email-routing`, `--register-providers`) without the person's yes to that exact thing.
 - Never add `--yes` to delete, or to a production write (`CONFIRMATION_REQUIRED`), without the person's yes.
 - Never `delete --purge` or `db restore` unless the person asked.
 - Never run `teardown` on a person's account; it's for a dedicated test account the person names. Run it with `--dry-run --json` first, and never add `--confirm` unless they explicitly asked.

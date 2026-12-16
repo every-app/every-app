@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react";
+import { WarningIcon as TriangleAlert } from "@phosphor-icons/react";
 import { CodeBlock } from "@/client/components/CodeBlock";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { Button } from "@/client/components/ui/button";

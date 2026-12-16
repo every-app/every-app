@@ -314,39 +314,14 @@ function pendingMoves(rows: readonly PreviousIdRow[]): PreviousIdRow[] {
   return rows.filter((row) => row.retiredAt === null && row.movedAt === null);
 }
 
-/**
- * The app's served previous hostnames that don't redirect yet: after a
- * rename, until its new hostname has answered.
- */
-export async function unmovedPreviousIds(db: D1Database, appRowId: string): Promise<PreviousIdRow[]> {
-  return pendingMoves(await registryCall(() => readPreviousIds(db, appRowId)));
-}
-
-/**
- * GATEWAY_RELEASE_UNAVAILABLE for a deploy that renames, or finishes a
- * rename: publishing the new hostname redeploys the live Gateway, which
- * can't be had again (lib/gateway/liveRelease.ts). Same code, `rerun`
- * (`everyapp update`) and data as the error it is given, with what it means
- * for the rename and `data.rename`.
- */
-export function renameNeedsGateway(
-  error: EveryAppError,
-  rename: { appId: string; hostname: string } & (
-    | { from: string; fromHostname: string }
-    | { previousHostnames: string[] }
-  ),
-): EveryAppError {
-  const [why = ""] = error.message.split("\n");
-  const { appId, hostname } = rename;
-  const what =
-    "from" in rename
-      ? `Renaming ${rename.from} to ${appId} publishes https://${hostname}, which redeploys the live Gateway as it is. Nothing was renamed or deployed. Update the Gateway first.`
-      : `${appId} was renamed, but https://${hostname} isn't published yet: ${rename.previousHostnames.map((host) => `https://${host}`).join(", ")} still serves it. Nothing changed in this run. Update the Gateway, then deploy again to finish the rename.`;
-  return new EveryAppError(error.code, `${why}\n${what}`, {
-    rerun: error.rerun,
-    rerunNote: "from" in rename ? error.rerunNote : "then deploy again",
-    data: { ...error.data, rename },
-  });
+/** Would this deploy retire or restore an old address? Check before registration. */
+export async function changesPreviousHosts(
+  db: D1Database,
+  appRowId: string,
+  previousIds: readonly string[] | undefined,
+): Promise<boolean> {
+  const changes = previousIdChanges(await readPreviousIds(db, appRowId), previousIds);
+  return changes.retire.length > 0 || changes.restore.length > 0;
 }
 
 /** How {@link finishMoves} reaches the new hostname and waits (tests). */

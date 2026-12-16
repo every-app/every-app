@@ -55,6 +55,7 @@ import { jwksClientFor } from "@/auth/cloudflare-access/jwt";
 import { mayUseGateway } from "@/auth/identity-membership";
 import { db } from "@/db";
 import { accessEvaluationKey } from "@/db/schema";
+import { readCapped } from "@/server/capabilities/read-capped";
 import { open, seal } from "@/server/secrets/sealed";
 
 const ACCESS_EVALUATION_PATHS = {
@@ -192,10 +193,8 @@ async function verifyAccessRequest(
 }
 
 async function readToken(request: Request): Promise<string | null> {
-  const length = Number(request.headers.get("content-length") ?? "0");
-  if (length > MAX_BODY_BYTES) return null;
-  const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) return null;
+  const text = await readCapped(request, MAX_BODY_BYTES);
+  if (text === null) return null;
   try {
     const token = (JSON.parse(text) as { token?: unknown }).token;
     return typeof token === "string" && token ? token : null;

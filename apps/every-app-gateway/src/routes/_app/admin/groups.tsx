@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { PlusIcon as Plus } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { ChecklistDialog } from "@/client/components/admin/ChecklistDialog";
 import { GroupDialog } from "@/client/components/admin/GroupDialog";
@@ -62,8 +62,8 @@ function GroupsPage() {
   const deleteMutation = useMutation({
     mutationFn: (group: AdminGroup) => deleteGroup({ data: { id: group.id } }),
     onSuccess: async () => {
-      setDeleting(null);
       await refresh();
+      setDeleting(null);
       toast.success("Group deleted");
     },
     onError: (err) => {
@@ -80,7 +80,15 @@ function GroupsPage() {
 
   return (
     <SettingsTab>
-      <SettingsSection title="Groups" action={createAction}>
+      {/* With no groups yet the empty state carries "New group" instead. */}
+      <SettingsSection
+        title="Groups"
+        action={
+          groupsQuery.isLoading || groupsQuery.isError || groups.length > 0
+            ? createAction
+            : null
+        }
+      >
         <GroupsTable
           groups={groups}
           isLoading={groupsQuery.isLoading}
@@ -110,9 +118,11 @@ function GroupsPage() {
           onSubmit={async (values: GroupFormData) => {
             if (editing) {
               await updateGroup({ data: { id: editing.id, ...values } });
+              await refresh();
               toast.success("Group updated");
             } else {
               const created = await createGroup({ data: values });
+              await refresh();
               toast.success("Group created", {
                 action: {
                   label: "Add members",
@@ -122,7 +132,6 @@ function GroupsPage() {
             }
             setCreating(false);
             setEditing(null);
-            await refresh();
           }}
         />
       ) : null}

@@ -10,7 +10,11 @@
 import { logEvent } from "@every-app/perimeter";
 import { parseSecretNames } from "@every-app/perimeter/registry";
 import type { AppSetup } from "@every-app/sdk/internal";
-import { appSettingsReport, appSetupFor } from "@/server/app-setup";
+import {
+  appSettingsReport,
+  appSetupFor,
+  type AppSetupDeps,
+} from "@/server/app-setup";
 import { deferEventWork } from "@/server/events/defer";
 import { recordSetupState } from "@/server/events/setup-state";
 
@@ -33,10 +37,12 @@ interface ListedAppRow {
  * unmet settings without one. The result is also recorded on the row
  * after the response (`apps.setup_state`, server/events/setup-state.ts),
  * which announces an app that came to need setup, or became ready.
+ * `deps`: the list's `currentAppSetupDeps()`, made once per request.
  */
 export async function listedAppSetup(
   row: ListedAppRow,
   canFix: boolean,
+  deps: AppSetupDeps,
 ): Promise<AppSetup | null> {
   try {
     const input = {
@@ -49,7 +55,7 @@ export async function listedAppSetup(
       organizationId: row.organizationId,
       canFix,
     };
-    const report = await appSettingsReport(input);
+    const report = await appSettingsReport(input, deps);
     if (report) {
       deferEventWork(() =>
         recordSetupState({
@@ -62,7 +68,7 @@ export async function listedAppSetup(
         }),
       );
     }
-    return await appSetupFor(input);
+    return await appSetupFor(input, deps);
   } catch (error) {
     logEvent(
       "app.setup_unavailable",

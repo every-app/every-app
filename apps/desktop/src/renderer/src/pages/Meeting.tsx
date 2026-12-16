@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import type { MeetingDetail } from "@shared/contract";
 import { EmptyState, ErrorState, MeetingScreen, ScreenBody, useElapsed, type LiveState, type MeetingTab } from "@every-app/desktop-ui";
-import { Skeleton } from "@every-app/desktop-ui/components/skeleton";
+import { CalendarXIcon } from "@phosphor-icons/react";
 import { copyLink, draftKey, useRun, useStartRecording, useStopRecording } from "../actions";
 import { api, cleanError, keys } from "../api";
 import { useJottings } from "../jottings";
@@ -57,10 +57,8 @@ export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
   if (!meeting && query.isPending) return <Loading />;
   if (!meeting) {
     return (
-      <ScreenBody>
-        <div className="pt-6">
-          <ErrorState message={cleanError(query.error)} onRetry={() => void query.refetch()} />
-        </div>
+      <ScreenBody width="doc">
+        <ErrorState panel message={cleanError(query.error)} onRetry={() => void query.refetch()} />
       </ScreenBody>
     );
   }
@@ -104,8 +102,8 @@ export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
       onJottingsChange={setJottings}
       live={live}
       defaultTranscriptOpen={recordingHere && openTranscript}
-      // With the person's own server the helper's words are the warning (their server, not the connection).
-      warning={recordingHere && rec.warning ? (rec.mode === "custom" ? rec.warning : SLOW_CONNECTION) : null}
+      // With the person's own server, or this Mac, the helper's words are the warning (not the connection).
+      warning={recordingHere && rec.warning ? (rec.mode === "custom" || rec.mode === "local" ? rec.warning : SLOW_CONNECTION) : null}
       warningDetail={recordingHere ? rec.warning : null}
       transcription={recordingHere ? transcriptionNoteOf(state) : null}
       stopping={stopping}
@@ -186,16 +184,16 @@ export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
 
 function Loading() {
   return (
-    <ScreenBody>
-      <div aria-busy className="flex flex-col gap-4 pt-6">
-        <Skeleton className="h-8 w-2/3" />
-        <div className="flex gap-2">
-          <Skeleton className="h-7 w-32 rounded-full" />
-          <Skeleton className="h-7 w-28 rounded-full" />
-        </div>
-        <Skeleton className="mt-6 h-4 w-11/12" />
-        <Skeleton className="h-4 w-4/5" />
-        <Skeleton className="h-4 w-3/5" />
+    <ScreenBody width="doc">
+      <div aria-busy aria-label="Loading" className="o-mtg-loading">
+        <span className="o-ghost" style={{ width: "50%", height: 24 }} />
+        <span className="o-mtg-loading-chips">
+          <span className="o-ghost" style={{ width: 128, height: 28 }} />
+          <span className="o-ghost" style={{ width: 112, height: 28 }} />
+        </span>
+        <span className="o-ghost" style={{ width: "92%" }} />
+        <span className="o-ghost" style={{ width: "80%" }} />
+        <span className="o-ghost" style={{ width: "60%" }} />
       </div>
     </ScreenBody>
   );
@@ -210,8 +208,8 @@ export function UpcomingPage({ eventId }: { eventId: string }) {
   if (!state) return <Loading />;
   if (!event) {
     return (
-      <ScreenBody>
-        <EmptyState title="This event isn't on your calendar anymore" className="mt-6">
+      <ScreenBody width="doc">
+        <EmptyState panel icon={CalendarXIcon} title="This event isn't on your calendar anymore">
           It may have moved or been cancelled.
         </EmptyState>
       </ScreenBody>

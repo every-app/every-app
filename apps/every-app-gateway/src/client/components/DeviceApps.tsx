@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { LogOut } from "lucide-react";
+import { SignOutIcon as LogOut } from "@phosphor-icons/react";
+import { ErrorState } from "@/client/components/ErrorState";
 import { ConfirmDialog } from "@/client/components/ConfirmDialog";
 import {
   clientColumn,
@@ -21,8 +22,7 @@ import { useTableSearch } from "@/client/components/table/useTableSearch";
 /**
  * Apps on your devices: the native apps the signed-in person signed in to
  * one app with (docs/design/native-sign-in.md), and the local projects
- * linked with `everyapp dev`, each with Sign out. Shown once there is one:
- * most people never sign a native app in.
+ * linked with `everyapp dev`, each with Sign out. Only the signed-in person can sign them out.
  */
 export function DeviceApps() {
   const [signingOut, setSigningOut] = useState<McpConnection | null>(null);
@@ -51,15 +51,29 @@ export function DeviceApps() {
     withSorting: true,
   });
 
-  if (devices.length === 0) return null;
-
   return (
     <>
       <SettingsSection title="Apps on your devices">
         <DataTable
           table={table}
+          isLoading={connectionsQuery.isLoading}
+          error={
+            connectionsQuery.isError ? (
+              <ErrorState
+                message="Couldn't load your devices."
+                onRetry={() => void connectionsQuery.refetch()}
+                isRetrying={connectionsQuery.isFetching}
+              />
+            ) : undefined
+          }
           search={search.search}
-          empty={{ title: "No apps on your devices" }}
+          startsEmpty
+          empty={{
+            icon: null,
+            title: "No apps signed in yet",
+            description:
+              "Apps you sign in to on a device and local projects you link will appear here.",
+          }}
         />
       </SettingsSection>
 

@@ -478,3 +478,60 @@ describe("perimeter end-to-end: WebSocket upgrade", () => {
     expect(res.headers.get("x-fixture-cookie")).toBe("none");
   });
 });
+
+describe("perimeter end-to-end: the launcher's warm-up", () => {
+  /** A real `everyApp()` Worker that counts the requests its own code saw. */
+  function countingApp() {
+    const handled: string[] = [];
+    const reached: Request[] = [];
+    const app = everyApp(
+      async (request) => {
+        handled.push(new URL(request.url).pathname);
+        return new Response("the app's page");
+      },
+      { publicKeys: [keys.publicKeyPem], issuer: "https://home.example.com" },
+    );
+    const warmDeps: GatewayDeps = {
+      ...deps,
+      env: {
+        "APP__every-todo-app": {
+          fetch: (request: Request) => {
+            reached.push(request);
+            return app.fetch(request, workerEnv(TODO.workerName), ctx);
+          },
+        },
+      },
+    };
+    return { handled, reached, warmDeps };
+  }
+
+  it("reaches the app's Worker and none of the app's code", async () => {
+    const { handled, reached, warmDeps } = countingApp();
+    const res = await handleGatewayRequest(
+      gwReq("/__everyapp/warm", { headers: LOGGED_IN }),
+      warmDeps,
+    );
+    expect(res.status).toBe(204);
+    // The Worker was called (that is what starts it), with nothing that
+    // says who asked; the SDK refused it before the handler.
+    expect(reached).toHaveLength(1);
+    expect([...reached[0]!.headers.keys()]).toEqual([]);
+    expect(handled).toEqual([]);
+
+    // The click that follows is served as ever.
+    const page = await handleGatewayRequest(
+      gwReq("/", { headers: LOGGED_IN }),
+      warmDeps,
+    );
+    expect(page.status).toBe(200);
+    expect(handled).toEqual(["/"]);
+  });
+
+  it("reaches nothing for someone signed out", async () => {
+    const { handled, reached, warmDeps } = countingApp();
+    const res = await handleGatewayRequest(gwReq("/__everyapp/warm"), warmDeps);
+    expect(res.status).toBe(401);
+    expect(reached).toEqual([]);
+    expect(handled).toEqual([]);
+  });
+});

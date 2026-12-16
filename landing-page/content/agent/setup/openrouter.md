@@ -143,7 +143,7 @@ try the apps.
    step 6 is verified. Alternative, the setup rules' way two, when the person
    exported a management key (made at
    https://openrouter.ai/settings/management-keys) before starting you:
-   `curl -s -X POST https://openrouter.ai/api/v1/keys -H "Authorization: Bearer $OPENROUTER_MANAGEMENT_KEY" -H 'Content-Type: application/json' -d '{"name":"every-app gateway <gateway host>","limit":20,"limit_reset":"monthly"}' | jq -r '.key' | pnpm everyapp secret set OPENROUTER_API_KEY --json`
+   `printf 'Authorization: Bearer %s\n' "$OPENROUTER_MANAGEMENT_KEY" | curl -s -X POST https://openrouter.ai/api/v1/keys -H @- -H 'Content-Type: application/json' -d '{"name":"every-app gateway <gateway host>","limit":20,"limit_reset":"monthly"}' | jq -r '.key' | pnpm everyapp secret set OPENROUTER_API_KEY --json`
    creates the key and sets it without showing it (the response's
    top-level `key`; `data.hash` names it later). A management key can
    create and delete every key and read spend, so prefer the console unless
@@ -198,7 +198,7 @@ try the apps.
    nobody but the Gateway holds the key: don't ask them to export it for a
    check; go to 3, the app, where a $0 balance also shows (as a 402). In
    their terminal, never yours:
-   `curl -s -w '\n%{http_code}\n' https://openrouter.ai/api/v1/key -H "Authorization: Bearer $OPENROUTER_API_KEY"`.
+   `printf 'Authorization: Bearer %s\n' "$OPENROUTER_API_KEY" | curl -s -w '\n%{http_code}\n' https://openrouter.ai/api/v1/key -H @-`.
    A `{"data":{...}}` body and 200 means the key works: read `data.label`,
    `data.limit` (the step 5 limit, or null), `data.limit_reset` (null means
    a lifetime limit), `data.limit_remaining`, `data.usage`,
@@ -234,9 +234,9 @@ try the apps.
    and a failed connection `{"evt":"ai.proxy.upstream_failed",...}`.
    Workers Logs is on for the Gateway Worker: in the Cloudflare dashboard,
    the setup rules' path: **Workers & Pages** → `every-app-gateway` → **Observability** (**Logs** on older accounts) → **Live**,
-   or the stored logs on the same page (kept 7 days on Workers Paid). `cf workers tail` does not exist in cf 1.0.0-beta.14
-   (`cf workers --help`); `cf o11y telemetry live-tail --help` and `cf o11y
-   telemetry query --help` are the CLI way, not covered here. `status` is
+   or the stored logs on the same page (kept 7 days on Workers Paid). In the terminal,
+   `cf observability tail --worker every-app-gateway` streams them live, one JSON line
+   each. `status` is
    OpenRouter's HTTP status: 200 is a billed answer, 402 and 403 are the
    account's problem, not the Gateway's.
 
@@ -304,7 +304,7 @@ try the apps.
 - https://github.com/NousResearch/hermes-agent/issues/133850 (2026-10-06; the data-policy 404 body, old and new wording)
 - https://clerk.openrouter.ai/v1/environment (sign-in options; fetched 2026-10-23)
 - https://linux.do/t/topic/1846933 and https://github.com/anomalyco/opencode/issues/19117 (2026; 403 "not available in your region" for OpenAI, Anthropic and Google models through OpenRouter)
-- https://developers.cloudflare.com/workers/observability/logs/workers-logs/ (Workers & Pages, the Worker, Observability; 7 days on Paid); `cf o11y telemetry --help` (live-tail, query)
+- https://developers.cloudflare.com/workers/observability/logs/workers-logs/ (Workers & Pages, the Worker, Observability; 7 days on Paid); `cf observability tail --help` and `cf o11y telemetry query --help` (cf 1.0.0)
 - https://openrouter.ai/docs/guides/routing/model-variants/free.md (`:free` variants)
 - https://openrouter.ai/api/v1/models (public; the six model ids and prices above, fetched 2026-10-23)
 - Console pages checked on 2026-10-23: https://openrouter.ai/settings/keys (via `/workspace-redirect/keys`), https://openrouter.ai/settings/credits and https://openrouter.ai/settings/privacy all go to sign-in when signed out; the older `/docs/api-reference/...` and `/docs/features/...` URLs 308-redirect to the pages above

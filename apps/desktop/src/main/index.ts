@@ -1,7 +1,7 @@
 // Every App's main process: sign-in and tokens, the tray, the window, calendar prompts, the updater,
 // and the helper supervisor. The renderer reaches it only through the typed preload bridge.
 
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, net, Notification, powerMonitor, session, shell, safeStorage } from "electron";
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, net, Notification, powerMonitor, session, shell, safeStorage, systemPreferences } from "electron";
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import type { AppSnapshot, LoginItemSnapshot, PermissionKind, StartRecordingRequest } from "@shared/ipc";
@@ -38,9 +38,13 @@ import { guardNavigation, type AppOrigin } from "./navigation";
 import { helperIdentity, PermissionProbe } from "./permissions";
 import { SettingsStore } from "./settings";
 import { recordingTranscription, testTranscriptionServer } from "./transcription";
+import { createLocalModels } from "./localModels/electron";
 import { freshProfileDir, removeFreshProfile } from "./devProfile";
 import { SelfTestController } from "./selftest";
-import { applyLoginItem, applyTheme, loginItemStatus, requestNotificationPermission, settingsPaneUrl } from "./system";
+import { DictationController } from "./dictation/controller";
+import { DictationCapsuleWindow } from "./dictation/capsuleWindow";
+import { DictationHistory } from "./dictation/history";
+import { ACCESSIBILITY_PANE, applyLoginItem, applyTheme, loginItemStatus, requestNotificationPermission, settingsPaneUrl } from "./system";
 
 // Local data, logs and the Keychain item live under fixed names (identity.json), never the display
 // name; a dev build ("Every App Dev", or `electron-vite dev`) has its own, apart from the installed
@@ -60,7 +64,7 @@ if (freshProfile) {
  * Navigation guards and IPC sender checks both use it. */
 const origin: AppOrigin = {
   rendererFile: join(__dirname, "../renderer/index.html"),
-  otherPages: [join(__dirname, "../renderer/pill.html")],
+  otherPages: [join(__dirname, "../renderer/pill.html"), join(__dirname, "../renderer/dictation.html")],
   devUrl: !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined,
 };
 
@@ -147,7 +151,9 @@ async function main(): Promise<void> {
   });
   const recording = new RecordingController(auth, helper, log);
   recording.saveFailuresExpected = () => online.state !== "online";
-  recording.transcription = () => recordingTranscription(settings.value, store.transcriptionKey);
+  // Transcription on this Mac: the models, their downloads, the engine and its local server.
+  const localModels = createLocalModels(log);
+  recording.transcription = () => recordingTranscription(settings.value, store.transcriptionKey, localModels);
   /** Sends what earlier recordings couldn't save, when the app is reachable and signed in. */
   const replayPending = async () => {
     try {
@@ -179,11 +185,88 @@ async function main(): Promise<void> {
   // and comes back a beat after the window leaves it.
   let pillReturn: NodeJS.Timeout | undefined;
   window.onFrontChange = () => {
+    syncCapsule();
     if (pillReturn) clearTimeout(pillReturn);
     pillReturn = undefined;
     if (mainWindowInFront(window.facts)) syncPill();
     else pillReturn = setTimeout(syncPill, PILL_RETURN_MS).unref();
   };
+  // Dictation (voice typing): the key, the mic in the helper's memory, the engine, ⌘V.
+  // src/main/dictation/. It transcribes with the same choice as meetings (Settings → Speech to
+  // text), including the models on this Mac.
+  /** The last 50 dictations' text, encrypted like the sign-in. */
+  const history = new DictationHistory(
+    join(app.getPath("userData"), "dictations.bin"),
+    { isAvailable: () => safeStorage.isEncryptionAvailable(), encrypt: (p) => safeStorage.encryptString(p), decrypt: (d) => safeStorage.decryptString(d) },
+    noKeychain,
+    log,
+  );
+  // The history page handles its own IPC errors. A background failure must
+  // be visible too, without interrupting sign-out or delivery of the text.
+  const updateHistory = (change: () => void) => {
+    try {
+      change();
+    } catch (error) {
+      void dialog.showMessageBox({ type: "warning", message: errorMessage(error) });
+    }
+  };
+  updateHistory(() => history.load(settings.value.dictationHistory));
+  history.on("change", () => broadcast());
+  const dictation = new DictationController({
+    request: (cmd, params) => helper.request(cmd, params),
+    settings: () => settings.value,
+    apiKey: () => store.transcriptionKey,
+    models: localModels,
+    signedIn: () => auth.state.status === "signedIn",
+    scribe: async () => {
+      const appUrl = auth.api?.appUrl;
+      const accessToken = appUrl ? await auth.accessToken() : undefined;
+      return appUrl && accessToken ? { appUrl, accessToken } : undefined;
+    },
+    meetingActive: () => recording.isActive,
+    writeClipboard: (text) => clipboard.writeText(text),
+    log,
+    onDictated: (record) => {
+      if (settings.value.dictationHistory) updateHistory(() => history.add(record));
+    },
+  });
+  /** Copy last dictation: this run's, else the history's newest. */
+  const copyLastDictation = () => {
+    if (dictation.copyLast()) return;
+    const last = history.newest;
+    if (last) clipboard.writeText(last.text);
+  };
+  const capsule = new DictationCapsuleWindow({
+    preloadPath: join(__dirname, "../preload/index.js"),
+    devUrl: origin.devUrl,
+    view: () => dictation.view,
+    log,
+  });
+  /** The capsule shows while dictating, unless the window is in front (its bar shows there) or the
+   * meeting pill is up (never both). */
+  function syncCapsule(): void {
+    const phase = dictation.view.session.phase;
+    capsule.setVisible(phase !== "idle" && !mainWindowInFront(window.facts) && recording.state.state === "idle");
+  }
+  dictation.on("change", () => {
+    syncCapsule();
+    capsule.push();
+    broadcast();
+  });
+  dictation.on("level", (level) => {
+    capsule.level(level);
+    window.send("dictation-level", level);
+  });
+  // A model finishing (or being deleted) changes whether dictation can run: tell the window then,
+  // not on every progress report.
+  let readyModels = "";
+  localModels.on("change", () => {
+    const ready = localModels.readyModelIds().join(",");
+    if (ready === readyModels) return;
+    readyModels = ready;
+    broadcast();
+  });
+
   const selfTest = new SelfTestController(helper, () => recording.isActive, log);
   recording.startBlocked = () =>
     selfTest.state.running ? "Every App is checking your microphone and Mac audio. Stop the check in Settings, then start recording." : undefined;
@@ -265,6 +348,8 @@ async function main(): Promise<void> {
   setInterval(() => stillRecording.tick(), 5_000).unref();
 
   const tray = new TrayController({
+    copyLastDictation: () => copyLastDictation(),
+    retryDictation: () => void dictation.retry(),
     open: () => window.show(),
     start: () => void startRecording({}).catch((e) => notifyError("Scribe couldn't start", e)),
     stop: () => void recording.stop().catch((e) => notifyError("Scribe couldn't stop", e)),
@@ -364,6 +449,7 @@ async function main(): Promise<void> {
           recordingCrashes: recording.crashCount,
           pendingUploads: pending.count,
           logTail: logTail(50),
+          localModels: localModels.snapshot(),
         }),
       );
       log("diagnostics copied to the clipboard");
@@ -385,6 +471,7 @@ async function main(): Promise<void> {
       connection: online.state,
       permissions: probe.snapshot(helper.state.permissions),
       loginItem,
+      dictation: { ...dictation.snapshot, hasLast: dictation.snapshot.hasLast || !!history.newest, history: { count: history.list().length, revision: history.revision } },
     };
     return { ...s, tray: trayStateFor(s) };
   };
@@ -437,6 +524,8 @@ async function main(): Promise<void> {
         log("sign-in expired; waiting for a new sign-in" + (recording.isActive ? " (the recording continues)" : ""));
       } else {
         online.reset();
+        dictation.forget();
+        updateHistory(() => history.clear());
         if (recording.isActive) void recording.stop().catch(() => {});
       }
     }
@@ -460,6 +549,8 @@ async function main(): Promise<void> {
       }
       probe.setHelper(helperIdentity({ path, ...stat, version: h.version, macos: h.macos }));
       setAbout();
+      // A new helper knows no dictation key and holds no clips.
+      dictation.helperRestarted();
     }
     helperHello = hello || helperHello;
     const key = JSON.stringify(h.permissions ?? null);
@@ -471,6 +562,8 @@ async function main(): Promise<void> {
     broadcast();
   });
   probe.on("change", broadcast);
+  // Downloads report a few times a second: on their own channel, not the whole snapshot.
+  localModels.on("change", (models) => window.send("localModels", models));
   selfTest.on("change", broadcast);
   settings.on("change", (value, changed) => {
     log(`settings changed: ${Object.keys(changed).join(", ")}`);
@@ -484,6 +577,8 @@ async function main(): Promise<void> {
     if (changed.launchAtLogin !== undefined) loginItem = applyLoginItem(value.launchAtLogin, log);
     if (changed.recordShortcut !== undefined) shortcut.set(value.recordShortcut);
     if (changed.floatingRecorder !== undefined) syncPill();
+    if (changed.dictation !== undefined || changed.dictationKey !== undefined || changed.dictationCustomKey !== undefined) void dictation.syncKey();
+    if (changed.dictationHistory === false) updateHistory(() => history.clear());
     broadcast();
   });
   let wasRecording = false;
@@ -493,7 +588,9 @@ async function main(): Promise<void> {
     if (wasRecording && !active) updates?.recordingStopped();
     wasRecording = active;
     stillRecording.recordingChanged(r);
+    if (active) dictation.meetingStarted();
     syncPill();
+    syncCapsule();
     broadcast();
   });
   recording.on("crashed", () => {
@@ -518,7 +615,8 @@ async function main(): Promise<void> {
   app.on("browser-window-focus", (_event, focused) => {
     if (focused.webContents !== window.webContents) return;
     if (helper.state.status === "ready") void helper.refreshPermissions().catch((e) => log(`permissions.status failed: ${errorMessage(e)}`));
-    if (!calendar.state.connected) void calendar.refresh();
+    // Back from a connect in the browser: finished, or not (the card says which).
+    if (!calendar.state.connected || calendar.state.issue || calendar.state.connect) void calendar.refresh(true);
   });
   setInterval(() => online.setOsOnline(net.isOnline()), 15_000).unref();
   calendar.on("change", (c) => {
@@ -534,9 +632,23 @@ async function main(): Promise<void> {
     window.send("helper", event);
     liveTranscript.observe(event);
     pill.helperEvent(event);
+    dictation.helperEvent(event);
     if (event.event === "call.started") calendar.callStarted(event.bundleId, event.appName);
     if (event.event === "call.ended") calendar.callEnded(event.bundleId);
   });
+
+  /** Accessibility, as the helper (whose tap needs it) sees it; Electron's answer for Every App
+   * itself while the helper is down. They should agree: macOS charges the helper to Every App. */
+  const accessibility = async (): Promise<{ trusted: boolean }> => {
+    if (helper.state.status === "ready") {
+      try {
+        return await helper.request("accessibility.status");
+      } catch {
+        // Fall through.
+      }
+    }
+    return { trusted: systemPreferences.isTrustedAccessibilityClient(false) };
+  };
 
   const requireApi = () => {
     const api = auth.api;
@@ -590,9 +702,19 @@ async function main(): Promise<void> {
       return settings.value;
     },
     "calendar:refresh": () => calendar.refresh(),
-    "calendar:connect": async () => {
-      const url = calendar.state.connectUrl ?? auth.user?.connectUrl;
-      if (url && (url.startsWith("https://") || typedAppUrl(url))) await shell.openExternal(url);
+    // A click always gets an answer: the browser opens (and the snapshot says "waiting"), or the
+    // result says why not and the window shows it.
+    "calendar:connect": () =>
+      calendar.connect(
+        (url) => shell.openExternal(url),
+        (url) => url.startsWith("https://") || !!typedAppUrl(url),
+        auth.user?.connectUrl,
+      ),
+    "calendar:openSetup": async () => {
+      const url = calendar.setupPage;
+      if (!url) return false;
+      await shell.openExternal(url);
+      return true;
     },
     "api:me": () => withAuth(() => requireApi().me()),
     "api:meetings": () => withAuth(() => requireApi().meetings()),
@@ -608,12 +730,44 @@ async function main(): Promise<void> {
     },
     "pill:dragStart": (at) => pill.dragStart(at),
     "pill:dragEnd": () => pill.dragEnd(),
+    "dictation:get": () => dictation.view,
+    "dictation:retry": () => dictation.retry(),
+    "dictation:dismiss": () => dictation.dismiss(),
+    "dictation:cancel": () => dictation.cancel(),
+    "dictation:accessibility": () => accessibility(),
+    "dictation:requestAccessibility": async () => {
+      const trusted = helper.state.status === "ready" ? (await helper.request("accessibility.request")).trusted : systemPreferences.isTrustedAccessibilityClient(true);
+      if (!trusted) await shell.openExternal(ACCESSIBILITY_PANE);
+      log(`accessibility: asked (${trusted ? "on" : "off"})`);
+      return { trusted };
+    },
+    "dictation:copyLast": () => copyLastDictation(),
+    "dictation:history": () => history.list(),
+    "dictation:copy": (id) => {
+      const record = history.get(id);
+      if (record?.text) clipboard.writeText(record.text);
+    },
+    "dictation:delete": (id) => history.remove(id),
+    "dictation:clearHistory": () => history.clear(),
     "selftest:run": () => selfTest.run(),
     "selftest:stop": () => selfTest.stop(),
     "transcription:setKey": (key) => {
       store.setTranscriptionKey(key.trim() || undefined);
       log(key.trim() ? "transcription server: API key saved" : "transcription server: API key removed");
       broadcast();
+    },
+    "localModels:get": () => localModels.snapshot(),
+    "localModels:download": (id) => {
+      // Answers once it's started; how it goes arrives on the "localModels" channel.
+      localModels.download(id).catch((error) => log(`local models: ${errorMessage(error)}`));
+    },
+    "localModels:cancel": (id) => localModels.cancel(id),
+    "localModels:delete": async (id) => {
+      if (recording.state.mode === "local" && recording.isActive && localModels.resolveModelId(settings.value.localModel) === id) {
+        throw new Error("This recording is using that model. Stop it first, then delete the model.");
+      }
+      await localModels.delete(id);
+      log(`local models: ${id} deleted`);
     },
     "transcription:test": async () => {
       try {
@@ -639,8 +793,7 @@ async function main(): Promise<void> {
     },
   }, origin);
 
-  // everyapp://scribe/record links (from the Scribe web app). Any page can open one: start at once only for an
-  // event in our own upcoming list, otherwise ask.
+  // everyapp://scribe/record links (from the Scribe web app). Any page can open one, so always ask.
   let handlingUrl = false;
   handleUrl = (raw) => {
     if (isOpenLink(raw, urlSchemes)) return window.show();
@@ -656,19 +809,21 @@ async function main(): Promise<void> {
       try {
         if (!calendar.state.lastRefresh) await calendar.refresh();
         const action = resolveDeepLink(request, calendar.state.events, RecordingController.nowTitle());
-        if (action.kind === "start") return await startRecording({ event: action.event, join: action.join });
         window.show();
         const parent = BrowserWindow.getFocusedWindow();
         const options = {
           type: "question" as const,
-          message: `Start taking notes for “${action.title}”?`,
+          message: "join" in action && action.join
+            ? `Join “${action.title}” and start taking notes?`
+            : `Start taking notes for “${action.title}”?`,
           detail: "Scribe will transcribe your microphone and your Mac's sound.",
-          buttons: ["Take Notes", "Cancel"],
-          defaultId: 0,
+          buttons: ["join" in action && action.join ? "Join and Take Notes" : "Take Notes", "Cancel"],
+          defaultId: 1,
           cancelId: 1,
         };
         const { response } = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
-        if (response !== 0 || recording.isActive) return;
+        if (response !== 0 || recording.isActive || auth.state.status !== "signedIn") return;
+        if ("event" in action) return await startRecording({ event: action.event, join: action.join });
         await recording.start({ title: action.title, startsAt: action.start, calendarEventId: action.eventId });
       } catch (error) {
         notifyError("Scribe couldn't start", error);
@@ -691,6 +846,7 @@ async function main(): Promise<void> {
         log(`stop on quit failed: ${errorMessage(error)}`);
       }
       await helper.stop();
+      await localModels.dispose().catch((error) => log(`local models: ${errorMessage(error)}`));
       tray.destroy();
       quitReady = true;
       app.quit();

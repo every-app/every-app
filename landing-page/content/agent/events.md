@@ -9,7 +9,7 @@ What happens on the Gateway (a member joins, an app is installed, a cap is hit, 
 - email to the organization's owners or admins;
 - an app, which declares `events: { subscribe, why }` in its manifest.
 
-The events are also the audit log. Manage them in **Manage workspace → Events**, with `everyapp events …`, or with the `everyapp_workspace_events*` tools. Members can't.
+The events are also the audit log. Manage them in **Settings → Integrations → Event subscriptions**, with `everyapp events …`, or with the `everyapp_workspace_events*` tools. Members can't.
 
 ## The envelope
 
@@ -93,4 +93,4 @@ Never invent a secret or put one on the command line: leave `--secret` out, then
 
 ## Audit log
 
-The stored events, newest first, kept 90 days, never holding a secret: **Manage workspace → Activity → Audit**, `everyapp workspace audit` (`--type`, `--actor`, `--since`), or `everyapp_workspace_audit`.
+The stored events, newest first, kept 90 days, never holding a secret: **Settings → Activity log → Audit**, `everyapp workspace audit` (`--type`, `--actor`, `--since`), or `everyapp_workspace_audit`.

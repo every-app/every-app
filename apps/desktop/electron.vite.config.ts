@@ -8,7 +8,14 @@ const shared = { "@shared": resolve(__dirname, "src/shared") };
 export default defineConfig({
   main: {
     resolve: { alias: shared },
-    build: { externalizeDeps: true },
+    // Two entries: the app (out/main/index.js) and the speech engine's utility process
+    // (out/main/localEngine.js, src/main/localModels/engineHost.ts).
+    build: {
+      externalizeDeps: true,
+      rolldownOptions: {
+        input: { index: resolve(__dirname, "src/main/index.ts"), localEngine: resolve(__dirname, "src/main/localModels/engineHost.ts") },
+      },
+    },
   },
   preload: {
     resolve: { alias: shared },
@@ -21,11 +28,12 @@ export default defineConfig({
     plugins: [react(), tailwindcss()],
     // The window loads from disk, but parsing still costs: minify, and let each page be its own
     // chunk (src/renderer/src/router.tsx).
-    // Two pages: the window (index.html) and the floating recorder (pill.html, src/main/pill.ts).
+    // Three pages: the window (index.html), the floating recorder (pill.html, src/main/pill.ts) and
+    // the dictation capsule (dictation.html, src/main/dictation/capsuleWindow.ts).
     build: {
       minify: true,
       rollupOptions: {
-        input: { index: resolve(__dirname, "src/renderer/index.html"), pill: resolve(__dirname, "src/renderer/pill.html") },
+        input: { index: resolve(__dirname, "src/renderer/index.html"), pill: resolve(__dirname, "src/renderer/pill.html"), dictation: resolve(__dirname, "src/renderer/dictation.html") },
       },
     },
   },

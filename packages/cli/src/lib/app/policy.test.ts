@@ -4,6 +4,8 @@ import path from "node:path";
 import {
   everyAppAuxiliaryWorker,
   everyAppWorker,
+  resourceSentinel,
+  sentinelDeployTarget,
 } from "@every-app/sdk/cloudflare";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { definedWorkflows } from "@every-app/perimeter/install";
@@ -62,8 +64,8 @@ async function builtConfig(): Promise<Record<string, any>> {
   );
 }
 
-function writeOutput(config: object, mode = "production"): void {
-  const dir = path.join(appDir, ".cloudflare/output/v0");
+function writeOutput(config: object, mode = "production", version: "v0" | "v1" = "v1"): void {
+  const dir = path.join(appDir, ".cloudflare/output", version);
   fs.mkdirSync(path.join(dir, "workers/default/bundle/assets"), { recursive: true });
   fs.writeFileSync(
     path.join(dir, "config.json"),
@@ -397,6 +399,18 @@ describe("appPolicyProblems", () => {
       expect(helperPolicyProblems(helper, "every-acme-todo--api", inputs)).toEqual([]);
     });
 
+    it("takes an older SDK's bucket placeholder in a release's review", () => {
+      const manifest = { ...MANIFEST, resources: { ...MANIFEST.resources, r2: ["MEDIA"] } } as const;
+      const { entrypoint: _entrypoint, ...config } = everyAppWorker({
+        manifest,
+        entrypoint: "./src/entry.worker.ts",
+        ctx: { mode: "production" },
+        root: appDir,
+      }) as Record<string, any>;
+      config["env"].MEDIA = { type: "r2", name: resourceSentinel("MEDIA") };
+      expect(appPolicyProblems(config, sentinelDeployTarget(manifest))).toEqual([]);
+    });
+
     it("refuses a bucket the manifest doesn't declare, even one named after the Worker", async () => {
       const config = await builtConfig();
       config["env"].UPLOADS = { type: "r2", name: "every-acme-todo--uploads" };
@@ -604,6 +618,24 @@ describe("prepareAppBuildOutput", () => {
 
     const written = JSON.parse(
       fs.readFileSync(
+        path.join(appDir, ".cloudflare/output/v1/workers/default/worker.config.json"),
+        "utf8",
+      ),
+    );
+    expect(written.manifest.modules).toEqual({
+      "assets/a.js.map": { type: "sourcemap" },
+      "index.js.map": { type: "sourcemap" },
+    });
+  });
+
+  it("reads and writes back a cf beta's Build Output (v0) where it is", async () => {
+    // An app pinning a cf beta builds v0, and deploys with that cf.
+    writeOutput(await builtConfig(), "production", "v0");
+    await prepareAppBuildOutput({ cwd: appDir, inputs: INPUTS });
+
+    expect(fs.readdirSync(path.join(appDir, ".cloudflare/output"))).toEqual(["v0"]);
+    const written = JSON.parse(
+      fs.readFileSync(
         path.join(appDir, ".cloudflare/output/v0/workers/default/worker.config.json"),
         "utf8",
       ),
@@ -672,7 +704,7 @@ describe("helper Workers", () => {
   }
 
   function writeHelper(config: object, directory = HELPER): void {
-    const dir = path.join(appDir, ".cloudflare/output/v0/workers", directory);
+    const dir = path.join(appDir, ".cloudflare/output/v1/workers", directory);
     fs.mkdirSync(path.join(dir, "bundle"), { recursive: true });
     fs.writeFileSync(path.join(dir, "worker.config.json"), JSON.stringify(config));
     fs.writeFileSync(path.join(dir, "bundle/index.js"), "");
@@ -724,7 +756,7 @@ describe("helper Workers", () => {
       prepareAppBuildOutput({ cwd: appDir, inputs: WITH_HELPER }),
     ).rejects.toThrow(/Worker "every-acme-todo--crawler" that everyapp.config.ts doesn't declare/);
 
-    fs.rmSync(path.join(appDir, ".cloudflare/output/v0/workers"), { recursive: true });
+    fs.rmSync(path.join(appDir, ".cloudflare/output/v1/workers"), { recursive: true });
     writeOutput(app);
     await expect(
       prepareAppBuildOutput({ cwd: appDir, inputs: WITH_HELPER }),

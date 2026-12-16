@@ -112,7 +112,7 @@ async function credentials(
  * the provider's binding key as it is now, `addedBy` kept from the first
  * upload when replacing.
  */
-async function upsert(
+async function prepareUpsert(
   input: {
     providerId: string;
     clientId: string;
@@ -122,11 +122,11 @@ async function upsert(
     now?: Date;
   },
   env: SealingEnv,
-): Promise<StoredOAuthClient> {
+) {
   const now = input.now ?? new Date();
   const clientSecretEnc =
     input.clientSecret === null ? null : await seal(input.clientSecret, env);
-  const [row] = await db
+  const statement = db
     .insert(oauthClients)
     .values({
       providerId: input.providerId,
@@ -147,6 +147,15 @@ async function upsert(
       },
     })
     .returning(columns);
+  // Keep the query inside an object. Awaiting a Drizzle query runs it.
+  return { statement };
+}
+
+async function upsert(
+  ...args: Parameters<typeof prepareUpsert>
+): Promise<StoredOAuthClient> {
+  const { statement } = await prepareUpsert(...args);
+  const [row] = await statement;
   return shape(row!);
 }
 
@@ -163,6 +172,7 @@ export const OAuthClientRepository = {
   get,
   all,
   credentials,
+  prepareUpsert,
   upsert,
   remove,
 } as const;

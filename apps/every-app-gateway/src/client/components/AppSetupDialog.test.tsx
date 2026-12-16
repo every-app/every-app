@@ -234,3 +234,58 @@ it("shows a required feature open: steps with links and URLs filled, values, and
     document.body.querySelector('a[href="/admin/providers"]')?.textContent,
   ).toContain("Providers");
 });
+
+/** OpenSEO's pair, DataForSEO or treg (treg resells DataForSEO), with an unmet secret keeping it in setup. */
+function setupWithPair(set: "dataforseo" | "treg" | null): AppSetup {
+  const pair = (id: string, label: string, name: string) => ({
+    gateway: {
+      kind: "capability" as const,
+      id,
+      label,
+      holder: "gateway" as const,
+      names: [name],
+      need: { kind: "optional" as const },
+      feature: id,
+      set: set === id,
+      blocking: false,
+    },
+    feature: {
+      id,
+      name: label,
+      required: false,
+      why: `Set this or ${id === "treg" ? "DataForSEO" : "treg"}.`,
+      steps: [],
+      capabilities: [id],
+      providers: [],
+      state: set === id ? ("ready" as const) : ("off" as const),
+      settings: [id],
+    },
+  });
+  const dataforseo = pair("dataforseo", "DataForSEO", "DATAFORSEO_API_KEY");
+  const treg = pair("treg", "treg", "TREG_API_TOKEN");
+  return {
+    ...SETUP_OWN_SECRET,
+    settings: [...SETUP_OWN_SECRET.settings, dataforseo.gateway, treg.gateway],
+    features: [dataforseo.feature, treg.feature],
+  };
+}
+
+it("offers a pair of which the app needs one under its own label, and the other not at all once one is set up", () => {
+  const neither = render(true, setupWithPair(null));
+  expect(neither).toContain("SEO data needs one of these");
+  expect(neither).toContain("DataForSEO");
+  expect(neither).toContain("treg");
+  // Each is a choice, with its own "Set up".
+  expect(
+    [...document.body.querySelectorAll("span")].filter(
+      (span) => span.textContent === "Set up",
+    ),
+  ).toHaveLength(2);
+  expect(neither).not.toContain("Optional");
+
+  const one = render(true, setupWithPair("dataforseo"));
+  expect(one).not.toContain("SEO data needs one of these");
+  expect(one).toContain("Optional");
+  expect(one).toContain("DataForSEOReady");
+  expect(one).not.toContain("treg");
+});

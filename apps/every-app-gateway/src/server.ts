@@ -349,6 +349,65 @@ function notFound(error: string): Response {
   );
 }
 
+const escapeHtml = (value: string): string =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+
+/**
+ * A name below the Gateway's domain that no app has. Every such name
+ * reaches the Gateway (its apps share one wildcard address), so a person
+ * who mistypes an app's name, or opens one that was deleted, lands here:
+ * a plain page that says so and links to the Gateway. Anything that isn't
+ * a browser loading a page gets the JSON it always did.
+ */
+function noAppHere(
+  request: Request,
+  host: string,
+  gatewayHost: string,
+): Response {
+  // The CLI checks a fresh, unregistered name while both routes are
+  // still live. Only the exact Worker version it staged can confirm it.
+  if (
+    request.method === "GET" &&
+    new URL(request.url).pathname === "/.well-known/everyapp-gateway" &&
+    host.startsWith("everyapp-check-") &&
+    host.endsWith(`.${gatewayHost}`) &&
+    env.CF_VERSION_METADATA?.id
+  ) {
+    return withSecurityHeaders(
+      new Response(null, {
+        status: 204,
+        headers: {
+          "cache-control": "no-store",
+          "everyapp-gateway-version": env.CF_VERSION_METADATA.id,
+        },
+      }),
+    );
+  }
+  const navigation =
+    request.method === "GET" &&
+    (request.headers.get("accept") ?? "").includes("text/html") &&
+    request.headers.get("sec-fetch-mode") !== "cors";
+  if (!navigation) return notFound("unknown_app_host");
+  const gateway = `https://${gatewayHost}`;
+  return withSecurityHeaders(
+    new Response(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>No app here</title></head><body><h1>No app here</h1><p>There is no app at ${escapeHtml(host)}.</p><p><a href="${escapeHtml(gateway)}">See your apps at ${escapeHtml(gatewayHost)}</a></p></body></html>`,
+      {
+        status: 404,
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+        },
+      },
+    ),
+  );
+}
+
 /** Private app-to-gateway surface, reachable only through a named binding. */
 export class AppGateway extends WorkerEntrypoint<
   Cloudflare.Env,
@@ -496,7 +555,7 @@ export default {
         requestHost.endsWith(`.${gatewayHost}`) ||
         (base && requestHost.endsWith(`.${base}`))
       ) {
-        return notFound("unknown_app_host");
+        return noAppHere(request, requestHost, gatewayHost);
       }
       // A deployed gateway serves its control plane on its own host only:
       // stray aliases, the workers.dev host and leftover routes get a 404.

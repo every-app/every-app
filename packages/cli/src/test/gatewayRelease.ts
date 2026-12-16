@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { afterAll } from "vitest";
 import { openRelease, type CandidateRelease } from "@/lib/gateway/release";
 import { GATEWAY_MIGRATIONS_DIR } from "./sqliteD1";
 
@@ -30,6 +31,11 @@ interface ReleaseOptions {
   builtAt?: string;
   /** Appended after the real migrations, e.g. one that fails. */
   extraMigration?: { file: string; sql: string };
+  /**
+   * The Build Output's format: v1 (cf 1.0, the default), or v0, as the
+   * releases a cf beta built (every Gateway's live one before 1.0).
+   */
+  buildOutputVersion?: "v0" | "v1";
 }
 
 /**
@@ -40,6 +46,19 @@ interface ReleaseOptions {
  */
 const packed = new Map<string, Promise<string>>();
 
+/** Every directory made here, removed once the test file is done (they once piled up by the thousand in the temp directory). */
+const made: string[] = [];
+afterAll(() => {
+  packed.clear();
+  for (const dir of made.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function tempDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gateway-release-"));
+  made.push(dir);
+  return dir;
+}
+
 export async function buildGatewayRelease(options: ReleaseOptions = {}): Promise<string> {
   const key = JSON.stringify(options);
   let tarball = packed.get(key);
@@ -47,10 +66,7 @@ export async function buildGatewayRelease(options: ReleaseOptions = {}): Promise
     tarball = packGatewayRelease(options);
     packed.set(key, tarball);
   }
-  const copy = path.join(
-    fs.mkdtempSync(path.join(os.tmpdir(), "gateway-release-")),
-    "every-app-gateway-release.tar.gz",
-  );
+  const copy = path.join(tempDir(), "every-app-gateway-release.tar.gz");
   fs.copyFileSync(await tarball, copy);
   return copy;
 }
@@ -59,13 +75,15 @@ async function packGatewayRelease({
   version = "0.2.0",
   builtAt = "2026-10-12T00:00:00.000Z",
   extraMigration,
+  buildOutputVersion = "v1",
 }: ReleaseOptions): Promise<string> {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "gateway-release-"));
+  const work = tempDir();
   const source = path.join(work, "gateway");
-  const worker = path.join(source, ".cloudflare/output/v0/workers/default");
+  const output = path.join(source, ".cloudflare/output", buildOutputVersion);
+  const worker = path.join(output, "workers/default");
   fs.mkdirSync(path.join(worker, "bundle"), { recursive: true });
   fs.writeFileSync(
-    path.join(source, ".cloudflare/output/v0/config.json"),
+    path.join(output, "config.json"),
     JSON.stringify({ buildContext: { isPreview: false, mode: "production" } }),
   );
   fs.copyFileSync(WORKER_CONFIG_FIXTURE, path.join(worker, "worker.config.json"));
@@ -93,9 +111,13 @@ async function packGatewayRelease({
       version,
       gitSha: "test",
       builtAt,
-      cfVersion: "1.0.0-beta.14",
-      pluginVersion: "2.0.0-beta.sha-91c870c02",
-      configVersion: "0.24.1",
+      ...(buildOutputVersion === "v1"
+        ? { cfVersion: "1.0.0", pluginVersion: "2.0.1", configVersion: "1.0.0" }
+        : {
+            cfVersion: "1.0.0-beta.14",
+            pluginVersion: "2.0.0-beta.sha-91c870c02",
+            configVersion: "0.24.1",
+          }),
     },
   });
   const tarball = path.join(work, "every-app-gateway-release.tar.gz");

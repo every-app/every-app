@@ -30,19 +30,10 @@ const workerEnv = vi.hoisted(() => ({
 const counters = vi.hoisted(() => new Map<string, number>());
 
 vi.mock("cloudflare:workers", () => ({ env: workerEnv }));
-vi.mock("@/server/repositories/RateLimitCounterRepository", () => ({
-  RateLimitCounterRepository: {
-    read: async (keys: string[]) =>
-      new Map(
-        keys.flatMap((key) =>
-          counters.has(key) ? [[key, counters.get(key)!]] : [],
-        ),
-      ),
-    increment: async (keys: string[]) => {
-      for (const key of keys) counters.set(key, (counters.get(key) ?? 0) + 1);
-    },
-  },
-}));
+vi.mock("@/server/repositories/RateLimitCounterRepository", async () => {
+  const { mailBudget } = await import("@/test/mail-budget");
+  return { RateLimitCounterRepository: mailBudget(counters) };
+});
 
 import { mintIdentityJwt } from "@every-app/sdk/internal";
 import { InMemoryAppRegistry, type RegisteredApp } from "@every-app/perimeter";

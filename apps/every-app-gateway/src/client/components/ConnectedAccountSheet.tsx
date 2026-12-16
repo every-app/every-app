@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react";
+import { WarningIcon as TriangleAlert } from "@phosphor-icons/react";
 import { ConnectionVia } from "@every-app/sdk/internal";
 import { ProviderTile } from "@/client/components/ProviderIcon";
 import { DateCell } from "@/client/components/table/DateCell";

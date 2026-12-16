@@ -21,6 +21,7 @@ import {
   type ReactNode,
 } from "react";
 import { cn } from "cn";
+import { GhostMessage } from "@/client/components/optic/workspace";
 import { EmptyState } from "@/client/components/EmptyState";
 import {
   DataTablePagination,
@@ -72,6 +73,8 @@ type AppColumnMeta<TData> = {
   label?: string;
   /** Where the cell sits on a card; `CardSlot.Detail` when unset. */
   card?: CardSlot;
+  /** Shown only on a card (under `md`); left out of the desktop table. */
+  cardOnly?: boolean;
 };
 
 declare module "@tanstack/react-table" {
@@ -162,7 +165,7 @@ const ROW_HEIGHT = "h-13";
 
 /** The highlight of a clickable row whose details are open. */
 const CLICKABLE_ROW =
-  "cursor-pointer data-active:bg-primary/5 data-active:shadow-[inset_2px_0_0_var(--color-primary)]";
+  "cursor-pointer data-active:bg-(--o-checked) data-active:shadow-[inset_2px_0_0_var(--o-accent)]";
 
 /** The label a card gives a cell: a string header, else `meta.label`. */
 function cardLabel<TData>(column: Column<TData, unknown>): string | undefined {
@@ -217,57 +220,17 @@ function DataTableCard<TData>({
     <div
       data-slot="data-table-card"
       data-active={active ? "" : undefined}
-      className={cn("px-4 py-3", onClick ? CLICKABLE_ROW : undefined)}
+      className={cn("px-(--o-pad) py-3", onClick ? CLICKABLE_ROW : undefined)}
       onClick={onClick}
     >
-      <div className="flex items-start gap-3">
-        {/* At least as tall as the trailing values, so a heading alone centers on them. */}
-        <div className="flex min-h-9 min-w-0 flex-1 flex-col justify-center">
-          <div data-slot="data-table-card-primary">{renderCell(primary)}</div>
-          {details.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-              {details.map((cell) => {
-                const label =
-                  cardSlot(cell) === CardSlot.Detail
-                    ? cardLabel(cell.column)
-                    : undefined;
-                // A bare value is the item itself, so a cell that renders
-                // nothing on a card leaves no gap, and a cell of two lines
-                // keeps them stacked; a label sits on its value's line.
-                return (
-                  <span
-                    key={cell.id}
-                    data-slot="data-table-card-detail"
-                    className={cn(
-                      "mt-1 max-w-full min-w-0 empty:hidden",
-                      label ? "inline-flex items-center gap-1" : undefined,
-                    )}
-                  >
-                    {label ? (
-                      <>
-                        <span data-slot="data-table-card-label">{label}</span>
-                        <span
-                          data-slot="data-table-card-value"
-                          className="min-w-0 text-foreground"
-                        >
-                          {renderCell(cell)}
-                        </span>
-                      </>
-                    ) : (
-                      renderCell(cell)
-                    )}
-                  </span>
-                );
-              })}
-            </div>
-          ) : null}
+      <div className="flex items-center gap-3">
+        <div data-slot="data-table-card-primary" className="min-w-0 flex-1">
+          {renderCell(primary)}
         </div>
         {trailing.length > 0 ? (
-          // As tall as a heading and the line under it, so a one-word value
-          // centers on them however many detail lines follow.
           <div
             data-slot="data-table-card-trailing"
-            className="flex min-h-9 shrink-0 items-center gap-2 text-sm text-muted-foreground"
+            className="flex shrink-0 items-center gap-2 text-sm text-muted-foreground empty:hidden"
           >
             {trailing.map((cell) => (
               <Fragment key={cell.id}>{renderCell(cell)}</Fragment>
@@ -279,12 +242,60 @@ function DataTableCard<TData>({
           // the trailing values line up down the list.
           <div
             data-slot="data-table-card-actions"
-            className="-mr-2 flex min-h-9 min-w-7 shrink-0 items-center"
+            className="-mr-2 flex min-w-7 shrink-0 items-center"
           >
             {renderCell(actions)}
           </div>
         ) : null}
       </div>
+      {/* Under the whole row, so long details use the card's full width instead
+          of squeezing beside trailing controls. Hidden when every detail cell
+          renders nothing on a card. */}
+      {details.length > 0 ? (
+        <div
+          data-slot="data-table-card-details"
+          className="hidden flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted-foreground has-[>:not(:empty)]:mt-1.5 has-[>:not(:empty)]:flex"
+        >
+          {details.map((cell) => {
+            const label =
+              cardSlot(cell) === CardSlot.Detail
+                ? cardLabel(cell.column)
+                : undefined;
+            // A bare value is the item itself, so a cell that renders
+            // nothing on a card leaves no gap, and a cell of two lines
+            // keeps them stacked; a label sits on its value's first line.
+            return (
+              <span
+                key={cell.id}
+                data-slot="data-table-card-detail"
+                className={cn(
+                  "max-w-full min-w-0 empty:hidden",
+                  label ? "inline-flex items-baseline gap-1" : undefined,
+                )}
+              >
+                {label ? (
+                  <>
+                    <span
+                      data-slot="data-table-card-label"
+                      className="shrink-0"
+                    >
+                      {label}
+                    </span>
+                    <span
+                      data-slot="data-table-card-value"
+                      className="min-w-0 text-foreground"
+                    >
+                      {renderCell(cell)}
+                    </span>
+                  </>
+                ) : (
+                  renderCell(cell)
+                )}
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
       {/* Under the whole row, the trailing value's width included. A cell that renders nothing leaves no gap. */}
       {footers.map((cell) => (
         <div
@@ -313,6 +324,7 @@ function DataTableCard<TData>({
 export function DataTable<TData>({
   table,
   isLoading = false,
+  startsEmpty = false,
   empty,
   search,
   isFiltered: isFilteredProp = false,
@@ -341,6 +353,8 @@ export function DataTable<TData>({
       }
   ) & {
     table: TanStackTable<TData>;
+    /** Reserve the compact empty message while a usually empty list loads. */
+    startsEmpty?: boolean;
     /** Shown when there are no rows and no filters. */
     empty: Pick<
       ComponentProps<typeof EmptyState>,
@@ -353,7 +367,9 @@ export function DataTable<TData>({
     /** Caps the table height, for example `max-h-96`. The header stays in view while the rows scroll. */
     scrollClassName?: string;
   }) {
-  const columns = table.getVisibleLeafColumns();
+  const tableColumns = table
+    .getVisibleLeafColumns()
+    .filter((column) => !column.columnDef.meta?.cardOnly);
   const rows = table.getRowModel().rows;
 
   const isFiltered = search ? search.value.trim() !== "" : isFilteredProp;
@@ -372,6 +388,15 @@ export function DataTable<TData>({
       />
     </DataTableToolbar>
   ) : null;
+
+  if (isLoading && startsEmpty) {
+    return (
+      <GhostMessage
+        icon={empty.icon !== null}
+        lines={empty.description ? 2 : 1}
+      />
+    );
+  }
 
   // A load that failed before any row arrived: the failure stands alone.
   if (error && !isLoading && rows.length === 0) {
@@ -411,26 +436,32 @@ export function DataTable<TData>({
   return (
     <TableCard>
       {toolbar}
-      {error ? <div className="p-4">{error}</div> : null}
+      {error ? <div className="p-(--o-pad)">{error}</div> : null}
       <Table containerClassName={cn("hidden md:block", scrollClassName)}>
         <TableHeader
-          className={scrollClassName ? "sticky top-0 z-10 bg-card" : undefined}
+          className={
+            scrollClassName
+              ? "sticky top-0 z-10 bg-(--o-float-face)"
+              : undefined
+          }
         >
           {table.getHeaderGroups().map((headerGroup) => (
             <TableRow key={headerGroup.id}>
-              {headerGroup.headers.map((header) => (
-                <TableHead
-                  key={header.id}
-                  className={header.column.columnDef.meta?.headerClassName}
-                >
-                  {header.isPlaceholder
-                    ? null
-                    : flexRender(
-                        header.column.columnDef.header,
-                        header.getContext(),
-                      )}
-                </TableHead>
-              ))}
+              {headerGroup.headers
+                .filter((header) => !header.column.columnDef.meta?.cardOnly)
+                .map((header) => (
+                  <TableHead
+                    key={header.id}
+                    className={header.column.columnDef.meta?.headerClassName}
+                  >
+                    {header.isPlaceholder
+                      ? null
+                      : flexRender(
+                          header.column.columnDef.header,
+                          header.getContext(),
+                        )}
+                  </TableHead>
+                ))}
             </TableRow>
           ))}
         </TableHeader>
@@ -438,7 +469,7 @@ export function DataTable<TData>({
           {isLoading
             ? Array.from({ length: SKELETON_ROWS }, (_, index) => (
                 <TableRow key={index} aria-hidden className={ROW_HEIGHT}>
-                  {columns.map((column) => (
+                  {tableColumns.map((column) => (
                     <TableCell key={column.id}>
                       <Skeleton
                         className={
@@ -462,19 +493,22 @@ export function DataTable<TData>({
                     onRowClick ? (event) => onRowClick(row, event) : undefined
                   }
                 >
-                  {row.getVisibleCells().map((cell) => {
-                    const meta = cell.column.columnDef.meta?.cellClassName;
-                    return (
-                      <TableCell
-                        key={cell.id}
-                        className={
-                          typeof meta === "function" ? meta(row) : meta
-                        }
-                      >
-                        {renderCell(cell)}
-                      </TableCell>
-                    );
-                  })}
+                  {row
+                    .getVisibleCells()
+                    .filter((cell) => !cell.column.columnDef.meta?.cardOnly)
+                    .map((cell) => {
+                      const meta = cell.column.columnDef.meta?.cellClassName;
+                      return (
+                        <TableCell
+                          key={cell.id}
+                          className={
+                            typeof meta === "function" ? meta(row) : meta
+                          }
+                        >
+                          {renderCell(cell)}
+                        </TableCell>
+                      );
+                    })}
                 </TableRow>
               ))}
         </TableBody>
@@ -482,14 +516,18 @@ export function DataTable<TData>({
       <div
         data-slot="data-table-cards"
         className={cn(
-          "divide-y divide-border text-sm md:hidden",
+          "divide-y divide-(--o-line) md:hidden",
           scrollClassName ? cn("overflow-y-auto", scrollClassName) : undefined,
         )}
       >
         <InCardContext.Provider value>
           {isLoading
             ? Array.from({ length: SKELETON_ROWS }, (_, index) => (
-                <div key={index} aria-hidden className="space-y-2 px-4 py-3">
+                <div
+                  key={index}
+                  aria-hidden
+                  className="space-y-2 px-(--o-pad) py-3"
+                >
                   <Skeleton className="h-4 w-1/2" />
                   <Skeleton className="h-3 w-2/3" />
                 </div>

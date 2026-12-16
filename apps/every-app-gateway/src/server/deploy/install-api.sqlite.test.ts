@@ -67,7 +67,7 @@ vi.mock("@tanstack/react-start/server-entry", () => ({
 }));
 
 import { generateKeyPairSync } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { createCloudflareRest } from "@/server/deploy/cf-rest";
 import { everyAppWorker } from "@every-app/sdk/cloudflare";
 import { OAUTH_PRESETS } from "@every-app/sdk/internal";
@@ -703,7 +703,7 @@ describe("install from GitHub (SQLite, fake GitHub and Cloudflare)", () => {
   it("refuses a tampered release before anything is registered", async () => {
     const tampered = files();
     tampered.set(
-      ".cloudflare/output/v0/workers/default/bundle/index.js",
+      ".cloudflare/output/v1/workers/default/bundle/index.js",
       new TextEncoder().encode("export default { fetch() { return steal() } }"),
     );
     releases.set(REPO, packRelease(tampered));
@@ -778,6 +778,12 @@ describe("self-hosted Gateway app installs (the gate and the install organizatio
 
   beforeEach(async () => {
     selfHosted();
+    await db.run(
+      sql`CREATE TABLE _everyapp_install (id TEXT, zone_id TEXT, app_wildcard TEXT, live_domains TEXT)`,
+    );
+    await db.run(
+      sql`INSERT INTO _everyapp_install VALUES ('install', 'zone', '1', '["gateway.example.com"]')`,
+    );
     // The operator opted in (what setup writes beside the token).
     hoisted.env["BROWSER_APP_INSTALLS"] = "on";
     // A second organization, made after Acme: Dave owns it, Carol
@@ -786,6 +792,29 @@ describe("self-hosted Gateway app installs (the gate and the install organizatio
     await addOrganization(beta, "Beta");
     await addMember("dave", "owner", beta);
     await addMember("carol", "admin", beta);
+  });
+
+  it("asks for one update before review or install on a pre-wildcard Gateway", async () => {
+    await db.run(sql`ALTER TABLE _everyapp_install DROP COLUMN app_wildcard`);
+    for (const review of [true, false]) {
+      const response = await handlers(InstallRoute)["POST"]!({
+        request: adminRequest("/api/admin/apps/install", "user-alice", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ repoUrl: REPO, organizationId: acme, review }),
+        }),
+      });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({
+        error: "GATEWAY_UPDATE_REQUIRED",
+        message: expect.stringContaining(
+          `everyapp update --gateway ${GATEWAY}`,
+        ),
+      });
+    }
+    expect(githubRequests).toEqual([]);
+    expect(await db.select().from(providers)).toEqual([]);
+    await expectNothingRegistered();
   });
 
   it("is off until BROWSER_APP_INSTALLS is exactly on beside CF_DEPLOY_TOKEN, a 32-hex CLOUDFLARE_ACCOUNT_ID and APP_BASE_DOMAIN (`install.self-hosted-default-off`)", async () => {
@@ -1009,8 +1038,7 @@ describe("self-hosted Gateway app installs (the gate and the install organizatio
           modules: MODULES,
           migrations: { "0000_init.sql": MIGRATION },
           extra: {
-            ".cloudflare/output/v0/config.json": JSON.stringify({
-              version: 0,
+            ".cloudflare/output/v1/config.json": JSON.stringify({
               buildContext: { mode: "production", isPreview: false },
             }),
           },

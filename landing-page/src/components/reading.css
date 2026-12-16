@@ -1,0 +1,120 @@
+.ea-front .reading {
+  padding: clamp(45px, 4.8vw, 78px) 0 clamp(52px, 7vw, 112px);
+  & h1 {
+    font-size: clamp(45px, 5.15vw, 74px);
+    letter-spacing: -0.033em;
+    line-height: 1.06;
+  }
+  & header {
+    margin-bottom: clamp(35px, 3.95vw, 63px);
+  }
+  & header > p {
+    margin-top: 16px;
+    font-size: clamp(17px, 1.45vw, 21px);
+    max-width: 650px;
+  }
+  & h2 {
+    font-size: clamp(24px, 2.25vw, 34px);
+    letter-spacing: -0.03em;
+    line-height: 1.18;
+  }
+  & .reading-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 18px 6%;
+    padding: clamp(24px, 3vw, 44px) 0;
+    border-top: 1px solid var(--line);
+    font-size: clamp(16px, 1.26vw, 18px);
+  }
+  & .reading-row > div {
+    max-width: 735px;
+  }
+  & .reading-row p + p {
+    margin-top: 16px;
+  }
+  & .reading-row a,
+  & .author a {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    color: var(--ink);
+  }
+  & .reading-row a:hover,
+  & .author a:hover {
+    color: var(--accent);
+  }
+  & table {
+    width: 100%;
+    text-align: left;
+    font-size: 0.94em;
+  }
+  & th {
+    font-weight: 550;
+    padding-bottom: 12px;
+  }
+  & td {
+    vertical-align: top;
+    padding-block: 14px;
+    border-top: 1px solid var(--line);
+    color: var(--body);
+  }
+  & :is(th, td):first-child {
+    width: 46%;
+    padding-right: 16px;
+    color: var(--ink);
+  }
+  & .post-link {
+    grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr) auto;
+    align-items: start;
+  }
+  & .post-link p {
+    margin-top: 12px;
+  }
+  & .post-link svg {
+    margin-top: 6px;
+  }
+  & .post-link:hover svg {
+    color: var(--accent);
+  }
+  & .post-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 15px;
+    color: var(--muted);
+  }
+  &.article {
+    max-width: 750px;
+  }
+  &.article h1 {
+    font-size: clamp(36px, 4vw, 56px);
+    margin-top: 24px;
+  }
+  &.article header {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 32px;
+    margin-bottom: 32px;
+  }
+  & .author {
+    margin-top: 24px;
+  }
+  &.article pre {
+    width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  &.article h2 {
+    font-size: clamp(24px, 2vw, 30px);
+  }
+  @media (max-width: 700px) {
+    & .reading-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .post-link {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 12px 8px;
+    }
+    & .post-link .post-meta {
+      grid-column: 1/-1;
+    }
+  }
+}

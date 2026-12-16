@@ -127,7 +127,10 @@ import { createTestDb, seedMember, seedOrganization } from "@/test/sqlite-db";
 import { getMcpAuth, resetMcpAuthForTests } from "./config";
 import { buildConsentContext, type ConsentContext } from "./consent";
 import { runMcpMaintenance } from "./maintenance";
-import { resetRegistrationLimitsForTests } from "./registration-limit";
+import {
+  allowRegistration,
+  resetRegistrationLimitsForTests,
+} from "./registration-limit";
 import { resetAppResourcesForTests } from "./resources";
 import { serveMcpAuthRoute } from "./routes";
 
@@ -1383,6 +1386,26 @@ describe("dynamic client registration", () => {
     });
     expect(response.status).toBe(413);
     expect(registeredClients()).toEqual([]);
+  });
+
+  it("reserves the last registration before the client is written", async () => {
+    const now = new Date("2026-10-13T08:00:00Z");
+    const key = "oauth-register:gateway:2026-10-13";
+    await db.insert(rateLimitCounters).values({
+      key,
+      count: 199,
+      expiresAt: new Date("2026-10-14T00:00:00Z"),
+    });
+    const attempt = () =>
+      allowRegistration(
+        new Request("https://gateway.example/oauth/register"),
+        now,
+      );
+    const attempts = await Promise.all([attempt(), attempt()]);
+    expect(attempts.filter((a) => a.allowed)).toHaveLength(1);
+    const winner = attempts.find((a) => a.allowed)!;
+    if (winner.allowed) await winner.release();
+    expect((await attempt()).allowed).toBe(true);
   });
 
   it("limits registrations per address and per gateway, per day", async () => {
@@ -2785,6 +2808,37 @@ describe("every request re-checks the connection", () => {
 });
 
 describe("personal access tokens on the gateway's /mcp", () => {
+  it("shares subscription slots across handlers and returns a cancelled slot", async () => {
+    const token = await pat();
+    const open = async () => {
+      resetToolBusForTests();
+      return mcp(token, "subscriptions/listen", {
+        notifications: { toolsListChanged: true },
+      });
+    };
+    const held: Response[] = [];
+    try {
+      for (let i = 0; i < 8; i++) {
+        const stream = await open();
+        held.push(stream);
+        expect(stream.headers.get("content-type")).toBe("text/event-stream");
+      }
+      const ninth = await open();
+      expect(ninth.headers.get("content-type")).toContain("application/json");
+      expect(await ninth.json()).toMatchObject({
+        error: { message: "Subscription limit reached" },
+      });
+      await held.pop()!.body!.cancel();
+      await settle();
+      const next = await open();
+      held.push(next);
+      expect(next.headers.get("content-type")).toBe("text/event-stream");
+    } finally {
+      await Promise.all(held.map((response) => response.body!.cancel()));
+      await settle();
+    }
+  });
+
   it("ends a held subscriptions/listen stream once the token is revoked", async () => {
     listenIntervalsForTests.pollMs = 20;
     listenIntervalsForTests.maxMs = 10_000;

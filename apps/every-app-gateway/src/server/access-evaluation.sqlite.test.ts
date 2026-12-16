@@ -207,6 +207,29 @@ describe("Access's External Evaluation rule", () => {
     expect(payload).toMatchObject({ success: false });
   });
 
+  it("counts bytes when the request has no declared length", async () => {
+    const token = await access.evaluationRequest({
+      email: "bob@partner.example",
+    });
+    const json = JSON.stringify({ token, note: "é".repeat(100) });
+    const encoder = new TextEncoder();
+    const padding = 16 * 1024 - encoder.encode(json).length;
+    for (const extra of [0, 1]) {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode(json));
+          controller.enqueue(encoder.encode(" ".repeat(padding + extra)));
+          controller.close();
+        },
+      });
+      const init = { method: "POST", body, duplex: "half" };
+      const request = new Request(`${ORIGIN}/access-evaluation/evaluate`, init);
+      expect(request.headers.has("content-length")).toBe(false);
+      const result = await serveAccessEvaluation(request);
+      expect(result?.status).toBe(extra ? 400 : 200);
+    }
+  });
+
   it("answers nothing to a token Access didn't sign, or one without a nonce", async () => {
     const { privateKey } = await generateKeyPair("RS256");
     const forged = await new SignJWT({

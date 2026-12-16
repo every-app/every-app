@@ -1,7 +1,8 @@
-import { storedSecretNames } from "@every-app/perimeter/registry";
 import type { AppSetup, ProviderRegistry } from "@every-app/sdk/internal";
 import { accessStateOf, type AccessState } from "@/lib/access/settings";
-import type { CfRunner } from "@/lib/cf/runner";
+import { createCfRunner, type CfRunner } from "@/lib/cf/runner";
+import { privateTempDir } from "@/lib/cf/privateDir";
+import { WorkerReaders } from "@/lib/cf/workerReaders";
 import type { D1Database } from "@/lib/cf/d1";
 import { hyperdriveOriginVariables } from "@/lib/app/deploySecrets";
 import { emailRouteProblems } from "@/lib/app/emailRoutes";
@@ -15,6 +16,7 @@ import {
   oauthProvidersSetUp,
 } from "@/lib/app/settings";
 import { getWorkerDeployment } from "@/lib/cf/workers";
+import { checkAppWildcard } from "@/lib/domains/wildcard";
 import { certificateStatus } from "@/lib/domains/certificates";
 import { isOneLabelBelow } from "@/lib/domains/hostnames";
 import { readDesiredState, workerExistence } from "@/lib/gateway/desiredState";
@@ -35,10 +37,11 @@ import {
   providerAppKeySetting,
 } from "@every-app/sdk/internal";
 import { composioOrganizations, gatewayRegistry, readUploadedClients } from "@/lib/gateway/providers";
-import { listApps, writeAppSecretNames, type RegisteredAppInfo } from "@/lib/gateway/registry";
-import { hasGatewaySchema } from "@/lib/gateway/schema";
+import { listApps, refreshAppSecretNames, type RegisteredAppInfo } from "@/lib/gateway/registry";
+import { hasGatewaySchema, requireGatewaySchema } from "@/lib/gateway/schema";
 import { readOwnerOrganization } from "@/lib/gateway/setup-link";
-import type { EventSink } from "@/lib/output/events";
+import { during, type EventSink } from "@/lib/output/events";
+import { statusReads } from "./reads";
 import { existingGateway, requestedGatewayUrl } from "@/lib/gateway/connect";
 import { runCommand } from "@/lib/output/run";
 import { plural } from "@/lib/output/text";
@@ -61,6 +64,7 @@ interface StatusFlags {
   json?: boolean;
   verbose?: boolean;
   all?: boolean;
+  "check-dns"?: boolean;
 }
 
 /**
@@ -86,19 +90,29 @@ interface StatusFlags {
 export async function status(flags: StatusFlags,
 ): Promise<void> {
   await runCommand(flags, async (out) => {
-    const gateway = await existingGateway({
-      json: flags.json,
-      out,
-      accountId: flags["account-id"],
-      gateway: requestedGatewayUrl(flags.gateway),
-    });
-    const root = findCheckoutRoot();
-    await reportStatus({
-      gateway,
-      out,
-      checkout: root ? () => checkoutSource(root) : null,
-      allSettings: flags.all === true || flags.verbose === true,
-    });
+    const requested = requestedGatewayUrl(flags.gateway);
+    const cache = await privateTempDir("status-");
+    const readers = new WorkerReaders();
+    try {
+      const gateway = await during(out, "status.discovery", "Finding your Gateway", () =>
+        existingGateway({
+          json: flags.json, out, accountId: flags["account-id"], gateway: requested,
+          createCf: (accountId) => createCfRunner({
+            accountId, readers, env: { ...process.env, NODE_COMPILE_CACHE: cache.dir },
+          }),
+        }));
+      const root = findCheckoutRoot();
+      await reportStatus({
+        gateway,
+        out,
+        checkout: root ? () => checkoutSource(root) : null,
+        checkDns: flags["check-dns"],
+        allSettings: flags.all === true || flags.verbose === true,
+      });
+    } finally {
+      await readers.close();
+      await cache.cleanup();
+    }
   });
 }
 
@@ -123,10 +137,12 @@ export async function reportStatus({
   gateway,
   out,
   checkout,
+  checkDns = false,
   allSettings = false,
 }: {
   gateway: FoundGateway;
   out: EventSink;
+  checkDns?: boolean;
   /** List every app setting, not only those an app is waiting for. */
   allSettings?: boolean;
   /**
@@ -135,7 +151,8 @@ export async function reportStatus({
    */
   checkout: (() => Promise<CandidateRelease>) | null;
 }): Promise<void> {
-  const { cf, account, db, install } = gateway;
+  const { cf, account, install } = gateway;
+  const db = statusReads(gateway.db);
   const accountName = account.name ?? account.id;
   if (!install) {
     const problem = notInstalled();
@@ -152,13 +169,22 @@ export async function reportStatus({
     });
     return;
   }
+  out.emit({ type: "step", step: "status.check", status: "start", message: "Checking the Gateway" });
+  if (checkDns) {
+    await checkAppWildcard({
+      cf,
+      zone: { id: install.zoneId, name: install.zoneName },
+      base: install.appBaseDomain,
+      ownHosts: install.liveDomains,
+    });
+  }
   const uploaded = install.liveVersionId !== null;
   // Access is the Gateway Worker's: a hosted Gateway ignores its settings,
   // and before the first upload there is no Worker to read.
   const accessApplies = install.deploymentMode !== "hosted" && uploaded;
   const [desired, allApps, leases, claimed, serving, emailRoutes, gatewayNames] =
     await Promise.all([
-      readDesiredState(db, workerExistence(cf), gateway.names),
+      readDesiredState(db, workerExistence(cf), gateway.names, countChecks(out, "status.apps", "Checking apps")),
       listApps(db),
       readLiveLeases(db),
       readOwnerOrganization(db),
@@ -167,7 +193,14 @@ export async function reportStatus({
       // The Gateway Worker's secret names, once: Access, each app's settings
       // and the next steps read them. Nothing to list before the first upload.
       uploaded ? readOrUnread(() => listGatewaySecretNames(cf, gateway.names)) : null,
-    ]);
+    ]).catch(async (error: unknown): Promise<never> => {
+      // Status normally describes even an older Gateway. If the report
+      // needs a missing column, give the same update path as other commands.
+      if (uploaded && /no such (table|column)/i.test(errorMessage(error))) {
+        await requireGatewaySchema(db);
+      }
+      throw error;
+    });
   const owner = claimed?.owner ?? null;
   // An MCP app (tier `provider`) has no Worker or host to report on; `mcp
   // list` is its command. Its row says whether it is on, for the next steps.
@@ -188,13 +221,14 @@ export async function reportStatus({
   const accessState = access && "value" in access ? access.value : null;
   const accessUnread = access && "error" in access ? access : null;
   const missingWorkers = new Set(desired.missing.map((row) => row.workerName));
-  const [certificates, emailProblems, settings, counts, missingOrigins] = await Promise.all([
+  const [certificates, emailProblems, settings, counts, missingOrigins, source, schemaCurrent] = await Promise.all([
     readOrUnread(() => certificateStatus(cf, install.zoneId, install.liveDomains)),
     readOrUnread(async () =>
       emailRoutes.length === 0 ? [] : emailRouteProblems(cf, emailRoutes),
     ),
     gatewayRegistry(db, install).then((registry) =>
-      readSettings(cf, gateway.names, db, registered, missingWorkers, gatewayNames, registry),
+      readSettings(cf, gateway.names, db, registered, missingWorkers, gatewayNames, registry,
+        countChecks(out, "status.settings", "Checking settings")),
     ),
     // The install organization's counts, for the next steps; a Gateway
     // from before one of the tables, or cf failing, leaves them unread.
@@ -202,14 +236,19 @@ export async function reportStatus({
       ? readOrganizationCounts(db, claimed.organizationId).catch(() => null)
       : null,
     missingHyperdriveOrigins(db, registered),
+    checkoutAgainst(install, checkout),
+    // An unreadable schema leaves the rest of the report available.
+    hasGatewaySchema(db).catch(() => null),
   ]);
 
   const gatewayUrl = `https://${install.gatewayHost}`;
+  // The Worker's Custom Domains: its own host, and (only on a Gateway from
+  // before the apps' wildcard address) one per app.
   const wanted = gatewayDomains({
     gatewayHost: install.gatewayHost,
-    appHosts: desired.appHosts.filter((host) =>
-      isOneLabelBelow(host, install.appBaseDomain),
-    ),
+    appHosts: install.appWildcard
+      ? []
+      : desired.appHosts.filter((host) => isOneLabelBelow(host, install.appBaseDomain)),
   });
   const unpublished = wanted.filter((host) => !install.liveDomains.includes(host));
   const stale = install.liveDomains.filter((host) => !wanted.includes(host));
@@ -247,10 +286,6 @@ export async function reportStatus({
   }));
   const readCertificates = "error" in certificates ? null : certificates.value;
   const waiting = (readCertificates ?? []).filter((c) => !c.ready).map((c) => c.host);
-  const source = await checkoutAgainst(install, checkout);
-  // What the other commands check first (requireGatewaySchema); a read that
-  // fails doesn't stop the rest of the report.
-  const schemaCurrent = await hasGatewaySchema(db).catch(() => null);
   const problems = problemsFor({
     install,
     desired,
@@ -300,6 +335,7 @@ export async function reportStatus({
     problems,
     allSettings,
   });
+  out.emit({ type: "step", step: "status.check", status: "ok" });
   out.emit({
     type: "done",
     message: summary(gatewayUrl, apps, problems),
@@ -376,11 +412,12 @@ async function readSettings(
   cf: FoundGateway["cf"],
   gatewayOwn: FoundGateway["names"],
   db: FoundGateway["db"],
-  apps: RegisteredAppInfo[],
+  apps: Awaited<ReturnType<typeof listApps>>,
   missingWorkers: Set<string>,
   gatewayNames: { value: string[] } | Unread | null,
   /** The catalog and the Gateway's registered providers. */
   registry: ProviderRegistry,
+  progress: (completed: number, total: number) => void,
 ): Promise<{ setups: Map<string, AppSetup>; unread: Unread | null }> {
   const setups = new Map<string, AppSetup>();
   const declaring = apps.filter(
@@ -398,23 +435,21 @@ async function readSettings(
   // The clients pasted under Manage workspace → Providers count as the Gateway counts them,
   // and so does Composio where an app's organization turned it on (read only when an app
   // lists a provider it could serve).
-  const pasted = await readOrUnread(() => readUploadedClients(db));
+  const [pasted, composio, results] = await Promise.all([
+    readOrUnread(() => readUploadedClients(db)),
+    declaring.some((app) => listsComposioProvider(app.manifest!))
+      ? readOrUnread(() => composioOrganizations(db))
+      : { value: new Set<string>() },
+    readAppSettings(cf, declaring, progress),
+  ]);
+  // Process results in registry order, including the first warning and all repairs.
   if ("error" in pasted) unread ??= pasted;
-  const composio = declaring.some((app) => listsComposioProvider(app.manifest!))
-    ? await readOrUnread(() => composioOrganizations(db))
-    : { value: new Set<string>() };
   if ("error" in composio) unread ??= composio;
-  for (const app of declaring) {
-    const own = await readOrUnread(() => listAppSecretNames(cf, app.workerName));
+  for (const [index, app] of declaring.entries()) {
+    const own = results[index]!;
     if ("error" in own) unread ??= own;
     const secretNames = "error" in own ? null : own.value;
-    if (
-      secretNames &&
-      (app.secretNames === null ||
-        storedSecretNames(secretNames) !== storedSecretNames(app.secretNames))
-    ) {
-      await writeAppSecretNames(db, app.id, secretNames);
-    }
+    if (secretNames) await refreshAppSecretNames(db, app, secretNames);
     const { setup } = appSetupFrom({
       manifest: app.manifest!,
       appId: app.appSlug,
@@ -483,6 +518,36 @@ function hyperdriveBindingsOf(manifest: RegisteredAppInfo["manifest"]): string[]
     const name = (config as { name?: unknown } | null)?.name;
     return typeof name === "string" && name ? [name] : [];
   });
+}
+
+/** One counter per group. Individual checks can finish in any order. */
+function countChecks(out: EventSink, step: string, label: string) {
+  return (completed: number, total: number) => {
+    out.emit({
+      type: "progress", step, message: total > 1 ? `${label} · ${completed}/${total}` : label,
+      data: { completed, total },
+    });
+    if (completed === total) out.emit({ type: "step", step, status: "ok" });
+  };
+}
+
+async function readAppSettings(
+  cf: CfRunner, apps: RegisteredAppInfo[], progress: (completed: number, total: number) => void,
+) {
+  const results: Array<{ value: string[] } | Unread> = [];
+  let next = 0;
+  let completed = 0;
+  progress(0, apps.length);
+  // Refill a slot as soon as its read finishes, even if another app is slow.
+  async function readNext() {
+    while (next < apps.length) {
+      const index = next++;
+      results[index] = await readOrUnread(() => listAppSecretNames(cf, apps[index]!.workerName));
+      progress(++completed, apps.length);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, apps.length) }, readNext));
+  return results;
 }
 
 /** What cf says, or why it couldn't say: the rest of the report goes on. */

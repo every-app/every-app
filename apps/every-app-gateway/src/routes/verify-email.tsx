@@ -1,7 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
-import { CircleAlert, CircleCheck } from "lucide-react";
+import {
+  CheckCircleIcon as CircleCheck,
+  WarningCircleIcon as CircleAlert,
+} from "@phosphor-icons/react";
 import { authClient } from "@/client/auth-client";
 import {
   AuthCard,

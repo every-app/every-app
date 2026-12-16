@@ -8,6 +8,8 @@
  * dialog's wording is tested without rendering it.
  */
 import {
+  CATALOG,
+  oneOfGroups,
   settingValueTakes,
   type AppSetup,
   type AppSetupFeature,
@@ -100,11 +102,26 @@ interface SetupDialogModel {
   /** The features the app can't open without. */
   required: SetupDialogFeature[];
   /**
+   * Optional features of which the app needs one (OpenSEO's DataForSEO
+   * and treg: the catalog's `resells`), while none is set up: shown
+   * together as choices under "SEO data needs one of these", for whoever
+   * can set them. Their features are in no other list.
+   */
+  oneOf: SetupDialogOneOf[];
+  /**
    * The features the app works without, for whoever can set them; an
    * optional value no feature holds (a stored manifest from before
-   * features) is one more, "More settings".
+   * features) is one more, "More settings". Of a pair in `oneOf`, once
+   * one is set up it is here and the others are left out.
    */
   optional: SetupDialogFeature[];
+}
+
+/** Features of which the app needs one, as the dialog offers them. */
+interface SetupDialogOneOf {
+  /** "SEO data needs one of these". */
+  title: string;
+  features: SetupDialogFeature[];
 }
 
 const MARKDOWN =
@@ -244,6 +261,21 @@ export function setupDialogModel(
         },
       ]
     : [];
+  // A pair of which one is needed: offered as choices while neither is
+  // set up, and once one is, the others aren't offered at all.
+  const groups = oneOfGroups(setup.features, CATALOG, (feature) =>
+    feature.settings.every((id) => byId.get(id)?.holder === "gateway"),
+  );
+  const stateOf = new Map(setup.features.map((each) => [each.id, each.state]));
+  const choices = groups.filter((group) =>
+    group.ids.every((id) => stateOf.get(id) === "off"),
+  );
+  // Every member that's off: offered in `oneOf`, or not at all.
+  const hidden = new Set(
+    groups.flatMap((group) =>
+      group.ids.filter((id) => stateOf.get(id) === "off"),
+    ),
+  );
   const toGet = setup.unmet.length;
   const keys = setup.unmet.every((setting) => !setting.value);
   return {
@@ -263,9 +295,19 @@ export function setupDialogModel(
       )
       .map((setting) => row(setting, runs, urls)),
     required: setup.features.filter((each) => each.required).map(section),
+    oneOf: runs
+      ? choices.map((group) => ({
+          title: `${group.data} needs one of these`,
+          features: setup.features
+            .filter((each) => group.ids.includes(each.id))
+            .map(section),
+        }))
+      : [],
     optional: runs
       ? [
-          ...setup.features.filter((each) => !each.required).map(section),
+          ...setup.features
+            .filter((each) => !each.required && !hidden.has(each.id))
+            .map(section),
           ...more,
         ]
       : [],

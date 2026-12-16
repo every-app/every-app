@@ -29,12 +29,14 @@ scripted person's rules and the tool stubs they share are `../shared/`.
 
 ## Run it
 
-From the checkout root (the SDK must be built, which `pnpm install` does):
+From the checkout root (the SDK must be built, which `pnpm install` does).
+A run spends real tokens, so it refuses to start without
+`EVERYAPP_LIVE_CLAUDE=1`:
 
 ```bash
-node packages/cli/test/setup-skills/run.mjs dataforseo                # one scenario, sonnet
-node packages/cli/test/setup-skills/run.mjs dataforseo --model opus   # a stronger reader
-node packages/cli/test/setup-skills/run.mjs all --keep-going          # every scenario, in turn
+EVERYAPP_LIVE_CLAUDE=1 node packages/cli/test/setup-skills/run.mjs dataforseo                # one scenario, sonnet
+EVERYAPP_LIVE_CLAUDE=1 node packages/cli/test/setup-skills/run.mjs dataforseo --model opus   # a stronger reader
+EVERYAPP_LIVE_CLAUDE=1 node packages/cli/test/setup-skills/run.mjs all --keep-going          # every scenario, in turn
 node packages/cli/test/setup-skills/run.mjs --help
 ```
 

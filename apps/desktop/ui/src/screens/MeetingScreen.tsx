@@ -1,29 +1,26 @@
 import { cn } from "cn";
 import {
-  AlertTriangle,
-  CalendarDays,
-  Check,
-  Copy,
-  Folder as FolderIcon,
-  LayoutTemplate,
-  Link2,
-  MoreHorizontal,
-  Pencil,
-  Users,
-  X,
-} from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+  CalendarBlankIcon,
+  CaretRightIcon,
+  CheckIcon,
+  CopyIcon,
+  DotsThreeIcon,
+  FolderIcon,
+  LayoutIcon,
+  LinkIcon,
+  NotePencilIcon,
+  PencilSimpleIcon,
+  UsersIcon,
+  WarningCircleIcon,
+  WarningIcon,
+  WaveformIcon,
+  XIcon,
+} from "@phosphor-icons/react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Markdown } from "../components/Markdown";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "../components/ui/alert-dialog";
+import { useLozenge } from "../components/optic/controls";
+import { ConfirmAction } from "../components/optic/Dialog";
+import { Panel, SectionMessage } from "../components/optic/Panel";
 import { Button } from "../components/ui/button";
 import {
   DropdownMenu,
@@ -43,7 +40,6 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "../components/ui/popover";
-import { Skeleton } from "../components/ui/skeleton";
 import { Switch } from "../components/ui/switch";
 import { shortDate, timeOfDay } from "../lib/dates";
 import type {
@@ -56,15 +52,17 @@ import type {
   Template,
 } from "../types";
 import { Notepad } from "./Notepad";
-import { ErrorState, SCREEN_GUTTER, ownerLabel } from "./parts";
+import { ownerLabel } from "./parts";
 import { Elapsed, RecordDot, RecorderBar } from "./recording";
 import { Transcript } from "./Transcript";
 
-/** "own_server_down": the person's own transcription server isn't answering. */
+/** "own_server_down": the person's own transcription server isn't answering; "local_down": nor
+ * is transcription on this Mac. */
 export type TranscriptionNote =
   | "reconnecting"
   | "catching_up"
-  | "own_server_down";
+  | "own_server_down"
+  | "local_down";
 
 /** What the live view says about transcription. */
 export const transcriptionText: Record<TranscriptionNote, string> = {
@@ -72,6 +70,8 @@ export const transcriptionText: Record<TranscriptionNote, string> = {
   catching_up: "Catching up on the transcript…",
   own_server_down:
     "Your transcription server isn't answering. Audio is kept for up to 5 minutes.",
+  local_down:
+    "Transcription on this Mac isn't answering. Audio is kept for up to 5 minutes.",
 };
 
 /** While a Stop finishes saving (after an outage it can take minutes). */
@@ -154,44 +154,85 @@ export interface MeetingScreenProps {
   defaultTranscriptOpen?: boolean;
   defaultShareOpen?: boolean;
   defaultEditing?: boolean;
+  /**
+   * The way back, as Optic's crumb leading the head ("Home › title"). Unset, the window's title
+   * bar has the Back arrow instead (the app's choice; the playground shows both).
+   */
+  parent?: ReactNode;
 }
-
-const chip =
-  "inline-flex h-7 items-center gap-1.5 rounded-full border border-border bg-transparent px-2.5 text-[12px] text-foreground/75 transition-colors hover:bg-foreground/[0.04] hover:text-foreground disabled:pointer-events-none data-popup-open:bg-foreground/[0.05] [&_svg]:size-3.5 [&_svg]:text-foreground/50";
 
 export function MeetingScreen(props: MeetingScreenProps) {
   const { meeting, phase } = props;
   const [transcriptOpen, setTranscriptOpen] = useState(
     props.defaultTranscriptOpen ?? false,
   );
+  const [ownTab, setOwnTab] = useState<MeetingTab>(props.defaultTab ?? "notes");
+  const controlled = props.tab !== undefined && !!props.onTabChange;
+  const setTab = (next: MeetingTab) =>
+    controlled ? props.onTabChange!(next) : setOwnTab(next);
+  const shown = meeting.mine ? tabs : tabs.filter((t) => t.id !== "jottings");
+  const asked = controlled ? props.tab! : ownTab;
+  // Someone else's meeting has no jottings tab: a link to it opens Notes.
+  const tab = shown.some((t) => t.id === asked) ? asked : "notes";
   const drawer = phase === "during" && transcriptOpen;
   return (
-    <div className="relative flex min-h-0 flex-1">
-      <div className="@container min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div
-          className={cn(
-            "mx-auto flex max-w-[720px] flex-col gap-5 pb-32 pt-4",
-            SCREEN_GUTTER,
-          )}
-        >
-          <Header {...props} />
-          {phase === "after" ? (
-            <AfterBody {...props} />
-          ) : (
-            <Notepad
-              value={props.jottings}
-              onChange={props.onJottingsChange}
-              autoFocus={phase === "during"}
-              label="Your notes"
-              placeholder={
-                phase === "before"
-                  ? "Jot down an agenda or questions to ask…"
-                  : "Write notes as you go. Scribe fills in the rest from the transcript."
-              }
-              className="min-h-[50vh] pt-1"
-            />
-          )}
+    <div className="o-mtg" data-phase={phase}>
+      <div className="o-page">
+        <div className="o-scroll">
+          <div className="o-mtg-col">
+            <Header {...props} />
+            <div className="o-content">
+              <div className="o-mtg-bar">
+                <DateChip meeting={meeting} />
+                <FolderChip {...props} />
+                <TemplateChip {...props} />
+                {meeting.visibility === "team" && (
+                  <span className="o-mtg-chip" title="Shared with the team">
+                    <UsersIcon aria-hidden />
+                    <span className="o-mtg-chip-text">{props.orgName}</span>
+                  </span>
+                )}
+              </div>
+              {phase === "after" && (
+                // The views on a row of their own, so a view switch doesn't
+                // read as one of the meeting's properties.
+                <div className="o-mtg-views">
+                  <SegTabs tabs={shown} value={tab} onChange={setTab} />
+                </div>
+              )}
+              {phase === "after" ? (
+                <div
+                  role="tabpanel"
+                  aria-label={shown.find((t) => t.id === tab)?.label}
+                >
+                  <AfterBody {...props} tab={tab} />
+                </div>
+              ) : (
+                <Panel as="article" className="o-mtg-doc o-mtg-pad">
+                  <Notepad
+                    value={props.jottings}
+                    onChange={props.onJottingsChange}
+                    autoFocus={phase === "during"}
+                    label="Your notes"
+                    placeholder={
+                      phase === "before"
+                        ? "Jot down an agenda or questions to ask…"
+                        : "Write notes as you go. Scribe fills in the rest from the transcript."
+                    }
+                    className="o-mtg-notepad"
+                  />
+                </Panel>
+              )}
+            </div>
+          </div>
         </div>
+        {phase !== "after" && (
+          <ControlBar
+            {...props}
+            transcriptOpen={transcriptOpen}
+            onToggleTranscript={() => setTranscriptOpen(!transcriptOpen)}
+          />
+        )}
       </div>
       {drawer && props.live && (
         <TranscriptDrawer
@@ -201,52 +242,100 @@ export function MeetingScreen(props: MeetingScreenProps) {
           onClose={() => setTranscriptOpen(false)}
         />
       )}
-      {phase !== "after" && (
-        <ControlBar
-          {...props}
-          transcriptOpen={transcriptOpen}
-          onToggleTranscript={() => setTranscriptOpen(!transcriptOpen)}
-          drawerOpen={drawer}
-        />
-      )}
+    </div>
+  );
+}
+
+/** The meeting's views as Optic's segmented control, with tab semantics. */
+function SegTabs({
+  tabs: shown,
+  value,
+  onChange,
+}: {
+  tabs: { id: MeetingTab; label: string }[];
+  value: MeetingTab;
+  onChange: (tab: MeetingTab) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const lz = useRef<HTMLSpanElement>(null);
+  useLozenge(box, lz, value);
+  return (
+    <div
+      ref={box}
+      role="tablist"
+      aria-label="Meeting views"
+      className="o-seg o-sm"
+      onKeyDown={(event) => {
+        const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const at = shown.findIndex((t) => t.id === value);
+        const next = shown[(at + step + shown.length) % shown.length];
+        if (!next) return;
+        onChange(next.id);
+        box.current
+          ?.querySelector<HTMLButtonElement>(`[data-value="${next.id}"]`)
+          ?.focus();
+      }}
+    >
+      <span ref={lz} className="o-lz o-thick o-cast" aria-hidden />
+      {shown.map((t) => {
+        const on = t.id === value;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            tabIndex={on ? 0 : -1}
+            data-value={t.id}
+            data-lz-on={on ? "" : undefined}
+            onClick={() => onChange(t.id)}
+          >
+            {t.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
 
 function Header(props: MeetingScreenProps) {
   const { meeting, phase } = props;
+  const actions =
+    phase === "after" ? (
+      meeting.mine ? (
+        <>
+          <SharePopover {...props} />
+          {props.onDelete && (
+            <MeetingMenu meeting={meeting} onDelete={props.onDelete} />
+          )}
+        </>
+      ) : (
+        <span className="o-mtg-by">Shared by {ownerLabel(meeting)}</span>
+      )
+    ) : null;
+  const title = <Title meeting={meeting} onRetitle={props.onRetitle} />;
+  if (props.parent) {
+    return (
+      <header className="o-trail-head o-mtg-trail">
+        <div className="o-trail">
+          <nav className="o-crumbs" aria-label="Breadcrumb">
+            {props.parent}
+            <CaretRightIcon aria-hidden />
+          </nav>
+          <h1>{title}</h1>
+        </div>
+        {actions ? <div className="o-trail-actions">{actions}</div> : null}
+      </header>
+    );
+  }
   return (
-    <header className="flex flex-col gap-3 pt-4">
-      <div className="flex items-start justify-between gap-4">
-        <Title meeting={meeting} onRetitle={props.onRetitle} />
-        {phase === "after" && (
-          <div className="flex shrink-0 items-center gap-2 pt-1.5">
-            {meeting.mine ? (
-              <>
-                <SharePopover {...props} />
-                {props.onDelete && (
-                  <MeetingMenu meeting={meeting} onDelete={props.onDelete} />
-                )}
-              </>
-            ) : (
-              <span className="text-[12px] text-muted-foreground">
-                Shared by {ownerLabel(meeting)}
-              </span>
-            )}
-          </div>
-        )}
+    <header className="o-page-head o-mtg-head">
+      <div className="o-page-head-text">
+        <h1>{title}</h1>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <DateChip meeting={meeting} />
-        <FolderChip {...props} />
-        <TemplateChip {...props} />
-        {meeting.visibility === "team" && (
-          <span className={cn(chip, "hover:bg-transparent")}>
-            <Users />
-            {props.orgName}
-          </span>
-        )}
-      </div>
+      {actions ? <div className="o-page-head-actions">{actions}</div> : null}
     </header>
   );
 }
@@ -260,11 +349,7 @@ function Title({
 }) {
   const [title, setTitle] = useState(meeting.title);
   useEffect(() => setTitle(meeting.title), [meeting.title]);
-  const className =
-    "w-full min-w-0 truncate bg-transparent text-[26px] font-semibold tracking-[-0.02em] outline-none";
-  if (!meeting.mine || !onRetitle) {
-    return <h1 className={className}>{meeting.title}</h1>;
-  }
+  if (!meeting.mine || !onRetitle) return <>{meeting.title}</>;
   const save = () => {
     const next = title.trim();
     if (!next || next === meeting.title) return setTitle(meeting.title);
@@ -274,7 +359,8 @@ function Title({
     <input
       data-slot="title-input"
       aria-label="Title"
-      className={cn(className, "rounded-md")}
+      className="o-mtg-title"
+      title={meeting.title}
       value={title}
       maxLength={255}
       onChange={(event) => setTitle(event.target.value)}
@@ -294,33 +380,33 @@ function DateChip({ meeting }: { meeting: MeetingDetail }) {
   const guests = meeting.attendees;
   const when = (
     <>
-      <CalendarDays />
+      <CalendarBlankIcon aria-hidden />
       {shortDate(meeting.startsAt)}, {timeOfDay(meeting.startsAt)}
       {guests.length > 0 && (
         <>
-          <span className="text-foreground/25">·</span>
-          <Users />
+          <UsersIcon aria-hidden className="o-mtg-chip-gap" />
           {guests.length}
         </>
       )}
     </>
   );
-  if (guests.length === 0) return <span className={chip}>{when}</span>;
+  if (guests.length === 0) return <span className="o-mtg-chip">{when}</span>;
   return (
     <Popover>
-      <PopoverTrigger className={chip}>{when}</PopoverTrigger>
-      <PopoverContent align="start" className="w-72">
+      <PopoverTrigger
+        className="o-mtg-chip"
+        aria-label={`${shortDate(meeting.startsAt)}, ${timeOfDay(meeting.startsAt)}, ${guests.length} guests`}
+      >
+        {when}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="o-mtg-pop w-80">
         <PopoverTitle>Guests</PopoverTitle>
-        <ul className="mt-2 space-y-1.5 text-[13px]">
+        <ul className="o-mtg-guests">
           {guests.map((guest, i) => (
-            <li key={i} className="truncate">
+            <li key={i}>
               {guest.name ?? guest.email ?? "Guest"}
-              {guest.name && guest.email && (
-                <span className="text-muted-foreground"> · {guest.email}</span>
-              )}
-              {guest.self && (
-                <span className="text-muted-foreground"> (you)</span>
-              )}
+              {guest.name && guest.email && <span> · {guest.email}</span>}
+              {guest.self && <span> (you)</span>}
             </li>
           ))}
         </ul>
@@ -344,9 +430,9 @@ function FolderChip({
       : `${first.name} +${meeting.folders.length - 1}`;
   if (!onToggleFolder) {
     return first ? (
-      <span className={chip}>
-        <FolderIcon />
-        {label}
+      <span className="o-mtg-chip">
+        <FolderIcon aria-hidden />
+        <span className="o-mtg-chip-text">{label}</span>
       </span>
     ) : null;
   }
@@ -356,13 +442,13 @@ function FolderChip({
   ].filter((group) => group.items.length > 0);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className={chip}>
-        <FolderIcon />
-        {label}
+      <DropdownMenuTrigger className="o-mtg-chip">
+        <FolderIcon aria-hidden />
+        <span className="o-mtg-chip-text">{label}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-56">
         {groups.length === 0 && (
-          <p className="px-2 py-1.5 text-[13px] text-muted-foreground">
+          <p className="o-mtg-menu-note">
             No folders yet. Make one with New folder in the sidebar.
           </p>
         )}
@@ -396,16 +482,24 @@ function TemplateChip({
 }: MeetingScreenProps) {
   const content = (
     <>
-      <LayoutTemplate />
-      {meeting.template.name}
+      <LayoutIcon aria-hidden />
+      <span className="o-mtg-chip-role">Template:</span>
+      <span className="o-mtg-chip-text">{meeting.template.name}</span>
     </>
   );
   if (!meeting.mine || !onChangeTemplate || meeting.status === "processing") {
-    return <span className={chip}>{content}</span>;
+    return (
+      <span
+        className="o-mtg-chip"
+        title="The template the notes are written with"
+      >
+        {content}
+      </span>
+    );
   }
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className={chip}>{content}</DropdownMenuTrigger>
+      <DropdownMenuTrigger className="o-mtg-chip">{content}</DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel>
@@ -441,104 +535,114 @@ function SharePopover({
   onCopyTeamLink,
   defaultShareOpen,
 }: MeetingScreenProps) {
+  const [turningOff, setTurningOff] = useState<string | null>(null);
   const link = meeting.shareLinks[0];
   const team = meeting.visibility === "team";
   const shared = team || Boolean(link);
   return (
-    <Popover defaultOpen={defaultShareOpen}>
-      <PopoverTrigger
-        render={<Button variant={shared ? "outline" : "default"} size="sm" />}
-      >
-        {shared ? <Users /> : <Link2 />}
-        {shared ? "Shared" : "Share"}
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 gap-0 p-0">
-        <div className="flex items-center gap-3 px-4 py-3">
-          <span className="flex size-8 items-center justify-center rounded-full bg-muted">
-            <Users className="size-4 text-foreground/60" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[13px] font-medium">{orgName}</span>
-            <span className="block text-[12px] text-muted-foreground">
-              {team ? "Everyone on the team can read it" : "Only you"}
-            </span>
-          </span>
-          <Switch
-            aria-label="Share with the team"
-            checked={team}
-            onCheckedChange={(checked) =>
-              onSetVisibility?.(checked ? "team" : "private")
-            }
-          />
-        </div>
-        {team && teamUrl && (
-          <div className="px-4 pb-3">
-            <div className="flex items-center gap-1.5">
-              <input
-                readOnly
-                aria-label="Team link"
-                data-slot="share-url"
-                value={teamUrl}
-                onFocus={(event) => event.currentTarget.select()}
-                className="h-7 min-w-0 flex-1 rounded-md border border-border bg-muted/60 px-2 text-[12px] text-foreground/80 outline-none"
+    <>
+      <Popover defaultOpen={defaultShareOpen}>
+        <PopoverTrigger render={<Button variant="outline" />}>
+          {shared ? <UsersIcon aria-hidden /> : <LinkIcon aria-hidden />}
+          {shared ? "Shared" : "Share"}
+        </PopoverTrigger>
+        <PopoverContent align="end" className="o-mtg-pop o-share w-80">
+          <div className="o-share-sec">
+            <div className="o-share-row">
+              <span className="o-share-text">
+                <span className="o-share-label">{orgName}</span>
+                <span className="o-share-desc">
+                  {team ? "Everyone on the team can read it" : "Only you"}
+                </span>
+              </span>
+              <Switch
+                aria-label="Share with the team"
+                checked={team}
+                onCheckedChange={(checked) =>
+                  onSetVisibility?.(checked ? "team" : "private")
+                }
               />
-              <CopyTeamLink onCopy={onCopyTeamLink} />
             </div>
-            <p className="mt-1.5 text-[12px] text-muted-foreground">
-              Only signed-in members of {orgName} can open this link. They see
-              the notes and the transcript.
-            </p>
+            {team && teamUrl && (
+              <>
+                <div className="o-share-link">
+                  <input
+                    readOnly
+                    aria-label="Team link"
+                    data-slot="share-url"
+                    value={teamUrl}
+                    onFocus={(event) => event.currentTarget.select()}
+                  />
+                  <CopyLink onCopy={onCopyTeamLink} />
+                </div>
+                <span className="o-share-desc">
+                  Only signed-in members of {orgName} can open this link. They
+                  see the notes and the transcript.
+                </span>
+              </>
+            )}
           </div>
-        )}
-        <div className="border-t border-border px-4 py-3">
-          <PopoverTitle className="text-[13px] font-medium">
-            Public link
-          </PopoverTitle>
-          <p className="mt-0.5 text-[12px] text-muted-foreground">
-            Anyone with this link can read the notes and the transcript, without
-            signing in.
-          </p>
-          {link ? (
-            <div className="mt-2.5 flex items-center gap-1.5">
-              <input
-                readOnly
-                aria-label="Public link"
-                data-slot="share-url"
-                value={shareUrl?.(link.id) ?? link.id}
-                onFocus={(event) => event.currentTarget.select()}
-                className="h-7 min-w-0 flex-1 rounded-md border border-border bg-muted/60 px-2 text-[12px] text-foreground/80 outline-none"
-              />
+          <div className="o-share-sec">
+            {/* Laid out as the team link: what it is and its switch-like
+                action on one row, then the link and Copy link. */}
+            <div className="o-share-row">
+              <span className="o-share-text">
+                <PopoverTitle className="o-share-label">Public link</PopoverTitle>
+                <span className="o-share-desc">
+                  Anyone with this link can read the notes and the transcript,
+                  without signing in.
+                </span>
+              </span>
+              {link && (
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setTurningOff(link.id)}
+                >
+                  Turn off
+                </Button>
+              )}
+            </div>
+            {link ? (
+              <div className="o-share-link">
+                <input
+                  readOnly
+                  aria-label="Public link"
+                  data-slot="share-url"
+                  value={shareUrl?.(link.id) ?? link.id}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+                <CopyLink onCopy={() => onCopyShareLink?.(link.id)} />
+              </div>
+            ) : (
               <Button
                 variant="outline"
-                size="icon-sm"
-                aria-label="Copy link"
-                onClick={() => onCopyShareLink?.(link.id)}
+                size="sm"
+                className="self-start"
+                onClick={onCreateShareLink}
               >
-                <Copy />
+                <LinkIcon aria-hidden />
+                Create link
               </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Turn off the link"
-                onClick={() => onRevokeShareLink?.(link.id)}
-              >
-                <X />
-              </Button>
-            </div>
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              className="mt-2.5"
-              onClick={onCreateShareLink}
-            >
-              <Link2 />
-              Create link
-            </Button>
-          )}
-        </div>
-      </PopoverContent>
-    </Popover>
+            )}
+          </div>
+        </PopoverContent>
+      </Popover>
+      {turningOff ? (
+        <ConfirmAction
+          title={`Turn off the public link to “${meeting.title}”?`}
+          confirmLabel="Turn off"
+          onClose={() => setTurningOff(null)}
+          onConfirm={() => {
+            onRevokeShareLink?.(turningOff);
+            setTurningOff(null);
+          }}
+        >
+          Anyone who has the link can't open the notes any more. You can create
+          a new link after.
+        </ConfirmAction>
+      ) : null}
+    </>
   );
 }
 
@@ -558,10 +662,15 @@ function MeetingMenu({
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <Button variant="ghost" size="icon-sm" aria-label="More actions" />
+            <Button
+                variant="ghost"
+                size="icon"
+                className="o-mac-more"
+                aria-label="More actions"
+              />
           }
         >
-          <MoreHorizontal />
+          <DotsThreeIcon weight="bold" aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-40">
           <DropdownMenuItem
@@ -575,57 +684,46 @@ function MeetingMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <AlertDialog
-        open={open}
-        onOpenChange={(next) => {
-          if (!deleting) setOpen(next);
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete “{meeting.title}”?</AlertDialogTitle>
-            <AlertDialogDescription>
-              The notes, transcript and public links go too. This can't be
-              undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              pending={deleting}
-              onClick={async () => {
-                setDeleting(true);
-                setError(null);
-                try {
-                  await onDelete();
-                } catch (cause) {
-                  setError(
-                    cause instanceof Error && cause.message
-                      ? cause.message
-                      : "Couldn't delete it.",
-                  );
-                } finally {
-                  setDeleting(false);
-                }
-              }}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {open ? (
+        <ConfirmAction
+          title={`Delete “${meeting.title}”?`}
+          confirmLabel="Delete"
+          pending={deleting}
+          onClose={() => setOpen(false)}
+          extra={
+            error ? (
+              <p role="alert" className="o-error-strip">
+                <WarningCircleIcon aria-hidden />
+                <span>{error}</span>
+              </p>
+            ) : null
+          }
+          onConfirm={async () => {
+            setDeleting(true);
+            setError(null);
+            try {
+              await onDelete();
+            } catch (cause) {
+              setError(
+                cause instanceof Error && cause.message
+                  ? cause.message
+                  : "Couldn't delete it.",
+              );
+            } finally {
+              setDeleting(false);
+            }
+          }}
+        >
+          The notes, transcript and public links go too. This can't be undone.
+        </ConfirmAction>
+      ) : null}
     </>
   );
 }
 
 /** "Copy link" for the team link; says "Copied" for a moment once the clipboard has it. */
-function CopyTeamLink({ onCopy }: { onCopy: MeetingScreenProps["onCopyTeamLink"] }) {
+/** "Copy link", then "Copied" for two seconds: the same on the team link and the public link. */
+function CopyLink({ onCopy }: { onCopy?: () => unknown }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -636,13 +734,12 @@ function CopyTeamLink({ onCopy }: { onCopy: MeetingScreenProps["onCopyTeamLink"]
     <Button
       variant="outline"
       size="sm"
-      className="h-7 shrink-0"
       onClick={async () => {
         const ok = await onCopy?.();
         if (ok !== false) setCopied(true);
       }}
     >
-      {copied ? <Check /> : <Copy />}
+      {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
       <span aria-live="polite">{copied ? "Copied" : "Copy link"}</span>
     </Button>
   );
@@ -654,57 +751,34 @@ const tabs: { id: MeetingTab; label: string }[] = [
   { id: "transcript", label: "Transcript" },
 ];
 
-function AfterBody(props: MeetingScreenProps) {
-  const { meeting } = props;
-  const [ownTab, setOwnTab] = useState<MeetingTab>(props.defaultTab ?? "notes");
-  const controlled = props.tab !== undefined && !!props.onTabChange;
-  const setTab = (next: MeetingTab) =>
-    controlled ? props.onTabChange!(next) : setOwnTab(next);
-  const shown = meeting.mine ? tabs : tabs.filter((t) => t.id !== "jottings");
-  const asked = controlled ? props.tab! : ownTab;
-  // Someone else's meeting has no jottings tab: a link to it opens Notes.
-  const tab = shown.some((t) => t.id === asked) ? asked : "notes";
-  return (
-    <div className="flex flex-col gap-5">
-      <div
-        role="tablist"
-        aria-label="Meeting views"
-        className="flex gap-4 border-b border-border"
-      >
-        {shown.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={cn(
-              "-mb-px border-b-[1.5px] pb-2 pt-1 text-[13px] transition-colors focus-visible:outline-none",
-              tab === t.id
-                ? "border-foreground font-medium text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" aria-label={shown.find((t) => t.id === tab)?.label}>
-        {tab === "notes" && <NotesPanel {...props} />}
-        {tab === "jottings" && (
-          <Notepad
-            value={props.jottings}
-            onChange={props.onJottingsChange}
-            label="Your jottings"
-            placeholder="You didn't jot anything down during this meeting."
-          />
-        )}
-        {tab === "transcript" && (
-          <Transcript segments={meeting.segments} speakers={meeting.speakers} />
-        )}
-      </div>
-    </div>
-  );
+function AfterBody(props: MeetingScreenProps & { tab: MeetingTab }) {
+  const { meeting, tab } = props;
+  if (tab === "jottings") {
+    return (
+      <Panel as="article" className="o-mtg-doc o-mtg-pad">
+        <Notepad
+          value={props.jottings}
+          onChange={props.onJottingsChange}
+          label="Your jottings"
+          placeholder="You didn't jot anything down during this meeting."
+          className="o-mtg-notepad"
+        />
+      </Panel>
+    );
+  }
+  if (tab === "transcript") {
+    return (
+      <Panel as="article" className="o-mtg-doc o-mtg-pad">
+        <Transcript segments={meeting.segments} speakers={meeting.speakers} />
+      </Panel>
+    );
+  }
+  return <NotesPanel {...props} />;
+}
+
+/** A spinner in a message's icon slot, for the one job that is running. */
+function Waiting() {
+  return <span className="o-spin" aria-hidden />;
 }
 
 function NotesPanel({
@@ -720,98 +794,123 @@ function NotesPanel({
   );
   if (meeting.status === "recording") {
     return (
-      <StillRecording
-        meeting={meeting}
-        onFinish={onFinish}
-        finishing={finishing}
-      />
+      <Panel as="article" className="o-mtg-doc">
+        <StillRecording
+          meeting={meeting}
+          onFinish={onFinish}
+          finishing={finishing}
+        />
+      </Panel>
     );
   }
   if (meeting.status === "processing") {
     return (
-      <div aria-busy className="flex flex-col gap-3">
-        <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <span className="record-pulse size-1.5 rounded-full bg-foreground/40" />
-          {meeting.notes
-            ? "Rewriting the notes…"
-            : "Writing your notes from your jottings and the transcript…"}
-        </p>
-        <Skeleton className="mt-2 h-4 w-32" />
-        <Skeleton className="h-3.5 w-11/12" />
-        <Skeleton className="h-3.5 w-4/5" />
-        <Skeleton className="mt-3 h-4 w-28" />
-        <Skeleton className="h-3.5 w-3/4" />
-        <Skeleton className="h-3.5 w-2/3" />
-      </div>
+      <Panel as="article" className="o-mtg-doc">
+        <SectionMessage
+          compact
+          icon={Waiting}
+          title={
+            meeting.notes
+              ? "Rewriting the notes…"
+              : "Writing your notes from your jottings and the transcript…"
+          }
+        />
+        <div className="o-mtg-ghosts" aria-busy aria-hidden>
+          <span className="o-ghost" style={{ width: 128 }} />
+          <span className="o-ghost" style={{ width: "92%" }} />
+          <span className="o-ghost" style={{ width: "80%" }} />
+          <span className="o-ghost o-mtg-ghost-gap" style={{ width: 112 }} />
+          <span className="o-ghost" style={{ width: "75%" }} />
+          <span className="o-ghost" style={{ width: "66%" }} />
+        </div>
+      </Panel>
     );
   }
   if (!meeting.notes) {
-    return meeting.status === "failed" ? (
-      <ErrorState
-        message="The notes couldn't be written."
-        onRetry={onRetryNotes}
-      />
-    ) : (
-      <p className="text-[13px] text-muted-foreground">No notes yet.</p>
+    return (
+      <Panel as="article" className="o-mtg-doc">
+        {meeting.status === "failed" ? (
+          <SectionMessage
+            compact
+            tone="bad"
+            icon={WarningCircleIcon}
+            title="The notes couldn't be written."
+            actions={
+              onRetryNotes && (
+                <Button variant="outline" size="sm" onClick={onRetryNotes}>
+                  Try again
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <SectionMessage compact icon={NotePencilIcon} title="No notes yet." />
+        )}
+      </Panel>
     );
   }
   const notes = meeting.notes;
-  return (
-    <div className="flex flex-col gap-4">
-      {meeting.status === "failed" && (
-        <ErrorState
-          message={`The notes couldn't be rewritten. These are the earlier ones, written with ${meeting.template.name}.`}
-          onRetry={onRetryNotes}
+  if (draft !== null) {
+    return (
+      <Panel as="article" className="o-mtg-doc o-mtg-editing">
+        <Notepad
+          value={draft}
+          onChange={setDraft}
+          autoFocus
+          label="Edit notes"
+          className="o-mtg-notepad o-mtg-pad"
         />
-      )}
-      {draft === null ? (
-        <div className="group relative">
-          {meeting.mine && onSaveNotes && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="reveal-on-hover absolute -top-1 right-0"
-              onClick={() => setDraft(notes.markdown)}
-            >
-              <Pencil />
-              Edit
-            </Button>
-          )}
-          <article data-selectable className="text-[15px] leading-[1.7]">
-            <Markdown text={notes.markdown} />
-          </article>
-          {notes.editedAt && (
-            <p className="mt-6 text-[12px] text-muted-foreground">Edited</p>
+        <div className="o-mtg-doc-foot">
+          <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              onSaveNotes?.(draft);
+              setDraft(null);
+            }}
+          >
+            Save
+          </Button>
+        </div>
+      </Panel>
+    );
+  }
+  return (
+    <Panel as="article" className="o-mtg-doc o-mtg-pad o-mtg-reading">
+      {meeting.status === "failed" && (
+        <div className="o-ws-note o-ws-note-warn" role="alert">
+          <WarningIcon aria-hidden />
+          <div className="o-ws-note-text">
+            The notes couldn't be rewritten. These are the earlier ones,
+            written with {meeting.template.name}.
+          </div>
+          {onRetryNotes && (
+            <div className="o-ws-note-action">
+              <Button variant="outline" size="sm" onClick={onRetryNotes}>
+                Try again
+              </Button>
+            </div>
           )}
         </div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          <div className="rounded-lg border border-border bg-card px-4 py-3 shadow-xs">
-            <Notepad
-              value={draft}
-              onChange={setDraft}
-              autoFocus
-              label="Edit notes"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setDraft(null)}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              onClick={() => {
-                onSaveNotes?.(draft);
-                setDraft(null);
-              }}
-            >
-              <Check />
-              Save
-            </Button>
-          </div>
-        </div>
       )}
-    </div>
+      {meeting.mine && onSaveNotes && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="o-mtg-edit"
+          onClick={() => setDraft(notes.markdown)}
+        >
+          <PencilSimpleIcon aria-hidden />
+          Edit
+        </Button>
+      )}
+      <div data-selectable>
+        <Markdown text={notes.markdown} />
+      </div>
+      {notes.editedAt && <p className="o-mtg-edited">Edited</p>}
+    </Panel>
   );
 }
 
@@ -832,7 +931,6 @@ function ControlBar({
   onStop,
   transcriptOpen,
   onToggleTranscript,
-  drawerOpen,
   warning,
   warningDetail,
   transcription,
@@ -841,28 +939,20 @@ function ControlBar({
 }: MeetingScreenProps & {
   transcriptOpen: boolean;
   onToggleTranscript: () => void;
-  drawerOpen: boolean;
 }) {
+  const drawerOpen = phase === "during" && transcriptOpen;
   return (
-    <div
-      className={cn(
-        "pointer-events-none absolute inset-x-0 bottom-5 flex flex-col items-center gap-2",
-        drawerOpen && "right-[340px]",
-      )}
-    >
+    <div className="o-mac-float o-mtg-float">
       {phase === "during" && (stopping || (transcription && !drawerOpen)) && (
-        <p
-          role="status"
-          className="animate-in fade-in-0 pointer-events-auto flex items-center gap-1.5 rounded-full bg-background/85 px-3 py-1 text-[12px] text-muted-foreground backdrop-blur"
-        >
-          <span className="record-pulse size-1.5 rounded-full bg-foreground/40" />
+        <p role="status" className="o-mac-float-note">
+          <span className="record-pulse o-mac-wait-dot" />
           {stopping ? (
             <>
               {transcription === "catching_up"
                 ? transcriptionText.catching_up
                 : FINISHING_TEXT}
               {stoppingMs !== undefined && stoppingMs >= 5_000 && (
-                <span className="tabular-nums opacity-70">
+                <span className="o-tnum">
                   {" "}
                   · <Elapsed ms={stoppingMs} />
                 </span>
@@ -877,23 +967,17 @@ function ControlBar({
         <p
           role="status"
           title={warningDetail ?? undefined}
-          className="animate-in fade-in-0 pointer-events-auto flex items-center gap-1.5 rounded-full bg-background/85 px-3 py-1 text-[12px] text-muted-foreground backdrop-blur"
+          className="o-mac-float-note"
         >
-          <AlertTriangle className="size-3.5 text-warning" />
+          <WarningIcon aria-hidden className="o-mac-warn-ic" />
           {warning}
         </p>
       )}
       {phase === "before" ? (
-        <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-border bg-popover/90 p-1 shadow-[0_6px_24px_-8px_rgb(0_0_0/0.18),0_1px_2px_rgb(0_0_0/0.06)] backdrop-blur-xl">
-          <span className="px-3 text-[12px] text-muted-foreground">
-            Not recording
-          </span>
-          <Button
-            size="sm"
-            className="h-8 rounded-full px-3.5"
-            onClick={onStart}
-          >
-            <span className="size-2 rounded-full bg-record" />
+        <div className="o-mac-recbar o-lens o-mtg-startbar">
+          <span className="o-mtg-startbar-text">Not recording</span>
+          <Button size="sm" onClick={onStart}>
+            <span className="o-mac-rec-dot o-mtg-start-dot" />
             Start recording
           </Button>
         </div>
@@ -924,40 +1008,44 @@ function TranscriptDrawer({
   onClose: () => void;
 }) {
   return (
-    <aside
-      aria-label="Live transcript"
-      className="animate-in slide-in-from-right-4 fade-in-0 flex w-[340px] shrink-0 flex-col border-l border-border bg-background duration-200"
-    >
-      <div className="flex h-11 shrink-0 items-center justify-between px-4">
-        <h2 className="text-[13px] font-medium">Live transcript</h2>
-        <span className="flex items-center gap-2">
-          {live.recording.mode === "fallback" && (
-            <span
-              className="text-[11px] text-muted-foreground"
-              title="Live transcription dropped; Scribe is transcribing in chunks."
-            >
-              Delayed
-            </span>
-          )}
-          {live.recording.mode === "custom" && (
-            <span
-              className="text-[11px] text-muted-foreground"
-              title="Your own server is transcribing this meeting, 20 to 30 seconds at a time. The audio goes nowhere else."
-            >
-              Your server
-            </span>
-          )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Close transcript"
-            onClick={onClose}
+    <aside aria-label="Live transcript" className="o-mtg-drawer o-panel">
+      <div className="o-mtg-drawer-head">
+        <h2 className="o-panel-title">Live transcript</h2>
+        <span className="o-grow" />
+        {live.recording.mode === "fallback" && (
+          <span
+            className="o-mtg-drawer-mode"
+            title="Live transcription dropped; Scribe is transcribing in chunks."
           >
-            <X />
-          </Button>
-        </span>
+            Delayed
+          </span>
+        )}
+        {live.recording.mode === "custom" && (
+          <span
+            className="o-mtg-drawer-mode"
+            title="Your own server is transcribing this meeting, 20 to 30 seconds at a time. The audio goes nowhere else."
+          >
+            Your server
+          </span>
+        )}
+        {live.recording.mode === "local" && (
+          <span
+            className="o-mtg-drawer-mode"
+            title="A model on this Mac is transcribing this meeting, 20 to 30 seconds at a time. The audio never leaves your Mac."
+          >
+            On this Mac
+          </span>
+        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Close transcript"
+          onClick={onClose}
+        >
+          <XIcon aria-hidden />
+        </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-24 pt-1">
+      <div className="o-mtg-drawer-body">
         <Transcript
           segments={meeting.segments}
           speakers={meeting.speakers}
@@ -966,11 +1054,8 @@ function TranscriptDrawer({
           emptyText="Listening… what's said shows up here."
         />
         {note && (
-          <p
-            role="status"
-            className="mt-4 flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-[12px] text-muted-foreground"
-          >
-            <span className="record-pulse size-1.5 shrink-0 rounded-full bg-foreground/40" />
+          <p role="status" className="o-mtg-drawer-note">
+            <span className="record-pulse o-mac-wait-dot" />
             {transcriptionText[note]}
           </p>
         )}
@@ -991,43 +1076,40 @@ function StillRecording({
 }) {
   if (!meeting.mine || !onFinish) {
     return (
-      <div
-        role="status"
-        className="flex items-start gap-3 rounded-xl border border-border bg-card px-4 py-3.5"
-      >
-        <RecordDot className="mt-1.5" />
-        <div className="text-[13px]">
-          <p className="font-medium">Recording in progress</p>
-          <p className="mt-0.5 text-muted-foreground">
-            {meeting.mine
-              ? "Scribe is recording this meeting. The notes are written when it ends."
-              : `${ownerLabel(meeting)} is recording this meeting. The notes are written when it ends.`}
-          </p>
-        </div>
+      <div role="status">
+        <SectionMessage
+          compact
+          icon={RecordingIcon}
+          title="Recording in progress"
+        >
+          {meeting.mine
+            ? "Scribe is recording this meeting. The notes are written when it ends."
+            : `${ownerLabel(meeting)} is recording this meeting. The notes are written when it ends.`}
+        </SectionMessage>
       </div>
     );
   }
   return (
-    <div
-      role="status"
-      className="flex flex-wrap items-start gap-3 rounded-xl border border-border bg-card px-4 py-3.5"
-    >
-      <span className="mt-1.5 size-2 shrink-0 rounded-full bg-foreground/25" />
-      <div className="min-w-0 flex-1 text-[13px]">
-        <p className="font-medium">
-          This meeting was still recording when it stopped
-        </p>
-        <p className="mt-0.5 text-muted-foreground">
-          Finish it to write notes from{" "}
-          {meeting.segments.length > 0
-            ? "what was transcribed"
-            : "your jottings"}
-          . If it's still recording on another Mac, stop it there instead.
-        </p>
-      </div>
-      <Button size="sm" onClick={onFinish} pending={finishing}>
-        Finish and write notes
-      </Button>
+    <div role="status">
+      <SectionMessage
+        compact
+        icon={WaveformIcon}
+        title="This meeting was still recording when it stopped"
+        actions={
+          <Button size="sm" onClick={onFinish} pending={finishing}>
+            Finish and write notes
+          </Button>
+        }
+      >
+        Finish it to write notes from{" "}
+        {meeting.segments.length > 0 ? "what was transcribed" : "your jottings"}
+        . If it's still recording on another Mac, stop it there instead.
+      </SectionMessage>
     </div>
   );
+}
+
+/** The record dot, in a message's icon box. */
+function RecordingIcon() {
+  return <RecordDot />;
 }

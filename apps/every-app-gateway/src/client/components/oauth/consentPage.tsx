@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CircleAlert } from "lucide-react";
+import { WarningCircleIcon as CircleAlert } from "@phosphor-icons/react";
 import { signOutAndForget } from "@/client/sign-out";
 import { useSignInMethods } from "@/client/sign-in-methods";
 import { StatusScreen } from "@/client/components/StatusScreen";
-import { Alert, AlertDescription } from "@/client/components/ui/alert";
 
 /**
  * What the consent pages share (routes/oauth/consent.tsx, app-access.tsx
@@ -67,11 +66,16 @@ export function ConsentPageError({
 }) {
   return (
     <main className="h-[100dvh]">
-      <StatusScreen logo title={title}>
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertDescription>{message}</AlertDescription>
-        </Alert>
+      <StatusScreen
+        logo
+        title={
+          <>
+            <CircleAlert aria-hidden />
+            {title}
+          </>
+        }
+      >
+        <p role="alert">{message}</p>
       </StatusScreen>
     </main>
   );

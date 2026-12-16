@@ -63,7 +63,7 @@ export function templateSource(moduleUrl: string = import.meta.url): TemplateSou
 }
 
 /** The package `dir` is in: the nearest directory up with a package.json. */
-function packageDir(dir: string): string {
+export function packageDir(dir: string): string {
   for (let at = dir; path.dirname(at) !== at; at = path.dirname(at)) {
     if (fs.existsSync(path.join(at, "package.json"))) return at;
   }

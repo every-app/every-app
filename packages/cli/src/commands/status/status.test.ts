@@ -13,7 +13,7 @@ import { recordOwnedResource } from "@/lib/app/ownership";
 import { cfD1Database } from "@/lib/cf/d1";
 import { applyGateway } from "@/lib/gateway/apply";
 import { discoverGateway } from "@/lib/gateway/discover";
-import { readInstall } from "@/lib/gateway/install";
+import { readInstall, writeInstall } from "@/lib/gateway/install";
 import { addProvider } from "@/lib/gateway/providers";
 import { LeasePurpose } from "@/lib/gateway/lease";
 import { holdLease } from "@/test/holdLease";
@@ -160,6 +160,16 @@ const nextCodes = (done: Record<string, any>) =>
   (done["data"]["next"] as Array<{ code: string }>).map((step) => step.code);
 
 describe("everyapp status", () => {
+  it("reports an outdated Gateway when status cannot read newer app columns", async () => {
+    const sqlite = account.database("every-app-gateway").sqlite;
+    sqlite.prepare("DELETE FROM d1_migrations WHERE name = ?").run(`${GATEWAY_SCHEMA}.sql`);
+    sqlite.exec("ALTER TABLE apps DROP COLUMN secret_names");
+    await expect(status()).rejects.toMatchObject({
+      code: "GATEWAY_OUTDATED",
+      rerun: "pnpm everyapp update",
+    });
+  });
+
   it("reads the gateway, its apps and owner from D1 and cf, and asks nothing of the gateway", async () => {
     const fetch = vi.spyOn(globalThis, "fetch");
     await deployed("todo");
@@ -189,11 +199,13 @@ describe("everyapp status", () => {
             deployedBy: "dev@example.com",
           },
         ],
+        // The Gateway's one Custom Domain and its certificate: todo has
+        // neither, it comes through the wildcard.
+        appBaseDomain: "example.com",
+        domains: ["example.com"],
+        liveDomains: ["example.com"],
         tls: true,
-        certificates: [
-          { host: "example.com", ready: true },
-          { host: "todo.example.com", ready: true },
-        ],
+        certificates: [{ host: "example.com", ready: true }],
         leases: [],
       },
     });
@@ -218,6 +230,57 @@ describe("everyapp status", () => {
         "  Run: pnpm everyapp setup",
       ].join("\n"),
     );
+  });
+
+  it("only checks the shared address on request and never creates DNS on a preview", async () => {
+    account.publishAsBeforeWildcard("example.com", []);
+    const gateway = await found();
+    const preview = () => reportStatus({ gateway, out: out(), checkout, checkDns: true });
+    const start = account.cf.calls.length;
+    await preview();
+    const dnsCalls = account.cf.calls.slice(start).filter((call) => call.args[0] === "dns");
+    expect(dnsCalls.length).toBeGreaterThan(0);
+    expect(dnsCalls.every((call) => call.args[2] === "list")).toBe(true);
+    account.dnsRecords.push({ zoneId: "zone-1", name: "agents.example.com", type: "A", content: "192.0.2.7", proxied: true });
+    expect((await status())["type"]).toBe("done");
+    await expect(preview()).rejects.toMatchObject({ code: "DNS_NAME_TAKEN", message: expect.stringContaining("agents.example.com") });
+  });
+
+  it("reports a Gateway from before the apps' wildcard address by the Custom Domain each app still has", async () => {
+    await deployed("todo");
+    await deployed("chef");
+    const hosts = ["chef.example.com", "todo.example.com"];
+    account.publishAsBeforeWildcard("example.com", hosts);
+    await writeInstall(db(), {
+      ...(await readInstall(db()))!,
+      appWildcard: false,
+      liveDomains: ["example.com", ...hosts],
+    });
+
+    const done = await status();
+
+    expect(done["data"]).toMatchObject({
+      inSync: true,
+      domains: ["example.com", ...hosts],
+      liveDomains: ["example.com", ...hosts],
+      certificates: ["example.com", ...hosts].map((host) => ({ host, ready: true })),
+    });
+
+    // One of them unpublished (a row from a deploy that stopped): not in sync.
+    await writeInstall(db(), { ...(await readInstall(db()))!, liveDomains: ["example.com", hosts[0]!] });
+    expect((await status())["data"]).toMatchObject({
+      inSync: false,
+      domains: ["example.com", ...hosts],
+      liveDomains: ["example.com", hosts[0]],
+    });
+
+    // Moved to the wildcard, the same row would be the one in sync.
+    await writeInstall(db(), { ...(await readInstall(db()))!, appWildcard: true, liveDomains: ["example.com"] });
+    expect((await status())["data"]).toMatchObject({
+      inSync: true,
+      domains: ["example.com"],
+      liveDomains: ["example.com"],
+    });
   });
 
   it("shows an API token's deploys as such, and an empty Gateway as one with an app to create", async () => {
@@ -446,6 +509,54 @@ describe("everyapp status", () => {
     );
   });
 
+  it("refills four slots and reports completed checks and failures in app order", async () => {
+    const names = ["aa", "bb", "cc", "dd", "ee", "ff"];
+    for (const id of names) await deployed(id, { manifest: { id, secrets: ["KEY"] }, bind: false });
+    const first = Promise.withResolvers<void>();
+    let running = 0, peak = 0, started = 0;
+    account.cf.override(
+      (args) => args.slice(0, 3).join(" ") === "workers secrets list" && !args.includes("every-app-gateway"),
+      async ({ args }) => {
+        const index = started++;
+        peak = Math.max(peak, ++running);
+        // The first read stays in flight until a fifth starts.
+        if (index === 4) first.resolve();
+        if (index === 0) await first.promise;
+        else await Promise.resolve();
+        running--;
+        return index < 2
+          ? { exitCode: 1, stderr: "Unavailable " + args.at(-1) }
+          : { stdout: "[]" };
+      },
+    );
+    const done = await status();
+    expect(peak).toBe(4);
+    expect(started).toBe(6);
+    expect(done["data"]["apps"].map((app: { id: string }) => app.id)).toEqual(names);
+    const warning = done["data"]["fixes"].find((fix: { code: string }) => fix.code === "SETTINGS_UNKNOWN");
+    expect(warning.message).toContain("Unavailable every-acme-aa");
+    expect(done["data"]["apps"][0].setup.settings[0].set).toBeNull();
+    for (const step of ["status.apps", "status.settings"]) {
+      const counts = events.filter((e) => e["type"] === "progress" && e["step"] === step);
+      expect(counts.map((e) => e["data"].completed)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    }
+  });
+
+  it.each(["secret_names = '[\"NEW\"]'", "deployed_at = deployed_at + 1"])(
+    "a delayed repair respects a concurrent change to %s",
+    async (change) => {
+      const app = await deployed("sample", { manifest: { id: "sample", secrets: ["KEY"] } });
+      const sqlite = account.database("every-app-gateway").sqlite;
+      account.cf.override(["workers", "secrets", "list", "--worker", app.workerName!], () => {
+        sqlite.exec(`UPDATE apps SET ${change} WHERE app_slug = 'sample'`);
+        return { stdout: '[{"name":"OLD","type":"secret_text"}]' };
+      });
+      await status();
+      const names = (await readApp(db(), "sample")).secretNames;
+      expect(names).toEqual(change.startsWith("secret_names") ? ["NEW"] : null);
+    },
+  );
+
   it("lists each app's settings, says which app needs setup and what to run, and records the Workers' secret names", async () => {
     // Two required settings unset (one the Gateway's, one the app's), an optional one.
     const crm = await deployed("crm", {
@@ -545,6 +656,39 @@ describe("everyapp status", () => {
     // Nothing is waiting, so no settings table; --all still lists them.
     expect(live).not.toContain("SETTING");
     expect(await shown(account, true)).toContain("crm  TOKEN_ENCRYPTION_KEY  crm      ✓ set");
+  });
+
+  it("says one of a pair the app needs one of, as configure does: not set (or the other), then not needed", async () => {
+    // OpenSEO's shape: DataForSEO, or treg, which resells it.
+    await deployed("seo", {
+      manifest: {
+        id: "seo",
+        capabilities: { dataforseo: { access: "read" }, treg: { access: "read" } },
+        features: {
+          dataforseo: { name: "DataForSEO", why: "SEO data.", capabilities: ["dataforseo"] },
+          treg: { name: "treg", why: "SEO data, bought from treg.", capabilities: ["treg"] },
+        },
+      },
+    });
+    const gateway = account.workers.get("every-app-gateway")!;
+    const rows = async () =>
+      (await shown(account, true)).split("\n").filter((line) => /^seo +(DATAFORSEO|TREG)_/.test(line));
+
+    expect(await rows()).toEqual([
+      "seo  DATAFORSEO_API_KEY  Gateway  not set (or treg)",
+      "seo  TREG_API_TOKEN      Gateway  not set (or DataForSEO)",
+    ]);
+    gateway.secrets["DATAFORSEO_API_KEY"] = "login:password";
+    expect(await rows()).toEqual([
+      "seo  DATAFORSEO_API_KEY  Gateway  ✓ set",
+      "seo  TREG_API_TOKEN      Gateway  not needed",
+    ]);
+    delete gateway.secrets["DATAFORSEO_API_KEY"];
+    gateway.secrets["TREG_API_TOKEN"] = "set";
+    expect(await rows()).toEqual([
+      "seo  DATAFORSEO_API_KEY  Gateway  not needed",
+      "seo  TREG_API_TOKEN      Gateway  ✓ set",
+    ]);
   });
 
   it("counts an OAuth provider with no client as set up once the app's organization has Composio on and it covers the app's scopes", async () => {

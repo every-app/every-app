@@ -11,9 +11,10 @@
 #                                              commits desktop/package.json's new version, tags
 #                                              everyapp-desktop-v<version> and asks "Publish now?"
 #   scripts/release-mac.sh --release           the same for a tag everyapp-desktop-v<version> already at HEAD
-#   scripts/release-mac.sh --publish X.Y.Z     publish releases/X.Y.Z/: upload it to the feed (latest-mac.yml
-#                                              last), check the feed serves it, push main and the tag
-#                                              (rebasing the release commit first if main moved on)
+#   scripts/release-mac.sh --publish X.Y.Z     publish releases/X.Y.Z/: push the tag and main (joining main
+#                                              with a merge commit if it moved on; the tag never moves),
+#                                              upload it to the feed (latest-mac.yml last), check the feed
+#                                              serves it
 #   scripts/release-mac.sh --dry-run --unsigned   no credentials: ad hoc signing, no notarization,
 #                                              proves the pipeline end to end
 #
@@ -45,7 +46,7 @@ MODE="dry-run"
 UNSIGNED=0
 BUMP=""
 PUBLISH_VERSION=""
-usage() { sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) MODE="dry-run" ;;
@@ -64,6 +65,12 @@ note() { printf '  %s\n' "$*"; }
 warn() { printf '  \033[33mwarning:\033[0m %s\n' "$*"; }
 die() { printf '\n\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
+UNZIPPED=""
+on_exit() {
+  if [[ -n "${UNZIPPED}" ]]; then rm -rf "${UNZIPPED}"; fi
+}
+trap on_exit EXIT
+
 if [[ "${MODE}" == "release" && "${UNSIGNED}" == 1 ]]; then die "--release can't be --unsigned: a release is signed and notarized."; fi
 
 FEED="${EVERYAPP_DESKTOP_UPDATE_URL:-${DEFAULT_FEED}}"
@@ -72,49 +79,32 @@ FEED="${EVERYAPP_DESKTOP_UPDATE_URL:-${DEFAULT_FEED}}"
 FEED="${FEED%/}"
 CHANNEL="${FEED##*/}"
 
-# ── Publish: upload a built release, check the feed serves it, push main + the tag ──
-# What changed on main under ${DESKTOP_REL} that the built app contains: everything there except the
-# docs, the tests, the update feed's Worker and this script.
-built_from() {
-  git -C "${ROOT}" diff --name-only "$1" "$2" -- "${DESKTOP_REL}" |
-    grep -Ev "^${DESKTOP_REL}/(docs|test|e2e|updates|mac/Tests|ui/playground)/|\.md$|\.test\.tsx?$|^${DESKTOP_REL}/scripts/release-mac\.sh$" || true
-}
+# ── Publish: push main + the tag, upload a built release, check the feed serves it ──
+# The tag is the commit that was built, and it never moves. When main moved on while the release was
+# building, main joins the tag's commit with a merge commit (main as its first parent), so the built
+# app always matches its tag, whatever landed meanwhile.
 
-# main moved on while the release was building. When the release is exactly the version commit on
-# top of an older main, checked out clean, rebase it onto origin/main and move the tag with it.
-# Returns 1, leaving git as it was, for any other state.
-follow_main() {
-  local version="$1" tag="$2" commit base changed answer="" subject body
+# Prints the merge commit that joins tag $2 onto origin/main. Returns 1, saying why and changing
+# nothing, when the tag holds more than its version commit on top of main (those commits would reach
+# main unreviewed) or the two don't merge cleanly.
+join_main() {
+  local version="$1" tag="$2" commit main tree
   commit="$(git -C "${ROOT}" rev-parse "${tag}^{commit}")"
-  [[ "$(git -C "${ROOT}" cat-file -t "refs/tags/${tag}")" == tag ]] || return 1
-  [[ "$(git -C "${ROOT}" symbolic-ref -q --short HEAD)" == main && "$(git -C "${ROOT}" rev-parse HEAD)" == "${commit}" ]] || return 1
-  [[ -z "$(git -C "${ROOT}" status --porcelain)" ]] || return 1
-  [[ "$(git -C "${ROOT}" rev-list --count origin/main.."${commit}")" == 1 ]] || return 1
-  base="$(git -C "${ROOT}" rev-parse -q --verify "${commit}^")" || return 1
-  git -C "${ROOT}" merge-base --is-ancestor "${base}" origin/main || return 1
-  [[ "$(git -C "${ROOT}" diff --name-only "${base}" "${commit}")" == "${DESKTOP_REL}/package.json" ]] || return 1
-
-  changed="$(built_from "${base}" origin/main)"
-  if [[ -n "${changed}" ]]; then
-    warn "main changed the app's source while ${version} was building, so the built app differs from the source ${tag} would point at:"
-    sed 's/^/    /' <<< "${changed}"
-    if [[ -t 0 ]]; then read -r -p $'\n'"Publish the ${version} that is already built anyway? [y/N] " answer; fi
-    if [[ ! "${answer}" =~ ^[Yy] ]]; then
-      printf '\n\033[31merror:\033[0m %s\n\n  %s\n  %s\n\n' "Not published. To build ${version} again from the new main, from ${DESKTOP_REL}:" \
-        "git tag -d ${tag} && git reset -q --hard origin/main && rm -rf releases/${version}" \
-        "scripts/release-mac.sh --release --bump ${version}" >&2
-      exit 1
-    fi
-  fi
-
-  if ! git -C "${ROOT}" rebase -q origin/main > /dev/null 2>&1; then
-    git -C "${ROOT}" rebase --abort > /dev/null 2>&1 || true
+  main="$(git -C "${ROOT}" rev-parse origin/main)"
+  if [[ "$(git -C "${ROOT}" rev-list --count "${main}..${commit}")" != 1 ||
+    "$(git -C "${ROOT}" diff --name-only "${commit}^" "${commit}")" != "${DESKTOP_REL}/package.json" ]]; then
+    note "${tag} holds more than its version commit on top of main; what else is in it reaches main through a pull request." >&2
     return 1
   fi
-  subject="$(git -C "${ROOT}" tag -l --format='%(contents:subject)' "${tag}")"
-  body="$(git -C "${ROOT}" tag -l --format='%(contents:body)' "${tag}")"
-  git -C "${ROOT}" tag -f -a "${tag}" -m "${subject}" ${body:+-m "${body}"} > /dev/null || return 1
-  note "main moved on while ${version} was building: rebased the release commit onto it and moved ${tag}."
+  if ! tree="$(git -C "${ROOT}" merge-tree --write-tree "${main}" "${commit}" 2> /dev/null)"; then
+    note "${tag}'s version commit conflicts with what landed on main." >&2
+    return 1
+  fi
+  local sign=()
+  # commit-tree doesn't read commit.gpgSign; a rebase or a merge would.
+  [[ "$(git -C "${ROOT}" config --bool commit.gpgSign 2> /dev/null)" == true ]] && sign=(-S)
+  git -C "${ROOT}" commit-tree ${sign[@]+"${sign[@]}"} "${tree}" -p "${main}" -p "${commit}" -m "Merge ${PRODUCT} desktop ${version} into main" \
+    -m "main moved on while ${version} was building. ${tag} is the commit that was built."
 }
 
 publish() {
@@ -123,21 +113,34 @@ publish() {
   git -C "${ROOT}" rev-parse -q --verify "refs/tags/${tag}" > /dev/null || die "No tag ${tag}: publish only what a --release run built."
   grep -qx "version: ${version}" "${dir}/latest-mac.yml" || die "${dir#"${ROOT}/"}/latest-mac.yml isn't for ${version}."
 
-  # Git first: if main moved on and the release can't follow it, stop before anything goes live.
+  # Git first: if main can't take the release, stop before anything goes live.
   step "Pushing ${tag} (and main, if it doesn't have it yet)"
-  local stuck="Couldn't push. If main moved on, bring ${tag} onto main, then run: scripts/release-mac.sh --publish ${version}"
-  local attempt refs
+  local stuck="Couldn't push. Bring ${tag} onto main, then run: scripts/release-mac.sh --publish ${version}"
+  local attempt refs commit joined
+  commit="$(git -C "${ROOT}" rev-parse "${tag}^{commit}")"
   for attempt in 1 2; do
     git -C "${ROOT}" fetch -q origin main
     refs=("refs/tags/${tag}")
-    if ! git -C "${ROOT}" merge-base --is-ancestor "${tag}^{commit}" origin/main; then
-      git -C "${ROOT}" merge-base --is-ancestor origin/main "${tag}^{commit}" || follow_main "${version}" "${tag}" || die "${stuck}"
-      refs+=("${tag}^{commit}:refs/heads/main")
+    joined=""
+    if git -C "${ROOT}" merge-base --is-ancestor "${commit}" origin/main; then
+      :  # main has it already
+    elif git -C "${ROOT}" merge-base --is-ancestor origin/main "${commit}"; then
+      refs+=("${commit}:refs/heads/main")
+    else
+      joined="$(join_main "${version}" "${tag}")" || die "${stuck}"
+      refs+=("${joined}:refs/heads/main")
     fi
     if git -C "${ROOT}" push --atomic origin "${refs[@]}"; then break; fi
     [[ "${attempt}" == 1 ]] || die "${stuck}"
     note "The push was refused; fetching main and trying once more."
   done
+  if [[ -n "${joined}" ]]; then
+    note "main moved on while ${version} was building: joined it with a merge commit; ${tag} stays the commit that was built."
+    # This checkout's main follows when it is the release commit, checked out.
+    if [[ "$(git -C "${ROOT}" symbolic-ref -q --short HEAD)" == main && "$(git -C "${ROOT}" rev-parse HEAD)" == "${commit}" ]]; then
+      git -C "${ROOT}" merge -q --ff-only "${joined}" 2> /dev/null || true
+    fi
+  fi
 
   step "Uploading to ${FEED} (latest-mac.yml last)"
   local files=() f name
@@ -204,6 +207,11 @@ for tool in node pnpm swift xcrun codesign lipo hdiutil git; do
   command -v "${tool}" > /dev/null || problem "Missing tool: ${tool}."
 done
 [[ -d "${DESKTOP}/node_modules" ]] || problem "${DESKTOP_REL}/ has no node_modules: run \`pnpm install\` at the repo root."
+# Transcription on this Mac: both architectures' speech engine library (pnpm installs only this Mac's).
+for pkg in "@transcribe-cpp/darwin-arm64-metal" "@transcribe-cpp/darwin-x64-cpu" "@koromix/koffi-darwin-arm64" "@koromix/koffi-darwin-x64"; do
+  compgen -G "${ROOT}/node_modules/.pnpm/${pkg/\//+}@*" > /dev/null \
+    || problem "${pkg} isn't installed: run \`pnpm install --os=darwin --cpu=arm64 --cpu=x64\` at the repo root."
+done
 
 IDENTITY=""
 NOTARY_ARGS=()
@@ -332,8 +340,7 @@ if [[ "${UNSIGNED}" == 0 ]]; then
 fi
 
 # ── Verify ───────────────────────────────────────────────────────────────────
-UNZIPPED="$(mktemp -d)"
-trap 'rm -rf "${UNZIPPED}"' EXIT
+UNZIPPED="$(mktemp -d)"  # on_exit removes it
 for i in "${!ARCHS[@]}"; do
   arch="${ARCHS[${i}]}" app="${APPS[${i}]}" dmg="${DMGS[${i}]}" zip="${ZIPS[${i}]}"
   step "Verifying ${arch}"

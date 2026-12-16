@@ -20,10 +20,17 @@ First run `everyapp status --json` and work through `data.fixes` ([status](/docs
 
 ## Domains and TLS
 
-- **`DNS_RECORD_CONFLICT`**: a record already answers the hostname. Delete it in Cloudflare → DNS, pick another name, or (with the person's yes) rerun with `--force-dns`.
-- **The certificate never comes** (`CERT_PENDING` for more than an hour): check the zone's CAA records allow Cloudflare's authorities.
-- **A new address doesn't load right after a deploy**: the local DNS cache still says it's missing (`LOCAL_DNS_STALE`); wait a few minutes or flush DNS. "Goes live on its first visit" means open it once.
-- **`ZONE_CUSTOM_DOMAIN_LIMIT`**: Cloudflare allows 100 Custom Domains per zone; delete unused apps or use a second Gateway on another domain.
+Every app of a Gateway shares one address: a DNS record `*.<gateway host>` and the Gateway's own certificate, both made at setup. A new app needs neither, so it loads as soon as its deploy ends.
+
+- **`DNS_RECORD_CONFLICT`** means a DNS record, wildcard, or another Worker already serves this hostname. Choose a free Gateway address.
+- **`DNS_NAME_TAKEN`** means another service or record would conflict with an app address. Run `everyapp status --check-dns` before updating. Only Gateway apps can use proxied subdomains below the Gateway. Move other services first and remove their old records after verifying the move. For a new app with a name already in use, pick another id.
+- **The Gateway's certificate never comes** (`CERT_PENDING` at setup for more than an hour): check the zone's CAA records allow Cloudflare's authorities. A domain that is new to Cloudflare can take up to a day.
+- **`GATEWAY_UPDATE_REQUIRED`**. Ask the owner to run `everyapp update --gateway https://<gateway host>` and retry the original command. A pending switch also blocks later Gateway updates, including security fixes.
+- **`APP_ROUTE_UNVERIFIED`**. The CLI could not confirm the expected Gateway version on the shared address. Check the proxied `AAAA` record at `*.<gateway host>`, certificate coverage and the Worker route `*.<gateway host>/*`. With Every App managing Access, the CLI temporarily allows one check path on an unused hostname and removes it before dropping individual domains. Use a login that can edit the Access application. A sign-in page alone never confirms the route. Fix the reported issue and rerun `everyapp update`, even if the release is current.
+- **`APP_DOMAINS_CHANGED`**. Compare the Custom Domains in Cloudflare with the recorded list before retrying. If the final switch finished but saving its result failed, `everyapp update` verifies the same deployment and shared address before repairing the record automatically. Other differences need inspection. Avoid reattaching domains that now belong to another service.
+- **`APP_DNS_UNCHECKED`**. This login cannot check a new name on a Gateway that already shares addresses. Ask the zone owner to check for a DNS record at the exact app name.
+- **"No app here"**: the name is below the Gateway's but no app has it. Check the app id; `everyapp status` lists each app's address.
+- **"Goes live on its first visit"** means open it once.
 
 ## Deploys
 
@@ -41,10 +48,10 @@ First run `everyapp status --json` and work through `data.fixes` ([status](/docs
 ## Running apps
 
 - **401 from an app**: read the body. The Gateway's own answers are `{ "error", "reason" }`. `unauthenticated` from the app itself after a key rotation means apps must be redeployed with the new key (`IDENTITY_KEY_UNKNOWN`).
-- **403 `no_app_access`** (in a browser, the page "You can't open <app>", which names the signed-in account): the person can't open the app. Grant it in Admin → Apps, or `everyapp workspace app access <app> --add <email>`.
+- **403 `no_app_access`** (in a browser, the page "You can't open <app>", which names the signed-in account): the person can't open the app. Grant it in Settings → Installed apps, or `everyapp workspace app access <app> --add <email>`.
 - **A route meant to be public gets 401 or a redirect**: it isn't in the manifest's `public` (or the method isn't); add it and deploy. Behind Access, the deploy updates Access; after `ACCESS_UPDATE_FAILED`, run `everyapp access on`.
 - **403 `csrf_denied`**: a state-changing request from another origin, or a script without `Origin`. **403 `server_fn_denied`**: a server function called by a navigation or from another site.
-- **An AI or capability call refused**: read `x-everyapp-error`. `*_not_configured` means set the key (`everyapp configure <app>`); `capability_not_requested` or `provider_not_allowed` means add it to the manifest and deploy; `integration_not_connected` means the person opens the app's Connect link, which leads to the provider, to the Gateway's page that allows the app, or (for a provider served through Composio) to the Gateway's Composio page; `app_monthly_cap_exceeded` means the app is paused at its cap (raise it in Manage workspace → Usage).
+- **An AI or capability call refused**: read `x-everyapp-error`. `*_not_configured` means set the key (`everyapp configure <app>`); `capability_not_requested` or `provider_not_allowed` means add it to the manifest and deploy; `integration_not_connected` means the person opens the app's Connect link, which leads to the provider, to the Gateway's page that allows the app, or (for a provider served through Composio) to the Gateway's Composio page; `app_monthly_cap_exceeded` means the app is paused at its cap (raise it in Settings → Usage & limits).
 - **A call to an OAuth provider is refused only where Composio is on** (`invalid_integration_route`, or `integration_body_invalid` for a body that isn't JSON): through Composio a call needs a JSON body and a URL one of the provider's services owns. [setup/composio](/docs/agent/setup/composio#limits)
 - **Email not sent**: see the codes on [email](/docs/agent/email). Not received: `everyapp email show` and `status` (`EMAIL_ROUTE_*`).
 - **The app shows Needs setup**: `everyapp configure <app>`.
@@ -67,7 +74,7 @@ First run `everyapp status --json` and work through `data.fixes` ([status](/docs
 ## MCP clients
 
 - **A client can't connect or loops on sign-in**: check `MCP_OAUTH_ENABLED` and `MCP_DCR_ENABLED` aren't off, and, behind Access, run `everyapp access on` to put its bypassed paths back.
-- **A personal token gets 401 or `token_scope`**: it's revoked, expired, read-only on a write tool, or bound to another app. Make a new one in Manage workspace → Tokens.
+- **A personal token gets 401 or `token_scope`**: it's revoked, expired, read-only on a write tool, or bound to another app. Make a new one in Settings → Access tokens.
 - **Tools missing**: hidden by risk (a read-only connection sees no write tools), the person can't open the app, or the app needs setup. `everyapp workspace activity` shows blocked calls with the reason.
 - **An MCP app added by URL shows Needs setup**: its key isn't set (`everyapp secret set <ID>_MCP_TOKEN`), its `<id>-mcp` provider row changed since (set the key again), or it's an OAuth server nobody has connected yet (`everyapp mcp connect <id>` prints and opens the link). `everyapp mcp list` names the command for each under `Next:` (`data.next`). A registration from before 2026-11-02: `mcp remove`, then `mcp add`.
 - **A call answers `Connect your <Provider> account to use this tool: <url>`**: that member opens the link once. Each member connects their own account.

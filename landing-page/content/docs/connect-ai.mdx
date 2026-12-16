@@ -9,7 +9,7 @@ Connect your assistant once and it can use every app you can open, the way you c
 https://apps.yourcompany.com/mcp
 ```
 
-In the Gateway, open **Your connections** in the sidebar, then **Agents**. It shows your address and the steps for each assistant. Once an agent is connected, select **Connect an agent** to see them again.
+In the Gateway, open **Settings → Agents**. It shows your address and the steps for each assistant. Once an agent is connected, select **Connect an agent** to see them again.
 
 ## Claude and ChatGPT
 
@@ -25,10 +25,48 @@ Then type `/mcp` in Claude Code, choose **everyapp** and **Authenticate**.
 
 ## Codex
 
+In the **Codex** tab, choose where Codex runs. Use your Gateway address in place of `https://apps.yourcompany.com/mcp`.
+
+**Already added everyapp?** Run `codex mcp get everyapp` on the computer running Codex. Stop if the saved URL differs from your Gateway’s MCP address. If it matches, skip setup and [check access](#check-access). Only sign in again if needed.
+
+### On this computer
+
+Run this once in your terminal. Codex can start sign-in right away.
+
 ```bash
 codex mcp add everyapp --url https://apps.yourcompany.com/mcp
+```
+
+Choose which apps to allow. Your browser should return to Codex automatically. If sign-in didn’t start, or you need to sign in again, use only this command.
+
+```bash
 codex mcp login everyapp
 ```
+
+### On another computer
+
+On the computer running Codex, add these lines once to your personal `~/.codex/config.toml` (or `config.toml` in your custom `CODEX_HOME`). This saves the server without starting a sign-in.
+
+```toml
+[mcp_servers.everyapp]
+url = "https://apps.yourcompany.com/mcp"
+```
+
+Start sign-in in your remote terminal and leave it open.
+
+```bash
+codex mcp login everyapp --no-browser
+```
+
+1. Open only the latest link from that terminal on your laptop. Choose which apps to allow.
+2. After **Allow**, the browser goes to `127.0.0.1` or `localhost`. That means your laptop, so the page may fail to load. Check your remote terminal. If Codex confirms sign-in, you’re done.
+3. Only if **Callback URL (input hidden)** is still waiting, select the entire final address in the browser’s address bar. Copy it from `http://` through the port, path, `?` and everything that follows. Paste it only into that original prompt and press Enter. The input stays hidden. Never put the address in Every App, a shell command, chat or logs.
+
+### Check access
+
+In a new Codex session, ask it to run `everyapp_list_apps`. A returned list confirms sign-in. Check that an app you allowed, such as OpenMail, has at least one tool. This reads the app list without opening any messages. If an app is missing, unavailable or has no tools, check its setup and your permissions.
+
+If you cancelled, denied access, or Codex reports an invalid or mismatched address, close the old tabs and stop any pending sign-in with Ctrl+C. When you’re ready, run only the login command for your computer. Each attempt has its own return address. Use only the newest link.
 
 ## Cursor
 
@@ -42,7 +80,7 @@ Add this to `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project). Cursor th
 
 A sign-in page opens. Choose the apps, choose read & write or read only, and allow it. Tools that delete are marked, so your assistant can ask you first.
 
-Tools that can't sign in take a personal access token as an `Authorization: Bearer` header. An owner or admin makes one in **Manage workspace** → **Tokens**: read only or full access, for every app or one, for 7 days to a year.
+Tools that can't sign in take a personal access token as an `Authorization: Bearer` header. An owner or admin makes one in **Settings → Access tokens**: read only or full access, for every app or one, for 7 days to a year.
 
 ## Add tools from elsewhere
 
@@ -53,10 +91,10 @@ everyapp mcp on dataforseo
 everyapp mcp add https://mcp.example.com/mcp
 ```
 
-Or, in the Gateway: **Manage workspace** → **Apps** → **Add MCP server**.
+Or, in the Gateway: **Settings → Installed apps** → **Add MCP server**.
 
 ## Disconnect
 
-Open **Your connections** in the sidebar, then **Agents**, and revoke a connection.
+Open **Settings → Agents**, and revoke a connection.
 
 Full reference: [MCP](/docs/agent/mcp).

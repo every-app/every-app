@@ -5,7 +5,11 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { ArrowLeftRight, BadgeCheck, CheckIcon } from "lucide-react";
+import {
+  ArrowsLeftRightIcon as ArrowLeftRight,
+  CheckIcon,
+  SealCheckIcon as BadgeCheck,
+} from "@phosphor-icons/react";
 import { cn } from "cn";
 import { CONSENT_FIELDS } from "@/schemas/consent-decision";
 import { Badge } from "@/client/components/ui/badge";
@@ -328,7 +332,7 @@ export function Segmented<TValue extends string>({
       {options.map((option) => (
         <label
           key={option.value}
-          className="flex cursor-pointer items-center justify-center rounded-md px-1 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors has-checked:bg-foreground/10 has-checked:text-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+          className="flex cursor-pointer items-center justify-center rounded-md px-1 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors has-checked:bg-foreground/10 has-checked:text-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-solid has-focus-visible:outline-(--o-focus)"
         >
           <input
             type="radio"
@@ -363,7 +367,7 @@ export function NativeCheckbox({
       <span className="relative grid size-4 shrink-0 place-items-center">
         <input
           type="checkbox"
-          className="peer size-4 cursor-pointer appearance-none rounded-[4px] border border-input outline-none transition-colors checked:border-primary checked:bg-primary focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed dark:bg-input/30 dark:checked:bg-primary"
+          className="peer size-4 cursor-pointer appearance-none rounded-[4px] border border-input outline-none transition-colors checked:border-primary checked:bg-primary focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-(--o-focus) disabled:cursor-not-allowed dark:bg-input/30 dark:checked:bg-primary"
           {...props}
         />
         <CheckIcon

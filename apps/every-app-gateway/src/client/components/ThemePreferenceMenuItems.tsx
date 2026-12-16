@@ -14,6 +14,7 @@ export function ThemePreferenceRadio() {
 
   return (
     <SegmentedToggle
+      label="Theme"
       items={THEME_OPTIONS}
       value={themePreference}
       onChange={setThemePreference}

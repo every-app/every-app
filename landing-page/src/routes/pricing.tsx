@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { HomeLayout } from "fumadocs-ui/layouts/home";
-import { homeOptions } from "@/lib/layout.shared";
+import { ReadingPage, Section } from "@/components/reading";
 import { buildPageSeo } from "@/lib/seo";
 
 export const Route = createFileRoute("/pricing")({
@@ -30,99 +29,65 @@ const COSTS: Array<[what: string, cost: string]> = [
 
 function Pricing() {
   return (
-    <HomeLayout {...homeOptions()}>
-      <div className="max-w-3xl mx-auto px-6 py-12 md:py-24">
-        <h1 className="text-4xl font-bold mb-2">Pricing</h1>
-        <p className="text-fd-muted-foreground mb-12">
-          EveryApp is free and open source. It runs in your own Cloudflare
-          account, so you pay Cloudflare and the services you connect.
+    <ReadingPage
+      title="Pricing"
+      intro="EveryApp is free and open source. It runs in your own Cloudflare account, so you pay Cloudflare and the services you connect."
+    >
+      <Section title="What it costs">
+        <table>
+          <thead>
+            <tr>
+              <th>What</th>
+              <th>Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            {COSTS.map(([what, cost]) => (
+              <tr key={what}>
+                <td>{what}</td>
+                <td>{cost}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+
+      <Section title="What the $5 covers">
+        <p>
+          The $5 covers 10 million requests a month, far more than a few apps
+          for a small team use. Past that, Cloudflare bills by use (
+          <a
+            href="https://developers.cloudflare.com/workers/platform/pricing/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            pricing
+          </a>
+          ).
         </p>
+        <p>
+          An app nobody uses costs $0. You pay for what you use, not per seat.
+        </p>
+      </Section>
 
-        <div className="space-y-10 text-[15px] leading-relaxed">
-          <Section title="What it costs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead>
-                  <tr className="border-b border-fd-border text-fd-foreground">
-                    <th className="py-2 pr-6 font-medium">What</th>
-                    <th className="py-2 font-medium">Cost</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {COSTS.map(([what, cost]) => (
-                    <tr key={what} className="border-b border-fd-border">
-                      <td className="py-2 pr-6 text-fd-foreground">{what}</td>
-                      <td className="py-2">{cost}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Section>
+      <Section title="Cap what your apps spend">
+        <p>
+          You can cap what your apps spend on AI and other keys, in dollars per
+          month.{" "}
+          <Link to="/docs/$" params={{ _splat: "usage" }}>
+            Usage and caps
+          </Link>
+        </p>
+      </Section>
 
-          <Section title="What the $5 covers">
-            <p>
-              The $5 covers 10 million requests a month, far more than a few
-              apps for a small team use. Past that, Cloudflare bills by use (
-              <a
-                href="https://developers.cloudflare.com/workers/platform/pricing/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-fd-primary hover:underline"
-              >
-                pricing
-              </a>
-              ).
-            </p>
-            <p>
-              An app nobody uses costs $0. You pay for what you use, not per
-              seat.
-            </p>
-          </Section>
-
-          <Section title="Cap what your apps spend">
-            <p>
-              You can cap what your apps spend on AI and other keys, in dollars
-              per month.{" "}
-              <Link
-                to="/docs/$"
-                params={{ _splat: "usage" }}
-                className="text-fd-primary hover:underline"
-              >
-                Usage and caps
-              </Link>
-            </p>
-          </Section>
-
-          <Section title="More">
-            <p>
-              <Link
-                to="/docs/$"
-                params={{ _splat: "how-it-works" }}
-                className="text-fd-primary hover:underline"
-              >
-                How it works
-              </Link>{" "}
-              covers where your apps run and how they stay private.
-            </p>
-          </Section>
-        </div>
-      </div>
-    </HomeLayout>
-  );
-}
-
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section>
-      <h2 className="text-xl font-semibold mb-3">{title}</h2>
-      <div className="space-y-3 text-fd-muted-foreground">{children}</div>
-    </section>
+      <Section title="More">
+        <p>
+          <Link to="/docs/$" params={{ _splat: "how-it-works" }}>
+            How it works
+          </Link>{" "}
+          covers where your apps run and how they stay private.
+        </p>
+      </Section>
+    </ReadingPage>
   );
 }

@@ -26,6 +26,11 @@
  * prints the table and the `secret set` that changes a value. It ends by
  * saying whether the app is ready, or what it still needs, and records that on the app's row
  * (`apps.setup_state`, with `app.needs_setup` or `app.ready` on a change).
+ * A ready app's end also names each optional feature of Gateway settings
+ * alone that's off, which configure never asks about, with the command
+ * that sets it. Two of which the app needs one (DataForSEO, and treg,
+ * which resells it: the catalog's `resells`) are one entry while neither
+ * is set, and unsaid once one is.
  *
  * A script or a coding agent can't answer a prompt, so values also come
  * from NAME=value lines on stdin (dotenv syntax: what a command produced,
@@ -44,6 +49,7 @@ import {
   type AppSetup,
   type EvaluatedSetting,
   type FeatureReport,
+  type OneOfGroup,
   type ProviderRegistry,
 } from "@every-app/sdk/internal";
 import chalk from "chalk";
@@ -53,6 +59,8 @@ import {
   featuresData,
   fileValue,
   fillPlaceholders,
+  oneOfStatus,
+  reportOneOfGroups,
   type FeatureData,
   type SetupUrls,
 } from "@/lib/app/features";
@@ -417,7 +425,8 @@ function planOf({ report }: State, target: Target): Plan {
 
 /** One line on when a change takes effect, then each setting with whether it is set. */
 function introduction(target: Target, { report }: State): string[] {
-  const rows = settingsRows(target.appId, report.settings).map((row) =>
+  const pair = oneOfStatus(report.features, reportOneOfGroups(report.features, target.registry));
+  const rows = settingsRows(target.appId, report.settings, pair).map((row) =>
     !target.deployed && row.where === target.appId ? { ...row, status: chalk.dim("after first deploy") } : row,
   );
   return [
@@ -701,10 +710,42 @@ function valueRequired(target: Target, state: State, plan: Plan): EveryAppError 
 }
 
 /**
+ * The optional features configure never asks about, each of Gateway
+ * settings alone (`provider add`, or `secret set` for a Gateway service),
+ * that are off, with the command that sets each: first a group of which
+ * the app needs one ("SEO data needs one of these"), while none of it is
+ * set, then the rest under "Optional, set on the Gateway". A group with
+ * one member set leaves its others unsaid.
+ */
+function gatewayFeatureBlocks(features: readonly FeatureData[], groups: readonly OneOfGroup[]): string[][] {
+  const rows = (each: readonly FeatureData[]) =>
+    each.flatMap((feature) =>
+      feature.needs
+        .flatMap((need) => (need.command ? [need.command] : []))
+        .map((command, index) => ({ label: index === 0 ? feature.name : "", value: command })),
+    );
+  const blocks: string[][] = [];
+  for (const group of groups) {
+    const members = features.filter((feature) => group.ids.includes(feature.id));
+    if (members.every((feature) => feature.state === "off")) {
+      blocks.push(factLines(rows(members), `${group.data} needs one of these`));
+    }
+  }
+  const grouped = new Set(groups.flatMap((group) => group.ids));
+  const optional = features.filter(
+    (feature) => !feature.required && feature.state === "off" && feature.values.length === 0 && !grouped.has(feature.id),
+  );
+  return [...blocks, factLines(rows(optional), "Optional, set on the Gateway")];
+}
+
+/**
  * The end: what was set, whether the app opens now, and what is still to
  * do. An app that isn't deployed yet can't be ready: once the Gateway's
  * settings it needs are set, the deploy comes next, then this command
  * again for the app's own secrets (which read as unknown until then).
+ * Only a ready app is told what it may still be given on the Gateway
+ * ({@link gatewayFeatureBlocks}); until then, what it needs is the one
+ * thing to do.
  */
 function finish(
   target: Target,
@@ -720,10 +761,13 @@ function finish(
   const missing = setup.ready ? [] : namesToSet(setup).filter((name) => !after.held.has(name));
   const changed = set.length > 0 ? `Set ${listed(set)}. ` : "";
   const next: Array<{ command: string; note: string }> = [];
+  const features: FeatureData[] = featuresData(after.report.features, target.urls, target.registry);
   let message: string;
   // What a person reads (docs/cli-output.md): what is so now, then only what is left to do.
   let short: { headline: string; ticked?: boolean; blocks?: string[][] };
   const detail: string[] = [];
+  // Said once the app is ready, never before: what it may still be given on the Gateway.
+  let onGateway: string[][] = [];
   if (!setup.ready) {
     out.emit({
       type: "warning",
@@ -758,8 +802,10 @@ function finish(
       short.blocks = [commandLines("Change a value", [`${CLI} secret set <NAME> --app ${appId}`])];
       detail.push("Everything it needs is set.", "A Gateway setting changes for every app.");
     }
+    onGateway = gatewayFeatureBlocks(features, reportOneOfGroups(after.report.features, target.registry));
   }
   if (set.length > 0) short.blocks = [...(short.blocks ?? []), [chalk.dim("Live now. No deploy needed.")]];
+  short.blocks = [...(short.blocks ?? []), ...onGateway];
   // An optional feature half set up never blocks, but doesn't work either.
   for (const feature of after.report.features) {
     if (feature.required || feature.state !== "incomplete") continue;
@@ -772,7 +818,6 @@ function finish(
       data: { feature: feature.id, names: unset },
     });
   }
-  const features: FeatureData[] = featuresData(after.report.features, target.urls, target.registry);
   finishResult(out, {
     ...short,
     message: [message],

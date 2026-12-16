@@ -54,8 +54,8 @@ Permissions (the least that lets `setup`, `create` then `deploy`, `access on`, `
 | Account | Access: Organizations, Identity Providers, and Groups    | Edit   | the Zero Trust team and the one-time PIN provider                               |
 | Account | Email Routing Addresses                                  | Edit   | `email set --inbound`                                                           |
 | Zone    | Zone                                                     | Read   | finding the zone for `--domain`                                                 |
-| Zone    | DNS                                                      | Edit   | DNS checks before install; Custom Domains write records; teardown removes them  |
-| Zone    | Workers Routes                                           | Edit   | Workers Custom Domains on the zone                                              |
+| Zone    | DNS                                                      | Edit   | DNS checks before install; the apps' wildcard record (`*.<gateway host>`); teardown removes it |
+| Zone    | Workers Routes                                           | Edit   | the Gateway's Custom Domain and its apps' wildcard route                        |
 | Zone    | SSL and Certificates                                     | Edit   | waiting for and deleting hostname certificate packs                             |
 | Zone    | Email Routing Rules                                      | Edit   | `email set --inbound`, teardown                                                 |
 | Zone    | Zone Settings                                            | Read   | zone status                                                                     |

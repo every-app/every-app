@@ -3,6 +3,7 @@ import { useLiveQuery } from "@tanstack/react-db";
 import { z } from "zod";
 import { toast } from "sonner";
 import { useSession } from "@/client/hooks/useSession";
+import { compareNames } from "@/client/lib/naturalOrder";
 import {
   DEPLOYING_POLL_MS,
   hasDeployingApp,
@@ -104,7 +105,7 @@ export function useAppLibrary() {
             .sort(
               (a, b) =>
                 Number(pinnedIds.has(b.id)) - Number(pinnedIds.has(a.id)) ||
-                a.name.localeCompare(b.name),
+                compareNames(a.name, b.name),
             ),
     [isLoading, query.data, pinnedIds],
   );

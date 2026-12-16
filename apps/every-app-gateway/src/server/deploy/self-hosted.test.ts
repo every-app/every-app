@@ -94,6 +94,8 @@ class FakeAccount {
   readonly mains = new Map<string, string>();
   /** Answer 403 to a settings read of this Worker once it was uploaded. */
   failSettingsAfterUpload: string | null = null;
+  /** Number of 404 [10007] responses to return per post-upload endpoint. */
+  propagationFailures = new Map<string, number>();
   private versions = 0;
 
   fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -128,7 +130,9 @@ class FakeAccount {
         });
         return ok({ id: name });
       }
-      if (part === "deployments" && request.method === "GET")
+      if (part === "deployments" && request.method === "GET") {
+        if (script && this.consumePropagationFailure(`${name}:deployments`))
+          return notFound();
         return script
           ? ok({
               deployments: [
@@ -139,13 +143,20 @@ class FakeAccount {
               ],
             })
           : notFound();
+      }
       if (part === "settings" && request.method === "GET") {
         if (name === this.failSettingsAfterUpload && this.uploads.has(name))
           return fail(403);
         return script ? ok({ bindings: script.bindings }) : notFound();
       }
-      if (part === "subdomain" && request.method === "POST") return ok({});
-      if (part === "schedules" && request.method === "PUT") return ok({});
+      if (part === "subdomain" && request.method === "POST")
+        return this.consumePropagationFailure(`${name}:subdomain`)
+          ? notFound()
+          : ok({});
+      if (part === "schedules" && request.method === "PUT")
+        return this.consumePropagationFailure(`${name}:schedules`)
+          ? notFound()
+          : ok({});
     }
     if (kind === "workflows" && request.method === "GET") return notFound();
     this.unserved.push(`${request.method} ${path}`);
@@ -157,6 +168,13 @@ class FakeAccount {
     return this.log
       .filter((line) => /^PUT workers\/scripts\/[^/]+$/.test(line))
       .map((line) => line.split("/")[2]!);
+  }
+
+  private consumePropagationFailure(key: string): boolean {
+    const remaining = this.propagationFailures.get(key) ?? 0;
+    if (remaining <= 0) return false;
+    this.propagationFailures.set(key, remaining - 1);
+    return true;
   }
 }
 
@@ -199,7 +217,7 @@ function d1(sqlite: DatabaseSync) {
 }
 
 /** The release's bundle: `cf build`'s tenant-neutral Workers for MANIFEST. */
-function bundle(): DeployBundle {
+function bundle(buildOutputVersion: "v0" | "v1" = "v1"): DeployBundle {
   const options = {
     manifest: MANIFEST,
     ctx: { mode: "production" },
@@ -230,15 +248,15 @@ function bundle(): DeployBundle {
   });
   return {
     ...of(app, "export default { app: true };"),
+    buildOutputVersion,
     helpers: new Map([
       ["audit", of(helper, "export default { audit: true };")],
     ]),
     releaseFiles: new Map([
       ["release.json", encode({ schema: 1, kind: "app" })],
       [
-        ".cloudflare/output/v0/config.json",
+        `.cloudflare/output/${buildOutputVersion}/config.json`,
         encode({
-          version: 0,
           buildContext: { mode: "production", isPreview: false },
         }),
       ],
@@ -288,6 +306,7 @@ async function installedBefore(version: string, bindings: Binding[] = []) {
 function install(
   configuration: AppInstallConfiguration = {},
   versionId: string | null = null,
+  buildOutputVersion: "v0" | "v1" = "v1",
 ) {
   return runSelfHostedInstall({
     app: {
@@ -298,7 +317,7 @@ function install(
       organizationId: "org-1",
     } as unknown as AppRow,
     manifest: MANIFEST as unknown as Manifest,
-    bundle: bundle(),
+    bundle: bundle(buildOutputVersion),
     gatewayUrl: "https://apps.example.com",
     identityPublicKey: KEY,
     deployer: {
@@ -307,6 +326,7 @@ function install(
     renew: async () => undefined,
     actor: "user-1",
     configuration,
+    sleep: async () => undefined,
   });
 }
 
@@ -357,6 +377,12 @@ describe("runSelfHostedInstall", () => {
     expect(hoisted.updates).toEqual([
       { secretNames: JSON.stringify(["THEME"]) },
     ]);
+  });
+
+  it("installs a release a cf beta built, in Build Output v0", async () => {
+    const deployed = await install({}, null, "v0");
+    expect(account.uploaded()).toEqual([HELPER, WORKER]);
+    expect(deployed.versionId).toBe(account.scripts.get(WORKER)!.version);
   });
 
   it("never writes a setting's default over the secret_text that holds it", async () => {
@@ -410,5 +436,16 @@ describe("runSelfHostedInstall", () => {
     const deployed = await install();
     expect(deployed.versionId).toBe(account.scripts.get(WORKER)!.version);
     expect(hoisted.updates).toEqual([]);
+  });
+
+  it("retries post-upload Worker calls when Cloudflare briefly answers 10007", async () => {
+    account.propagationFailures.set(`${WORKER}:deployments`, 2);
+    account.propagationFailures.set(`${WORKER}:subdomain`, 2);
+    account.propagationFailures.set(`${WORKER}:schedules`, 2);
+    const deployed = await install();
+    expect(deployed.versionId).toBe(account.scripts.get(WORKER)!.version);
+    expect(account.propagationFailures.get(`${WORKER}:deployments`)).toBe(0);
+    expect(account.propagationFailures.get(`${WORKER}:subdomain`)).toBe(0);
+    expect(account.propagationFailures.get(`${WORKER}:schedules`)).toBe(0);
   });
 });

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { DotsThreeIcon as MoreHorizontal } from "@phosphor-icons/react";
+import { cn } from "cn";
 import { Button } from "@/client/components/ui/button";
 import {
   DropdownMenu,
@@ -11,10 +12,13 @@ import {
 export function RowActionsMenu({
   label,
   children,
+  className,
 }: {
   /** Accessible name of the trigger, for example "Actions for Monthly check-in". */
   label: string;
   children: ReactNode;
+  /** The trigger's class, for a menu placed outside a table row. */
+  className?: string;
 }) {
   return (
     <DropdownMenu>
@@ -24,7 +28,7 @@ export function RowActionsMenu({
           <Button
             variant="ghost"
             size="icon-sm"
-            className="-mr-1.5"
+            className={cn("-mr-1.5", className)}
             aria-label={label}
           />
         }

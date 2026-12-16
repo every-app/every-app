@@ -10,14 +10,14 @@ import {
   DialogTitle,
 } from "@/client/components/ui/dialog";
 import {
-  Check,
-  Download,
-  Ellipsis,
-  Home,
-  MoreVertical,
-  Share,
-  SquarePlus,
-} from "lucide-react";
+  CheckIcon as Check,
+  DotsThreeIcon as Ellipsis,
+  DotsThreeVerticalIcon as MoreVertical,
+  DownloadSimpleIcon as Download,
+  ExportIcon as Share,
+  HouseIcon as Home,
+  PlusSquareIcon as SquarePlus,
+} from "@phosphor-icons/react";
 
 interface PWAInstallModalProps {
   open: boolean;

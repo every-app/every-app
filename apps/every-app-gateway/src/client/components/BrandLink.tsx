@@ -2,39 +2,21 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 
 /**
- * The Every App mark and wordmark with no link, for the pages outside the
- * app shell (sign-in, password reset, invitations, the 404), where home is
- * behind a sign-in. `mark` sizes the tile; the wordmark stays text-lg.
+ * The Every App lockup, the mark and the name, with no link: for the pages
+ * outside the app shell (sign-in, password reset, invitations, the 404),
+ * where home is behind a sign-in. It takes OpenSEO's wordmark's place and
+ * size: `o-brand` sets its height (24px above a card, 16px in the sidebar).
  */
-export function BrandMark({
-  className,
-  mark = "size-6",
-}: {
-  className?: string;
-  /** The tile's size class. */
-  mark?: string;
-}) {
+export function BrandMark({ className }: { className?: string }) {
   return (
-    <span
-      className={cn(
-        "flex items-center gap-2 text-lg font-semibold tracking-tight",
-        className,
-      )}
-    >
-      <img
-        src="/android-chrome-192x192.png"
-        alt=""
-        className={cn("rounded-md", mark)}
-      />
+    <span className={cn("o-gw-lockup", className)}>
+      <img src="/android-chrome-192x192.png" alt="" />
       EveryApp
     </span>
   );
 }
 
-/**
- * The Every App mark and wordmark, linking home. The mark is as wide as the
- * sidebar's icon column, so the wordmark starts where the nav labels do.
- */
+/** The Every App lockup, linking home. */
 export function BrandLink({
   className,
   onClick,
@@ -43,11 +25,7 @@ export function BrandLink({
   onClick?: () => void;
 }) {
   return (
-    <Link
-      to="/"
-      onClick={onClick}
-      className={cn("flex items-center", className)}
-    >
+    <Link to="/" onClick={onClick} className={className}>
       <BrandMark />
     </Link>
   );

@@ -3,17 +3,14 @@
  * Workers Custom Domain an advanced certificate pack listing the zone apex,
  * the hostname and `*.<hostname>` (the gateway's own, at the apex, lists the
  * apex and `*.<apex>`), next to the zone's Universal SSL packs (the apex and
- * `*.<apex>`), and keeps a pack when its domain is removed. `everyapp
- * delete` deletes a removed hostname's packs once the gateway no longer
- * publishes it, never one that would leave another name (the apex, above
- * all) without an active certificate, and `everyapp status` reads which
- * hostnames have an active one.
+ * `*.<apex>`). The gateway's own is the only one: its apps share the
+ * wildcard it lists (./wildcard.ts). The teardown deletes the packs of the
+ * hostnames it removes, never one that would leave another name (the apex,
+ * above all) without an active certificate, and `everyapp status` reads
+ * which hostnames have an active one.
  */
-import { isCfError } from "@/lib/cf/errors";
 import { listAll, type CfRunner } from "@/lib/cf/runner";
 import { CertificatePackListOutput } from "@/lib/cf/schemas";
-import { errorMessage } from "@/lib/errors";
-import type { EventSink } from "@/lib/output/events";
 
 const PACK_PAGE_SIZE = 50;
 const MAX_PACK_PAGES = 20;
@@ -134,58 +131,4 @@ export async function deleteCertificatePack(cf: CfRunner, zoneId: string, packId
     mode: "json",
     args: ["ssl", "certificate-packs", "delete", packId, "-z", zoneId, "--force"],
   });
-}
-
-/**
- * Delete the removed `hostname`'s certificate packs (see `packsToDelete`),
- * saying so on step `app.certificate`; returns their ids. A failure is a
- * warning: the app is deleted either way, and a stale certificate only sits
- * in the zone's list.
- */
-export async function deleteHostCertificates({
-  cf,
-  out,
-  zoneId,
-  hostname,
-}: {
-  cf: CfRunner;
-  out: EventSink;
-  zoneId: string;
-  hostname: string;
-}): Promise<string[]> {
-  const step = "app.certificate";
-  const deleted: string[] = [];
-  try {
-    const packs = packsToDelete(await listCertificatePacks(cf, zoneId), hostname);
-    for (const pack of packs) {
-      try {
-        await deleteCertificatePack(cf, zoneId, pack.id);
-        deleted.push(pack.id);
-      } catch (error) {
-        if (!isCfError(error, "not_found")) throw error;
-      }
-    }
-  } catch (error) {
-    out.emit({
-      type: "warning",
-      code: "CERT_CLEANUP_FAILED",
-      step,
-      message: [
-        `Couldn't remove ${hostname}'s certificate`,
-        `It serves nothing now. Cloudflare said: ${errorMessage(error)}.`,
-        "Optional: delete it in the Cloudflare dashboard (SSL/TLS → Edge Certificates).",
-      ].join("\n"),
-    });
-    return deleted;
-  }
-  if (deleted.length > 0) {
-    out.emit({
-      type: "step",
-      step,
-      status: "ok",
-      message: `Removed ${hostname}'s certificate.`,
-      data: { hostname, certificatePacks: deleted },
-    });
-  }
-  return deleted;
 }

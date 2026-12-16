@@ -169,6 +169,8 @@ own (`pnpm everyapp provider list`):
 | `vercel` | Vercel | `VERCEL_API_TOKEN` | `api.vercel.com` | `Authorization: Bearer <VERCEL_API_TOKEN>` | `read`, `write` | GET, HEAD; with `access: "write"` also POST, PUT, PATCH, DELETE |
 | `cloudflare` | Cloudflare | `CLOUDFLARE_PROVIDER_API_TOKEN` | `api.cloudflare.com` | `Authorization: Bearer <CLOUDFLARE_PROVIDER_API_TOKEN>` | `read`, `write` | GET, HEAD; with `access: "write"` also POST, PUT, PATCH, DELETE |
 | `posthog` | PostHog | `POSTHOG_PERSONAL_API_KEY` | `us.posthog.com`, `eu.posthog.com` | `Authorization: Bearer <POSTHOG_PERSONAL_API_KEY>` | `read`, `write` | GET, HEAD; with `access: "write"` also POST, PUT, PATCH, DELETE |
+| `umami` | Umami | `UMAMI_API_KEY`, `UMAMI_HOST` | the host `<UMAMI_HOST>` names | `Authorization: Bearer <UMAMI_API_KEY>` | `read`, `write` | GET, HEAD; with `access: "write"` also POST, PATCH, DELETE |
+| `plausible` | Plausible | `PLAUSIBLE_API_KEY`, `PLAUSIBLE_HOST` | the host `<PLAUSIBLE_HOST>` names | `Authorization: Bearer <PLAUSIBLE_API_KEY>` | `read`, `write` | GET, HEAD; with `access: "write"` also POST, PUT, DELETE |
 | `mixpanel` | Mixpanel | `MIXPANEL_SERVICE_ACCOUNT_SECRET`, `MIXPANEL_SERVICE_ACCOUNT_USERNAME` | `mixpanel.com`, `eu.mixpanel.com`, `in.mixpanel.com`, `data.mixpanel.com`, `data-eu.mixpanel.com`, `data-in.mixpanel.com`, `api.mixpanel.com`, `api-eu.mixpanel.com`, `api-in.mixpanel.com` | `Authorization: Basic base64(<MIXPANEL_SERVICE_ACCOUNT_USERNAME>:<MIXPANEL_SERVICE_ACCOUNT_SECRET>)` | `read`, `write` | GET, HEAD; with `access: "write"` also POST, PUT, PATCH, DELETE |
 | `segment` | Segment | `SEGMENT_WRITE_KEY` | `api.segment.io`, `events.eu1.segmentapis.com` | `Authorization: Basic base64(<SEGMENT_WRITE_KEY>:)` | `write` | ; with `access: "write"` also POST |
 | `supabase` | Supabase | `SUPABASE_SECRET_KEY`, `SUPABASE_HOST` | the host `<SUPABASE_HOST>` names | `apikey: <SUPABASE_SECRET_KEY>` | `read`, `write` | GET, HEAD; with `access: "write"` also POST, PUT, PATCH, DELETE |
@@ -569,6 +571,7 @@ connection in Manage workspace → Providers.
 | `zoom` | Zoom | `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET` | https://marketplace.zoom.us/develop/create | `api.zoom.us` |
 | `dropbox` | Dropbox | `DROPBOX_OAUTH_CLIENT_ID`, `DROPBOX_OAUTH_CLIENT_SECRET` | https://www.dropbox.com/developers/apps | `api.dropboxapi.com`, `content.dropboxapi.com` |
 | `spotify` | Spotify | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | https://developer.spotify.com/dashboard | `api.spotify.com` |
+| `x-oauth` | X | `X_OAUTH_CLIENT_ID`, `X_OAUTH_CLIENT_SECRET` | https://console.x.com | `api.x.com` |
 
 The commands, one per client you offer, once its provider is registered (each prompts for the values):
 
@@ -585,6 +588,7 @@ pnpm everyapp secret set HUBSPOT_OAUTH_CLIENT_ID HUBSPOT_OAUTH_CLIENT_SECRET
 pnpm everyapp secret set ZOOM_CLIENT_ID ZOOM_CLIENT_SECRET
 pnpm everyapp secret set DROPBOX_OAUTH_CLIENT_ID DROPBOX_OAUTH_CLIENT_SECRET
 pnpm everyapp secret set SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET
+pnpm everyapp secret set X_OAUTH_CLIENT_ID X_OAUTH_CLIENT_SECRET
 ```
 
 How each provider spells scopes. An app lists the provider's own scopes (`scopes` on its capability entry), short (joined onto the prefix) or in full; the Gateway adds the identity scopes to every connect:
@@ -603,6 +607,7 @@ How each provider spells scopes. An app lists the provider's own scopes (`scopes
 | `zoom` | space | none | `user:read:user` |
 | `dropbox` | space | none | none |
 | `spotify` | space | none | none |
+| `x-oauth` | space | none | `users.read`, `tweet.read`, `offline.access` |
 
 <!-- oauth-clients:end -->
 

@@ -191,7 +191,7 @@ when they want a project of their own.
    the shell history keeps) and `unset` it after.
 
    ```bash
-   curl -s https://api.openai.com/v1/models -H "Authorization: Bearer $OPENAI_API_KEY" | head -c 300
+   printf 'Authorization: Bearer %s\n' "$OPENAI_API_KEY" | curl -s https://api.openai.com/v1/models -H @- | head -c 300
    ```
 
    Expected: `{"object":"list","data":[{"id":"…","object":"model",…`.
@@ -222,10 +222,8 @@ when they want a project of their own.
    `ai.proxy.usage` with `provider`, `appId`, `route`, `model`, `status`,
    `requestId` (OpenAI's `x-request-id`) and `usage`; a connection that
    failed logs `ai.proxy.upstream_failed`; never the prompt or the key.
-   `cf` has no Worker tail command (`cf workers --help` lists none);
-   `npx wrangler tail every-app-gateway` streams the same (wrangler isn't
-   in the checkout: npx fetches it, and it asks for its own Cloudflare
-   login the first time; unverified whether cf's login carries over).
+   In the terminal, `cf observability tail --worker every-app-gateway`
+   streams the same, one JSON line each.
 
 ## If it fails
 

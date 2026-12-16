@@ -22,6 +22,8 @@
  *    and the result kept;
  *  - a call whose result is a file's bytes (`cf r2 objects get`) has its
  *    stdout written to a file as it arrives, never decoded as text;
+ *  - a request body travels in a private file named `@<file>` on argv,
+ *    never as the body itself ({@link argFilesPreload});
  *  - on Ctrl+C or SIGTERM, running cf calls are stopped and their private
  *    files removed before everyapp exits (../interrupt.ts).
  *
@@ -32,6 +34,7 @@ import { createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { trackChild } from "@/lib/interrupt";
+import type { WorkerReaders } from "./workerReaders";
 import {
   PROCESS_GROUPS,
   spawnLongRunning,
@@ -122,6 +125,8 @@ export interface CfRunner {
 export interface CfRunnerOptions {
   /** Passed to every call as CLOUDFLARE_ACCOUNT_ID. */
   accountId?: string;
+  /** Short-lived readers for the current status report only. */
+  readers?: WorkerReaders;
   /** Overrides how `cf` is found (tests point it at a fake script). */
   resolveBinary?: (projectRoot?: string) => Promise<CfBinary>;
   /** Quiet period after a complete JSON result before a `--local` call is stopped. */
@@ -179,9 +184,14 @@ export function createCfRunner(options: CfRunnerOptions = {}): CfRunner {
         if (call.plane === "project" && runsPackageManager(args)) {
           await assertToolchainNode(cwd, env);
         }
+        if (options.readers && !options.resolveBinary && !process.env["EVERYAPP_CF_BINARY"]) {
+          const read = await options.readers.run(call, binary, args, cwd, env, call.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+          if (read) return read;
+        }
         return await spawnCf({
           binary,
           args,
+          argFiles: Object.values(files?.paths ?? {}).filter((file) => args.includes(`@${file}`)),
           cwd,
           env,
           onOutput: call.onOutput,
@@ -293,9 +303,35 @@ async function writePrivateFiles(files: Record<string, string | object>): Promis
   return { paths, remove: cleanup };
 }
 
+/**
+ * cf 1.0 takes a flag's value only as given (`--body '<json>'`): the betas
+ * read `--body @<file>` from the file, and 1.0 passes the `@` through. A
+ * body can hold a secret (a Hyperdrive password, an identity provider's
+ * client secret, a secret's value), which on argv anyone on the machine
+ * could read in the process list, and can be larger than Linux lets one
+ * argument be (128 KiB, a D1 batch). So a body still travels in one of the
+ * call's private files, and cf is started with this module preloaded
+ * (`node --import`): before cf runs, it puts each `@<file>` argument naming
+ * one of `files` back as the file's contents in cf's own `process.argv`,
+ * which the process list never shows. cf's telemetry records a `--body`
+ * as `<REDACTED>`. An app's own older cf reads the same contents it would
+ * have read itself.
+ */
+function argFilesPreload(files: readonly string[]): string {
+  const code = `import { readFileSync } from "node:fs";
+const files = new Set(${JSON.stringify(files.map((file) => `@${file}`))});
+for (let i = 2; i < process.argv.length; i += 1) {
+  if (files.has(process.argv[i])) process.argv[i] = readFileSync(process.argv[i].slice(1), "utf8");
+}
+`;
+  return `data:text/javascript,${encodeURIComponent(code)}`;
+}
+
 interface SpawnCfOptions {
   binary: CfBinary;
   args: string[];
+  /** Files named `@<file>` in `args`, whose contents cf gets in their place ({@link argFilesPreload}). */
+  argFiles?: readonly string[];
   cwd: string;
   env: NodeJS.ProcessEnv;
   onOutput?: (chunk: string) => void;
@@ -314,7 +350,11 @@ function spawnCf(options: SpawnCfOptions): Promise<CfResult> {
   return new Promise<CfResult>((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      [options.binary.path, ...options.args],
+      [
+        ...(options.argFiles?.length ? ["--import", argFilesPreload(options.argFiles)] : []),
+        options.binary.path,
+        ...options.args,
+      ],
       {
         cwd: options.cwd,
         env: options.env,

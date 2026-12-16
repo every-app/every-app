@@ -109,6 +109,19 @@ async function deployShown(
 }
 
 describe("deploy, as a person sees it", () => {
+  it("explains the one-time update and how to resume before changing an old Gateway", async () => {
+    account.publishAsBeforeWildcard("example.com", []);
+    account.database("every-app-gateway").sqlite.exec("UPDATE _everyapp_install SET app_wildcard = NULL");
+    const result = await deployShown();
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toMatchInlineSnapshot(`
+      "✗ Update example.com before changing app addresses
+        This one-time update gives new apps a shared address. Existing apps keep their URLs. Then retry your command.
+        Run: pnpm everyapp update --gateway https://example.com
+      "
+    `);
+  });
+
   it("heads a first deploy with where it goes, and ends with who can open the app", async () => {
     const first = await deployShown();
     expect(first.exitCode).toBe(0);
@@ -143,10 +156,11 @@ describe("deploy, as a person sees it", () => {
   });
 
   it("stays a first deploy until the app has been live once", async () => {
-    // Uploaded and added, but not live yet.
+    // Uploaded and added, but not live yet: nothing to wait for but a
+    // visit (its address needs no certificate of its own).
     const notLive = await deployShown(TODO, { waitForLive: false });
     expect(notLive.stdout).toContain(
-      "\nURL           https://todo.example.com\nStatus        Goes live on its first visit, once its certificate comes (a few minutes)\n",
+      "\nURL           https://todo.example.com\nStatus        Goes live on its first visit\n",
     );
 
     const retried = await deployShown();

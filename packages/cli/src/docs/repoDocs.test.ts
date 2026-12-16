@@ -64,22 +64,7 @@ const DOCUMENTS = [
   "packages/cli/README.md",
   "packages/sdk/README.md",
   ".github/RELEASE.md",
-  ".claude/skills/security-review/SKILL.md",
 ].filter((path) => existsSync(at(path)));
-
-/** The two places coding agents look for the checkout's security-review skill. */
-const SECURITY_REVIEW_SKILL = [".claude/skills/security-review/SKILL.md", ".agents/skills/security-review/SKILL.md"];
-
-describe("the security-review skill", () => {
-  it("is the same file in both places agents look, and the files the script reads exist", () => {
-    const [claude, agents] = SECURITY_REVIEW_SKILL.map((path) => readFileSync(at(path), "utf8"));
-    expect(claude, `${SECURITY_REVIEW_SKILL.join(" and ")} differ: copy one over the other`).toBe(agents);
-    expect(claude).toContain("name: security-review");
-    for (const file of ["audit-prompt.md", "scan-instructions.md", "false-positives.md"]) {
-      expect(existsSync(at(`scripts/security-review/${file}`)), `scripts/security-review/${file}`).toBe(true);
-    }
-  });
-});
 
 /** The repository's top-level directories a cited path may start with, and its top-level files. */
 const TOP_DIRS = new Set(["apps", "packages", "docs", "landing-page", "starter", "scripts", ".github"]);

@@ -11,7 +11,7 @@
  * `data.rerunNote`), where one helps, and `data.url`, a page to open; an
  * action always has `data.rerun`, or `data.choices` when the way on is one
  * of several commands (each `{ rerun, label }`). An
- * error whose rerun takes something over (a flag like --force-dns) has
+ * error whose rerun takes something over (a flag like --allow-delete-workflows) has
  * `data.authorize: true`: show it and ask before running it. An error with
  * code CANCELLED is a person declining a prompt. A warning is emitted once
  * per run, however often it is raised, and `done` carries the run's
@@ -31,7 +31,7 @@ import { GatewayChange } from "@/lib/gateway/change";
 import { onInterruptNotice } from "@/lib/interrupt";
 import { CLI } from "./command";
 import { formatFacts, type Fact } from "./table";
-import { capitalize, listed, plural, strings, text } from "./text";
+import { capitalize, listed, plural, strings, terminalValue, text } from "./text";
 import { duration, roughly } from "./time";
 import { onTerminalHandoff } from "./terminal";
 
@@ -132,6 +132,21 @@ export interface EventSink {
   readonly exitCode: number;
   /** A person passed --verbose: cf deploys run attached to their terminal. */
   readonly verbose: boolean;
+}
+
+/** A timed step with just a moving label. Keep its timing in verbose output. */
+export async function during<T>(
+  out: EventSink, step: string, label: string, work: () => Promise<T>,
+): Promise<T> {
+  out.emit({ type: "step", step, status: "start", message: label });
+  try {
+    const result = await work();
+    out.emit({ type: "step", step, status: "ok", data: { label } });
+    return result;
+  } catch (error) {
+    out.emit({ type: "step", step, status: "fail" });
+    throw error;
+  }
 }
 
 /** Emit events as NDJSON lines on `write` (stdout by default). */
@@ -285,26 +300,29 @@ export function createHumanSink(options: HumanSinkOptions = {}): EventSink {
         screen.stopSpinning(event.step);
         if (shown.length > 0) {
           show(shown, since === undefined ? undefined : now() - since);
+        } else if (verbose && since !== undefined && typeof event.data?.["label"] === "string") {
+          screen.lines(chalk.dim(`${event.data["label"]} · ${duration(now() - since)}`));
         } else if (verbose && event.message) {
           screen.lines(chalk.dim(event.message));
         }
         return;
       }
       case "progress":
-        if (LOGGED_PROGRESS.has(event.step)) screen.lines(chalk.dim(event.message));
+        if (event.data?.["retryInMs"] !== undefined) {
+          if (!terminal) screen.lines(event.message);
+          screen.spin("upload.retry", event.message);
+        } else if (LOGGED_PROGRESS.has(event.step)) screen.lines(chalk.dim(event.message));
         else if (SHOWN_PROGRESS[event.step]?.(event.data ?? {})) {
           if (!started.has(event.step)) started.set(event.step, now());
-          if (terminal) screen.spin(event.step, event.message);
-          else if (!waits.has(event.step)) screen.lines(event.message);
+          if (!terminal && !waits.has(event.step) && !COUNTERS.has(event.step)) screen.lines(event.message);
+          screen.spin(event.step, event.message);
           waits.add(event.step);
         } else if (verbose) screen.lines(chalk.dim(event.message));
         return;
       case "warning": {
-        if (QUIET_WARNINGS.has(event.code) && !verbose) return;
-        const note = NOTE_WARNINGS.has(event.code);
-        if (!note) warned += 1;
+        warned += 1;
         problem([
-          ...headed(note ? chalk.dim("i") : chalk.yellow("!"), event.message),
+          ...headed(chalk.yellow("!"), event.message),
           ...nextCommand(event.data, { url: true }),
         ]);
         return;
@@ -541,17 +559,22 @@ const MILESTONES: Readonly<Record<string, Milestone>> =
       if (event.status === "start") {
         return {
           spin: running("setup.gateway")
-            ? "Uploading..."
+            ? "Updating the Gateway"
             : running("app.bind") || running("app.delete")
               ? ""
               : "Updating the Gateway...",
         };
       }
       if (event.status !== "ok") return null;
-      return running("setup.gateway") ? { done: "Uploaded" } : null;
+      return running("setup.gateway") ? { done: "Gateway published" } : null;
     },
     "gateway.reconcile": (event) =>
       event.status === "skip" && event.message ? { line: event.message } : null,
+    // A Gateway from before the apps' wildcard address, moved to it.
+    "gateway.wildcard": (event) =>
+      event.status === "ok"
+        ? { done: `Apps now share one address, ${text(event.data?.["wildcard"])}`, detail: "" }
+        : null,
     // A deploy's first line: what goes to which Gateway, and whose it is.
     "app.deploy": (event) => {
       if (event.status !== "ok") return null;
@@ -735,9 +758,7 @@ const MILESTONES: Readonly<Record<string, Milestone>> =
       if (event.status !== "ok") return null;
       const live = { fact: { label: "Live", value: chalk.cyan(url) }, lead: true };
       // The wait it took, when there was one.
-      const waited = text(data["waited"]);
-      if (!waited) return live;
-      return [{ done: waited === "certificate" ? "Certificate issued" : "Live" }, live];
+      return data["waited"] ? [{ done: "Live" }, live] : live;
     },
     "app.delete": (event) => {
       const appId = text(event.data?.["appId"]);
@@ -747,10 +768,6 @@ const MILESTONES: Readonly<Record<string, Milestone>> =
         ? { line: `${appId} was already removed from the Gateway` }
         : { done: `Removed ${appId} from the Gateway` };
     },
-    "app.certificate": (event) =>
-      event.status === "ok"
-        ? { done: `Removed ${text(event.data?.["hostname"])}'s certificate` }
-        : null,
     "app.purge": (event) => {
       const appId = text(event.data?.["appId"]);
       if (event.status === "start") return { spin: `Deleting ${appId}'s Worker and data...` };
@@ -918,20 +935,6 @@ const MILESTONES: Readonly<Record<string, Milestone>> =
     },
   };
 
-/**
- * Warnings a person sees only with --verbose: nothing can be done about
- * them (other Workers' Custom Domains can't be listed, so whether one serves
- * a new hostname is unknown until cf, attached with --verbose, asks).
- */
-const QUIET_WARNINGS = new Set(["CUSTOM_DOMAIN_OWNER_UNCHECKED"]);
-
-/**
- * Warnings a person reads as a note: shown with `i`, not counted in the
- * run's "with N warnings", since nothing went wrong. LOCAL_DNS_STALE: the
- * app is live; this computer's DNS cache catches up by itself.
- */
-const NOTE_WARNINGS = new Set(["LOCAL_DNS_STALE"]);
-
 /** A lease came free after a wait (lib/gateway/lease.ts): "✓ Other deploy finished · 41s". */
 function leaseWaited(event: StepEvent): Shown | null {
   return event.status === "ok"
@@ -948,9 +951,10 @@ const waiting = (data: EventData) => data["host"] === undefined;
 
 /**
  * Progress a person sees without --verbose, by step: the waits (a lease,
- * a deploy `db restore` waits out, an app going live with its certificate,
- * the gateway's certificates).
+ * a deploy `db restore` waits out, an app going live, a new gateway's
+ * certificates).
  */
+const COUNTERS = new Set(["status.apps", "status.settings", "upload.files"]);
 const SHOWN_PROGRESS: Readonly<Record<string, (data: EventData) => boolean>> = {
   "app.release": always,
   "app.lease": always,
@@ -958,6 +962,10 @@ const SHOWN_PROGRESS: Readonly<Record<string, (data: EventData) => boolean>> = {
   "db.lease": always,
   "app.live": always,
   "gateway.tls": waiting,
+  "status.apps": always,
+  "status.settings": always,
+  "upload.files": always,
+  "upload.retry": always,
 };
 
 /**
@@ -995,12 +1003,7 @@ function notLiveYet(data: EventData, url: string): Shown[] {
   if (data["reason"] === "outside-base") {
     return [{ fact: { label: "Live", value: chalk.yellow("Not routed") }, lead: true }];
   }
-  const status =
-    data["reason"] === "certificate"
-      ? "Goes live on its first visit, once its certificate comes (a few minutes)"
-      : data["reason"] === "first-visit"
-        ? "Goes live on its first visit"
-        : undefined;
+  const status = data["reason"] === "first-visit" ? "Goes live on its first visit" : undefined;
   return [
     { fact: { label: "URL", value: chalk.cyan(url) }, lead: true },
     ...(status ? [{ fact: { label: "Status", value: status }, lead: true }] : []),
@@ -1083,7 +1086,7 @@ function publicValue(routes: readonly PublicRouteSummary[]): string {
     ...(routes.some((route) => !route.asset) ? ["public"] : []),
     ...(routes.some((route) => route.asset) ? ["publicAssets"] : []),
   ].join(", ");
-  return `Open to the internet without sign-in: ${shown}${
+  return `Open to the internet without sign-in: ${terminalValue(shown)}${
     more > 0 ? chalk.dim(` … and ${more} more (everyapp.config.ts ${fields})`) : ""
   }`;
 }
@@ -1138,6 +1141,10 @@ class Screen {
   lines(text: string): void {
     this.erase();
     this.write(`${text}\n`);
+    if (!this.terminal && this.timer) {
+      this.stopTimer();
+      this.keepAlive();
+    }
     this.draw();
   }
 
@@ -1214,8 +1221,8 @@ class Screen {
   }
 
   /**
-   * Piped, nothing spins: every {@link STILL_MS} the innermost labelled
-   * step that has run that long says it still runs, so a CI log moves.
+   * Piped, count silence across consecutive short steps too. Report the
+   * current task and keep its own clock independent of the reminder.
    */
   private keepAlive(): void {
     if (this.timer) return;
@@ -1223,11 +1230,11 @@ class Screen {
       const run = this.steps.findLast((step) => step.label);
       if (!run) return;
       const took = this.now() - run.since;
-      if (took < STILL_MS) return;
       const label = run.label.replace(/\.{3}$|…$/, "");
-      this.write(
-        `${chalk.dim(`still ${label.charAt(0).toLowerCase()}${label.slice(1)} · ${roughly(took)}`)}\n`,
-      );
+      const reminder = took < STILL_MS
+        ? label
+        : `still ${label.charAt(0).toLowerCase()}${label.slice(1)} · ${roughly(took)}`;
+      this.write(chalk.dim(reminder) + "\n");
     }, STILL_MS);
     this.timer.unref();
   }
@@ -1278,6 +1285,8 @@ function emitter(
   let waiting = false;
   return {
     emit(input) {
+      // Parallel reads can finish after a sibling has already ended the run.
+      if ((failed || stopped) && input.type === "progress") return;
       let event = input;
       if (event.type === "warning") {
         const seen = `${event.code}\n${event.message}`;

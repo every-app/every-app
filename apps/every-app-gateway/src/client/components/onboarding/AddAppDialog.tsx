@@ -1,5 +1,9 @@
 import { useRef, useState } from "react";
-import { ArrowLeft, ChevronRight, Sparkles } from "lucide-react";
+import {
+  ArrowLeftIcon as ArrowLeft,
+  CaretRightIcon as ChevronRight,
+  SparkleIcon as Sparkles,
+} from "@phosphor-icons/react";
 import {
   FeaturedAppIcon,
   GalleryIconTile,
@@ -65,7 +69,7 @@ export function AddAppDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-xl">
+      <DialogContent showCloseButton={false} size="lg">
         {view.kind === "list" ? (
           <>
             <DialogHeader>
@@ -78,12 +82,7 @@ export function AddAppDialog({
                   autoFocus={index === 0 && returned.current}
                   title={app.name}
                   line={app.line}
-                  icon={
-                    <FeaturedAppIcon
-                      app={app}
-                      className="size-8 rounded-lg md:mb-0 md:size-8"
-                    />
-                  }
+                  icon={<FeaturedAppIcon app={app} className="size-8" />}
                   onClick={() => setView({ kind: "app", app })}
                 />
               ))}
@@ -91,7 +90,7 @@ export function AddAppDialog({
                 title={FIRST_SCREEN.buildCard.title}
                 line={FIRST_SCREEN.buildCard.line}
                 icon={
-                  <GalleryIconTile className="size-8 rounded-lg bg-primary/10 text-primary md:mb-0 md:size-8">
+                  <GalleryIconTile className="size-8 bg-primary/10 text-primary">
                     <Sparkles className="size-4" aria-hidden />
                   </GalleryIconTile>
                 }
@@ -145,7 +144,7 @@ function ChooserRow({
         type="button"
         autoFocus={autoFocus}
         onClick={onClick}
-        className="flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        className="flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-(--o-focus)"
       >
         {icon}
         <span className="flex min-w-0 flex-1 flex-col">

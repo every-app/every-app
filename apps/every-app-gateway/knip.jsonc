@@ -11,6 +11,8 @@
     "scripts/*.{js,mjs,ts}",
     // shadcn components are copied in whole; pages use only some exports
     "src/client/components/ui/**",
+    // Optic is copied from OpenSEO in whole (its README); pages use part of it
+    "src/client/components/optic/**",
     // The Cloudflare REST client (packages/cf-rest until 2026-10-24): the
     // deployer uses part of its surface, the CLI's fake-Cloudflare test
     // imports the rest by path.

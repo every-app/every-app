@@ -58,8 +58,11 @@ export const usageDaily = sqliteTable(
 );
 
 /**
- * The same, summed per organization, app and UTC month: the one row a
- * per-app monthly cap reads. Deleted past 25 months.
+ * The provider-reported cost per organization, app and UTC month: the one
+ * row a per-app monthly cap reads. Written only for an event that carries
+ * a cost (most calls report none, and no row reads as no cost), so its
+ * `calls`, `failures` and token columns count those events alone: the
+ * month's calls and tokens are `usage_daily`'s. Deleted past 25 months.
  */
 export const usageMonthly = sqliteTable(
   "usage_monthly",

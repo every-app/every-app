@@ -269,14 +269,15 @@ describe("monthly caps at the AppGateway entrypoint (SQLite)", () => {
     );
   }
 
+  /** The month's calls, from the daily rows (the monthly row holds cost). */
   async function countedCalls(orgId: string, appRowId: string) {
     const month = new Date().toISOString().slice(0, 7);
-    return (await db.select().from(usageMonthly))
+    return (await db.select().from(usageDaily))
       .filter(
         (counted) =>
           counted.organizationId === orgId &&
           counted.appRowId === appRowId &&
-          counted.month === month,
+          counted.day.startsWith(`${month}-`),
       )
       .reduce((sum, counted) => sum + counted.calls, 0);
   }
@@ -348,13 +349,13 @@ describe("monthly caps at the AppGateway entrypoint (SQLite)", () => {
     expect(JSON.parse(body)).toEqual({
       error: {
         message:
-          "chef has reached its monthly cap of $0.01 of provider-reported cost for this organization. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Manage workspace → Usage.",
+          "chef has reached its monthly cap of $0.01 of provider-reported cost for this organization. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Settings → Usage & limits.",
         code: "app_monthly_cap_exceeded",
         type: "gateway_refusal",
       },
       code: "app_monthly_cap_exceeded",
       message:
-        "chef has reached its monthly cap of $0.01 of provider-reported cost for this organization. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Manage workspace → Usage.",
+        "chef has reached its monthly cap of $0.01 of provider-reported cost for this organization. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Settings → Usage & limits.",
     });
     // Never a name or an address: the body reaches the app's code.
     expect(body).not.toContain("@example.com");
@@ -376,11 +377,7 @@ describe("monthly caps at the AppGateway entrypoint (SQLite)", () => {
     expect((await call(app, serpRequest())).status).toBe(429);
     await expect(countedCalls(acme, app.rowId!)).resolves.toBe(3);
     expect(await db.select().from(usageMonthly)).toEqual([
-      expect.objectContaining({
-        appRowId: chefRowId,
-        calls: 3,
-        costMicros: 30_000,
-      }),
+      expect.objectContaining({ appRowId: chefRowId, costMicros: 30_000 }),
     ]);
   });
 
@@ -565,7 +562,7 @@ describe("monthly caps at the AppGateway entrypoint (SQLite)", () => {
     expect(await refused.json()).toMatchObject({
       code: "app_monthly_cap_exceeded",
       message:
-        "chef has reached its monthly cap of $0.01 of provider-reported cost for this organization (the workspace default). Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Manage workspace → Usage.",
+        "chef has reached its monthly cap of $0.01 of provider-reported cost for this organization (the workspace default). Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Settings → Usage & limits.",
     });
     expect(warn).toHaveBeenCalledWith(
       "App gateway monthly cap reached",

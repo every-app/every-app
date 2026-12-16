@@ -7,24 +7,55 @@ import type { RemoteToolRecord } from "@every-app/toolbus/remote";
 /** D1 binds at most 100 parameters a statement; a tools row binds 9. */
 const TOOL_ROWS_PER_INSERT = 11;
 
-/** Replace what a remote server listed for one app row, in one batch. */
+type ToolRow = typeof remoteMcpTools.$inferInsert;
+
+/** What {@link replaceTools} compares of a stored row: all but `listed_at`. */
+function toolRowText(row: ToolRow): string {
+  return JSON.stringify([
+    row.organizationId,
+    row.upstreamName,
+    row.localName ?? null,
+    row.title ?? null,
+    row.riskHint,
+    row.listed,
+    row.problem ?? null,
+  ]);
+}
+
+/**
+ * Replace what a remote server listed for one app row, in one batch. Every
+ * isolate lists again when its cache runs out, and the list is nearly
+ * always the one stored, so the stored rows are read first and nothing is
+ * written when they say the same (`listed_at` then stays the listing that
+ * first stored them; nothing shows it).
+ */
 async function replaceTools(
   appRowId: string,
   organizationId: string,
   records: readonly RemoteToolRecord[],
   listedAt = new Date(),
 ): Promise<void> {
-  const rows = records.map((record) => ({
-    appRowId,
-    organizationId,
-    upstreamName: record.upstreamName,
-    localName: record.localName,
-    title: record.title,
-    riskHint: record.riskHint,
-    listed: record.listed,
-    problem: record.problem,
-    listedAt,
-  }));
+  const rows = records.map(
+    (record): ToolRow => ({
+      appRowId,
+      organizationId,
+      upstreamName: record.upstreamName,
+      localName: record.localName,
+      title: record.title,
+      riskHint: record.riskHint,
+      listed: record.listed,
+      problem: record.problem,
+      listedAt,
+    }),
+  );
+  const stored = await db
+    .select()
+    .from(remoteMcpTools)
+    .where(eq(remoteMcpTools.appRowId, appRowId));
+  if (stored.length === rows.length) {
+    const texts = new Set(stored.map(toolRowText));
+    if (rows.every((row) => texts.has(toolRowText(row)))) return;
+  }
   const inserts = [];
   for (let index = 0; index < rows.length; index += TOOL_ROWS_PER_INSERT) {
     inserts.push(

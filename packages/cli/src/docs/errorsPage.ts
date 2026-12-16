@@ -68,7 +68,7 @@ export function errorsPage(current: string): string {
     {
       title: "The Gateway's deploy API",
       intro:
-        "Answered as `{ \"error\": \"<code>\", \"message\": \"…\" }` by the hosted deploy API and by Gateway app installs (Admin → Apps → Install app); no everyapp command calls them.",
+        "Answered as `{ \"error\": \"<code>\", \"message\": \"…\" }` by the hosted deploy API and by Gateway app installs (Settings → Installed apps → Install app); no everyapp command calls them.",
       codes: hosted,
     },
     {

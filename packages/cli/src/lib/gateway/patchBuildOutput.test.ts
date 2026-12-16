@@ -23,6 +23,7 @@ const PATCH = {
   release: { version: "0.2.0", sha256: "a".repeat(64) },
   gatewayHost: "apps.example.com",
   appBaseDomain: "apps.example.com",
+  wildcardZone: "example.com",
   appWorkers: ["every-todo", "every-acme-chef", "every-todo"],
   appHosts: [
     "todo.apps.example.com",
@@ -34,7 +35,7 @@ const PATCH = {
 let releaseDir: string;
 
 function writeRelease(file: string, content: string): void {
-  const target = path.join(releaseDir, ".cloudflare/output/v0/workers/default", file);
+  const target = path.join(releaseDir, ".cloudflare/output/v1/workers/default", file);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, content);
 }
@@ -97,7 +98,51 @@ describe("patchGatewayBuildOutput", () => {
     });
   });
 
-  it("publishes the gateway host and each app host as Custom Domains, with no route", async () => {
+  it("publishes the gateway host alone and adds the apps' wildcard route, keeping the triggers that aren't routes", async () => {
+    const config = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
+    config.triggers = [
+      { type: "scheduled", schedule: "17 3 * * *" },
+      { type: "queue", name: "every-app-gateway-jobs" },
+      { type: "fetch", pattern: "*.old.example.com/*", zone: "old" },
+    ];
+    writeRelease("worker.config.json", JSON.stringify(config));
+
+    const patched = await patchGatewayBuildOutput(releaseDir, {
+      ...PATCH,
+      appHosts: [],
+      wildcardZone: "example.com",
+    });
+    // No app has a Custom Domain: every name below the base comes by the route.
+    expect(patched.domains).toEqual(["apps.example.com"]);
+    // A route left in the build is dropped; the wildcard is the only one, last.
+    expect(patched.triggers).toEqual([
+      { type: "scheduled", schedule: "17 3 * * *" },
+      { type: "queue", name: "every-app-gateway-jobs" },
+      { type: "fetch", pattern: "*.apps.example.com/*", zone: "example.com" },
+    ]);
+    // The app Workers are bound all the same.
+    expect(
+      Object.keys(patched.env!).filter((name) => name.startsWith("APP__")),
+    ).toEqual(["APP__every-acme-chef", "APP__every-todo"]);
+    expect(() => validateWorkerConfig(patched)).not.toThrow();
+  });
+
+  it("adds the wildcard route as the only trigger of a build that has none", async () => {
+    const config = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
+    delete config.triggers;
+    writeRelease("worker.config.json", JSON.stringify(config));
+
+    const withRoute = await patchGatewayBuildOutput(releaseDir, {
+      ...PATCH,
+      appHosts: [],
+      wildcardZone: "example.com",
+    });
+    expect(withRoute.triggers).toEqual([
+      { type: "fetch", pattern: "*.apps.example.com/*", zone: "example.com" },
+    ]);
+  });
+
+  it("retains the attached Custom Domains alongside the wildcard while checking the route", async () => {
     const config = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
     config.triggers = [
       { type: "scheduled", schedule: "17 3 * * *" },
@@ -114,6 +159,7 @@ describe("patchGatewayBuildOutput", () => {
     ]);
     expect(patched.triggers).toEqual([
       { type: "scheduled", schedule: "17 3 * * *" },
+      { type: "fetch", pattern: "*.apps.example.com/*", zone: "example.com" },
     ]);
     expect(patched.env!["APP_BASE_DOMAIN"]).toEqual({
       type: "text",

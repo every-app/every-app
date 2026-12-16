@@ -1,0 +1,632 @@
+/* The public directory shares its shell, typography and controls with the homepage. */
+.ea-front .market {
+  padding-bottom: clamp(52px, 7vw, 112px);
+  & h1 {
+    font-size: clamp(45px, 5.15vw, 74px);
+    line-height: 1.06;
+    letter-spacing: -0.033em;
+    text-wrap: pretty;
+  }
+  & h2 {
+    font-size: clamp(25px, 2.4vw, 34px);
+    letter-spacing: -0.028em;
+    text-wrap: pretty;
+  }
+  & h3 {
+    font-size: 17px;
+    margin: 26px 0 8px;
+    font-weight: 550;
+    letter-spacing: -0.018em;
+  }
+  &
+    :where(
+      .market-intro,
+      .market-tools,
+      .market-tools nav,
+      .market-tools nav a,
+      .market-identity,
+      .market-actions,
+      .market-back
+    ) {
+    display: flex;
+    align-items: center;
+  }
+  & .market-intro {
+    padding: clamp(45px, 4.8vw, 78px) 0 clamp(35px, 3.95vw, 63px);
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 26px;
+  }
+  & .market-intro .outline-button {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 152px;
+  }
+  & .market-lead {
+    font-size: clamp(17px, 1.45vw, 21px);
+    line-height: 1.48;
+    margin-top: 15px;
+    letter-spacing: -0.016em;
+    max-width: 615px;
+  }
+  & .market-tools {
+    gap: 18px;
+    margin-bottom: 15px;
+  }
+  & .market-tools nav {
+    gap: 16px;
+    margin-right: auto;
+  }
+  & .market-tools nav a {
+    min-height: 44px;
+    gap: 7px;
+    font-size: 17px;
+    letter-spacing: -0.026em;
+    color: var(--muted);
+    font-weight: 535;
+  }
+  & .market-tools nav a:hover,
+  & .market-tools nav [aria-current] {
+    color: var(--ink);
+  }
+  & .market-tools nav a::before {
+    content: "";
+    flex: none;
+    width: 8px;
+    height: 8px;
+    margin-right: 2px;
+  }
+  & .market-tools nav [aria-current]::before {
+    background: var(--accent-mark);
+  }
+  & .market-tools nav span {
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 440;
+    font-variant-numeric: tabular-nums;
+  }
+  & .finder {
+    width: clamp(286px, 28vw, 368px);
+  }
+  & .finder input:placeholder-shown {
+    padding-right: 12px;
+  }
+  & .market-filters {
+    display: grid;
+    grid-template-columns: 168px 116px;
+    gap: 9px;
+  }
+  & .market-filters > div {
+    position: relative;
+  }
+  & .market-filters svg {
+    position: absolute;
+    inset-inline-end: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--body);
+    pointer-events: none;
+  }
+  & select,
+  & .install-form input {
+    border: 1px solid var(--input-line);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  & select {
+    font-size: 14px;
+    display: block;
+    width: 100%;
+    padding-inline: 12px 36px;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    appearance: none;
+  }
+  & select:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 4px;
+  }
+  & .result-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  & .market-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    overflow: clip;
+    border-block: 1px solid var(--rule);
+  }
+  & .market-card {
+    --print-paper: var(--paper);
+    background: var(--print-paper);
+    display: grid;
+    grid-template-columns: clamp(85px, 8.4vw, 132px) minmax(0, 1fr);
+    align-items: start;
+    min-height: 152px;
+    gap: clamp(14px, 1.6vw, 25px);
+    padding: 27px clamp(20px, 2vw, 32px) 24px clamp(12px, 1.3vw, 21px);
+    box-shadow:
+      1px 0 var(--line),
+      0 1px var(--line);
+  }
+  & .market-card:only-child {
+    grid-column: 1/-1;
+  }
+  & .market-card:is(:hover, :focus-visible) {
+    --print-paper: var(--soft);
+    outline-offset: -3px;
+  }
+  & .market-mark {
+    container: illustration / inline-size;
+    display: grid;
+    place-items: center;
+    align-self: center;
+    color: var(--ink);
+    min-width: 0;
+  }
+  & .market-mark .app-print {
+    width: 100%;
+    max-width: 158px;
+  }
+  & .market-identity .skill-symbol {
+    width: 48px;
+    height: 48px;
+    stroke-width: 1.25;
+  }
+  & .market-caption {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    min-width: 0;
+  }
+  & .market-description {
+    font-size: 15px;
+    letter-spacing: -0.01em;
+    color: var(--body);
+    margin: 5px 0 15px;
+    line-height: 1.48;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  & .market-byline,
+  & .market-revision {
+    color: var(--muted);
+    margin-top: auto;
+    font-size: 13px;
+    line-height: 1.48;
+  }
+  & .market-build a {
+    white-space: nowrap;
+  }
+  & .market-hint {
+    display: block;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 420;
+    margin-top: 3px;
+  }
+  & .market-example .text-link {
+    font-size: 14px;
+    margin-top: 5px;
+    color: var(--body);
+  }
+  & .market-intro .market-lead {
+    grid-column: 1/-1;
+  }
+  & .market-build {
+    font-size: 16px;
+    margin-top: 32px;
+  }
+  & .market-back {
+    width: fit-content;
+    min-height: 44px;
+    margin: 22px 0 32px;
+    color: var(--body);
+    gap: 9px;
+    font-size: 15px;
+  }
+  & .market-back:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  & .market-detail {
+    display: grid;
+    grid-template-columns: minmax(0, 1.52fr) minmax(340px, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: clamp(38px, 7vw, 108px);
+    align-items: start;
+  }
+  & .market-identity {
+    gap: 18px;
+    --print-paper: var(--paper);
+  }
+  & .market-identity .market-mark {
+    width: clamp(100px, 10vw, 150px);
+    flex: none;
+    margin-inline-start: -0.6em;
+  }
+  & .market-identity h1 {
+    font-size: clamp(39px, 4.25vw, 65px);
+    margin-top: 5px;
+  }
+  & .market-identity .market-byline {
+    font-size: 15px;
+  }
+  & .market-detail .market-lead {
+    margin-top: 26px;
+    max-width: 660px;
+  }
+  & .market-actions {
+    flex-wrap: wrap;
+    margin-top: 28px;
+    gap: 8px 19px;
+  }
+  & .market-actions .text-link {
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 470;
+    color: var(--body);
+  }
+  & .market-revision {
+    margin-top: 14px;
+  }
+  & .market-shot {
+    max-width: 100%;
+    height: auto;
+    max-height: 520px;
+    margin: 26px 0;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    object-fit: contain;
+  }
+  & .market-manual {
+    font-size: 14px;
+    color: var(--body);
+    width: 100%;
+    min-width: 0;
+  }
+  & .market-manual input {
+    display: block;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    min-height: 44px;
+    font-size: 16px;
+    width: 100%;
+    margin-top: 6px;
+    padding: 0 12px;
+  }
+  & .market-install {
+    grid-area: 1 / 2 / 3 / 3;
+    border-left: 1px solid var(--line);
+    padding: 5px 0 10px clamp(28px, 3.5vw, 52px);
+    min-width: 0;
+  }
+  & .market-needs {
+    margin-top: 14px;
+    font-size: 15px;
+  }
+  & .market-install > h2 + p {
+    margin: 13px 0 19px;
+  }
+  & .market-install .gateway-link + h3 {
+    border-top: 1px solid var(--line);
+    margin: 26px 0 14px;
+    padding-top: 22px;
+  }
+  & .market-install :is(.solid, .outline-button) {
+    white-space: normal;
+    text-align: center;
+  }
+  & .market-install p {
+    font-size: 15px;
+  }
+  & .market-install p + p {
+    margin-top: 7px;
+  }
+  & .install-form {
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
+    margin: 24px 0;
+  }
+  & .install-form label {
+    display: block;
+    font-size: 15px;
+    font-weight: 535;
+  }
+  & .install-form input {
+    display: block;
+    font-size: 16px;
+    font-weight: 420;
+    width: 100%;
+    margin-top: 8px;
+  }
+  & .install-form .market-actions {
+    margin-top: 15px;
+    font-size: 14px;
+    gap: 18px;
+  }
+  & .install-form [role="alert"] {
+    color: light-dark(#932e0e, #ff9c6e);
+    margin-top: 7px;
+  }
+  & .market-terminal {
+    border-top: 1px solid var(--line);
+    margin-top: 24px;
+  }
+  & .market-terminal p {
+    padding: 0 0 14px;
+  }
+  & .market-terminal summary {
+    font-size: 15px;
+    padding: 15px 5px 15px 0;
+  }
+  & .market-code {
+    background: var(--soft);
+    margin: 6px 0 14px;
+    padding: 15px 16px;
+    border-radius: 7px;
+    display: grid;
+    gap: 14px;
+    justify-items: start;
+  }
+  & .market-code code {
+    font:
+      13px/1.5 ui-monospace,
+      monospace;
+    word-break: break-word;
+    user-select: all;
+  }
+  & .market-code button {
+    font-size: 14px;
+  }
+  & .market-example {
+    border-block: 1px solid var(--line);
+    margin-top: 30px;
+    padding: 23px 0;
+  }
+  & .market-example h2 {
+    font-size: 17px;
+    letter-spacing: -0.01em;
+    font-weight: 550;
+  }
+  & .market-example p {
+    margin-top: 10px;
+    font-size: 18px;
+  }
+  & .market-related {
+    margin-top: clamp(52px, 6.5vw, 96px);
+  }
+  & .market-related h2 {
+    margin-bottom: 26px;
+  }
+}
+@media (max-width: 1040px) {
+  .ea-front .market {
+    & .market-card {
+      padding: 22px 19px 22px 10px;
+      grid-template-columns: 78px minmax(0, 1fr);
+      gap: 12px;
+    }
+    & .market-identity {
+      gap: 14px;
+    }
+    & .market-identity .market-mark {
+      width: 75px;
+      margin-left: -6px;
+    }
+    & .market-identity h1 {
+      font-size: clamp(34px, 3.85vw, 40px);
+    }
+  }
+}
+@media (max-width: 1120px) {
+  .ea-front .market {
+    & .market-tools {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 12px 24px;
+    }
+    & .market-tools .finder {
+      grid-row: 1;
+      grid-column: 1/-1;
+      width: 100%;
+    }
+    & .market-filters {
+      justify-content: end;
+    }
+  }
+}
+@media (max-width: 880px) {
+  .ea-front .market {
+    & .market-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .market-card {
+      min-height: 132px;
+      grid-template-columns: 86px minmax(0, 1fr);
+      gap: 19px;
+    }
+    & .market-detail {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto;
+    }
+    & .market-identity {
+      flex-direction: row;
+      align-items: center;
+    }
+    & .market-install {
+      grid-area: auto;
+      margin-top: 24px;
+      padding: 24px 0 0;
+      border-left: none;
+      border-top: 1px solid var(--line);
+    }
+    & .market-back {
+      margin: 16px 0 24px;
+    }
+    & .market-install + .market-more {
+      border-top: 1px solid var(--line);
+    }
+    & .market-actions {
+      margin-top: 22px;
+    }
+    & .market-intro {
+      padding: 36px 0;
+    }
+  }
+}
+@media (max-width: 780px) {
+  .ea-front .market {
+    & .market-tools {
+      grid-template-columns: 1fr;
+      gap: 7px;
+    }
+    & .market-tools .finder {
+      grid-row: 2;
+    }
+    & .market-tools nav {
+      gap: clamp(8px, 3vw, 16px);
+    }
+    & .market-tools nav a {
+      gap: 5px;
+      font-size: clamp(14px, 4.1vw, 17px);
+    }
+    & .market-tools nav span {
+      font-size: 13px;
+    }
+    & .market-filters {
+      grid-template-columns: minmax(0, 1fr) minmax(118px, 42%);
+      gap: 8px;
+    }
+    & select {
+      font-size: 16px;
+      padding-inline: 10px 31px;
+    }
+  }
+}
+@media (max-width: 640px) {
+  .ea-front .market {
+    & .market-intro {
+      column-gap: 10px;
+      padding: 34px 0 20px;
+    }
+    & .market-intro .outline-button {
+      grid-row: 1;
+      min-width: 0;
+      color: var(--body);
+      background: none;
+      border: 0;
+      font-size: 14px;
+      padding: 0;
+      gap: 4px;
+    }
+    & .market-intro .share-what {
+      display: none;
+    }
+    & .market-intro .market-lead {
+      text-wrap: balance;
+    }
+    & .market-intro h1 {
+      font-size: clamp(25px, 8.6vw, 48px);
+    }
+    & .market-lead {
+      margin-top: 12px;
+      font-size: 16px;
+    }
+    & .market-card {
+      grid-template-columns: 59px minmax(0, 1fr);
+      gap: 14px;
+      min-height: 134px;
+      padding: 20px 1px;
+    }
+    & .market-card .market-mark {
+      align-self: start;
+      margin-top: 5px;
+    }
+    & .market-mark .skill-symbol {
+      width: 27px;
+      height: 27px;
+      stroke-width: 1.5;
+    }
+    & .market-description {
+      font-size: 14px;
+      line-height: 1.42;
+      margin: 5px 0 10px;
+    }
+    & .market-byline {
+      font-size: 12px;
+    }
+    & .market-identity .market-mark {
+      width: 75px;
+      margin-left: -4px;
+    }
+    & .market-identity {
+      gap: 10px;
+    }
+    & .market-identity .market-byline {
+      font-size: 13px;
+    }
+    & .market-identity h1 {
+      font-size: clamp(26px, 7.3vw, 38px);
+    }
+    & .market-detail .market-lead {
+      margin-top: 18px;
+    }
+    & .market-back {
+      margin: 10px 0 19px;
+    }
+    & .market-install h3 {
+      margin-top: 20px;
+    }
+  }
+}
+@media (max-width: 370px) {
+  .ea-front .market {
+    & .market-card {
+      grid-template-columns: 49px minmax(0, 1fr);
+      gap: 11px;
+    }
+
+    & .market-identity {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 16px;
+    }
+    & .market-identity .market-mark {
+      align-self: flex-start;
+    }
+    & .market-actions .outline-button {
+      font-size: 13px;
+    }
+  }
+}
+
+@media (max-width: 640px), (min-width: 881px) and (max-width: 1120px) {
+  .ea-front .market {
+    & .market-actions:has(.market-preview) {
+      display: grid;
+      grid-template-columns: auto auto;
+      justify-content: start;
+      justify-items: start;
+      gap: 8px 19px;
+    }
+    & .market-actions .market-preview {
+      grid-column: 1/-1;
+    }
+
+    & .market-actions .market-manual {
+      grid-column: 1/-1;
+    }
+  }
+}

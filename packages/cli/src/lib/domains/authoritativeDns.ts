@@ -39,7 +39,6 @@ interface DnsResolver {
   resolveNs(hostname: string): Promise<string[]>;
   resolve4(hostname: string): Promise<string[]>;
   resolve6(hostname: string): Promise<string[]>;
-  resolveSoa(hostname: string): Promise<{ minttl: number }>;
   /** Ends its outstanding queries, which would otherwise hold the process open until they time out. */
   cancel(): void;
 }
@@ -68,12 +67,6 @@ type Lookup = (
 
 interface AuthoritativeDns {
   lookup: Lookup;
-  /**
-   * How long a resolver may remember "no such name" for the hostname's
-   * zone (its SOA minimum, at the zone's nameservers), or null when that
-   * can't be learnt.
-   */
-  negativeCacheTtlSeconds: (hostname: string) => Promise<number | null>;
 }
 
 const defaultDeps: AuthoritativeDnsDeps = {
@@ -139,7 +132,6 @@ export function createAuthoritativeDns(
       resolveNs: (name) => heard(servers, resolver.resolveNs(name)),
       resolve4: (name) => heard(servers, resolver.resolve4(name)),
       resolve6: (name) => heard(servers, resolver.resolve6(name)),
-      resolveSoa: (name) => heard(servers, resolver.resolveSoa(name)),
       cancel: () => resolver.cancel(),
     };
     resolvers.set(servers, tracked);
@@ -305,21 +297,7 @@ export function createAuthoritativeDns(
     );
   };
 
-  async function negativeCacheTtlSeconds(
-    hostname: string,
-  ): Promise<number | null> {
-    try {
-      const minttl = await atZone(hostname, async (zone, resolver) => {
-        const soa = await resolver.resolveSoa(zone);
-        return soa.minttl;
-      });
-      return Number.isFinite(minttl) ? minttl : null;
-    } catch {
-      return null;
-    }
-  }
-
-  return { lookup, negativeCacheTtlSeconds };
+  return { lookup };
 }
 
 const processDns = createAuthoritativeDns();
@@ -327,4 +305,3 @@ const processDns = createAuthoritativeDns();
 /** `dns.lookup` for `net`/`tls`, through the zone's nameservers. */
 export const lookup = processDns.lookup;
 
-export const negativeCacheTtlSeconds = processDns.negativeCacheTtlSeconds;

@@ -3,10 +3,10 @@ import { cn } from "cn";
 
 import { Button } from "@/client/components/ui/button";
 import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  MoreHorizontalIcon,
-} from "lucide-react";
+  CaretLeftIcon as ChevronLeftIcon,
+  CaretRightIcon as ChevronRightIcon,
+  DotsThreeIcon as MoreHorizontalIcon,
+} from "@phosphor-icons/react";
 
 function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
   return (

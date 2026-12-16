@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { revalidateLogic } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert } from "lucide-react";
+import { WarningCircleIcon as CircleAlert } from "@phosphor-icons/react";
 import { z } from "zod";
 import {
   EVENT_SECRET_MAX_LENGTH,
@@ -220,7 +220,7 @@ export function AddEventSubscriptionDialog({
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent showCloseButton={false} className="sm:max-w-lg">
+      <DialogContent showCloseButton={false} size="lg">
         {groupsQuery.data ? (
           <SubscriptionForm
             groups={groupsQuery.data}

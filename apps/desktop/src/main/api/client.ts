@@ -4,6 +4,7 @@
 
 import {
   decodeCreatedMeetingId,
+  decodeCalendarProblem,
   decodeMe,
   decodeMeetingDetail,
   decodeMeetingList,
@@ -31,6 +32,8 @@ export class ApiError extends Error {
     readonly status?: number,
     /** The server's machine-readable `error` (e.g. `ai_route_not_allowed`). */
     readonly code?: string,
+    /** The answer's JSON body, when it had one: some refusals say more than `error`. */
+    readonly body?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -63,14 +66,31 @@ export class ApiClient {
     return decodeMe(await this.request("GET", "api/v1/me"));
   }
 
+  /**
+   * The upcoming events, or why there are none to show. Scribe answers "not connected" as a 409
+   * and "connected, but the events can't be read" as a 502; both carry a body that says why, and
+   * both come back as a value so the calendar's card can say it (only a failure that says nothing
+   * about Google is thrown).
+   */
   async upcoming(hours = 24): Promise<UpcomingResponse> {
     try {
       return decodeUpcoming(await this.request("GET", "api/v1/calendar/upcoming", { query: { hours: String(hours) } }));
     } catch (error) {
-      // "Google isn't connected" as an error status: ask /me for the connect link.
-      if (error instanceof ApiError && error.kind === "server" && [409, 412, 428].includes(error.status ?? 0)) {
+      if (!(error instanceof ApiError) || error.kind !== "server") throw error;
+      if ([409, 412, 428].includes(error.status ?? 0)) {
+        // The body names the connect link and, with nothing to connect, why.
+        const said = isRecord(error.body) && isRecord(error.body.calendar) ? decodeUpcoming(error.body) : undefined;
+        if (said) return { ...said, events: [], connected: false };
+        // A backend that sends only the status: ask /me for the connect link.
         const me = await this.me();
-        return { events: [], connected: false, connectUrl: me.connectUrl };
+        return { ...me.calendar, events: [], connected: false, connectUrl: me.connectUrl };
+      }
+      if (error.status === 502) {
+        const problem = decodeCalendarProblem(error.body);
+        if (problem) {
+          const facts = isRecord(error.body) ? decodeUpcoming({ ...error.body, events: [] }) : undefined;
+          return { ...facts, events: [], connected: true, issue: problem.issue, connectUrl: problem.connectUrl };
+        }
       }
       throw error;
     }
@@ -171,7 +191,7 @@ export class ApiClient {
     }
     if (response.status < 200 || response.status >= 300) {
       const { code, message } = errorParts(body);
-      throw new ApiError("server", message ?? `Scribe answered HTTP ${response.status}.`, response.status, code);
+      throw new ApiError("server", message ?? `Scribe answered HTTP ${response.status}.`, response.status, code, jsonOrUndefined(body));
     }
     if (opts.empty) return undefined;
     // A gateway that bounced us to a login page answers 200 with HTML.
@@ -210,6 +230,16 @@ export class ApiClient {
     } catch (error) {
       throw new ApiError("network", `Couldn't reach Scribe: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+function jsonOrUndefined(body: string): unknown {
+  try {
+    return JSON.parse(body) as unknown;
+  } catch {
+    return undefined;
   }
 }
 

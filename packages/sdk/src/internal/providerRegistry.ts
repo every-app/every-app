@@ -24,6 +24,8 @@ import {
   CAPABILITIES,
   CAPABILITY_IDS,
   capabilitySettings,
+  hostSettingValue,
+  type CapabilitySettings,
   type ApiKeyCapability,
   type Capability,
   type CapabilityLookup,
@@ -180,6 +182,8 @@ export interface ProviderRegistry extends CapabilityLookup {
 }
 
 export interface ProviderRegistryOptions {
+  /** Runtime settings for checking an API host supplied by the operator. */
+  settings?: CapabilitySettings;
   /**
    * A host no row may name on this gateway, with why: the gateway's own
    * host and anything under its apps' base domain. The pure rules refuse
@@ -200,7 +204,8 @@ export function providerSettingPrefix(id: string): string {
 
 /** Why `host` can't be a row's, by the pure rules alone; null when it can. */
 export function publicHostProblem(host: string): string | null {
-  if (IPV4.test(host)) return `${host} is an IP address, not a host name`;
+  if (IPV4.test(host) || host.includes(":"))
+    return `${host} is an IP address, not a host name`;
   if (
     host === "localhost" ||
     LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix))
@@ -439,6 +444,21 @@ export function providerRegistry(
     if (!resolved.ok) {
       rejected.push(resolved.refusal);
       continue;
+    }
+    const capability = resolved.capability;
+    if (capability.mode === "api_key" && capability.hostSetting) {
+      const host = hostSettingValue(
+        options.settings?.[capability.hostSetting],
+      )?.replace(/\.$/, "");
+      if (host && (publicHostProblem(host) || options.refuseHost?.(host))) {
+        // Rejections are logged. Keep setting values out of the message.
+        rejected.push({
+          id: row.id,
+          code: "PROVIDER_HOST_REFUSED",
+          message: "The configured host is not allowed for this provider",
+        });
+        continue;
+      }
     }
     accepted.set(row.id, {
       id: row.id,

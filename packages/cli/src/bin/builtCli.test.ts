@@ -40,7 +40,7 @@ import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { commandPaths } from "@/app";
-import { DEFAULT_WORKER, WORKERS_DIR } from "@/lib/app/buildOutput";
+import { DEFAULT_WORKER, workersDir } from "@/lib/app/buildOutput";
 import { openAppRelease } from "@/lib/app/release";
 import { cfD1Database } from "@/lib/cf/d1";
 import { CfError } from "@/lib/cf/errors";
@@ -749,7 +749,7 @@ describe.runIf(process.env["EVERYAPP_BUILT_CLI"] === "1")("the built CLI", { tim
         // config.json calls it "production" either way, so the policy
         // check can't tell): React's production chunks carry its
         // minified-error prefix, its development ones the jsxDEV runtime.
-        const chunksDir = path.join(release.dir, WORKERS_DIR, DEFAULT_WORKER, "bundle", "assets");
+        const chunksDir = path.join(await workersDir(release.dir), DEFAULT_WORKER, "bundle", "assets");
         const chunks = fs
           .readdirSync(chunksDir)
           .filter((name) => name.endsWith(".js"))

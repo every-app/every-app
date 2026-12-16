@@ -68,6 +68,8 @@
     "vercel",
     "cloudflare",
     "posthog",
+    "umami",
+    "plausible",
     "mixpanel",
     "segment",
     "supabase",
@@ -77,6 +79,7 @@
     "daytona",
     "---Social and content---",
     "spotify",
+    "x",
     "---Sign-in only---",
     "apple",
     "oidc"

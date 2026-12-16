@@ -2,6 +2,8 @@
   "entry": [
     // Published CLI binaries; their route maps dynamically import commands.
     "src/bin/*.ts",
+    // Forked by path for the duration of a status report.
+    "bin/cf-reader.mjs",
     "src/commands/**/index.ts",
     "src/commands/*/command.ts",
     // The claude -p harnesses: run by hand with node (test/setup-skills/README.md,

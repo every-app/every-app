@@ -121,6 +121,16 @@ export function isInternalPath(canonical: string): boolean {
 }
 
 /**
+ * Where the launcher asks the perimeter to wake an app before a click
+ * (gateway.ts, `warmApp`). The exact path only, as `URL` parses it: any
+ * other spelling is a private path like any other. Written out, not
+ * built from EVERYAPP_INTERNAL_PREFIX: this module and the manifest's
+ * import each other, and a constant computed while they load can read the
+ * prefix before it is set.
+ */
+export const WARM_PATH = "/__everyapp/warm";
+
+/**
  * True when a raw request path reaches the internal tools contract
  * (`/__everyapp/tools/*`) under any spelling: canonical, dot segments,
  * encoded separators, double encoding or case. Only the gateway's ToolBus

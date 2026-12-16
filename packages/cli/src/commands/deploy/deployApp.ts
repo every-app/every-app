@@ -54,6 +54,8 @@
  * the gateway. The gateway takes the app's agent tools itself, on first use
  * and whenever the app's version changes.
  */
+import { prepareBasinToken } from "@/lib/app/basin";
+import { enableCatalog } from "@/lib/cf/basin";
 import { installApp } from "@every-app/perimeter/install";
 import path from "node:path";
 import { cliVersion } from "@/lib/version";
@@ -112,12 +114,11 @@ import { isCfError } from "@/lib/cf/errors";
 import type { CfRunner } from "@/lib/cf/runner";
 import { listWorkerSecrets } from "@/lib/cf/secrets";
 import { deleteWorkflowIfExists, getWorkflow } from "@/lib/cf/workflows";
-import { isOneLabelBelow } from "@/lib/domains/hostnames";
-import { preflightAppHost } from "@/lib/domains/preflight";
+import { checkAppHost } from "@/lib/domains/preflight";
 import { afterMigration, EveryAppError, type Rollback } from "@/lib/errors";
 import { directoryExists } from "@/lib/file-operations";
 import { connectToGateway } from "@/lib/gateway/connect";
-import type { InstallRecord } from "@/lib/gateway/install";
+import { appAddressUpdateRequired, type InstallRecord } from "@/lib/gateway/install";
 import { acquireAppLease, LeasePurpose } from "@/lib/gateway/lease";
 import { composioOrganizations, gatewayRegistry, readUploadedClients, registerPresetProviders } from "@/lib/gateway/providers";
 import {
@@ -132,9 +133,8 @@ import {
   describeRename,
   finishMoves,
   planRenameFor,
-  renameNeedsGateway,
+  changesPreviousHosts,
   syncPreviousIds,
-  unmovedPreviousIds,
   writeRename,
 } from "@/lib/gateway/rename";
 import type { PreviousIdRow, RenamePlan } from "@every-app/perimeter/registry";
@@ -181,8 +181,6 @@ interface DeployAppOptions {
   allowDeleteDurableObjectData?: boolean;
   /** Delete the Workflows the app dropped, with their instances (`--allow-delete-workflows`). */
   allowDeleteWorkflows?: boolean;
-  /** Publish a new hostname over the DNS record that answers it (`--force-dns`). */
-  forceDns?: boolean;
   /**
    * Turn Email Routing on for the domains the app's inbound addresses name
    * that don't route mail yet, without asking (`--enable-email-routing`).
@@ -335,7 +333,6 @@ async function deploySteps(
                 accountId: options.accountId,
                 yes: offer.yes,
                 confirm: offer.confirm,
-                forceDns: options.forceDns,
                 verbose: options.verbose,
                 deps: {
                   ...setupDeps({ gateway: setupGateway, interactive }),
@@ -347,6 +344,20 @@ async function deploySteps(
         : undefined,
     });
   out.emit({ type: "step", step: "app.connect", status: "ok", data: { gatewayUrl } });
+  out.emit({ type: "step", step: "app.prepare", status: "start", message: "Preparing your app" });
+  // Before provider registration, renames, or app writes. A code-only
+  // redeploy of an already bound and published app needs no Gateway upload.
+  if (!install.appWildcard) {
+    const app = await findRegisteredApp(registry, manifest.id);
+    if (
+      !app ||
+      !install.liveAppWorkers.includes(app.workerName) ||
+      !install.liveDomains.includes(app.hostname) ||
+      (await changesPreviousHosts(registry, app.id, manifest.previousIds))
+    ) {
+      throw appAddressUpdateRequired(install);
+    }
+  }
   // The providers the app bundles (`.everyapp/providers`, or a release's
   // `providers`), registered after one confirmation, before the manifest
   // is checked against the registry they join.
@@ -385,9 +396,8 @@ async function deploySteps(
   // (lib/gateway/liveRelease.ts). A deploy that will rebind refuses before
   // anything is written when it can't be had (GATEWAY_RELEASE_UNAVAILABLE).
   const gateway = gatewayFor(options.reconcile, install, out, options.verbose, { cf, names });
-  // A rename (`previousIds` names the app this one was): planned, checked
-  // against everything it needs (the Gateway's release, the new hostname),
-  // shown and confirmed before anything is registered; written before the
+  // A rename is checked against the new hostname, shown and confirmed
+  // before anything is registered. Write it before the
   // usual registration, which then finds the app under its new id.
   const { renamed, history, renamedHost } = await renameIfAsked({
     cf,
@@ -402,7 +412,6 @@ async function deploySteps(
     confirm: options.confirm,
     gatewayUrl,
     source: gateway.source,
-    forceDns: options.forceDns,
   });
   // A person's first line, before anything can stop the run: where this
   // goes, and whether the app has ever been live (a first deploy that
@@ -448,30 +457,9 @@ async function deploySteps(
       data: { appId: manifest.id, previousIds: history, newApp: true, gatewayUrl },
     });
   }
-  // A deploy that will bind the app, or publish its hostname, needs the
-  // live Gateway's release, and refuses before anything is registered when
-  // it can't be had; a redeploy of a bound, published app needs none. An
-  // app whose hostname the Gateway doesn't publish is one a rename left
-  // unfinished (an everyapp before the check above): the refusal says so.
-  const unbound = !registered || !install.liveAppWorkers.includes(registered.workerName);
-  const unpublished =
-    registered !== null &&
-    isOneLabelBelow(registered.hostname, install.appBaseDomain) &&
-    !install.liveDomains.includes(registered.hostname);
-  if (unbound || unpublished) {
-    try {
-      await gateway.source();
-    } catch (error) {
-      if (!registered || !unpublished || !isReleaseUnavailable(error)) throw error;
-      const unmoved = await unmovedPreviousIds(registry, registered.id);
-      if (unmoved.length === 0) throw error;
-      throw renameNeedsGateway(error, {
-        appId: manifest.id,
-        hostname: registered.hostname,
-        previousHostnames: unmoved.map((row) => row.hostname),
-      });
-    }
-  }
+  // Only a new binding needs the Gateway release. The wildcard already
+  // serves a renamed app, whose Worker and binding stay the same.
+  if (!registered || !install.liveAppWorkers.includes(registered.workerName)) await gateway.source();
   const identityKey = install.jwtPublicKey;
   if (!identityKey) {
     throw new EveryAppError(
@@ -530,26 +518,27 @@ async function deploySteps(
   });
 
   // A hostname the gateway doesn't serve yet is checked before anything is
-  // created or uploaded; the reconcile that publishes it checks again. One
-  // that isn't one label below the base is never published, so it is
-  // neither checked nor a reason to redeploy the gateway (said at the end).
-  const { outsideBase, newHost } =
-    renamedHost ??
-    (await preflightAppHost({
-      cf,
-      names,
-      out,
-      install,
-      hostname,
-      forceDns: options.forceDns,
-      cfAsks: interactive && out.verbose,
-    }));
+  // created or uploaded. One that isn't one label below the base is never
+  // served, so it is not checked (said at the end).
+  const { outsideBase, unchecked } =
+    renamedHost ?? (await checkAppHost({ cf, install, hostname, known: install.liveAppWorkers.includes(workerName) }));
+
+  if (unchecked) {
+    out.emit({
+      type: "warning",
+      code: "APP_DNS_UNCHECKED",
+      message: `Couldn't check whether a DNS record already answers ${hostname}\nThis login lacks DNS read access. A record at that name can prevent the app from opening.`,
+      data: { hostname, fix: `ask the zone owner to check ${hostname} or grant Zone → DNS → Read` },
+    });
+  }
 
   // 3. Everything that touches the app's Worker and data, one deploy at a time.
   const lease = await acquireAppLease(
     { db: registry, out },
     { workerName, appId: manifest.id, purpose: LeasePurpose.AppDeploy },
   );
+  let basin: Awaited<ReturnType<typeof prepareBasinToken>>;
+  let uploadedApp = false;
   let versionId: string;
   let status: string;
   let next: DeployAppResult["next"];
@@ -590,6 +579,7 @@ async function deploySteps(
         CLI,
         thisCommand: () => thisCommand(),
         resources: resourceInstaller,
+        enableCatalog: (bucket) => enableCatalog(cf, accountId, bucket),
         email: emailInstaller,
         getWorkflow,
         deleteWorkflow: async (cf, name) => {
@@ -648,7 +638,16 @@ async function deploySteps(
         },
         replaceable: (worker) =>
           assertReplaceable({ cf, ...worker, interactive, confirm: options.confirm, change: replace }),
-        migrate: async (resources) => {
+        migrate: async (resources, owned) => {
+          // A prior upload may have gone live before its manifest was recorded.
+          // Use the installer's ledger read even when neither manifest names Basin.
+          const grants = owned.filter((row) => row.kind === "basin-token");
+          if (resources.catalog || grants.some((row) => row.resourceId)) {
+            basin = await prepareBasinToken(
+              { cf, db: registry, workerName }, accountId, manifest, resources.catalog?.bucket, grants,
+            );
+            await lease.check();
+          }
           migrated.rollback = await migrate({
             cf,
             out,
@@ -669,19 +668,25 @@ async function deploySteps(
           const uploaded = await cfDeploy({
             cf,
             cwd: root,
+            // A release is deployed with the CLI's own cf, which deploys
+            // the v1 Build Output opening it made; an app's own build, with
+            // the cf the app pins (lib/cf/bin.ts).
+            ...(release ? { cliCf: true } : {}),
             workerName: worker.workerName,
             ...(worker.helper ? { buildOutputWorker: worker.workerName } : {}),
             accountId,
             message: `everyapp ${cliVersion} ${manifest.id}${worker.helper ? ` ${worker.helper}` : ""}`,
-            secrets: { ...values },
+            secrets: { ...values, ...(!worker.helper && basin?.value ? { BASIN_TOKEN: basin.value } : {}) },
             interactive,
             attach: out.verbose,
             out,
             step: worker.helper ? "app.helper" : "app.upload",
             // Recorded at once, before the registry hears of it: a retry
             // must find this upload was everyapp's, however this run ends.
-            onUploaded: (uploadedVersion) =>
-              recordUploadedVersion(registry, workerName, uploadedVersion, worker.helper),
+            onUploaded: async (uploadedVersion) => {
+              if (!worker.helper) uploadedApp = true;
+              await recordUploadedVersion(registry, workerName, uploadedVersion, worker.helper);
+            },
           });
           return uploaded.versionId;
         },
@@ -690,6 +695,12 @@ async function deploySteps(
     ).catch((error: unknown) => {
       throw EveryAppError.fromInstallation(error);
     });
+    out.emit({ type: "step", step: "app.prepare", status: "ok" });
+    out.emit({ type: "step", step: "app.finish", status: "start", message: "Finishing your deploy" });
+    if (basin) {
+      await lease.check();
+      await basin.finish();
+    }
     versionId = installed.versionId;
     next = installed.next;
     const { secretNames } = installed;
@@ -728,7 +739,11 @@ async function deploySteps(
       providers,
     });
   } finally {
-    await lease.release();
+    try {
+      if (!uploadedApp) await basin?.cancel();
+    } finally {
+      await lease.release();
+    }
   }
 
   // Hostnames the gateway publishes changed: the new one of a rename, or a
@@ -745,15 +760,15 @@ async function deploySteps(
     accountId,
     appId: manifest.id,
     workerName,
-    publishHost: newHost || hostsChanged,
     interactive,
-    forceDns: options.forceDns,
     seams: { ...options.reconcile, openRelease: gateway.openRelease, source: gateway.source },
     verb: LiveWaitVerb.Deploy,
   });
   const url = `https://${hostname}`;
   // A hostname the gateway doesn't publish never answers.
   const wait = !outsideBase && (options.waitForLive ?? true);
+  out.emit({ type: "step", step: "app.finish", status: "ok" });
+  if (wait) out.emit({ type: "step", step: "app.live", status: "start", message: "Checking your app" });
   const live = await awaitLive({
     wait,
     db: registry,
@@ -772,9 +787,7 @@ async function deploySteps(
       ? "outside-base"
       : wait
         ? undefined
-        : newHost
-          ? "certificate"
-          : "first-visit";
+        : "first-visit";
     out.emit(
       status === "active" && !outsideBase
         ? { type: "step", step: "app.live", status: "ok", message: `${manifest.id} is live at ${url}.`, data: { hostname, url } }
@@ -866,12 +879,11 @@ async function renameIfAsked({
   confirm,
   gatewayUrl,
   source,
-  forceDns,
 }: {
   cf: CfRunner;
   registry: D1Database;
   manifest: EveryAppCliManifest;
-  install: Pick<InstallRecord, "appBaseDomain" | "liveDomains" | "zoneId" | "zoneName">;
+  install: Pick<InstallRecord, "appBaseDomain" | "liveDomains" | "liveAppWorkers" | "zoneId" | "zoneName">;
   names: GatewayNames;
   deployer: Deployer;
   out: EventSink;
@@ -879,14 +891,12 @@ async function renameIfAsked({
   yes?: boolean;
   confirm?: Confirm;
   gatewayUrl: string;
-  /** The live Gateway's release, which publishing the new hostname deploys again. */
   source: () => Promise<unknown>;
-  forceDns?: boolean;
 }): Promise<{
   renamed: RenamePlan | null;
   history: string[] | null;
   /** The new hostname's check, made before the rename was written. */
-  renamedHost: Awaited<ReturnType<typeof preflightAppHost>> | null;
+  renamedHost: Awaited<ReturnType<typeof checkAppHost>> | null;
 }> {
   const planned = await planRenameFor(registry, {
     manifest,
@@ -899,31 +909,10 @@ async function renameIfAsked({
   const { plan, organization } = planned;
   const { from } = plan;
   if (plan.app.scope === "shared") await assertMayRenameShared(registry, deployer, organization);
-  // Everything the rename needs, before it is asked about or written: once
-  // the registry says the new id, the app's tile and tools follow it, so a
-  // deploy that then can't publish the new hostname leaves them pointing
-  // at a host that doesn't answer. Publishing redeploys the live Gateway,
-  // so its release must be obtainable, and the hostname must be free in DNS.
-  try {
-    await source();
-  } catch (error) {
-    if (!isReleaseUnavailable(error)) throw error;
-    throw renameNeedsGateway(error, {
-      appId: manifest.id,
-      hostname: plan.app.hostname!,
-      from: from.appSlug,
-      fromHostname: from.hostname,
-    });
-  }
-  const renamedHost = await preflightAppHost({
-    cf,
-    names,
-    out,
-    install,
-    hostname: plan.app.hostname!,
-    forceDns,
-    cfAsks: interactive && out.verbose,
-  });
+  // A prior interrupted deploy may still need to bind this Worker.
+  if (!install.liveAppWorkers.includes(plan.app.workerName!)) await source();
+  // The wildcard serves the new name unless an exact DNS record shadows it.
+  const renamedHost = await checkAppHost({ cf, install, hostname: plan.app.hostname!, known: false });
   const lines = describeRename(plan, plan.app.workerName!);
   const data = {
     from: from.appSlug,
@@ -965,9 +954,6 @@ async function renameIfAsked({
   });
   return { renamed: plan, history: null, renamedHost };
 }
-
-const isReleaseUnavailable = (error: unknown): error is EveryAppError =>
-  error instanceof EveryAppError && error.code === "GATEWAY_RELEASE_UNAVAILABLE";
 
 /**
  * After the upload is recorded: the manifest's settings against the
@@ -1011,10 +997,11 @@ async function warnIfNeedsSetup({
   if (!declaresSettings(manifest, providers)) {
     return appSetupFrom({ manifest, appId, gatewayNames: [], secretNames: [], lookup: providers }).setup;
   }
-  const gatewayNames = await listGatewaySecretNames(cf, gateway).catch(() => null);
-  const pasted = await readUploadedClients(db).catch(() => null);
-  // The organization's Composio switch, read only for an app it could serve a provider of.
-  const composio = listsComposioProvider(manifest) ? await composioOrganizations(db).catch(() => null) : new Set<string>();
+  const [gatewayNames, pasted, composio] = await Promise.all([
+    listGatewaySecretNames(cf, gateway).catch(() => null),
+    readUploadedClients(db).catch(() => null),
+    listsComposioProvider(manifest) ? composioOrganizations(db).catch(() => null) : new Set<string>(),
+  ]);
   const { setup } = appSetupFrom({
     manifest,
     appId,

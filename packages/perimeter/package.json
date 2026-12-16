@@ -33,7 +33,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@cloudflare/config": "0.24.1",
+    "@cloudflare/config": "1.0.0",
     "@every-app/sdk": "workspace:*",
     "zod": "^4.2.0"
   },

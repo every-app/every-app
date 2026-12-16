@@ -25,7 +25,7 @@ import {
 import type { D1Database } from "@/lib/cf/d1";
 import { canonicalJson, type BundledProviderSpec } from "@/lib/app/bundledProviders";
 import { EveryAppError } from "@/lib/errors";
-import { addProvider, gatewayRegistry } from "@/lib/gateway/providers";
+import { addProvider, checkProviderBundle, gatewayRegistry } from "@/lib/gateway/providers";
 import type { Deployer } from "@/lib/gateway/registry";
 import type { InstallRecord } from "@/lib/gateway/install";
 import { CLI, thisCommand } from "@/lib/output/command";
@@ -120,6 +120,7 @@ export async function registerBundledProviders(options: Options): Promise<Bundle
     toRegister.push({ file, spec, id, capability });
     reports.push({ ...report, outcome: "registered" });
   }
+  if (toRegister.length > 0) await checkProviderBundle(db, install, registry, toRegister);
   if (toRegister.length === 0) {
     const unchanged = reports.filter((report) => report.outcome === "unchanged");
     if (unchanged.length > 0) {

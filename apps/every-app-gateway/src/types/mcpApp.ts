@@ -68,6 +68,8 @@ export interface McpAppCredential {
   state: McpAppCredentialState;
   /** An OAuth app's active connections: the members who allowed the app to use theirs. */
   connections: number;
+  /** Last grant from this viewer to this app, independent of token refresh. */
+  connectedAt?: number | null;
   /**
    * Where a member connects their account:
    * `/connect/<provider>?app=<appId>&return=/connections/accounts`, a path on the
@@ -154,8 +156,12 @@ export interface AddedRemoteMcpApp {
    * Gateway.
    */
   connectPath: string | null;
-  /** For a server added with OAuth: its authorization server, and how the client came. */
-  oauth: { issuer: string; registered: "dcr" | "cimd" | "pasted" } | null;
+  /** The OAuth issuer, registration method and permissions to request at consent. */
+  oauth: {
+    issuer: string;
+    registered: "dcr" | "cimd" | "pasted";
+    scopes: string[];
+  } | null;
   /**
    * The tools listed within the request, for a server with no credential;
    * null when no listing finished (the Gateway lists them on first use).

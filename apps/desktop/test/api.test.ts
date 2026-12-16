@@ -104,6 +104,55 @@ describe("API client", () => {
     expect(await api.upcoming()).toEqual({ events: [], connected: false, connectUrl: undefined });
   });
 
+  it("nothing to connect (409 with a reason) says why and to whom", async () => {
+    fake.upcomingStatus = 409;
+    fake.upcomingBody = {
+      events: [],
+      connected: false,
+      connectUrl: null,
+      calendar: { available: false, reason: "not_configured", setup: "Google Workspace isn't set up on this Gateway.", admin: true, providersUrl: "https://gateway.test/admin/providers" },
+    };
+    const api = new ApiClient(new AccessTokenAuthProvider(fake.origin, "epat_good"));
+    expect(await api.upcoming()).toEqual({
+      events: [],
+      connected: false,
+      connectUrl: undefined,
+      reconnect: undefined,
+      admin: true,
+      providersUrl: "https://gateway.test/admin/providers",
+      issue: { reason: "not_configured", detail: "Google Workspace isn't set up on this Gateway." },
+    });
+    // A Scribe from before 2026-12 says only `available: false`.
+    fake.upcomingBody = { events: [], connected: false, connectUrl: null, calendar: { available: false } };
+    expect((await api.upcoming()).issue).toEqual({ reason: "unavailable", detail: undefined });
+    // Not connected, with a link: no issue.
+    fake.upcomingBody = { events: [], connected: false, connectUrl: "https://gateway.test/connect/google-workspace?app=scribe", calendar: { available: true, connected: false, reconnect: true, connectUrl: "https://gateway.test/connect/google-workspace?app=scribe" } };
+    const notConnected = await api.upcoming();
+    expect(notConnected).toMatchObject({ connected: false, reconnect: true, connectUrl: "https://gateway.test/connect/google-workspace?app=scribe" });
+    expect(notConnected.issue).toBeUndefined();
+  });
+
+  it("connected but unreadable (502) comes back as an issue, not an error", async () => {
+    fake.upcomingStatus = 502;
+    fake.upcomingBody = {
+      error: "google_error",
+      events: [],
+      connected: true,
+      calendar: { available: true, connected: true, admin: false },
+      problem: { reason: "api_disabled", detail: "Google Calendar API has not been used in project 1.", connectUrl: null },
+    };
+    const api = new ApiClient(new AccessTokenAuthProvider(fake.origin, "epat_good"));
+    expect(await api.upcoming()).toMatchObject({ events: [], connected: true, admin: false, issue: { reason: "api_disabled", detail: "Google Calendar API has not been used in project 1." } });
+    // A Scribe from before 2026-12 sends only the Gateway's code.
+    fake.upcomingBody = { error: "integration_not_connected", events: [], connected: true, calendar: { available: true, connected: true } };
+    expect((await api.upcoming()).issue).toEqual({ reason: "reconnect" });
+    fake.upcomingBody = { error: "integration_upstream_failed", events: [], connected: true };
+    expect((await api.upcoming()).issue).toEqual({ reason: "unreachable" });
+    // A 502 that says nothing about the calendar is still an error.
+    fake.upcomingBody = { error: "bad_gateway" };
+    await expect(api.upcoming()).rejects.toBeInstanceOf(ApiError);
+  });
+
   it("other server errors carry status and code", async () => {
     const api = new ApiClient(new AccessTokenAuthProvider(fake.origin, "epat_good"));
     const error = await api.meeting("nope").catch((e: unknown) => e);

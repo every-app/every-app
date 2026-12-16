@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { revalidateLogic } from "@tanstack/react-form";
-import { CircleAlert } from "lucide-react";
+import { WarningCircleIcon as CircleAlert } from "@phosphor-icons/react";
 import { useAppForm } from "@/client/components/form/useAppForm";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { Button } from "@/client/components/ui/button";
@@ -45,16 +45,18 @@ export function EditAppModal({ app, onClose }: EditAppModalProps) {
     defaultValues,
     validationLogic: revalidateLogic(),
     validators: { onDynamic: editAppSchema },
-    onSubmit: ({ value }) => {
+    onSubmit: async ({ value }) => {
       setSubmitError(null);
       try {
-        // Use collection's update method for optimistic update
-        adminAppsCollection.update(app.id, (draft) => {
+        // Optimistic in the table; the dialog closes once the server has
+        // it and the sidebar's and home's lists read it again.
+        const update = adminAppsCollection.update(app.id, (draft) => {
           draft.name = value.name;
           draft.description = value.description;
           draft.everyone = value.everyone ?? false;
           draft.updatedAt = new Date();
         });
+        await update.isPersisted.promise;
         onClose();
       } catch (err) {
         setSubmitError(getServerErrorMessage(err, "Failed to update app"));
@@ -69,7 +71,7 @@ export function EditAppModal({ app, onClose }: EditAppModalProps) {
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-md">
+      <DialogContent showCloseButton={false}>
         <form.AppForm>
           <form.Form className="flex flex-col gap-4">
             <DialogHeader>

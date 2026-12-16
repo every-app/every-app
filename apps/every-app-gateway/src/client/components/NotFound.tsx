@@ -1,26 +1,31 @@
 import { Link } from "@tanstack/react-router";
-import { EmptyState } from "@/client/components/EmptyState";
-import { StatusScreen } from "@/client/components/StatusScreen";
+import {
+  AuthCard,
+  AuthPageShell,
+  authSubmitClassName,
+} from "@/client/components/auth/AuthPageShell";
 import { Button } from "@/client/components/ui/button";
 
 /**
- * The 404 page: the same centered block as every other whole-page state,
- * with the logo, since it renders outside the app shell.
+ * The 404 page: OpenSEO's, in the account pages' frame (it renders outside
+ * the app shell), with one way home.
  */
 export function NotFound() {
   return (
-    <StatusScreen logo>
-      <EmptyState
-        variant="plain"
-        size="lg"
-        icon={null}
+    <AuthPageShell>
+      <AuthCard
         title="Page not found"
-        action={
-          <Button nativeButton={false} render={<Link to="/" />}>
-            Go home
-          </Button>
-        }
-      />
-    </StatusScreen>
+        description="The page you are looking for does not exist."
+      >
+        <Button
+          variant="outline"
+          className={authSubmitClassName}
+          nativeButton={false}
+          render={<Link to="/" />}
+        >
+          Go home
+        </Button>
+      </AuthCard>
+    </AuthPageShell>
   );
 }

@@ -9,6 +9,7 @@
 export const FIRST_SCREEN = {
   gallery: {
     heading: "Add your first app",
+    line: "Pick one to get the command or prompt that adds it here.",
   },
   buildCard: {
     title: "Build your own",

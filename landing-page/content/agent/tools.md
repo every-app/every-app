@@ -233,10 +233,10 @@ Provider tools (Gateway connector only; one audit row per call like the
          flows started inside an app (`connectUrl()`,
          `<gateway>/connect/<provider>?app=<app>`), never a tool. No key, client or
          token ever passes through a tool: `everyapp secret set NAME` from
-         the terminal, or Admin → Providers. Full reference:
+         the terminal, or Settings → Integrations → Providers. Full reference:
          /docs/agent/mcp#provider-tools.
 Sign-in provider tools (Gateway connector only, owners and admins, reads):
-         `everyapp_signin_list` (Manage workspace → Sign-in: each sign-in
+         `everyapp_signin_list` (Settings → Sign-in: each sign-in
          provider on, off or needing setup, its settings by name with
          whether each is set, the redirect URL to register and the
          command) and `everyapp_signin_show` (`{ id }`). Never a value, and
@@ -304,8 +304,7 @@ then **Allow**. It grants `mcp:read` and, for read & write, `mcp:write`; an app
 shown as `(no AI tools yet)` has a snapshot with no tools; one with no
 snapshot yet shows no hint (its tools load on first use).
 Scripts and anything that takes a header: a personal access token. In the
-Gateway open **Admin** (the sidebar footer's **Manage workspace**; owners and
-admins only), tab **Tokens**, heading **Personal access tokens**, button
+Gateway open **Settings → Access tokens** (owners and admins only), heading **Personal access tokens**, button
 **New token**: a name, the access (**Read only**, the default: `mcp:read`,
 MCP tools that read; **Full access**: `*`, acts as you on every app route and
 tool, with a warning), **All my apps** or one app (the one app is the default
@@ -321,7 +320,7 @@ claude mcp add --transport http everyapp https://<gateway>/mcp --header "Authori
 On an app host `/mcp` is the app's own private route, and an MCP-only token
 gets 403 `token_scope` everywhere there.
 
-Disconnecting: **Your connections** → **Agents** in the sidebar (`/connections/agents`) lists
+Disconnecting: **Settings → Agents** in the sidebar (`/connections/agents`) lists
 each OAuth connection; revoking one
 makes the client's next request fail `invalid_token`. Removing or
 deactivating a person ends all of theirs; tokens are revoked on Admin, Tokens.

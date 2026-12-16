@@ -679,7 +679,7 @@ describe("a provider app on the gateway's /mcp", () => {
     });
     expect(call.result?.isError).toBe(true);
     expect(call.result?.content[0]?.text).toBe(
-      "DataForSEO has reached its monthly cap of $0.01 of provider-reported cost for this organization. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Manage workspace → Usage.",
+      "DataForSEO has reached its monthly cap of $0.01 of provider-reported cost for this organization. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Settings → Usage & limits.",
     );
     expect(upstream).toHaveLength(1);
     const [usage] = await db.select().from(usageDaily);

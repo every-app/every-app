@@ -48,7 +48,7 @@ export function LiveBars({
       {barHeights(smoothed).map((height, i) => (
         <span
           key={i}
-          className="w-[2.5px] rounded-full bg-foreground transition-[height] duration-75 ease-out"
+          className="o-pill-bar"
           style={{ height }}
         />
       ))}
@@ -131,13 +131,9 @@ export function RecorderPill({
           ? "Scribe is finishing the transcript. Open the meeting"
           : "Scribe is recording. Open the meeting"
       }
-      className={cn(
-        "flex h-[60px] w-[34px] touch-none flex-col items-center justify-between rounded-full border border-white/20 bg-neutral-800 pt-[9px] pb-[10px] outline-none select-none",
-        "transition-colors hover:border-white/30 hover:bg-[oklch(30%_0_0)] focus-visible:border-white/40",
-        className,
-      )}
+      className={cn("o-pill", className)}
     >
-      <RecorderMark className="size-[17px] opacity-80" />
+      <RecorderMark className="o-pill-mark" />
       <LiveBars level={stopping ? 0 : level} animate={animate} />
     </button>
   );
@@ -155,7 +151,7 @@ function TypingDots() {
       {[0, 1, 2].map((i) => (
         <span
           key={i}
-          className="typing-dot size-[3.5px] rounded-full bg-neutral-400"
+          className="typing-dot o-pill-dot"
           style={{ animationDelay: `${i * 160}ms` }}
         />
       ))}
@@ -189,6 +185,20 @@ export function RecorderPanel({
     const el = scroller.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
   }, [count, last, notice]);
+  // Lines can grow after that first layout (the web font arrives, a line
+  // rewraps), so stay pinned to the newest line while they do.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const pin = () => {
+      if (pinned.current) el.scrollTop = el.scrollHeight;
+    };
+    const watch = new ResizeObserver(pin);
+    watch.observe(el);
+    for (const line of el.children) watch.observe(line);
+    void document.fonts?.ready.then(pin);
+    return () => watch.disconnect();
+  }, [count]);
   const lines: (LiveLine & { key: string; partial: boolean })[] = [
     ...segments.map((s) => ({
       key: `s${s.seq}`,
@@ -205,10 +215,7 @@ export function RecorderPanel({
   ];
   return (
     <div
-      className={cn(
-        "flex h-[342px] w-[292px] flex-col overflow-hidden rounded-xl border border-white/12 bg-neutral-800 text-neutral-100",
-        className,
-      )}
+      className={cn("o-pill-panel", className)}
     >
       <div
         ref={scroller}
@@ -219,31 +226,27 @@ export function RecorderPanel({
           pinned.current =
             el.scrollHeight - el.scrollTop - el.clientHeight < 24;
         }}
-        className="flex min-h-0 flex-1 flex-col gap-[3px] overflow-y-auto px-2 pt-[9px] pb-2 [scrollbar-width:none]"
+        className="o-pill-lines"
       >
         {lines.map((line) => (
           <div
             key={line.key}
-            className={cn(
-              "rounded-md px-2 py-1.5 text-[13px] leading-[1.4]",
-              line.speaker === "them" ? "mr-6" : "ml-6",
-              line.partial
-                ? "bg-white/[0.04] text-neutral-400"
-                : "bg-white/[0.08] text-neutral-100",
-            )}
+            className="o-pill-line"
+            data-speaker={line.speaker === "them" ? "them" : "me"}
+            data-partial={line.partial || undefined}
           >
             {line.text}
             {line.partial && <TypingDots />}
           </div>
         ))}
         {lines.length === 0 && (
-          <div className="ml-6 rounded-md bg-white/[0.04] px-2 py-1.5 text-[13px] leading-[1.4] text-neutral-400">
+          <div className="o-pill-line" data-speaker="me" data-partial>
             Listening
             <TypingDots />
           </div>
         )}
         {notice && (
-          <p className="px-1 pt-1 text-[11px] text-neutral-400">{notice}</p>
+          <p className="o-pill-notice">{notice}</p>
         )}
       </div>
     </div>
@@ -343,10 +346,10 @@ export function FloatingRecorder({
 function RecorderMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 48 48" aria-hidden className={className}>
-      <rect width="48" height="48" rx="12" className="fill-foreground" />
-      <rect x="14" y="19" width="4" height="10" rx="2" className="fill-background" />
-      <rect x="22" y="13" width="4" height="22" rx="2" className="fill-background" />
-      <rect x="30" y="17" width="4" height="14" rx="2" className="fill-background" />
+      <rect width="48" height="48" rx="12" className="o-pill-mark-tile" />
+      <rect x="14" y="19" width="4" height="10" rx="2" className="o-pill-mark-bar" />
+      <rect x="22" y="13" width="4" height="22" rx="2" className="o-pill-mark-bar" />
+      <rect x="30" y="17" width="4" height="14" rx="2" className="o-pill-mark-bar" />
     </svg>
   );
 }

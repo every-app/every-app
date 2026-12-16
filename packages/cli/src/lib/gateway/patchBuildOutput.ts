@@ -4,15 +4,22 @@
  * release stamp, then validate the result with `@cloudflare/config`'s own
  * Build Output schema before cf ever sees it.
  *
- * The gateway host and every bound app's host are Workers Custom Domains on
- * the gateway, the full list on every deploy (cf publishes them as a whole:
- * a host left out is removed), and APP_BASE_DOMAIN tells the gateway where
- * apps live.
+ * The gateway host is a Workers Custom Domain on the gateway, and every
+ * name below the app base domain reaches it through one wildcard route
+ * (lib/domains/wildcard.ts), so an app needs no address of its own;
+ * APP_BASE_DOMAIN tells the gateway where apps live. A Gateway installed
+ * before the wildcard keeps its Custom Domains (`appHosts`) until an update
+ * verifies the route. cf removes any host left out of the list.
  */
-import { DEFAULT_WORKER, WORKERS_DIR } from "@/lib/app/buildOutput";
+import { BUILD_OUTPUT_PARENT, DEFAULT_WORKER } from "@/lib/app/buildOutput";
 import { isOneLabelBelow } from "@/lib/domains/hostnames";
+import { appWildcardRoute } from "@/lib/domains/wildcard";
 import { EveryAppError } from "@/lib/errors";
-import { validateWorkerBuildOutput } from "@every-app/perimeter/install";
+import {
+  CURRENT_BUILD_OUTPUT_VERSION,
+  validateWorkerBuildOutput,
+  type BuildOutputVersion,
+} from "@every-app/perimeter/install";
 import {
   APP_BINDING_PREFIX,
   appBindingName,
@@ -23,7 +30,11 @@ import { EVERYAPP_OBSERVABILITY } from "@every-app/sdk/cloudflare";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-const GATEWAY_WORKER_DIR = path.join(WORKERS_DIR, DEFAULT_WORKER);
+/**
+ * The release's Gateway Worker: always v1, which opening a release makes
+ * of a v0 one (./release.ts `extractRelease`).
+ */
+const GATEWAY_WORKER_DIR = path.join(BUILD_OUTPUT_PARENT, CURRENT_BUILD_OUTPUT_VERSION, "workers", DEFAULT_WORKER);
 export const GATEWAY_WORKER_CONFIG = path.join(GATEWAY_WORKER_DIR, "worker.config.json");
 const BUNDLE_DIR = path.join(GATEWAY_WORKER_DIR, "bundle");
 
@@ -43,7 +54,8 @@ interface GatewayPatch {
   appBaseDomain: string;
   /** Workers to bind as APP__<worker>. */
   appWorkers: readonly string[];
-  /** App hosts to publish as Custom Domains. */
+  wildcardZone: string;
+  /** Only during migration, retain the domains already attached. */
   appHosts: readonly string[];
 }
 
@@ -115,8 +127,8 @@ export async function patchGatewayBuildOutput(releaseDir: string, patch: Gateway
       `Apps live one label below the Gateway's host ${patch.gatewayHost}, so APP_BASE_DOMAIN must be ${patch.gatewayHost}, not ${patch.appBaseDomain}.`,
     );
   }
-  // Apps are published one by one; a stray host would take over a name
-  // in the zone the registry has no business with.
+  // A stray host would take over a name in the zone the registry has no
+  // business with.
   const stray = patch.appHosts.filter(
     (host) => !isOneLabelBelow(host, patch.appBaseDomain),
   );
@@ -128,12 +140,16 @@ export async function patchGatewayBuildOutput(releaseDir: string, patch: Gateway
   }
   env["APP_BASE_DOMAIN"] = { type: "text", value: patch.appBaseDomain };
   config.domains = gatewayDomains(patch);
-  // No route: a host the gateway serves is one of its Custom Domains.
-  const otherTriggers = (config.triggers ?? []).filter(
+  // The only route is the apps' wildcard; the gateway's own host is its Custom Domain.
+  const triggers = (config.triggers ?? []).filter(
     (trigger) => trigger["type"] !== "fetch",
   );
-  if (otherTriggers.length > 0) config.triggers = otherTriggers;
-  else delete config.triggers;
+  triggers.push({
+    type: "fetch",
+    pattern: appWildcardRoute(patch.appBaseDomain),
+    zone: patch.wildcardZone,
+  });
+  config.triggers = triggers;
   config.workersDev = false;
   config.previewUrls = false;
   config.observability ??= structuredClone(EVERYAPP_OBSERVABILITY);
@@ -154,14 +170,18 @@ export async function patchGatewayBuildOutput(releaseDir: string, patch: Gateway
 
 /**
  * Check a Build Output Worker config with the schema cf itself reads it
- * with, and that nothing still waits for a deploy-time value.
+ * with (cf 1.0's; a v0 config as it upgrades to v1), and that nothing
+ * still waits for a deploy-time value.
  */
 export function validateWorkerConfig(
   config: unknown,
-  { requireDomain = false }: { requireDomain?: boolean } = {},
+  {
+    requireDomain = false,
+    version = CURRENT_BUILD_OUTPUT_VERSION,
+  }: { requireDomain?: boolean; version?: BuildOutputVersion } = {},
 ): void {
   try {
-    validateWorkerBuildOutput(config, { requireDomain });
+    validateWorkerBuildOutput(config, { requireDomain, version });
   } catch (error) {
     throw EveryAppError.fromInstallation(error);
   }

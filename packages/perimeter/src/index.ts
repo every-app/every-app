@@ -72,6 +72,7 @@ export {
   normalizePath,
   PROTECTED_RESOURCE_METADATA_PATH,
   PUBLIC_ASSET_METHODS,
+  WARM_PATH,
   type NormalizedPath,
   type PublicMatch,
 } from "./publicRoutes";

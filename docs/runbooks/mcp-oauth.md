@@ -101,7 +101,7 @@ and `everyapp setup` sets it up; there is nothing to set by hand.
   older than `MCP_AUDIT_RETENTION_DAYS` (default 90), up to 20,000 a run,
   marks connections unused for 31 days as expired, deletes rate limit
   counters whose day is over, deletes usage counters past their retention
-  (daily rows after 13 months, monthly after 25; Manage workspace → Usage),
+  (daily rows after 13 months, monthly after 25; Settings → Usage & limits),
   and sweeps expired and
   orphaned OAuth records from `OAUTH_KV`, 50 grants and 50 tokens a run,
   resuming from its cursor (after three failed runs in a row it starts a
@@ -177,7 +177,7 @@ registration), where access is sent, all apps or chosen ones, and read &
 write or read only. Every `/mcp` request re-reads it with the member's role,
 ban state and app access. It ends when:
 
-- the user revokes it at `/connections/agents` ("Your connections" → Agents in the sidebar);
+- the user revokes it at `/connections/agents` ("Settings" → Agents in the sidebar);
 - the member is removed from the organization, or deactivated (all of their
   connections);
 - the same client connects again for the same user (the new one supersedes

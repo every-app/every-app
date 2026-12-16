@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { revalidateLogic } from "@tanstack/react-form";
-import { CircleAlert } from "lucide-react";
+import { WarningCircleIcon as CircleAlert } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { useAppForm } from "@/client/components/form/useAppForm";
@@ -35,7 +35,7 @@ interface SetDefaultCapModalProps {
   defaultCostCapMicros: number | null;
   onClose: () => void;
   /** After the default was set or removed: the usage view reloads. */
-  onSaved: () => void;
+  onSaved: () => Promise<void>;
 }
 
 /**
@@ -55,12 +55,12 @@ export function SetDefaultCapModal({
     setError(null);
     try {
       await setDefaultMonthlyCap({ data: { costUsd } });
+      await onSaved();
       toast.success(
         costUsd === null
           ? "No default monthly cap"
           : `Every app without its own cap is capped at ${formatCostCap(Math.round(costUsd * 1_000_000))} a month`,
       );
-      onSaved();
       onClose();
     } catch (err) {
       setError(getServerErrorMessage(err, "Failed to update the default cap"));
@@ -92,7 +92,7 @@ export function SetDefaultCapModal({
         if (!open && !form.state.isSubmitting && !isRemoving) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-md">
+      <DialogContent showCloseButton={false}>
         <form.AppForm>
           <form.Form className="flex flex-col gap-4">
             <DialogHeader>

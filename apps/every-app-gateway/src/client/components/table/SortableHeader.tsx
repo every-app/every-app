@@ -1,4 +1,7 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
+import {
+  ArrowDownIcon as ArrowDown,
+  ArrowUpIcon as ArrowUp,
+} from "@phosphor-icons/react";
 import { HelpLabel } from "@/client/components/HelpLabel";
 
 type SortableColumn = {

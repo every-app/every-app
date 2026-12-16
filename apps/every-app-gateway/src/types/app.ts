@@ -76,6 +76,8 @@ export type UserAccessApp = Pick<
   | "createdAt"
   | "updatedAt"
 > & {
+  /** Only a known organization-specific host is safe to prefetch. */
+  scope?: App["scope"];
   grantedAt: Date | number;
   /** The group when a group is the viewer's only way in; null otherwise (and for a shared app). */
   via: { groupId: string; name: string } | null;

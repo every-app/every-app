@@ -111,7 +111,10 @@ import { MembershipService } from "@/server/services/MembershipService";
 import { SetupService } from "@/server/services/SetupService";
 import { UserPatService } from "@/server/services/UserPatService";
 import { clearAppCapCache, type MonthlyCapCheck } from "@/server/app-cap";
-import { resetAppSetupCacheForTests } from "@/server/app-setup";
+import {
+  currentAppSetupDeps,
+  resetAppSetupCacheForTests,
+} from "@/server/app-setup";
 import { createAuth } from "@/auth";
 import {
   apps,
@@ -684,17 +687,17 @@ describe("the event bus (SQLite)", () => {
     it("claims a due row once under two concurrent sweeps", async () => {
       const { subscription } = await addWebhook();
       const queued = await queueEvent(joined());
-      let release: () => void = () => undefined;
-      fetchMock.mockImplementation(
-        () =>
-          new Promise<Response>((resolve) => {
-            release = () => resolve(new Response("ok", { status: 200 }));
-          }),
-      );
+      let release!: (response: Response) => void;
+      const delivery = new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+      fetchMock.mockReturnValue(delivery);
       const first = sweep(deps);
       const second = sweep(deps);
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      release();
+      // The sweep that lost the claim finishes while the winner's
+      // delivery is still pending, even on a slow runner.
+      await Promise.race([first, second]);
+      release(new Response("ok", { status: 200 }));
       const [a, b] = await Promise.all([first, second]);
       expect(a.delivered + b.delivered).toBe(1);
       expect(a.skipped + b.skipped).toBe(1);
@@ -823,6 +826,47 @@ describe("the event bus (SQLite)", () => {
       expect(await deliveriesOf(subscription.id)).toEqual([
         expect.objectContaining({ status: "delivered", lastStatusCode: 2 }),
       ]);
+    });
+
+    it("links another member's device alert to the workspace audit log", async () => {
+      await addEmail("owners");
+      const user = { id: member, email: "cy@acme.example", name: "Cy" };
+      await emitAndWait({
+        organizationId: acme,
+        actor: { kind: "user", ...user },
+        ...catalogue.connectionCreated({
+          user,
+          connection: {
+            id: "device-1",
+            kind: "native",
+            clientName: "Calendar",
+            app: { rowId: "app-1", id: "todo", name: "Todo" },
+            access: "read",
+            appScope: "selected",
+          },
+        }),
+      });
+      const mail = sendMock.mock.calls[0]![0];
+      const url = "https://gateway.example.com/admin/activity?view=audit";
+      expect(mail.text).toContain("Connection: Calendar");
+      expect(mail.text).toContain(`Open audit log: ${url}`);
+      expect(mail.html).toContain(`href="${url}"`);
+      expect((await listAudit(acme, {})).events).toContainEqual(
+        expect.objectContaining({ type: "connection.created" }),
+      );
+    });
+
+    it("links another member's token alert to the workspace audit log", async () => {
+      await addEmail("owners");
+      const user = { id: member, email: "cy@acme.example", name: "Cy" };
+      await emitAndWait({
+        organizationId: acme,
+        actor: { kind: "user", ...user },
+        ...catalogue.tokenRevoked({ id: "t1", name: "Automation", user }),
+      });
+      expect(sendMock.mock.calls[0]![0].text).toContain(
+        "Open audit log: https://gateway.example.com/admin/activity?view=audit",
+      );
     });
 
     it("mails owners only when the subscription says owners", async () => {
@@ -2303,9 +2347,9 @@ describe("the event bus (SQLite)", () => {
         manifest: JSON.stringify({ id: "crm", secrets: ["MAIN_SECRET"] }),
         secretNames: "[]",
       });
-      await listedAppSetup(row(), true);
+      await listedAppSetup(row(), true, currentAppSetupDeps());
       await settleBackground();
-      await listedAppSetup(row(), true);
+      await listedAppSetup(row(), true, currentAppSetupDeps());
       await settleBackground();
       expect(await typesEmitted()).toEqual([
         expect.objectContaining({
@@ -2329,6 +2373,7 @@ describe("the event bus (SQLite)", () => {
       await listedAppSetup(
         { ...row(), secretNames: JSON.stringify(["MAIN_SECRET"]) },
         true,
+        currentAppSetupDeps(),
       );
       await settleBackground();
       expect((await typesEmitted()).map((e) => e.type)).toEqual([
@@ -2366,6 +2411,7 @@ describe("the event bus (SQLite)", () => {
           secretNames: JSON.stringify(["KEY"]),
         },
         true,
+        currentAppSetupDeps(),
       );
       await settleBackground();
       expect(await typesEmitted()).toEqual([]);

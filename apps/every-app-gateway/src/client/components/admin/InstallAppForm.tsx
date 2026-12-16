@@ -21,11 +21,15 @@ import { Spinner } from "@/client/components/ui/spinner";
 import { useSession } from "@/client/hooks/useSession";
 import { signOutAndForget } from "@/client/sign-out";
 import { deployStalled } from "@/client/lib/appStatus";
-import { adminAppsCollection } from "@/client/tanstack-db";
+import { refetchAppLists } from "@/client/tanstack-db";
 import { isAppInstallUrl, OSS_NEW_RELEASE_URL } from "@/schemas/app-install";
 import { revalidateLogic } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CircleAlert, CircleCheck, ExternalLink } from "lucide-react";
+import {
+  ArrowSquareOutIcon as ExternalLink,
+  CheckCircleIcon as CircleCheck,
+  WarningCircleIcon as CircleAlert,
+} from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 
@@ -79,7 +83,7 @@ export function InstallAppForm({
       }
     },
     onSuccess: () => {
-      void adminAppsCollection.utils.refetch();
+      void refetchAppLists();
     },
   });
   const jobId = install.data?.id ?? null;
@@ -99,7 +103,7 @@ export function InstallAppForm({
   const settled = polled !== undefined && !settling(polled);
   useEffect(() => {
     // The row's status and version changed with the deploy.
-    if (settled) void adminAppsCollection.utils.refetch();
+    if (settled) void refetchAppLists();
   }, [settled]);
 
   const busy = install.isPending || job?.status === "running";

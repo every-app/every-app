@@ -1,22 +1,29 @@
+import {
+  PROVIDERS_KEY,
+  useRefreshIntegrations,
+} from "@/client/hooks/useRefreshIntegrations";
 import { Component, useMemo, useState, type ReactNode } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { flexRender, type ColumnDef } from "@tanstack/react-table";
-import { KeyRound, Plus, Trash2, Unplug } from "lucide-react";
+import {
+  KeyIcon as KeyRound,
+  PlugsConnectedIcon as Unplug,
+  PlusIcon as Plus,
+  TrashIcon as Trash2,
+  CopyIcon,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
-import { ConnectionVia } from "@every-app/sdk/internal";
 import { AddOAuthProviderDialog } from "@/client/components/admin/AddOAuthProviderDialog";
 import { ProviderHosts } from "@/client/components/admin/ProviderHosts";
 import { ReplaceOAuthClientDialog } from "@/client/components/admin/ReplaceOAuthClientDialog";
 import { CodeBlock } from "@/client/components/CodeBlock";
 import { ComposioSwitchSection } from "@/client/components/composio/ComposioSwitchSection";
 import { ConfirmDialog } from "@/client/components/ConfirmDialog";
-import { ConnectionApps } from "@/client/components/ConnectionApps";
 import {
-  useConnectionRemoval,
-  type AppAccess,
-} from "@/client/components/ConnectionRemoval";
-import { ConnectionStatusBadge } from "@/client/components/ConnectionStatusBadge";
+  TitleCell,
+  AppsCell,
+} from "@/client/components/admin/IntegrationCells";
 import { ErrorState } from "@/client/components/ErrorState";
 import { ProviderMark } from "@/client/components/ProviderIcon";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
@@ -28,13 +35,7 @@ import {
   CardSlot,
   DataTable,
   useDataTable,
-  useInDataTableCard,
 } from "@/client/components/table/DataTable";
-import {
-  DATE_CELL,
-  DateCell,
-  dateSortValue,
-} from "@/client/components/table/DateCell";
 import { SortableHeader } from "@/client/components/table/SortableHeader";
 import { useTableSearch } from "@/client/components/table/useTableSearch";
 import { Badge } from "@/client/components/ui/badge";
@@ -49,9 +50,8 @@ import {
 } from "@/client/components/ui/dialog";
 import { DropdownMenuItem } from "@/client/components/ui/dropdown-menu";
 import { getRuleErrorMessage } from "@/client/errors";
-import { scopesText } from "@/client/lib/oauthProviders";
+import { copyText } from "@/client/lib/clipboard";
 import { getAiDefault } from "@/serverFunctions/ai";
-import { listAllConnections } from "@/serverFunctions/connections";
 import {
   addOAuthProvider,
   listProviders,
@@ -64,21 +64,10 @@ export const Route = createFileRoute("/_app/admin/providers")({
   component: ProvidersPage,
 });
 
-const PROVIDERS_KEY = ["admin", "providers"] as const;
-const CONNECTIONS_KEY = ["admin", "providerConnections"] as const;
 const AI_DEFAULT_KEY = ["admin", "ai-default"] as const;
 
 type Provider = Awaited<ReturnType<typeof listProviders>>["providers"][number];
 type OAuthProvider = NonNullable<Provider["oauth"]>;
-type Connection = Awaited<
-  ReturnType<typeof listAllConnections>
->["connections"][number];
-
-/** Whose connection it is: their email, or their id when no email is known. */
-function personOf(connection: Connection): string {
-  return connection.userEmail ?? connection.userId;
-}
-
 const KIND_LABEL: Record<Provider["kind"], string> = {
   api_key: "API key",
   oauth: "OAuth",
@@ -205,11 +194,14 @@ function providerState(provider: Provider): ProviderState {
     : ProviderState.NotSet;
 }
 
-/** A chip in every state, as a connection's status is, so the column reads by color. */
+/**
+ * A status dot in every state, as OpenSEO's integrations show theirs, so the
+ * column reads by color: grey for the catalog's usual Not set.
+ */
 const STATE_BADGE: Record<ProviderState, ReactNode> = {
   [ProviderState.Ready]: <Badge variant="success">Ready</Badge>,
   [ProviderState.NeedsSetup]: <Badge variant="warning">Needs setup</Badge>,
-  [ProviderState.NotSet]: <Badge variant="secondary">Not set</Badge>,
+  [ProviderState.NotSet]: <span className="o-ws-status">Not set</span>,
 };
 
 /**
@@ -231,15 +223,6 @@ function providerSearchText(provider: Provider) {
     provider.id,
     KIND_LABEL[provider.kind],
     ...provider.apps.map((app) => app.name),
-  ];
-}
-
-function connectionSearchText(connection: Connection) {
-  return [
-    personOf(connection),
-    connection.label,
-    connection.providerName,
-    ...connection.apps.map((app) => app.name),
   ];
 }
 
@@ -266,7 +249,7 @@ function TerminalDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-lg">
+      <DialogContent showCloseButton={false} size="lg">
         <DialogHeader>
           <DialogTitle>{step.title}</DialogTitle>
           {step.description ? (
@@ -372,6 +355,18 @@ function ProviderMenu({
   const removable = provider.source === "row";
   return (
     <RowActionsMenu label={`Actions for ${provider.name}`}>
+      {/* The id the CLI and an app's config name it by. */}
+      <DropdownMenuItem
+        onClick={() =>
+          void copyText(provider.id).then(
+            () => toast.success(`Copied ${provider.id}`),
+            () => toast.error("Couldn't copy the ID"),
+          )
+        }
+      >
+        <CopyIcon />
+        Copy ID
+      </DropdownMenuItem>
       {entry ? (
         <>
           <DropdownMenuItem onClick={() => onReplaceClient(entry)}>
@@ -427,30 +422,11 @@ function ProviderMenu({
   );
 }
 
-/** A row's name over its id and kind (a person's email over their account's name): one line on a phone. */
-function TitleCell({
-  title,
-  subtitle,
-}: {
-  title: string;
-  subtitle?: ReactNode;
-}) {
-  const inCard = useInDataTableCard();
-  return (
-    <>
-      <p className="truncate font-medium">{title}</p>
-      {!inCard && subtitle ? (
-        <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
-      ) : null}
-    </>
-  );
-}
-
 /**
- * The line under a provider's name: its id, what the CLI and an app's
- * config call it, then its kind (the default model's provider says so, and
- * so does an OAuth provider served through Composio, which has no client
- * here).
+ * The line under a provider's name: its kind, or AI default for the default
+ * model's provider, or OAuth via Composio for one served through Composio,
+ * which has no client here. Its id, what the CLI and an app's config call
+ * it, is Copy ID in the row's menu.
  */
 function ProviderSubtitle({
   provider,
@@ -461,57 +437,12 @@ function ProviderSubtitle({
 }) {
   return (
     <>
-      <span className="font-mono">{provider.id}</span>
-      {" · "}
       {isAiDefault
         ? "AI default"
         : provider.oauth?.composio
           ? "OAuth via Composio"
           : KIND_LABEL[provider.kind]}
     </>
-  );
-}
-
-/** Both tables' Apps column: chips, each with its remove button when `onRemove` is given. */
-function AppsCell<TApp extends { rowId: string; name: string }>({
-  apps,
-  onRemove,
-}: {
-  apps: readonly TApp[];
-  onRemove?: (app: TApp) => void;
-}) {
-  const inCard = useInDataTableCard();
-  if (apps.length === 0) {
-    return inCard ? null : <span className="text-muted-foreground">none</span>;
-  }
-  return <ConnectionApps apps={apps} onRemove={onRemove} />;
-}
-
-/** The first scope and how many more, until opened. */
-function ScopesCell({ scopes }: { scopes: readonly string[] }) {
-  const [open, setOpen] = useState(false);
-  if (scopes.length <= 1) return <>{scopesText(scopes)}</>;
-  const toggle = (
-    <Button
-      variant="link"
-      size="xs"
-      className="h-auto px-0 font-sans text-xs text-muted-foreground hover:text-foreground"
-      aria-expanded={open}
-      onClick={() => setOpen(!open)}
-    >
-      {open ? "Show less" : `+${scopes.length - 1} more`}
-    </Button>
-  );
-  return open ? (
-    <div className="flex flex-col items-start gap-0.5 whitespace-normal">
-      <span className="wrap-anywhere">{scopesText(scopes)}</span>
-      {toggle}
-    </div>
-  ) : (
-    <div className="flex items-center gap-1.5">
-      <span className="truncate">{scopes[0]}</span>
-      {toggle}
-    </div>
   );
 }
 
@@ -555,7 +486,7 @@ function providerColumns({
       enableSorting: false,
       meta: { cellClassName: "max-w-[280px]", card: CardSlot.Footer },
       cell: ({ row: { original: provider } }) => (
-        <AppsCell apps={provider.apps} />
+        <AppsCell apps={provider.apps} lead />
       ),
     },
     {
@@ -605,116 +536,6 @@ function providerColumns({
   ]);
 }
 
-function connectionColumns({
-  onDisconnect,
-  onRemoveApp,
-}: {
-  onDisconnect: (connection: Connection) => void;
-  onRemoveApp: (access: AppAccess<Connection>) => void;
-}): ColumnDef<Connection>[] {
-  return [
-    {
-      id: "who",
-      accessorFn: personOf,
-      header: ({ column }) => <SortableHeader column={column} label="Who" />,
-      meta: { label: "Who", cellClassName: "max-w-[240px]" },
-      cell: ({ row: { original: connection } }) => (
-        <TitleCell
-          title={personOf(connection)}
-          subtitle={
-            connection.label !== personOf(connection) ? connection.label : null
-          }
-        />
-      ),
-    },
-    {
-      accessorKey: "providerName",
-      header: ({ column }) => (
-        <SortableHeader column={column} label="Provider" />
-      ),
-      meta: {
-        label: "Provider",
-        cellClassName: "whitespace-nowrap",
-        card: CardSlot.BareDetail,
-      },
-    },
-    {
-      id: "apps",
-      header: "Apps",
-      enableSorting: false,
-      meta: { cellClassName: "max-w-[280px]", card: CardSlot.Footer },
-      cell: ({ row: { original: connection } }) => (
-        <AppsCell
-          apps={connection.apps}
-          onRemove={(app) => onRemoveApp({ connection, app })}
-        />
-      ),
-    },
-    {
-      id: "scopes",
-      header: "Scopes",
-      enableSorting: false,
-      meta: {
-        cellClassName: "max-w-[240px] font-mono text-xs text-muted-foreground",
-        card: CardSlot.Hidden,
-      },
-      // A connection through Composio holds services, not scopes.
-      cell: ({ row: { original: connection } }) =>
-        connection.via === ConnectionVia.Composio ? (
-          <span className="block truncate font-sans">
-            Composio:{" "}
-            {connection.services.map((service) => service.name).join(", ")}
-          </span>
-        ) : (
-          <ScopesCell scopes={connection.scopes} />
-        ),
-    },
-    {
-      accessorKey: "status",
-      header: "Status",
-      enableSorting: false,
-      meta: { card: CardSlot.BareDetail },
-      cell: ({ row: { original: connection } }) => (
-        <ConnectionStatusBadge connection={connection} />
-      ),
-    },
-    {
-      id: "lastUsedAt",
-      accessorFn: (connection) => dateSortValue(connection.lastUsedAt, 0),
-      header: ({ column }) => (
-        <SortableHeader column={column} label="Last used" />
-      ),
-      meta: {
-        label: "Last used",
-        cellClassName: DATE_CELL,
-        card: CardSlot.Hidden,
-      },
-      cell: ({ row: { original: connection } }) => (
-        <DateCell value={connection.lastUsedAt} />
-      ),
-    },
-    {
-      id: ACTIONS_COLUMN,
-      header: () => <span className="sr-only">Actions</span>,
-      enableSorting: false,
-      meta: { headerClassName: "w-10" },
-      cell: ({ row: { original: connection } }) => (
-        <RowActionsMenu
-          label={`Actions for ${personOf(connection)}'s ${connection.providerName} connection`}
-        >
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => onDisconnect(connection)}
-          >
-            <Unplug />
-            Disconnect
-          </DropdownMenuItem>
-        </RowActionsMenu>
-      ),
-    },
-  ];
-}
-
 /** What removing a registered provider takes with it. */
 function removalText(provider: Provider): string {
   if (!provider.oauth) return "No app uses it.";
@@ -724,23 +545,17 @@ function removalText(provider: Provider): string {
 }
 
 /**
- * Manage workspace → Providers (docs/design/2026-11-oauth-simplify.md):
+ * Settings → Integrations → Providers (docs/design/2026-11-oauth-simplify.md):
  * every provider the Gateway brokers, what needs setting up first, then
  * what is set up, then the rest of the catalog, searchable and ten rows to
  * a page: the apps that list each one and its status; Add OAuth provider
  * from a preset or a custom spec with the client pasted in; Set up,
  * Replace or Forget a client, set or remove a key (from the terminal: the
  * menu shows the command); Remove a registered provider no app on the
- * Gateway lists; and,
- * under Organization connections, every connection in the organization
- * (docs/design/2026-11-oauth-one-connection.md): one person's to one
- * provider, with the apps they allowed to use it, searchable and ten to a
- * page. One app's access can be taken away, and Disconnect stops every
- * app at once. Composio has a section of its own above both
- * (ComposioSwitchSection). Owners and admins.
+ * Gateway lists. Composio has a section above the providers.
  */
 function ProvidersPage() {
-  const queryClient = useQueryClient();
+  const refresh = useRefreshIntegrations();
   const [adding, setAdding] = useState(false);
   const [replacing, setReplacing] = useState<OAuthProvider | null>(null);
   const [forgetting, setForgetting] = useState<OAuthProvider | null>(null);
@@ -752,10 +567,6 @@ function ProvidersPage() {
     queryFn: () => listProviders(),
     select: readProviders,
   });
-  const connectionsQuery = useQuery({
-    queryKey: CONNECTIONS_KEY,
-    queryFn: () => listAllConnections(),
-  });
   // Only to mark the default model provider; the page reads fine without it.
   const aiDefaultQuery = useQuery({
     queryKey: AI_DEFAULT_KEY,
@@ -764,13 +575,6 @@ function ProvidersPage() {
   const aiDefault = aiDefaultQuery.data?.resolution.configured
     ? aiDefaultQuery.data.resolution.provider
     : null;
-
-  const refresh = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: PROVIDERS_KEY }),
-      queryClient.invalidateQueries({ queryKey: CONNECTIONS_KEY }),
-    ]);
-  };
 
   const addMutation = useMutation({
     mutationFn: addOAuthProvider,
@@ -806,11 +610,6 @@ function ProvidersPage() {
     onError: (error) =>
       toast.error(getRuleErrorMessage(error, "Failed to remove the provider")),
   });
-  const removal = useConnectionRemoval<Connection>({
-    person: personOf,
-    onChanged: refresh,
-  });
-
   const providerCols = useMemo(
     () =>
       providerColumns({
@@ -839,26 +638,6 @@ function ProvidersPage() {
     data: providerSearch.rows,
     columns: providerCols,
     getRowId: (provider) => provider.id,
-    withSorting: true,
-  });
-
-  const connectionCols = useMemo(
-    () =>
-      connectionColumns({
-        onDisconnect: removal.askDisconnect,
-        onRemoveApp: removal.askRemoveApp,
-      }),
-    [removal.askDisconnect, removal.askRemoveApp],
-  );
-  const connectionSearch = useTableSearch(
-    connectionsQuery.data?.connections ?? [],
-    connectionSearchText,
-    "connections",
-  );
-  const connectionsTable = useDataTable({
-    data: connectionSearch.rows,
-    columns: connectionCols,
-    getRowId: (connection) => connection.id,
     withSorting: true,
   });
 
@@ -904,30 +683,6 @@ function ProvidersPage() {
           }
           search={providerSearch.search}
           empty={{ title: "No providers" }}
-        />
-      </SettingsSection>
-
-      <SettingsSection
-        title="Organization connections"
-        hint="Accounts people have connected, like Gmail."
-      >
-        <DataTable
-          table={connectionsTable}
-          isLoading={connectionsQuery.isLoading}
-          error={
-            connectionsQuery.isError ? (
-              <ErrorState
-                message="Couldn't load the connections."
-                onRetry={() => void connectionsQuery.refetch()}
-                isRetrying={connectionsQuery.isFetching}
-              />
-            ) : undefined
-          }
-          search={connectionSearch.search}
-          empty={{
-            title: "No connections yet",
-            description: "People connect accounts from inside an app.",
-          }}
         />
       </SettingsSection>
 
@@ -1001,8 +756,6 @@ function ProvidersPage() {
           {removalText(removing)}
         </ConfirmDialog>
       ) : null}
-
-      {removal.dialogs}
     </SettingsTab>
   );
 }

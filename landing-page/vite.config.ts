@@ -7,6 +7,17 @@ import tailwindcss from "@tailwindcss/vite";
 import { fumadocsMdx } from "fumadocs-mdx/vite";
 
 export default defineConfig({
+  // Prebundle the docs with their own Lucide icons so dev hydration matches SSR.
+  optimizeDeps: {
+    include: [
+      "fumadocs-ui/layouts/docs",
+      "fumadocs-ui/layouts/docs/page",
+      "fumadocs-ui/layouts/home",
+      "fumadocs-ui/mdx",
+      "fumadocs-ui/provider/base",
+      "fumadocs-ui/provider/tanstack",
+    ],
+  },
   server: {
     port: 4321,
   },
@@ -27,6 +38,7 @@ export default defineConfig({
     tanstackStart({
       prerender: {
         enabled: true,
+        filter: ({ path }) => !path.startsWith("/explore"),
       },
     }),
     react(),

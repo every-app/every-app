@@ -23,13 +23,14 @@ same arrangement: `../setup-skills/README.md`.
 ## Run it
 
 From the checkout root, after one root `pnpm install` (the SDK built, the
-starter installed):
+starter installed). A run that starts the agent spends real tokens, so it
+refuses to start without `EVERYAPP_LIVE_CLAUDE=1`:
 
 ```bash
-node packages/cli/test/build-skill/run.mjs add-notes                 # one scenario, sonnet
-node packages/cli/test/build-skill/run.mjs add-notes --model opus    # a stronger reader
-node packages/cli/test/build-skill/run.mjs add-notes --scratch-only  # build and check the scratch, start no agent
-node packages/cli/test/build-skill/run.mjs all --keep-going
+EVERYAPP_LIVE_CLAUDE=1 node packages/cli/test/build-skill/run.mjs add-notes                 # one scenario, sonnet
+EVERYAPP_LIVE_CLAUDE=1 node packages/cli/test/build-skill/run.mjs add-notes --model opus    # a stronger reader
+node packages/cli/test/build-skill/run.mjs add-notes --scratch-only                         # build and check the scratch, start no agent
+EVERYAPP_LIVE_CLAUDE=1 node packages/cli/test/build-skill/run.mjs all --keep-going
 node packages/cli/test/build-skill/run.mjs --help
 ```
 

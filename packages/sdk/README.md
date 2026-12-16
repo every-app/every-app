@@ -495,7 +495,7 @@ An app puts its own events on the gateway's event bus, for the
 organization's webhook and email subscribers
 (`docs/design/2026-10-events-out.md`). No manifest entry is needed: the
 gateway names the event `app.<app id>.<event>`, and owners and admins
-subscribe to `app.<app id>.*` (or one name) in Manage workspace, Events.
+subscribe to `app.<app id>.*` (or one name) in Settings → Integrations → Event subscriptions.
 
 ```ts
 import { emit } from "@every-app/sdk/server";

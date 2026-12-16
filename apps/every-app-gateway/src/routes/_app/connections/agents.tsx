@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Plus, Unplug } from "lucide-react";
+import {
+  PlugsConnectedIcon as Unplug,
+  PlusIcon as Plus,
+} from "@phosphor-icons/react";
 import { ConfirmDialog } from "@/client/components/ConfirmDialog";
 import {
   ConnectAgentDialog,
@@ -29,7 +32,7 @@ import { authClient } from "@/client/auth-client";
 import { namesText } from "@/client/lib/oauthProviders";
 
 /**
- * Your connections → Agents: the AI apps (Claude, ChatGPT, Cursor…) the
+ * Settings → Agents: the AI apps (Claude, ChatGPT, Cursor…) the
  * signed-in user connected to the gateway's /mcp, in every organization,
  * each with a way to revoke it. The steps to connect an agent take the
  * table's place until there is one, and are a dialog behind the heading's
@@ -90,7 +93,7 @@ function AgentsTab() {
   const [revoking, setRevoking] = useState<McpConnection | null>(null);
   const [connecting, setConnecting] = useState(false);
   // The steps' tokens line: owners and admins are sent to
-  // Manage workspace → Tokens, which refuses members.
+  // Settings → Access tokens, which refuses members.
   const { data: activeMemberRole } = authClient.useActiveMemberRole();
   const connectionsQuery = useMcpConnections();
   const revokeMutation = useRevokeMcpConnection("Connection revoked");
@@ -124,21 +127,12 @@ function AgentsTab() {
     <>
       {connectionsQuery.isSuccess && agents.length === 0 ? (
         // With no agent yet the steps take the table's place, at a
-        // reading width.
-        <div className="max-w-2xl">
-          <SettingsSection
-            {...AGENTS}
-            action={
-              <span className="text-xs text-muted-foreground">
-                <ConnectAgentDocsLink />
-              </span>
-            }
-          >
-            <div className="rounded-xl border border-border bg-card p-4">
-              <ConnectAgentSteps role={activeMemberRole?.role} />
-            </div>
-          </SettingsSection>
-        </div>
+        // reading width inside the section.
+        <SettingsSection {...AGENTS} padded action={<ConnectAgentDocsLink />}>
+          <div className="max-w-2xl">
+            <ConnectAgentSteps role={activeMemberRole?.role} />
+          </div>
+        </SettingsSection>
       ) : (
         <SettingsSection
           {...AGENTS}

@@ -1,8 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useLiveQuery } from "@tanstack/react-db";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { UserPlus } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  ArrowRightIcon,
+  UserPlusIcon as UserPlus,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { adminUsersCollection, useQueryFailed } from "@/client/tanstack-db";
 import {
@@ -26,6 +29,13 @@ import {
   SettingsSection,
   SettingsTab,
 } from "@/client/components/SettingsLayout";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/client/components/ui/select";
 import { Button } from "@/client/components/ui/button";
 import { getServerErrorMessage } from "@/client/errors";
 import { useSession } from "@/client/hooks/useSession";
@@ -35,7 +45,15 @@ export const Route = createFileRoute("/_app/admin/users")({
   component: UsersPage,
 });
 
+const roles = [
+  { value: "all", label: "All roles" },
+  { value: "owner", label: "Owner" },
+  { value: "admin", label: "Admin" },
+  { value: "member", label: "Member" },
+];
+
 function UsersPage() {
+  const [role, setRole] = useState("all");
   const { data: session } = useSession();
   const { data: activeMemberRole } = authClient.useActiveMemberRole();
   const isOwner = activeMemberRole?.role === "owner";
@@ -56,6 +74,18 @@ function UsersPage() {
   const ownerCount = users.filter(
     (user) => user.status !== "pending" && user.role === "owner",
   ).length;
+
+  const visibleUsers = useMemo(
+    () =>
+      role === "all"
+        ? users
+        : users.filter((user) =>
+            (user.role || "member")
+              .split(",")
+              .some((name) => name.trim() === role),
+          ),
+    [users, role],
+  );
 
   const emailStatus = useQuery({
     queryKey: ["admin", "emailStatus"],
@@ -169,37 +199,39 @@ function UsersPage() {
   return (
     <SettingsTab>
       <SettingsSection
-        title="Users"
-        // Email is off on every new install: a note, not an alarm.
-        hint={
-          emailConfigured ? undefined : (
-            <>
-              Invitations and password resets are links you share until you{" "}
-              <a
-                href="https://everyapp.com/docs/people#send-email"
-                target="_blank"
-                rel="noreferrer"
-              >
-                set up email
-              </a>
-              .
-            </>
-          )
-        }
+        title="People in this workspace"
         action={
-          <Button onClick={() => setShowInviteModal(true)}>
-            <UserPlus data-icon="inline-start" />
-            Invite user
-          </Button>
+          <>
+            <Select
+              items={roles}
+              value={role}
+              onValueChange={(next) => setRole(next ?? "all")}
+            >
+              <SelectTrigger aria-label="Filter members by role">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {roles.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button onClick={() => setShowInviteModal(true)}>
+              <UserPlus data-icon="inline-start" />
+              Invite member
+            </Button>
+          </>
         }
       >
         <UsersTable
-          users={users}
+          users={visibleUsers}
           isLoading={isLoading && users.length === 0}
           error={
             isError ? (
               <ErrorState
-                message="Couldn't load users."
+                message="Couldn't load members."
                 onRetry={() => void adminUsersCollection.utils.refetch()}
               />
             ) : undefined
@@ -238,6 +270,25 @@ function UsersPage() {
           currentUserId={session?.user.id}
         />
       </SettingsSection>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        {!emailConfigured && (
+          <p className="text-(--o-ink-2)">
+            Share invite and password reset links until you{" "}
+            <a
+              className="underline underline-offset-2"
+              href="https://everyapp.com/docs/people#send-email"
+              target="_blank"
+              rel="noreferrer"
+            >
+              set up email
+            </a>
+            .
+          </p>
+        )}
+        <Link to="/admin/groups" className="o-gw-related-link ml-auto">
+          Manage groups <ArrowRightIcon className="size-4" aria-hidden />
+        </Link>
+      </div>
 
       {showInviteModal ? (
         <InviteUserModal
@@ -246,7 +297,7 @@ function UsersPage() {
             setShowInviteModal(false);
             toast.success("Invitation email sent");
           }}
-          onInvited={() => void adminUsersCollection.utils.refetch()}
+          onInvited={() => adminUsersCollection.utils.refetch()}
         />
       ) : null}
 

@@ -3,17 +3,22 @@
  * configure` shows them: the numbered steps with `{appUrl}` and
  * `{gatewayUrl}` filled in and Markdown links as plain text, each Gateway
  * setting a feature needs with the one command that sets it, and the
- * `--json` shape an agent reads to set a feature up end to end. Also what
- * a `file: true` value and a `generate: true` one become.
+ * `--json` shape an agent reads to set a feature up end to end, and which
+ * optional features are one of a pair the app needs one of. Also what a
+ * `file: true` value and a `generate: true` one become.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import type {
-  CapabilityLookup,
-  EvaluatedSetting,
-  FeatureReport,
-  FeatureState,
+import {
+  oneOfGroups,
+  type AppSetup,
+  type AppSetupSetting,
+  type CapabilityLookup,
+  type EvaluatedSetting,
+  type FeatureReport,
+  type FeatureState,
+  type OneOfGroup,
 } from "@every-app/sdk/internal";
 import chalk from "chalk";
 import { CLI } from "@/lib/output/command";
@@ -95,6 +100,59 @@ export interface FeatureData {
   values: FeatureValueData[];
   needs: FeatureNeedData[];
   state: FeatureState;
+  /** The features, this one among them, of which the app needs one ({@link oneOfGroups}). */
+  oneOf?: string[];
+}
+
+/** {@link oneOfGroups} of features whose settings carry their holder: a report's, or an `AppSetup`'s once looked up. */
+export function reportOneOfGroups(
+  features: ReadonlyArray<
+    Pick<FeatureReport, "id" | "required" | "providers" | "capabilities"> & {
+      settings: ReadonlyArray<Pick<EvaluatedSetting, "holder">>;
+    }
+  >,
+  lookup: CapabilityLookup,
+): OneOfGroup[] {
+  return oneOfGroups(features, lookup, (feature) => feature.settings.every((setting) => setting.holder === "gateway"));
+}
+
+/**
+ * The STATUS an unset setting of one of a pair says in a settings table
+ * (configure, status, secret list), in place of `not set (optional)`:
+ * `not set (or treg)` while neither feature is set up, `not needed` once
+ * another is. Undefined for every other setting.
+ */
+export function oneOfStatus<Setting extends Pick<EvaluatedSetting, "set">>(
+  features: ReadonlyArray<Pick<FeatureReport, "id" | "name" | "state"> & { settings: readonly Setting[] }>,
+  groups: readonly OneOfGroup[],
+): (setting: Setting) => string | undefined {
+  const statuses = new Map<Setting, string>();
+  for (const group of groups) {
+    const members = features.filter((feature) => group.ids.includes(feature.id));
+    const started = members.some((feature) => feature.state !== "off");
+    for (const feature of members) {
+      if (feature.state !== "off") continue;
+      const others = members.filter((other) => other !== feature).map((other) => other.name);
+      const status = started ? "not needed" : `not set (or ${others.join(" or ")})`;
+      for (const setting of feature.settings) {
+        if (setting.set === false) statuses.set(setting, chalk.dim(status));
+      }
+    }
+  }
+  return (setting) => statuses.get(setting);
+}
+
+/** {@link oneOfStatus} of an app's `AppSetup` (what `status` reads), whose features name their settings by id. */
+export function setupOneOfStatus(
+  setup: AppSetup,
+  lookup: CapabilityLookup,
+): (setting: AppSetupSetting) => string | undefined {
+  const byId = new Map(setup.settings.map((setting) => [setting.id, setting]));
+  const features = setup.features.map((feature) => ({
+    ...feature,
+    settings: feature.settings.flatMap((id) => byId.get(id) ?? []),
+  }));
+  return oneOfStatus(features, reportOneOfGroups(features, lookup));
 }
 
 /** Every feature with its steps filled, values and Gateway needs: what an agent sets up from. */
@@ -103,6 +161,7 @@ export function featuresData(
   urls: SetupUrls,
   lookup: CapabilityLookup,
 ): FeatureData[] {
+  const groups = reportOneOfGroups(features, lookup);
   return features.map((feature) => ({
     id: feature.id,
     name: feature.name,
@@ -129,7 +188,13 @@ export function featuresData(
         ...(setting.set === false ? { command: gatewaySettingCommand(setting, lookup) } : {}),
       })),
     state: feature.state,
+    ...oneOfField(groups, feature.id),
   }));
+}
+
+function oneOfField(groups: readonly OneOfGroup[], id: string): { oneOf?: string[] } {
+  const group = groups.find((each) => each.ids.includes(id));
+  return group ? { oneOf: [...group.ids] } : {};
 }
 
 /**

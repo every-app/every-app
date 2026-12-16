@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { ArrowSquareOutIcon as ExternalLink } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { CodeBlock } from "@/client/components/CodeBlock";
 import {
@@ -35,7 +35,7 @@ export function FeaturedAppContent({ app, canRun }: FeaturedAppContentProps) {
   return (
     <>
       <DialogHeader className="flex-row items-center gap-3">
-        <FeaturedAppIcon app={app} className="size-10 rounded-lg md:mb-0" />
+        <FeaturedAppIcon app={app} />
         <div className="flex min-w-0 flex-col gap-1">
           <DialogTitle>{app.name}</DialogTitle>
           <DialogDescription>{app.line}</DialogDescription>
@@ -110,7 +110,7 @@ export function FeaturedAppDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-xl">
+      <DialogContent showCloseButton={false} size="lg">
         <FeaturedAppContent app={app} canRun={canRun} />
         <DialogFooter showCloseButton>
           <FeaturedAppRepoLink app={app} />

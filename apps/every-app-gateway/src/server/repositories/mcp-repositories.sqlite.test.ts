@@ -1,7 +1,8 @@
 /**
  * The MCP repositories against a migrated SQLite database: the audit prune's
- * bounded batches, how often a connection's last use is written, and what
- * superseding a connection retires.
+ * bounded batches, how often a connection's last use is written, what
+ * superseding a connection retires, and that a sync which finds an app's
+ * tools unchanged leaves their rows alone.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TestDb } from "@/test/sqlite-db";
@@ -15,10 +16,23 @@ vi.mock("@/db", async () => {
   return { db: testDbProxy(testDb), schema };
 });
 
-import { mcpConnections, mcpToolCalls, members } from "@/db/schema";
+import { asc, sql } from "drizzle-orm";
+import type { ToolBusTool } from "@every-app/toolbus";
+import type { RemoteToolRecord } from "@every-app/toolbus/remote";
+import {
+  appToolCatalogs,
+  appTools,
+  apps,
+  mcpConnections,
+  mcpToolCalls,
+  members,
+  remoteMcpTools,
+} from "@/db/schema";
 import { createTestDb, seedMember, seedOrganization } from "@/test/sqlite-db";
+import { AppToolRepository } from "./AppToolRepository";
 import { McpConnectionRepository } from "./McpConnectionRepository";
 import { McpToolCallRepository } from "./McpToolCallRepository";
+import { RemoteMcpRepository } from "./RemoteMcpRepository";
 
 const DAY_MS = 86_400_000;
 let db: TestDb;
@@ -156,6 +170,174 @@ describe("McpConnectionRepository.supersedeEarlier", () => {
       { id: "mcpc_a1", revokedReason: "superseded" },
       { id: "mcpc_b1", revokedReason: null },
       { id: "mcpc_a2", revokedReason: null },
+    ]);
+  });
+});
+
+/** An app row to hang a catalog on; its id. */
+async function seedApp(): Promise<{
+  appRowId: string;
+  organizationId: string;
+}> {
+  const organizationId = await seedOrganization(db);
+  const appRowId = `app-${organizationId}`;
+  await db.insert(apps).values({
+    id: appRowId,
+    organizationId,
+    appSlug: "todo",
+    name: "Todo",
+    description: "Todos",
+  });
+  return { appRowId, organizationId };
+}
+
+/** Counts every row written to `table` from now on: inserts and deletes. */
+async function countWrites(table: string): Promise<() => Promise<number>> {
+  await db.run(sql.raw("CREATE TABLE writes (n INTEGER)"));
+  for (const event of ["INSERT", "DELETE", "UPDATE"]) {
+    await db.run(
+      sql.raw(
+        `CREATE TRIGGER ${table}_${event.toLowerCase()} AFTER ${event} ON ${table} BEGIN INSERT INTO writes VALUES (1); END`,
+      ),
+    );
+  }
+  return async () => {
+    const [row] = await db.all<{ n: number }>(
+      sql.raw("SELECT count(*) AS n FROM writes"),
+    );
+    return Number(row!.n);
+  };
+}
+
+describe("AppToolRepository.replace", () => {
+  const tool = (name: string, description = `${name} things`): ToolBusTool => ({
+    name,
+    description,
+    risk: "read",
+    inputSchema: { type: "object", properties: {} },
+  });
+  const snapshot = (
+    app: { appRowId: string; organizationId: string },
+    tools: ToolBusTool[],
+    overrides: { versionId?: string; catalogHash?: string } = {},
+  ) => ({
+    ...app,
+    versionId: overrides.versionId ?? "v1",
+    status: "ok" as const,
+    catalogHash: overrides.catalogHash ?? "sha256:one",
+    instructions: null,
+    sdkVersion: "0.4.3",
+    warnings: [],
+    lastError: null,
+    tools,
+  });
+
+  it("writes the tools only when they changed, and the catalog row every time", async () => {
+    const app = await seedApp();
+    const writes = await countWrites("app_tools");
+
+    await AppToolRepository.replace(snapshot(app, [tool("list"), tool("get")]));
+    expect(await writes()).toBe(2);
+
+    // The same tools from a newer version: only the catalog row moves.
+    await AppToolRepository.replace(
+      snapshot(app, [tool("get"), tool("list")], { versionId: "v2" }),
+    );
+    expect(await writes()).toBe(2);
+    expect(
+      await db
+        .select({ versionId: appToolCatalogs.versionId })
+        .from(appToolCatalogs),
+    ).toEqual([{ versionId: "v2" }]);
+
+    // A description changed under the same hash (the app's own claim):
+    // rewritten all the same.
+    await AppToolRepository.replace(
+      snapshot(app, [tool("list", "Lists todos"), tool("get")], {
+        versionId: "v2",
+      }),
+    );
+    expect(await writes()).toBe(6);
+    // A new hash, the same tools otherwise: every row carries the hash.
+    await AppToolRepository.replace(
+      snapshot(app, [tool("list", "Lists todos"), tool("get")], {
+        versionId: "v3",
+        catalogHash: "sha256:two",
+      }),
+    );
+    expect(await writes()).toBe(10);
+    expect(
+      await db
+        .select({
+          name: appTools.name,
+          description: appTools.description,
+          catalogHash: appTools.catalogHash,
+        })
+        .from(appTools)
+        .orderBy(asc(appTools.name)),
+    ).toEqual([
+      { name: "get", description: "get things", catalogHash: "sha256:two" },
+      { name: "list", description: "Lists todos", catalogHash: "sha256:two" },
+    ]);
+    expect(
+      (await AppToolRepository.findByOrgApp(app.organizationId, "todo"))?.tools
+        .map((served) => served.name)
+        .sort(),
+    ).toEqual(["get", "list"]);
+  });
+});
+
+describe("RemoteMcpRepository.replaceTools", () => {
+  const record = (
+    upstreamName: string,
+    problem: string | null = null,
+  ): RemoteToolRecord => ({
+    upstreamName,
+    localName: problem ? null : upstreamName,
+    title: null,
+    riskHint: "read",
+    risk: problem ? null : "read",
+    source: problem ? null : "hint",
+    listed: problem === null,
+    problem,
+  });
+  const stored = () =>
+    db
+      .select({
+        upstreamName: remoteMcpTools.upstreamName,
+        listed: remoteMcpTools.listed,
+        listedAt: remoteMcpTools.listedAt,
+      })
+      .from(remoteMcpTools)
+      .orderBy(asc(remoteMcpTools.upstreamName));
+
+  it("writes nothing for a listing that says what is stored", async () => {
+    const { appRowId, organizationId } = await seedApp();
+    const replace = (records: RemoteToolRecord[], at: number) =>
+      RemoteMcpRepository.replaceTools(
+        appRowId,
+        organizationId,
+        records,
+        new Date(at),
+      );
+
+    await replace([record("search"), record("fetch")], 1_000);
+    await replace([record("fetch"), record("search")], 2_000);
+    expect(await stored()).toEqual([
+      { upstreamName: "fetch", listed: true, listedAt: new Date(1_000) },
+      { upstreamName: "search", listed: true, listedAt: new Date(1_000) },
+    ]);
+
+    // One tool can't be listed any more: the listing is stored again.
+    await replace([record("search"), record("fetch", "no schema")], 3_000);
+    expect(await stored()).toEqual([
+      { upstreamName: "fetch", listed: false, listedAt: new Date(3_000) },
+      { upstreamName: "search", listed: true, listedAt: new Date(3_000) },
+    ]);
+    // One is gone.
+    await replace([record("search")], 4_000);
+    expect(await stored()).toEqual([
+      { upstreamName: "search", listed: true, listedAt: new Date(4_000) },
     ]);
   });
 });

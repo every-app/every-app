@@ -27,6 +27,8 @@ export type HttpsAnswer =
   | {
       answered: true;
       status: number;
+      /** Only the Gateway answers the wildcard check with its Worker version. */
+      gatewayVersion?: string;
       /**
        * Cloudflare Access answered with its login page, in front of the
        * gateway: the gateway itself never saw the request.
@@ -104,9 +106,11 @@ export async function probeHttps(
     });
     await response.body?.cancel().catch(() => undefined);
     const location = response.headers.get("location");
+    const gatewayVersion = response.headers.get("everyapp-gateway-version");
     return {
       answered: true,
       status: response.status,
+      ...(gatewayVersion ? { gatewayVersion } : {}),
       access:
         response.status >= 300 && response.status < 400 && isAccessLogin(location),
     };

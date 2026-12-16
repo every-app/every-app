@@ -24,7 +24,7 @@ import type { CfRunner } from "@/lib/cf/runner";
 import { getWorkerDeployment } from "@/lib/cf/workers";
 import { rollbackFor } from "@/lib/errors";
 import { applyGateway } from "@/lib/gateway/apply";
-import { readInstall } from "@/lib/gateway/install";
+import { readInstall, writeInstall } from "@/lib/gateway/install";
 import { reconcileGateway } from "@/lib/gateway/reconcile";
 import { deleteApp as deleteFromRegistry } from "@/lib/gateway/registry";
 import { mintSetupLink } from "@/lib/gateway/setup-link";
@@ -100,9 +100,9 @@ beforeEach(async () => {
   account = new FakeCloudflare();
   worker = new GatewayWorker(account);
 
-  // A gateway this CLI deployed at the zone's apex: each app is its own
-  // Custom Domain at <app>.example.com. (One on a subdomain is below.) It
-  // has no owner, and no organization, yet.
+  // A gateway this CLI deployed at the zone's apex: each app is at
+  // <app>.example.com, through the Gateway's wildcard record and route.
+  // (One on a subdomain is below.) It has no owner, and no organization, yet.
   tarball = await buildGatewayRelease();
   release = await openRelease(tarball);
   const resources = await ensureGatewayResources(account.cf);
@@ -292,9 +292,15 @@ describe("deploy", () => {
       "app.install",
       "app.build",
       "app.migrations",
+      "upload.verify",
       "app.upload",
+      "app.prepare",
+      "gateway.save",
+      "upload.verify",
+      "gateway.publish",
       "gateway.deploy",
       "app.bind",
+      "app.finish",
       "app.live",
     ]);
     // What a person sees of it comes from these events' data. Before the
@@ -315,7 +321,7 @@ describe("deploy", () => {
     expect(events.find((event) => event["step"] === "app.migrations" && event["status"] === "ok")).toEqual(
       expect.objectContaining({ data: { applied: ["0000_init.sql"], fresh: true } }),
     );
-    expect(events.find((event) => event["step"] === "app.live")).toMatchObject({
+    expect(events.find((event) => event["step"] === "app.live" && event["status"] === "ok")).toMatchObject({
       data: { hostname: "todo.example.com", url: "https://todo.example.com" },
     });
     const leases = account.database("every-app-gateway").all(
@@ -945,7 +951,7 @@ describe("deploy", () => {
       }),
     );
     expect(events).toContainEqual(
-      expect.objectContaining({ step: "app.live", status: "ok", data: expect.objectContaining({ waited: "live" }) }),
+      expect.objectContaining({ step: "app.live", status: "ok", data: expect.objectContaining({ waited: true }) }),
     );
   });
 
@@ -981,13 +987,14 @@ describe("deploy", () => {
     expect(appRow("todo")).toMatchObject({ status: "active" });
   });
 
-  it("waits through a certificate on its way and a gateway version still rolling out", async () => {
-    worker.certificatePending.add("todo.example.com");
+  it("waits through a request that gets no answer and a gateway version still rolling out, with no word of certificates", async () => {
+    // The wildcard's certificate not at this edge yet (a Gateway minutes old).
+    worker.certificatePending.add("*.example.com");
     let requests = 0;
     const rollingOut = (async (input: Parameters<typeof fetch>[0]) => {
       requests += 1;
       if (requests === 2) {
-        // The certificate came, but the edge still runs the gateway version
+        // It answers now, but the edge still runs the gateway version
         // without the binding.
         worker.certificatePending.clear();
         return Response.json({ code: "app_deploying" }, { status: 503 });
@@ -999,9 +1006,47 @@ describe("deploy", () => {
       deploy(TODO, { live: { fetch: rollingOut, sleep: async () => undefined } }),
     ).resolves.toMatchObject({ live: true });
     expect(requests).toBe(3);
+    // One wait, said one way: the app going live.
+    expect(events.filter((event) => event["type"] === "progress" && event["step"] === "app.live")).toEqual([
+      expect.objectContaining({
+        message: "Waiting for todo to go live",
+        data: expect.objectContaining({ hostname: "todo.example.com", answered: false }),
+      }),
+    ]);
     expect(events).toContainEqual(
-      expect.objectContaining({ type: "progress", step: "app.live" }),
+      expect.objectContaining({ step: "app.live", status: "ok", data: expect.objectContaining({ waited: true }) }),
     );
+    expect(JSON.stringify(events)).not.toMatch(/certificate|CERT_PENDING|LOCAL_DNS_STALE/i);
+  });
+
+  it("fails, naming why nothing answers, when the app's address never does", async () => {
+    worker.certificatePending.add("*.example.com");
+    let now = 0;
+
+    const failure = await deploy(TODO, {
+      live: {
+        fetch: worker.fetch,
+        maxWaitMs: 30_000,
+        now: () => now,
+        sleep: async (ms) => {
+          now += ms;
+        },
+      },
+    }).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({
+      code: "APP_NOT_LIVE",
+      retryable: true,
+      message: expect.stringMatching(
+        /^todo isn't live after .+: https:\/\/todo\.example\.com\/ doesn't answer \(.+\)\ntodo stays /,
+      ),
+      rerun: `${CLI} status`,
+    });
+    // Uploaded and bound all the same: it goes live once the address answers.
+    expect(account.gatewayBindings()).toEqual(["every-acme-todo"]);
+    expect(appRow("todo")).toMatchObject({ status: "binding" });
+    expect(events.filter((event) => event["type"] === "warning" && event["step"] === "app.live")).toEqual([]);
+    expect(JSON.stringify(events)).not.toMatch(/CERT_PENDING|LOCAL_DNS_STALE/);
   });
 
   it("records an API token as the deployer, and grants it nobody", async () => {
@@ -1329,7 +1374,6 @@ describe("deploy of an app without helper Workers", () => {
           "auth whoami",
           "d1 list --name every-app-gateway --per-page 100 --page 1",
           "dns records list -z zone-1 --name-exact todo.example.com --per-page 100",
-          "dns records list -z zone-1 --name-exact *.example.com --per-page 100",
           "workers deployments list --worker every-acme-todo --per-page 10",
           "d1 list --name every-acme-todo --per-page 100",
           "d1 create --name every-acme-todo",
@@ -1344,10 +1388,9 @@ describe("deploy of an app without helper Workers", () => {
           "deploy --prebuilt --no-provision --mode production --message everyapp <version> todo --secrets-file /fake-cf-files/secrets.json",
           "workers deployments list --worker every-acme-todo --per-page 10",
           "workers secrets list --worker every-acme-todo",
+          "dns records list -z zone-1 --name-exact *.example.com --per-page 100",
           "workers deployments list --worker every-app-gateway --per-page 10",
           "workers deployments list --worker every-acme-todo --per-page 10",
-          "dns records list -z zone-1 --name-exact todo.example.com --per-page 100",
-          "dns records list -z zone-1 --name-exact *.example.com --per-page 100",
           "r2 objects list --bucket-name every-app-gateway--releases --per-page 100",
           "workers deployments list --worker every-app-gateway --per-page 10",
           "deploy --prebuilt --no-provision --mode production --message everyapp <version> gateway 0.2.0 (reconcile) --force",
@@ -1714,55 +1757,137 @@ describe("deploy and delete with the gateway on a subdomain", () => {
   const cfCommands = () =>
     account.cf.calls.map((call) => call.args.slice(0, 3).join(" "));
 
-  it("publishes a new app at <app>.<base> as its own Custom Domain, then waits for it to go live", async () => {
-    worker.certificatePending.add(`todo.${GW}`);
-    const live = {
-      fetch: (async (input: Parameters<typeof fetch>[0]) => {
-        // Cloudflare issues the certificate while the wait goes on.
-        if (worker.requests.length === 1) worker.certificatePending.clear();
-        return worker.fetch(input);
-      }) as typeof fetch,
-      sleep: async () => undefined,
-    };
+  const WILDCARD = `*.${GW}`;
+  const ROUTE = `*.${GW}/*`;
+  const recordNames = () => account.dnsRecords.map((record) => record.name).sort();
+  const NOTES: EveryAppCliManifest = { ...TODO, id: "notes", resources: { d1: ["DB"] } };
+  /** Another app's project directory, deployed to this Gateway. */
+  function deployNotes(options: Partial<Parameters<typeof deployApp>[0]> = {}) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "everyapp-app-"));
+    otherDirs.push(dir);
+    fs.writeFileSync(path.join(dir, "cloudflare.config.ts"), "everyAppWorker\n");
+    account.apps.set(dir, NOTES);
+    return deployHere({ cwd: dir, manifest: NOTES, ...options });
+  }
+  /**
+   * Make the Gateway one installed before the apps' wildcard address,
+   * with todo deployed the old way: its own Custom Domain, no wildcard
+   * record or route, and the install row as that CLI wrote it.
+   */
+  async function asBeforeWildcard(): Promise<void> {
+    await deployHere();
+    account.publishAsBeforeWildcard(GW, [`todo.${GW}`]);
+    await writeInstall(registry(), {
+      ...(await readInstall(registry()))!,
+      appWildcard: false,
+      liveDomains: [GW, `todo.${GW}`],
+    });
+    expect(account.gatewayDomains()).toEqual([GW, `todo.${GW}`]);
+    expect(account.routes.size).toBe(0);
+    worker.requests.length = 0;
+    account.cf.calls.length = 0;
+    events = [];
+  }
 
-    const result = await deployHere({ live });
+  it("deploys a new app at <app>.<base> with no address of its own: bound, and live at once through the wildcard", async () => {
+    const records = [...account.dnsRecords];
+    const packs = [...account.certificatePacks];
+    const versions = gatewayVersions();
+    expect(recordNames()).toEqual([WILDCARD, GW]);
+
+    const result = await deployHere();
 
     expect(result).toMatchObject({
       liveUrl: `https://todo.${GW}`,
       hostname: `todo.${GW}`,
       workerName: "every-acme-todo",
+      live: true,
     });
-    expect(account.gatewayDomains()).toEqual([GW, `todo.${GW}`]);
+    // The rebind still happens, for the service binding alone.
+    expect(gatewayVersions()).toBe(versions + 1);
     expect(account.gatewayBindings()).toEqual(["every-acme-todo"]);
+    expect(events.find((event) => event["step"] === "app.bind" && event["status"] === "start")).toMatchObject({
+      message: "Binding APP__every-acme-todo on the Gateway...",
+    });
+    expect(events.find((event) => event["step"] === "app.bind" && event["status"] === "ok")).toMatchObject({
+      data: { newHosts: [] },
+    });
+    // No Custom Domain, DNS record or certificate for the app; the one
+    // record and the one route as they were.
+    expect(account.gatewayDomains()).toEqual([GW]);
+    expect(account.customDomains.has(`todo.${GW}`)).toBe(false);
+    expect(account.dnsRecords).toEqual(records);
+    expect(account.certificatePacks).toEqual(packs);
+    expect([...account.routes]).toEqual([[ROUTE, "every-app-gateway"]]);
+    expect(account.deploys.filter((d) => d.workerName === "every-app-gateway").at(-1)!.config["domains"]).toEqual([GW]);
     expect(appRow("todo")).toMatchObject({ status: "active" });
     await expect(readInstall(registry())).resolves.toMatchObject({
-      liveDomains: [GW, `todo.${GW}`],
+      appWildcard: true,
+      liveDomains: [GW],
+      liveAppWorkers: ["every-acme-todo"],
     });
-    // Checked before anything was created or uploaded.
+    // Its name was checked before anything was created or uploaded: one
+    // read of the records at it, one at the wildcard's name when the
+    // Gateway binds the app, and nothing in the zone written.
     const commands = cfCommands();
     const checked = commands.indexOf("dns records list");
     expect(checked).toBeGreaterThanOrEqual(0);
     expect(checked).toBeLessThan(commands.indexOf("d1 create --name"));
     expect(checked).toBeLessThan(commands.indexOf("build --mode production"));
-    // It waited for the certificate, then the request made the app live.
-    expect(worker.requests).toEqual([`https://todo.${GW}/`, `https://todo.${GW}/`]);
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        type: "progress",
-        step: "app.live",
-        message: `Waiting for the certificate for todo.${GW} (usually under 5m)`,
-      }),
-    );
-    // A person sees the wait end: the certificate came.
-    expect(events.at(-1)).toMatchObject({
-      type: "step",
-      step: "app.live",
-      status: "ok",
-      data: { waited: "certificate" },
+    expect(commands.filter((command) => command === "dns records list")).toHaveLength(2);
+    expect(commands).not.toContain("dns records create");
+    expect(commands.some((command) => command.startsWith("ssl "))).toBe(false);
+    // One request made it live: no wait, and no word of a certificate.
+    expect(worker.requests).toEqual([`https://todo.${GW}/`]);
+    expect(events.filter((event) => event["type"] === "progress" && event["step"] === "app.live")).toEqual([]);
+    expect(events.at(-1)).toMatchObject({ type: "step", step: "app.live", status: "ok" });
+    expect(events.at(-1)!["data"]).not.toHaveProperty("waited");
+    expect(JSON.stringify(events)).not.toMatch(/certificate|CERT_PENDING|LOCAL_DNS_STALE|publishing its hostname/i);
+    expect(events.filter((event) => event["type"] === "warning" && event["code"] !== "SCHEMA_CHECK_SKIPPED")).toEqual([]);
+  });
+
+  describe("on a Gateway from before the apps' wildcard address", () => {
+    it("redeploys an app it already publishes without moving the Gateway", async () => {
+      await asBeforeWildcard();
+      const versions = gatewayVersions();
+
+      await expect(deployHere()).resolves.toMatchObject({ live: true });
+
+      expect(gatewayVersions()).toBe(versions);
+      expect(account.gatewayDomains()).toEqual([GW, `todo.${GW}`]);
+      expect(account.routes.size).toBe(0);
+      expect(cfCommands()).not.toContain("dns records list");
+      expect(cfCommands()).not.toContain("dns records create");
+    });
+
+    it("blocks delete before removing the app or purging data", async () => {
+      await asBeforeWildcard();
+      const before = appRow("todo");
+      await expect(remove("todo", true)).rejects.toMatchObject({ code: "GATEWAY_UPDATE_REQUIRED" });
+      expect(appRow("todo")).toEqual(before);
+      expect(account.gatewayDomains()).toEqual([GW, `todo.${GW}`]);
+      await expect(worker.fetch(`https://todo.${GW}/`)).resolves.toMatchObject({ status: 200 });
+    });
+
+    it("requires an explicit update before registering or uploading a new app, even with --yes", async () => {
+      await asBeforeWildcard();
+      const uploads = account.deploys.length;
+      await expect(deployNotes({ yes: true })).rejects.toMatchObject({
+        code: "GATEWAY_UPDATE_REQUIRED",
+        message: expect.stringContaining("Existing apps keep their URLs"),
+        rerun: expect.stringContaining(`everyapp update --gateway https://${GW}`),
+      });
+      expect(account.deploys).toHaveLength(uploads);
+      expect(appRow("notes")).toBeUndefined();
+      expect(account.gatewayDomains()).toEqual([GW, `todo.${GW}`]);
+      expect(account.routes.size).toBe(0);
+      expect(cfCommands()).not.toContain("dns records create");
+      expect(cfCommands()).not.toContain("dns records list");
+      await expect(worker.fetch(`https://todo.${GW}/`)).resolves.toMatchObject({ status: 200 });
     });
   });
 
-  it("redeploys an app's code without touching the gateway or its domains", async () => {
+  it("redeploys an app's code without touching the gateway or the zone", async () => {
     await deployHere();
     const versions = gatewayVersions();
     account.cf.calls.length = 0;
@@ -1811,41 +1936,70 @@ describe("deploy and delete with the gateway on a subdomain", () => {
     expect(account.certificatePacks.map((pack) => pack.id)).toContain("pack-site");
   });
 
-  it("refuses a new hostname that holds a DNS record before creating or uploading anything", async () => {
+  /** A record that answers nothing, at the name the app would have. */
+  const txtAtTodo = () =>
     account.dnsRecords.push({
       zoneId: "zone-1",
       name: `todo.${GW}`,
-      type: "A",
-      content: "192.0.2.10",
+      type: "TXT",
+      content: "google-site-verification=abc",
     });
+  const nameTaken = {
+    code: "DNS_NAME_TAKEN",
+    message: `todo.${GW} has a DNS record of its own (TXT google-site-verification=abc)\nSo the Gateway's address for its apps, ${WILDCARD}, doesn't answer that name.`,
+    fix: "delete the record in Cloudflare (example.com → DNS), or give the app another id",
+  };
 
-    await expect(deployHere()).rejects.toMatchObject({
-      code: "DNS_RECORD_CONFLICT",
-      rerun: expect.stringContaining("--force-dns"),
-    });
+  it("refuses a new app whose hostname has a DNS record of its own, before creating or uploading anything", async () => {
+    // Not even one that answers nothing: with any record at the name, the
+    // wildcard no longer answers it.
+    txtAtTodo();
+    const versions = gatewayVersions();
+
+    const refused = await deployHere().catch((error: unknown) => error);
+
+    expect(refused).toMatchObject(nameTaken);
     expect(databaseId("every-acme-todo")).toBeUndefined();
     expect(account.workers.has("every-acme-todo")).toBe(false);
-    expect(account.gatewayDomains()).toEqual([GW]);
+    expect(account.deploys.some((d) => d.workerName === "every-acme-todo")).toBe(false);
+    expect(gatewayVersions()).toBe(versions);
+    expect(cfCommands()).not.toContain("build --mode production");
+    expect(cfCommands()).not.toContain("dns records create");
+    expect(account.dnsRecords.filter((record) => record.type === "TXT")).toHaveLength(1);
+    expect(account.database("every-app-gateway").all("SELECT * FROM _everyapp_deploy_lease")).toEqual([]);
 
-    // The operator says the record may go.
-    await expect(deployHere({ forceDns: true })).resolves.toMatchObject({
-      hostname: `todo.${GW}`,
-    });
-    expect(account.gatewayDomains()).toEqual([GW, `todo.${GW}`]);
+    // The person deletes the record: the same deploy goes through.
+    account.dnsRecords.splice(
+      account.dnsRecords.findIndex((record) => record.type === "TXT"),
+      1,
+    );
+    await expect(deployHere()).resolves.toMatchObject({ hostname: `todo.${GW}`, live: true });
+    expect(account.gatewayDomains()).toEqual([GW]);
   });
 
-  it("leaves the app to go live on its first visit with --no-wait, or once no certificate came in ten minutes", async () => {
+  it("refuses it again on the rerun, though the first attempt registered the app", async () => {
+    txtAtTodo();
+    await expect(deployHere()).rejects.toMatchObject(nameTaken);
+
+    // A wait that gives up at once: a run that wrongly went on fails here
+    // instead of waiting on a name that never answers.
+    const bounded = { fetch: worker.fetch, sleep: async () => undefined, maxWaitMs: 0 };
+    await expect(deployHere({ live: bounded })).rejects.toMatchObject(nameTaken);
+    expect(databaseId("every-acme-todo")).toBeUndefined();
+    expect(account.workers.has("every-acme-todo")).toBe(false);
+    expect(account.gatewayBindings()).toEqual([]);
+  });
+
+  it("leaves the app to go live on its first visit with --no-wait, and fails when its address never answers", async () => {
     await expect(deployHere({ waitForLive: false })).resolves.toMatchObject({ live: false });
     expect(worker.requests).toEqual([]);
     expect(appRow("todo")).toMatchObject({ status: "binding" });
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        step: "app.live",
-        type: "step",
-        status: "skip",
-        data: expect.objectContaining({ url: `https://todo.${GW}`, reason: "certificate" }),
-      }),
-    );
+    const skipped = events.find((event) => event["step"] === "app.live")!;
+    expect(skipped).toMatchObject({
+      type: "step",
+      status: "skip",
+      data: { url: `https://todo.${GW}`, reason: "first-visit" },
+    });
 
     // A redeploy of an app that's live says so, waiting or not.
     await expect(deployHere()).resolves.toMatchObject({ live: true });
@@ -1853,64 +2007,49 @@ describe("deploy and delete with the gateway on a subdomain", () => {
     await expect(deployHere({ waitForLive: false })).resolves.toMatchObject({ live: true });
     expect(events.find((event) => event["step"] === "app.live")).toMatchObject({ status: "ok" });
 
-    // Another app whose certificate doesn't come in time: a warning, not a failure.
+    // Another app, when nothing answers at its name in time: an error that
+    // says so, never a wait for a certificate it doesn't have.
     events = [];
-    const notes = { ...TODO, id: "notes", resources: { d1: ["DB"] } };
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "everyapp-app-"));
-    otherDirs.push(dir);
-    fs.writeFileSync(path.join(dir, "cloudflare.config.ts"), "everyAppWorker\n");
-    account.apps.set(dir, notes);
-    worker.certificatePending.add(`notes.${GW}`);
+    worker.certificatePending.add(WILDCARD);
     await expect(
-      deployHere({
-        cwd: dir,
-        manifest: notes,
-        live: { fetch: worker.fetch, sleep: async () => undefined, maxWaitMs: 0 },
-      }),
-    ).resolves.toMatchObject({ hostname: `notes.${GW}`, live: false });
-    expect(events).toContainEqual(
-      expect.objectContaining({ type: "warning", code: "CERT_PENDING" }),
-    );
+      deployNotes({ live: { fetch: worker.fetch, sleep: async () => undefined, maxWaitMs: 0 } }),
+    ).rejects.toMatchObject({
+      code: "APP_NOT_LIVE",
+      message: expect.stringContaining(`https://notes.${GW}/ doesn't answer (`),
+    });
+    expect(account.gatewayBindings()).toEqual(["every-acme-notes", "every-acme-todo"]);
+    expect(JSON.stringify(events)).not.toMatch(/CERT_PENDING|LOCAL_DNS_STALE/);
   });
 
-  it("removes a deleted app's hostname, and the certificate Cloudflare keeps for it", async () => {
+  it("unbinds a deleted app, and leaves the Gateway's address, record and certificate as they are", async () => {
     await deployHere();
-    expect(account.certificatePacks.map((pack) => pack.hosts)).toContainEqual([
-      "example.com",
-      `todo.${GW}`,
-      `*.todo.${GW}`,
-    ]);
-
-    await remove("todo", false);
-
-    expect(account.gatewayDomains()).toEqual([GW]);
-    expect(account.gatewayBindings()).toEqual([]);
-    // The gateway's own pack lists the apex too, so the app's can go.
-    expect(account.certificatePacks.map((pack) => pack.hosts)).toEqual([
-      ["example.com", GW, `*.${GW}`],
-    ]);
-    await expect(readInstall(registry())).resolves.toMatchObject({
-      liveDomains: [GW],
-    });
-    // Unknown hosts get a 404 from the gateway; its own still serves.
-    expect(account.customDomains.has(`todo.${GW}`)).toBe(false);
-    expect(account.customDomains.get(GW)).toBe("every-app-gateway");
-  });
-
-  it("deletes the app when its certificate can't be removed, and says so", async () => {
-    await deployHere();
-    account.cf.override(["ssl", "certificate-packs", "list"], {
-      exitCode: 1,
-      stderr: "┌ Error\n│ Authentication error [code: 10000]\n└\n",
-    });
+    const records = [...account.dnsRecords];
+    const packs = account.certificatePacks.map((pack) => pack.hosts);
+    // The Gateway's own pack is the only one: the app never had any.
+    expect(packs).toEqual([["example.com", GW, WILDCARD]]);
+    account.cf.calls.length = 0;
+    events = [];
 
     await remove("todo", false);
 
     expect(appRow("todo")).toMatchObject({ status: "deleted" });
     expect(account.gatewayDomains()).toEqual([GW]);
-    expect(events).toContainEqual(
-      expect.objectContaining({ type: "warning", code: "CERT_CLEANUP_FAILED" }),
-    );
+    expect(account.gatewayBindings()).toEqual([]);
+    expect([...account.routes]).toEqual([[ROUTE, "every-app-gateway"]]);
+    expect(account.dnsRecords).toEqual(records);
+    expect(account.certificatePacks.map((pack) => pack.hosts)).toEqual(packs);
+    await expect(readInstall(registry())).resolves.toMatchObject({
+      appWildcard: true,
+      liveDomains: [GW],
+      liveAppWorkers: [],
+    });
+    // Nothing of a certificate is read, removed or said.
+    expect(
+      cfCommands().some((command) => command.startsWith("ssl ") || command === "dns records create" || command === "dns records delete"),
+    ).toBe(false);
+    expect(events.some((event) => event["step"] === "app.certificate" || event["code"] === "CERT_CLEANUP_FAILED")).toBe(false);
+    // Its name still reaches the Gateway, which has no app there any more.
+    expect(account.customDomains.get(GW)).toBe("every-app-gateway");
   });
 });
 
@@ -2127,7 +2266,10 @@ describe("delete", () => {
 });
 
 describe("deploy with no Gateway in the account yet", () => {
+  /** Every URL the install's certificate wait asked. */
+  let probed: string[];
   beforeEach(() => {
+    probed = [];
     // GitHub Actions sets CI, which hides the owner link from `setup`;
     // these runs stand in for a person at a terminal.
     vi.stubEnv("CI", "");
@@ -2155,7 +2297,10 @@ describe("deploy with no Gateway in the account yet", () => {
     seams: {
       ...seams,
       certificates: {
-        probe: async () => ({ answered: true as const, status: 200, access: false }),
+        probe: async (url: string) => {
+          probed.push(url);
+          return { answered: true as const, status: 200, access: false };
+        },
         sleep: async () => undefined,
       },
       fetch: worker.fetch,
@@ -2200,7 +2345,17 @@ describe("deploy with no Gateway in the account yet", () => {
       expect.objectContaining({ step: "setup.owner", status: "ok" }),
     );
     expect(result).toMatchObject({ liveUrl: "https://todo.apps.example.com", live: true });
-    expect(account.gatewayDomains().sort()).toEqual(["apps.example.com", "todo.apps.example.com"]);
+    // The Gateway it installed has the one address for its apps, which the
+    // install waited for with its own; the app then needed nothing.
+    expect(account.gatewayDomains()).toEqual(["apps.example.com"]);
+    expect([...account.routes]).toEqual([["*.apps.example.com/*", "every-app-gateway"]]);
+    expect(account.dnsRecords.map((record) => record.name).sort()).toEqual(["*.apps.example.com", "apps.example.com"]);
+    expect(probed).toEqual(["https://apps.example.com/", "https://everyapp-check.apps.example.com/"]);
+    await expect(readInstall(registry())).resolves.toMatchObject({
+      appWildcard: true,
+      liveDomains: ["apps.example.com"],
+      liveAppWorkers: [result.workerName],
+    });
   });
 
   it("offers Cloudflare Access for the Gateway it installs, as setup does, then deploys behind it", async () => {
@@ -2259,7 +2414,8 @@ describe("deploy with no Gateway in the account yet", () => {
     expect(events).toContainEqual(expect.objectContaining({ step: "setup.access", status: "ok" }));
     expect(account.zeroTrust.applications.size).toBe(2);
     expect(result).toMatchObject({ liveUrl: "https://todo.apps.example.com", live: true });
-    expect(account.gatewayDomains().sort()).toEqual(["apps.example.com", "todo.apps.example.com"]);
+    expect(account.gatewayDomains()).toEqual(["apps.example.com"]);
+    expect([...account.routes]).toEqual([["*.apps.example.com/*", "every-app-gateway"]]);
   });
 
   it("deploys nothing when the person declines: a cancel that names the setup command", async () => {

@@ -19,23 +19,15 @@ const counters = vi.hoisted(() => ({
 }));
 
 vi.mock("cloudflare:workers", () => ({ env: workerEnv }));
-vi.mock("@/server/repositories/RateLimitCounterRepository", () => ({
-  RateLimitCounterRepository: {
-    read: async (keys: string[]) => {
-      if (counters.unreadable) throw new Error("D1 unavailable");
-      return new Map(
-        keys.flatMap((key) =>
-          counters.values.has(key) ? [[key, counters.values.get(key)!]] : [],
-        ),
-      );
-    },
-    increment: async (keys: string[]) => {
-      for (const key of keys) {
-        counters.values.set(key, (counters.values.get(key) ?? 0) + 1);
-      }
-    },
-  },
-}));
+vi.mock("@/server/repositories/RateLimitCounterRepository", async () => {
+  const { mailBudget } = await import("@/test/mail-budget");
+  return {
+    RateLimitCounterRepository: mailBudget(
+      counters.values,
+      () => counters.unreadable,
+    ),
+  };
+});
 
 import {
   configuredEmailProvider,

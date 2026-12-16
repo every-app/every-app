@@ -56,7 +56,7 @@ Commands are `pnpm everyapp …`. "Who" is who may act, which is who sees it; `s
 | 7 | An app needs setup | Already `APP_NEEDS_SETUP` in `fixes`; the `/mcp` head and `everyapp_list_apps` name it | `configure <app>` (the SDK's `setupCommand`; an MCP app's is `secret set <key>`, row 2b: it has no Worker for `configure` to read) | Owner, admin; members see "needs setup" | Unchanged; a `next` never repeats a fix |
 | 8 | No apps, owner exists | Create your first app | `create my-app` | Owner, admin | status (its empty state says `deploy` today); setup done; the home banner |
 | 9 | `EMAIL_FROM` and `EMAIL_FROM_NAME` not both set, and members > 1 or an app lists `email` | Invites and resets go out by link until email is set | `secret set EMAIL_FROM EMAIL_FROM_NAME` | Owner, admin | status; Admin → Users already (`getEmailStatus`) |
-| 10 | Most-used apps: `usage_monthly.calls` this month, allowed `mcp_tool_calls` in 30 days, per app | None: a ranking signal for the app order and for where an agent starts | `everyapp_list_apps`; Admin → Usage | Members see the order; admins the page | The shell sibling's order; the docs playbook |
+| 10 | Most-used apps: `usage_daily.calls` this month (`usage_monthly` holds cost alone), allowed `mcp_tool_calls` in 30 days, per app | None: a ranking signal for the app order and for where an agent starts | `everyapp_list_apps`; Admin → Usage | Members see the order; admins the page | The shell sibling's order; the docs playbook |
 
 ## 6. Noise rules
 

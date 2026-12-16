@@ -1,7 +1,9 @@
 /**
  * The deployed gateway Worker, as far as the CLI meets it in tests: the
- * hostnames FakeCloudflare publishes for it answer HTTPS (a request to one
- * that has no certificate yet, or no Custom Domain, fails as fetch does),
+ * hostnames FakeCloudflare publishes for it answer HTTPS, its own Custom
+ * Domain and every name below it through the wildcard record and route (a
+ * request to one that has no certificate yet, or that neither reaches,
+ * fails as fetch does),
  * an app hostname whose app is `binding` goes `active` on the first request
  * once the deployed gateway binds its Worker (as `handleGatewayRequest`
  * activates it), its per-minute cron does the same for every `binding`
@@ -40,15 +42,33 @@ export class GatewayWorker {
     return this.account.database(this.gatewayWorker);
   }
 
+  /**
+   * The wildcard name (`*.apps.example.com`) through which the gateway
+   * answers `host`, a name one label below it: the zone has the proxied
+   * wildcard record, the Worker has the route, and the name has no record
+   * of its own (a wildcard answers only names without any).
+   */
+  private wildcardOver(host: string): string | null {
+    const base = host.split(".").slice(1).join(".");
+    const name = `*.${base}`;
+    const routed = this.account.routes.get(`${name}/*`) === this.gatewayWorker;
+    const record = this.account.dnsRecords.some(
+      (record) => record.name === name && record.type === "AAAA" && record.proxied === true,
+    );
+    const own = this.account.dnsRecords.some((record) => record.name === host);
+    return routed && record && !own ? name : null;
+  }
+
   /** `fetch`, for the hosts the gateway serves. */
   readonly fetch = (async (input: Parameters<typeof fetch>[0]) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     this.requests.push(url.toString());
     const host = url.hostname.toLowerCase();
-    if (this.account.customDomains.get(host) !== this.gatewayWorker) {
+    const wildcard = this.wildcardOver(host);
+    if (this.account.customDomains.get(host) !== this.gatewayWorker && !wildcard) {
       throw failed(`getaddrinfo ENOTFOUND ${host}`);
     }
-    if (this.certificatePending.has(host)) {
+    if (this.certificatePending.has(host) || (wildcard && this.certificatePending.has(wildcard))) {
       throw failed("SSL alert number 40: handshake failure");
     }
     if (this.accessInFront.has(host)) {
@@ -63,6 +83,10 @@ export class GatewayWorker {
       "SELECT id, status, worker_name FROM apps WHERE hostname = ? AND status != 'deleted'",
       host,
     )[0];
+    if (!app && url.pathname === "/.well-known/everyapp-gateway") {
+      const version = this.account.workers.get(this.gatewayWorker)!.versions.at(-1)!;
+      return new Response(null, { status: 204, headers: { "everyapp-gateway-version": version } });
+    }
     if (!app) return new Response("ok", { status: 200 });
     if (
       app["status"] === "binding" &&

@@ -1,6 +1,6 @@
 import { useMemo, type ComponentProps, type ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Info } from "lucide-react";
+import { InfoIcon as Info } from "@phosphor-icons/react";
 import { EmptyState } from "@/client/components/EmptyState";
 import {
   CardSlot,
@@ -11,7 +11,6 @@ import { DATE_CELL, DateCell } from "@/client/components/table/DateCell";
 import { SortableHeader } from "@/client/components/table/SortableHeader";
 import { useTableSearch } from "@/client/components/table/useTableSearch";
 import { Badge } from "@/client/components/ui/badge";
-import { Button } from "@/client/components/ui/button";
 import {
   Tooltip,
   TooltipContent,
@@ -59,7 +58,8 @@ function NameLine({ app }: { app: AppWithAccessCount }) {
           <TooltipTrigger
             delay={150}
             aria-label={`About ${app.name}`}
-            className="shrink-0 cursor-help text-muted-foreground transition-colors hover:text-foreground"
+            // The 14px mark takes a 40px tap on a phone.
+            className="relative shrink-0 cursor-help text-muted-foreground transition-colors hover:text-foreground max-md:after:absolute max-md:after:-inset-[13px]"
           >
             <Info className="size-3.5" />
           </TooltipTrigger>
@@ -166,7 +166,9 @@ function statusColumn(onSetup: OnApp): AppColumn {
             variant={status.variant}
             render={<button type="button" />}
             aria-haspopup="dialog"
-            className="cursor-pointer hover:bg-warning/25"
+            // The chip takes a tap 40px tall on a phone (an unseen `::after`
+            // past its edge, so it can't clip there).
+            className="relative cursor-pointer hover:bg-warning/25 max-md:overflow-visible max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-2.5"
             onClick={() => onSetup(row.original)}
           >
             {status.label}
@@ -296,14 +298,15 @@ export function AppsTable({
   onManageAccess,
   onEdit,
   onDelete,
-  onAddApp,
+  addAction,
   isAdmin,
 }: AppRowActions & {
   apps: AppWithAccessCount[];
   isLoading: boolean;
   error?: ReactNode;
   /** Opens the Add app chooser, the empty table's one action. */
-  onAddApp: () => void;
+  /** The "Add app" button for the empty state. */
+  addAction: ReactNode;
 }) {
   // Stable columns and data keep TanStack Table from resetting every render.
   const columns = useMemo(
@@ -327,11 +330,7 @@ export function AppsTable({
       empty={{
         title: FIRST_SCREEN.empty.adminTableTitle,
         description: FIRST_SCREEN.empty.adminTableDescription,
-        action: (
-          <Button variant="outline" aria-haspopup="dialog" onClick={onAddApp}>
-            {FIRST_SCREEN.addApp.button}
-          </Button>
-        ),
+        action: addAction,
       }}
     />
   );

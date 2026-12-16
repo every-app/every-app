@@ -170,7 +170,7 @@ describe("where the Gateway comes from", () => {
     const altered = path.join(work, RELEASE_TARBALL);
     try {
       execFileSync("tar", ["-xzf", tarball, "-C", work]);
-      const worker = path.join(work, ".cloudflare/output/v0/workers/default/bundle/index.js");
+      const worker = path.join(work, ".cloudflare/output/v1/workers/default/bundle/index.js");
       fs.appendFileSync(worker, "\n// altered\n");
       execFileSync("tar", ["-czf", altered, "-C", work, ".cloudflare", "drizzle", "release.json"]);
       const github = fakeGithubReleases({

@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { ExternalLink } from "lucide-react";
+import { ArrowSquareOutIcon as ExternalLink } from "@phosphor-icons/react";
 import { COMPOSIO_IS } from "@every-app/sdk/internal";
 import { COMPOSIO_FIELDS, ComposioPageStep } from "@/schemas/composio";
 import type { ComposioPageContext } from "@/server/composio/connect";

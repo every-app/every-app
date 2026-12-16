@@ -1,11 +1,18 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* Optic, OpenSEO's interface, copied from OpenSEO: the glass finish, the
+   tokens and the components' styles (components/optic/README.md). */
+@import "./optic.css";
+@import "./optic/workspace.css";
+@import "./optic/auth.css";
+@import "./optic/status.css";
+@import "./optic/setup.css";
+@import "./optic/gateway.css";
 
 /* shadcn components here are built on Base UI. The shadcn variables below are
-   the source of truth for theme colors. Surfaces match OpenSEO's, light and
-   dark. The primary is Every App's near-black (light grey in dark mode), and
-   the default button is the metallic one below, not a flat primary fill. */
+   the theme before the Optic finish starts; under it (`optic.css`) they point
+   at the glass. They match OpenSEO's, light and dark, accent included. */
 
 @custom-variant dark (&:where([data-theme=everyapp-dark], [data-theme=everyapp-dark] *));
 
@@ -73,7 +80,7 @@
   --card-foreground: oklch(20% 0 0);
   --popover: oklch(100% 0 0);
   --popover-foreground: oklch(20% 0 0);
-  --primary: oklch(15.9% 0 0);
+  --primary: oklch(50% 0.12 262);
   --primary-foreground: oklch(100% 0 0);
   --secondary: oklch(97% 0 0);
   --secondary-foreground: oklch(20% 0 0);
@@ -90,7 +97,7 @@
   --info-foreground: oklch(100% 0 0);
   --border: oklch(92% 0 0);
   --input: oklch(82% 0 0);
-  --ring: oklch(55% 0 0);
+  --ring: oklch(50% 0.12 262);
   --chart-1: oklch(57.5% 0.163 255.5);
   --chart-2: oklch(67.1% 0.175 40.6);
   --chart-3: oklch(66.9% 0.141 162.1);
@@ -98,12 +105,12 @@
   --chart-5: oklch(71.6% 0.141 357.4);
   --sidebar: oklch(91% 0 0);
   --sidebar-foreground: oklch(20% 0 0);
-  --sidebar-primary: oklch(15.9% 0 0);
+  --sidebar-primary: oklch(50% 0.12 262);
   --sidebar-primary-foreground: oklch(100% 0 0);
   --sidebar-accent: oklch(20% 0 0 / 8%);
   --sidebar-accent-foreground: oklch(20% 0 0);
   --sidebar-border: oklch(86% 0 0);
-  --sidebar-ring: oklch(55% 0 0);
+  --sidebar-ring: oklch(50% 0.12 262);
 }
 
 [data-theme="everyapp-dark"] {
@@ -114,8 +121,8 @@
   --card-foreground: oklch(92% 0 0);
   --popover: oklch(25% 0 0);
   --popover-foreground: oklch(92% 0 0);
-  --primary: oklch(88% 0 0);
-  --primary-foreground: oklch(20% 0 0);
+  --primary: oklch(66% 0.12 262);
+  --primary-foreground: oklch(100% 0 0);
   --secondary: oklch(28% 0 0);
   --secondary-foreground: oklch(92% 0 0);
   --muted: oklch(18% 0 0);
@@ -131,7 +138,7 @@
   --info-foreground: oklch(100% 0 0);
   --border: oklch(30% 0 0);
   --input: oklch(40% 0 0);
-  --ring: oklch(60% 0 0);
+  --ring: oklch(66% 0.12 262);
   --chart-1: oklch(62.2% 0.161 255.1);
   --chart-2: oklch(62.2% 0.173 40.1);
   --chart-3: oklch(62.1% 0.128 163.1);
@@ -139,12 +146,12 @@
   --chart-5: oklch(62.2% 0.171 0.8);
   --sidebar: oklch(24% 0 0);
   --sidebar-foreground: oklch(92% 0 0);
-  --sidebar-primary: oklch(88% 0 0);
-  --sidebar-primary-foreground: oklch(20% 0 0);
+  --sidebar-primary: oklch(66% 0.12 262);
+  --sidebar-primary-foreground: oklch(100% 0 0);
   --sidebar-accent: oklch(100% 0 0 / 8%);
   --sidebar-accent-foreground: oklch(92% 0 0);
   --sidebar-border: oklch(31% 0 0);
-  --sidebar-ring: oklch(60% 0 0);
+  --sidebar-ring: oklch(66% 0.12 262);
 }
 
 /* The document never scrolls: the app shell's content area, AuthPageShell
@@ -206,48 +213,6 @@ input:-webkit-autofill:active {
   .scrollbar-hidden::-webkit-scrollbar {
     width: 0;
     height: 0;
-  }
-}
-
-/* Every App's metallic button: a graphite gradient with a soft top highlight.
-   Dark mode lifts it a few steps so it stands off OpenSEO's dark greys. */
-@utility metallic {
-  color: white;
-  background-image: linear-gradient(
-    180deg,
-    #484848 0%,
-    #383838 50%,
-    #2a2a2a 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.12),
-    0 1px 2px rgb(0 0 0 / 0.2);
-  &:hover {
-    background-image: linear-gradient(
-      180deg,
-      #545454 0%,
-      #434343 50%,
-      #353535 100%
-    );
-  }
-  &:where([data-theme="everyapp-dark"], [data-theme="everyapp-dark"] *) {
-    background-image: linear-gradient(
-      180deg,
-      #6a6a6a 0%,
-      #555555 50%,
-      #444444 100%
-    );
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.18),
-      0 1px 2px rgb(0 0 0 / 0.4);
-  }
-  &:where([data-theme="everyapp-dark"], [data-theme="everyapp-dark"] *):hover {
-    background-image: linear-gradient(
-      180deg,
-      #767676 0%,
-      #616161 50%,
-      #4f4f4f 100%
-    );
   }
 }
 

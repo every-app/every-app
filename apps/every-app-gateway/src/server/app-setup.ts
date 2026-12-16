@@ -89,38 +89,6 @@ export interface AppSetupDeps {
   composioOn?: (organizationId: string) => Promise<boolean>;
 }
 
-const defaultDeps: AppSetupDeps = {
-  settings: env as unknown as Readonly<Record<string, unknown>>,
-  emailConfigured: async () =>
-    (await import("@/server/email/sendEmail")).isEmailConfigured(),
-  providers: async () =>
-    (await import("@/server/providers")).gatewayProviders(),
-  oauthClientReady: async (providerId, capability, registry) => {
-    const key = `${providerId}\0${registry.bound(providerId)}`;
-    const held = clientsHeld.get(key);
-    if (held && held.at > Date.now() - CLIENT_HELD_TTL_MS) return held.ready;
-    const { resolveOAuthClient } = await import("@/server/oauth/client");
-    const client = await resolveOAuthClient({
-      id: providerId,
-      capability,
-      env: env as never,
-      lookup: registry,
-    });
-    clientsHeld.set(key, { ready: client !== null, at: Date.now() });
-    return client !== null;
-  },
-  composioOn: async (organizationId) => {
-    const held = composioSwitches.get(organizationId);
-    if (held && held.at > Date.now() - CLIENT_HELD_TTL_MS) return held.ready;
-    const { OrgSettingsRepository } = await import(
-      "@/server/repositories/OrgSettingsRepository"
-    );
-    const on = await OrgSettingsRepository.isComposioOn(organizationId);
-    composioSwitches.set(organizationId, { ready: on, at: Date.now() });
-    return on;
-  },
-};
-
 /**
  * Whether each OAuth provider's client is held, per isolate for 30 s (as
  * the registry is): the gate reads it on every request to an app that lists
@@ -130,6 +98,103 @@ const CLIENT_HELD_TTL_MS = 30_000;
 const clientsHeld = new Map<string, { ready: boolean; at: number }>();
 /** Whether each organization turned Composio on, held the same way. */
 const composioSwitches = new Map<string, { ready: boolean; at: number }>();
+
+/** What `held` says, while it is under 30 s old. */
+function heldReady(
+  held: { ready: boolean; at: number } | undefined,
+): boolean | undefined {
+  return held && held.at > Date.now() - CLIENT_HELD_TTL_MS
+    ? held.ready
+    : undefined;
+}
+
+function clientHeldKey(providerId: string, registry: ProviderRegistry): string {
+  return `${providerId}\0${registry.bound(providerId)}`;
+}
+
+async function readClientHeld(
+  providerId: string,
+  capability: OAuthClientCapability,
+  registry: ProviderRegistry,
+): Promise<boolean> {
+  const { resolveOAuthClient } = await import("@/server/oauth/client");
+  const client = await resolveOAuthClient({
+    id: providerId,
+    capability,
+    env: env as never,
+    lookup: registry,
+  });
+  const ready = client !== null;
+  clientsHeld.set(clientHeldKey(providerId, registry), {
+    ready,
+    at: Date.now(),
+  });
+  return ready;
+}
+
+async function readComposioOn(organizationId: string): Promise<boolean> {
+  const { OrgSettingsRepository } = await import(
+    "@/server/repositories/OrgSettingsRepository"
+  );
+  const on = await OrgSettingsRepository.isComposioOn(organizationId);
+  composioSwitches.set(organizationId, { ready: on, at: Date.now() });
+  return on;
+}
+
+const emailConfigured = async () =>
+  (await import("@/server/email/sendEmail")).isEmailConfigured();
+
+const defaultDeps: AppSetupDeps = {
+  settings: env as unknown as Readonly<Record<string, unknown>>,
+  emailConfigured,
+  providers: async () =>
+    (await import("@/server/providers")).gatewayProviders(),
+  oauthClientReady: async (providerId, capability, registry) =>
+    heldReady(clientsHeld.get(clientHeldKey(providerId, registry))) ??
+    readClientHeld(providerId, capability, registry),
+  composioOn: async (organizationId) =>
+    heldReady(composioSwitches.get(organizationId)) ??
+    readComposioOn(organizationId),
+};
+
+/**
+ * For the app lists and Manage workspace → Providers: the registry, the
+ * clients held and the Composio switch as they stand now, each read once
+ * for the request that makes these, past this isolate's 30 s and into it.
+ * A change made on another isolate (a provider added, a client set or
+ * removed, Composio switched) shows on the list that follows it, where the
+ * gate's per-request reads catch up within the 30 s.
+ */
+export function currentAppSetupDeps(): AppSetupDeps {
+  let registry: Promise<ProviderRegistry> | undefined;
+  const held = new Map<string, Promise<boolean>>();
+  const switches = new Map<string, Promise<boolean>>();
+  return {
+    settings: defaultDeps.settings,
+    emailConfigured,
+    providers: () =>
+      (registry ??= import("@/server/providers").then((providers) =>
+        providers.readGatewayProviders(),
+      )),
+    oauthClientReady: (providerId, capability, lookup) => {
+      const key = clientHeldKey(providerId, lookup);
+      let ready = held.get(key);
+      if (!ready) {
+        ready = readClientHeld(providerId, capability, lookup);
+        held.set(key, ready);
+      }
+      return ready;
+    },
+    composioOn: (organizationId) => {
+      let on = switches.get(organizationId);
+      if (!on) {
+        on = readComposioOn(organizationId);
+        switches.set(organizationId, on);
+      }
+      return on;
+    },
+  };
+}
 
 /** A change to an organization's Composio switch is read at once in this isolate. */
 export function forgetComposioSwitch(organizationId: string): void {

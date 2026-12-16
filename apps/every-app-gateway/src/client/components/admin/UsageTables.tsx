@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Gauge } from "lucide-react";
+import { GaugeIcon as Gauge } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import {

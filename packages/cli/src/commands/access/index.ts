@@ -337,7 +337,7 @@ export async function turnAccessOn(options: OnOptions): Promise<void> {
       ? [...changes, ticked("Gateway settings", `${ACCESS_SETTINGS.join(", ")} · one new version`)]
       : [ticked("Cloudflare Access is in step with this Gateway")];
   const notes = [
-    `People sign in to Access with ${methods}, and get in when they are a member or invited here: invite someone in Manage workspace → Users and they can sign in at once.`,
+    `People sign in to Access with ${methods}, and get in when they are a member or invited here: invite someone in Settings → Members and they can sign in at once.`,
     `MCP clients and personal access tokens keep working: the Gateway's /mcp, the OAuth endpoints, /health and ${plural(appsWithSurface, "app")}'s public routes are let through without a login; deploy keeps them current.`,
   ];
   out.emit({

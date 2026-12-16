@@ -10,8 +10,7 @@
  * nothing but the catalog. The snapshot records the app version
  * (`apps.version_id`) it was taken from.
  *
- * The consent page and /mcp sync within the request, all missing apps at
- * once, and wait a few seconds for them ({@link syncCatalogsWithin}): what
+ * The consent page and /mcp sync within the request, in small groups, and wait a few seconds for them ({@link syncCatalogsWithin}): what
  * finishes in time is in the answer, the rest finishes after it.
  */
 import { env, waitUntil } from "cloudflare:workers";
@@ -53,6 +52,8 @@ export const RETRY_FAILED_MCP_SYNC_MS = 30_000;
 const INLINE_SYNC_BUDGET_MS = 3_000;
 /** At most this many apps are synced within one request; the rest later. */
 export const INLINE_SYNCS_MAX = 20;
+/** Leave room for other work while these apps answer. */
+const CATALOG_CONCURRENCY = 4;
 
 /**
  * The registry facts a sync needs about an app. A provider app (tier
@@ -392,7 +393,7 @@ export function scheduleCatalogResync(
 }
 
 /**
- * Sync these apps now, all at once, and wait up to `budgetMs` for them: the
+ * Sync these apps with bounded concurrency, and wait up to `budgetMs` for them: the
  * statuses of the syncs that finished in time, by app row id. The consent
  * page and /mcp use it ({@link syncUnsyncedCatalogs}) for the apps they
  * find without a snapshot: each needs an answer within a few seconds, so
@@ -406,14 +407,21 @@ export async function syncCatalogsWithin(
   trigger: SyncTrigger,
 ): Promise<Map<string, CatalogStatus>> {
   const statuses = new Map<string, CatalogStatus>();
-  const unfinished = new Set<Promise<void>>();
-  for (const app of apps) {
-    if (!claimCatalogSync(catalogSyncClaim(app, trigger))) continue;
-    const sync: Promise<void> = syncAndLog(app, trigger).then((status) => {
+  const queue = apps.filter((app) =>
+    claimCatalogSync(catalogSyncClaim(app, trigger)),
+  );
+  let next = 0;
+  async function drain() {
+    while (next < queue.length) {
+      const app = queue[next++]!;
+      const status = await syncAndLog(app, trigger);
       if (status) statuses.set(app.rowId, status);
-      unfinished.delete(sync);
-    });
-    unfinished.add(sync);
+    }
+  }
+  const unfinished = new Set<Promise<void>>();
+  for (let i = 0; i < Math.min(queue.length, CATALOG_CONCURRENCY); i++) {
+    const task = drain().finally(() => unfinished.delete(task));
+    unfinished.add(task);
   }
   let deadline: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
@@ -424,7 +432,7 @@ export async function syncCatalogsWithin(
   ]);
   clearTimeout(deadline);
   for (const sync of unfinished) waitUntil(sync);
-  return statuses;
+  return new Map(statuses);
 }
 
 /**

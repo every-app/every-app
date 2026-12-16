@@ -135,6 +135,7 @@ describe("the MCP app tool definitions", () => {
       "id",
       "name",
       "description",
+      "force",
       "auth",
       "risk",
     ]);
@@ -150,6 +151,7 @@ describe("the MCP app tool definitions", () => {
     });
     expect(Object.keys(auth["properties"] as Record<string, unknown>)).toEqual([
       "kind",
+      "scopes",
       "header",
       "prefix",
       "param",
@@ -158,7 +160,24 @@ describe("the MCP app tool definitions", () => {
     expect(
       (auth["properties"] as Record<string, Record<string, unknown>>)["kind"],
     ).toMatchObject({
-      enum: ["none", "bearer", "header", "query", "basic", "oauth", "provider"],
+      enum: [
+        "none",
+        "bearer",
+        "header",
+        "query",
+        "basic",
+        "oauth",
+        "provider",
+        "auto",
+      ],
+    });
+    expect(auth["properties"]).toMatchObject({
+      scopes: {
+        type: "array",
+        minItems: 1,
+        maxItems: 40,
+        items: { type: "string", maxLength: 200 },
+      },
     });
     expect(auth["description"]).toContain("Never carries a value");
     expect(add["risk"]).toMatchObject({

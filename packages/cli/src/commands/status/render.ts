@@ -7,9 +7,11 @@
  */
 import chalk from "chalk";
 import type { AccessState } from "@/lib/access/settings";
-import { listed } from "@/lib/output/text";
+import { listed, terminalValue } from "@/lib/output/text";
 import type { EmailRouteProblem } from "@/lib/app/emailRoutes";
 import { listPublicRoutes } from "@/lib/app/publicRoutes";
+import { CATALOG } from "@every-app/sdk/internal";
+import { setupOneOfStatus } from "@/lib/app/features";
 import { featuresLine, renderSettingsTable, settingsRows } from "@/lib/app/settings";
 import type { InstallRecord } from "@/lib/gateway/install";
 import { describeOrigin } from "@/lib/gateway/release";
@@ -126,7 +128,9 @@ export function renderStatus({
     const shown = allSettings
       ? setup.settings
       : setup.settings.filter((setting) => setting.set === null || unmet.has(setting.id));
-    return settingsRows(id, shown);
+    // A pair of which the app needs one (DataForSEO or treg) says so, as in
+    // configure. The catalog alone says what resells what, so no registry.
+    return settingsRows(id, shown, setupOneOfStatus(setup, CATALOG));
   });
   // Each app's features in one line, for the apps that declare any.
   const features = apps.flatMap((app) => {
@@ -234,7 +238,7 @@ const SHOWN_PUBLIC_ROUTES = 3;
 function publicCell(app: AppState): string {
   if (app.publicRoutes.length === 0) return "";
   const { shown, more } = listPublicRoutes(app.publicRoutes, SHOWN_PUBLIC_ROUTES);
-  return `${shown}${more > 0 ? chalk.dim(` +${more} more`) : ""}`;
+  return `${terminalValue(shown)}${more > 0 ? chalk.dim(` +${more} more`) : ""}`;
 }
 
 /**

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { revalidateLogic } from "@tanstack/react-form";
-import { CircleAlert } from "lucide-react";
+import { WarningCircleIcon as CircleAlert } from "@phosphor-icons/react";
 import { z } from "zod";
 import { inviteMember } from "@/serverFunctions/admin";
 import { getServerErrorMessage } from "@/client/errors";
@@ -34,8 +34,8 @@ interface InviteUserModalProps {
   onClose: () => void;
   /** Called after an invitation is created and emailed. */
   onSuccess: () => void;
-  /** Called after an invitation is created, emailed or not. */
-  onInvited: () => void;
+  /** Called after an invitation is created, emailed or not: the list reloads, and the modal waits for it. */
+  onInvited: () => Promise<unknown>;
 }
 
 /** Invite someone to the organization. Render it only while it is open. */
@@ -50,8 +50,8 @@ export function InviteUserModal({
 
   const inviteMutation = useMutation({
     mutationFn: (data: { email: string; role: Role }) => inviteMember({ data }),
-    onSuccess: (result) => {
-      onInvited();
+    onSuccess: async (result) => {
+      await onInvited();
       if (result.emailSent) {
         onSuccess();
       } else {
@@ -88,7 +88,6 @@ export function InviteUserModal({
       <DialogContent
         showCloseButton={false}
         // A minmax(0, 1fr) track, so a long invite link scrolls in its box.
-        className="grid-cols-1 sm:max-w-md"
       >
         {unsent ? (
           <LinkRevealContent
@@ -103,7 +102,7 @@ export function InviteUserModal({
           <form.AppForm>
             <form.Form className="flex flex-col gap-4">
               <DialogHeader>
-                <DialogTitle>Invite user</DialogTitle>
+                <DialogTitle>Invite member</DialogTitle>
               </DialogHeader>
               <form.AppField name="email">
                 {(field) => (

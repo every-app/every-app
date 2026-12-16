@@ -18,7 +18,6 @@ import type { Confirm } from "@/lib/output/prompt";
 import type { CfRunner } from "@/lib/cf/runner";
 import { getWorkerDeployment } from "@/lib/cf/workers";
 import { deleteWorkerSecret } from "@/lib/cf/secrets";
-import { publishedAppHosts } from "@/lib/domains/hostnames";
 import type { EventSink } from "@/lib/output/events";
 import {
   applyGateway,
@@ -27,6 +26,8 @@ import {
 } from "./apply";
 import { readDesiredState, workerExistence, type DesiredState } from "./desiredState";
 import {
+  appAddressUpdateRequired,
+  needsAppAddressUpdate,
   notDeployedByEveryapp,
   readInstall,
   writeInstall,
@@ -49,8 +50,6 @@ interface ReconcileGatewayOptions {
    */
   openRelease: () => Promise<GatewayRelease>;
   interactive: boolean;
-  /** Publish new app hosts over the DNS records that answer them. */
-  forceDns?: boolean;
   /** Asks a person before replacing a version everyapp didn't record (tests). */
   confirm?: Confirm;
   cliVersion: string;
@@ -77,6 +76,7 @@ export async function reconcileGateway(
   const db = cfD1Database(cf, databaseId);
   const install = await readInstall(db);
   if (!install) throw notDeployedByEveryapp();
+  if (needsAppAddressUpdate(install)) throw appAddressUpdateRequired(install);
 
   if (!options.force && !options.stagedSecrets && !options.unsetSecrets) {
     const { inSync, desired } = await registryDrift(cf, db, install, names);
@@ -93,6 +93,7 @@ export async function reconcileGateway(
         appWorkers: desired.appWorkers,
         domains: install.liveDomains,
         newHosts: [],
+        newWildcard: false,
         changed: false,
       };
     }
@@ -113,6 +114,7 @@ export async function reconcileGateway(
     try {
       // Under the lease, the install row is the last deploy's for sure.
       let current = (await readInstall(db)) ?? install;
+      if (needsAppAddressUpdate(current)) throw appAddressUpdateRequired(current);
       if (options.unsetSecrets?.length) {
         await lease.check();
         current = await dropSecrets(cf, db, current, options.unsetSecrets, names);
@@ -127,7 +129,6 @@ export async function reconcileGateway(
         gatewayHost: current.gatewayHost,
         zone: { id: current.zoneId, name: current.zoneName },
         appBaseDomain: current.appBaseDomain,
-        forceDns: options.forceDns,
         resources: {
           d1Id: databaseId,
           oauthKvId: current.oauthKvId,
@@ -165,7 +166,7 @@ export async function registryDrift(
   const sameWorkers =
     [...install.liveAppWorkers].sort().join("\n") ===
     desired.appWorkers.join("\n");
-  if (!sameWorkers || !publishesHosts(install, desired.appHosts)) {
+  if (!sameWorkers || !install.appWildcard || !install.liveDomains.includes(install.gatewayHost)) {
     return { inSync: false, desired };
   }
   const serving = await getWorkerDeployment(cf, names.worker);
@@ -173,19 +174,6 @@ export async function registryDrift(
     inSync: Boolean(serving?.versionId) && serving?.versionId === install.liveVersionId,
     desired,
   };
-}
-
-/**
- * Whether the install already publishes its own host and exactly these app
- * hosts. A row that never recorded its own host (cf stopped after the
- * upload, with the hostname published: the next deploy records it) isn't
- * in sync.
- */
-function publishesHosts(install: InstallRecord, appHosts: readonly string[]): boolean {
-  if (!install.liveDomains.includes(install.gatewayHost)) return false;
-  const live = install.liveDomains.filter((host) => host !== install.gatewayHost);
-  const wanted = publishedAppHosts(appHosts, install.appBaseDomain);
-  return [...live].sort().join("\n") === [...wanted].sort().join("\n");
 }
 
 /**

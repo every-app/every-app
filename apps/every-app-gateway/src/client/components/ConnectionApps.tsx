@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { XIcon as X } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { Button } from "@/client/components/ui/button";
 
@@ -11,7 +11,7 @@ interface ConnectionApp {
  * Apps as chips: the apps a person allowed to use one of their connections
  * (docs/design/2026-11-oauth-one-connection.md), or the apps that list a
  * provider. With `onRemove`, each chip has the button that takes that app's
- * access away. Your connections → Accounts and Manage workspace → Providers
+ * access away. Settings → Linked accounts and Settings → Integrations → Member accounts
  * list them this way.
  */
 export function ConnectionApps<TApp extends ConnectionApp>({

@@ -24,6 +24,9 @@ import { storedStrings } from "./stored-strings";
  */
 type ConnectionStatus = "active" | "expired";
 
+/** A connection's last use is written at most this often. */
+const LAST_USED_RESOLUTION_MS = 10 * 60_000;
+
 /** What names one connection: the person's, to one provider, in one organization. */
 export interface ConnectionKey {
   organizationId: string;
@@ -604,6 +607,13 @@ async function markExpired(
   return changed.length > 0;
 }
 
+/**
+ * Note a use, unless one was noted in the last ten minutes (the rule
+ * `McpConnectionRepository` keeps for MCP connections): a busy connection
+ * costs a write every ten minutes, not one a call. What shows the time
+ * shows the day (Connected accounts, Manage workspace → Providers) or the
+ * minute (`everyapp provider connections`).
+ */
 async function touchLastUsed(
   id: string,
   now: Date = new Date(),
@@ -611,7 +621,18 @@ async function touchLastUsed(
   await db
     .update(providerConnections)
     .set({ lastUsedAt: now })
-    .where(eq(providerConnections.id, id));
+    .where(
+      and(
+        eq(providerConnections.id, id),
+        or(
+          isNull(providerConnections.lastUsedAt),
+          lt(
+            providerConnections.lastUsedAt,
+            new Date(now.getTime() - LAST_USED_RESOLUTION_MS),
+          ),
+        ),
+      ),
+    );
 }
 
 /**

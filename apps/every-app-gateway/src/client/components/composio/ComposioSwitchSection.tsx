@@ -5,6 +5,7 @@ import { ConfirmDialog } from "@/client/components/ConfirmDialog";
 import { SettingsSection } from "@/client/components/SettingsLayout";
 import { Badge } from "@/client/components/ui/badge";
 import { Button } from "@/client/components/ui/button";
+import { Skeleton } from "@/client/components/ui/skeleton";
 import { useComposioSwitch, useSetComposio } from "@/client/hooks/useComposio";
 
 /** What turning Composio off deletes, counted. */
@@ -32,17 +33,35 @@ function turnOffText({
  * Off, with Turn on behind a confirm, and Turn off behind one while it
  * would delete anything, which the server decides: an unconfirmed Turn
  * off that would delete comes back with the counts to ask about. It is
- * not a provider, so it is no row of their table. Nothing until the
- * switch is read; the page reads fine without it. Owners and admins.
+ * not a provider, so it is no row of their table. Its title and hint
+ * show while the switch is read, so the tables under it don't jump; if
+ * it can't be read the section is left out, as the page reads fine
+ * without it. Owners and admins.
  */
 export function ComposioSwitchSection() {
-  const { data: status } = useComposioSwitch();
+  const { data: status, isPending } = useComposioSwitch();
   const mutation = useSetComposio();
   // The confirm that is open: turning it on, or off with what that deletes.
   const [asking, setAsking] = useState<
     "on" | { links: number; connections: number } | null
   >(null);
-  if (!status) return null;
+  const hint = (
+    <>
+      Gateway users can optionally use Composio to link their accounts.{" "}
+      <HowComposioWorks />
+    </>
+  );
+  if (!status) {
+    return isPending ? (
+      <SettingsSection
+        title="Composio"
+        hint={hint}
+        action={<Skeleton className="h-(--o-h-md) w-21 rounded-(--o-r-ctl)" />}
+      >
+        {null}
+      </SettingsSection>
+    ) : null;
+  }
   const on = status.composio === "on";
   const close = () => setAsking(null);
 
@@ -52,17 +71,14 @@ export function ComposioSwitchSection() {
         title={
           <span className="flex items-center gap-2">
             Composio
-            <Badge variant={on ? "success" : "outline"}>
-              {on ? "On" : "Off"}
-            </Badge>
+            {on ? (
+              <Badge variant="success">On</Badge>
+            ) : (
+              <span className="o-ws-status">Off</span>
+            )}
           </span>
         }
-        hint={
-          <>
-            Gateway users can optionally use Composio to link their accounts.{" "}
-            <HowComposioWorks />
-          </>
-        }
+        hint={hint}
         action={
           <Button
             variant="outline"

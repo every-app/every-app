@@ -3,14 +3,18 @@ import { listMyConnections } from "@/serverFunctions/connections";
 
 export const CONNECTED_ACCOUNTS_KEY = ["connections", "accounts"] as const;
 
-/**
- * The signed-in person's connected accounts. Your connections reads them
- * twice, for the Accounts tab's table and for the count on that tab, so both
- * are this one query and a disconnect updates both.
- */
-export function useConnectedAccounts() {
+/** Share the reconnect count in the sidebar with the linked accounts table. */
+export function useConnectedAccounts(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: CONNECTED_ACCOUNTS_KEY,
     queryFn: () => listMyConnections(),
   });
+}
+
+export function useReconnectCount(enabled = true) {
+  const { data } = useConnectedAccounts(enabled);
+  return (
+    data?.connections.filter((account) => account.needsReconnect).length ?? 0
+  );
 }

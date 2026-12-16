@@ -1,7 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRightIcon as ArrowUpRight } from "@phosphor-icons/react";
 import { CodeBlock } from "@/client/components/CodeBlock";
+import { Seg, useLozenge } from "@/client/components/optic";
 import {
   Dialog,
   DialogContent,
@@ -9,13 +11,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/client/components/ui/dialog";
+import { Checkbox } from "@/client/components/ui/checkbox";
+import { TabsContent } from "@/client/components/ui/tabs";
 import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/client/components/ui/tabs";
-import {
+  CODEX,
+  codexSteps,
   CONNECT_AGENT_COPY,
   CONNECT_AI_DOCS_URL,
   type ConnectStep,
@@ -52,57 +52,91 @@ export function ConnectAgentSteps({
   lastStep?: ConnectStep;
 }) {
   const address = useMcpAddress();
+  const [clientId, setClientId] = useState<string>(COPY.clients[0].id);
+  const [location, setLocation] = useState<"local" | "remote">("local");
+  const [saved, setSaved] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const lozenge = useRef<HTMLSpanElement>(null);
+  useLozenge(list, lozenge, clientId);
   return (
-    <Tabs defaultValue={COPY.clients[0].id} className="min-w-0 gap-4 text-sm">
-      {/* The tabs scroll sideways on a phone instead of being cut off. */}
-      <div className="scrollbar-hidden overflow-x-auto border-b border-border">
-        <TabsList variant="line" className="h-9 gap-4" aria-label="AI app">
+    <TabsPrimitive.Root
+      value={clientId}
+      onValueChange={(value: string) => setClientId(value)}
+      className="flex min-w-0 flex-col gap-5"
+    >
+      {/* Optic's segmented well, with the glass lozenge under the open
+          client. It scrolls sideways on a phone instead of being cut off. */}
+      <div className="o-gw-tabs mt-0!">
+        <TabsPrimitive.List ref={list} className="o-seg" aria-label="AI app">
+          <span ref={lozenge} className="o-lz o-thick o-cast" aria-hidden />
           {COPY.clients.map((client) => (
-            <TabsTrigger
+            <TabsPrimitive.Tab
               key={client.id}
               value={client.id}
-              className="flex-none px-0.5 pb-2"
+              data-lz-on={client.id === clientId ? "" : undefined}
             >
               {client.label}
-            </TabsTrigger>
+            </TabsPrimitive.Tab>
           ))}
-        </TabsList>
+        </TabsPrimitive.List>
       </div>
-      {COPY.clients.map((client) => (
-        <TabsContent
-          key={client.id}
-          value={client.id}
-          className="flex flex-col gap-4"
-        >
-          <ol className="flex flex-col gap-4">
-            {[...client.steps, ...(lastStep ? [lastStep] : [])].map(
-              (step: ConnectStep, index) => (
-                <li
-                  key={step.text}
-                  className="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 gap-y-2 not-last:before:absolute not-last:before:top-6 not-last:before:-bottom-3 not-last:before:left-[9.5px] not-last:before:w-px not-last:before:bg-border"
-                >
-                  <span
-                    aria-hidden
-                    className="flex size-5 items-center justify-center rounded-full bg-foreground text-xs font-semibold text-background"
-                  >
-                    {index + 1}
-                  </span>
-                  <p className="leading-5 font-medium">{step.text}</p>
-                  {step.code && address ? (
-                    <div className="col-start-2">
-                      <CodeBlock code={step.code(address)} />
+      {COPY.clients.map((client) => {
+        const steps =
+          client.id === "codex" && (saved || location === "remote")
+            ? codexSteps(location, saved)
+            : client.steps;
+        return (
+          <TabsContent
+            key={client.id}
+            value={client.id}
+            className="flex flex-col gap-5"
+          >
+            {client.id === "codex" ? (
+              <div className="flex flex-col items-start gap-3">
+                <p className="font-medium">{CODEX.location}</p>
+                <Seg
+                  label={CODEX.location}
+                  options={[
+                    { value: "local", label: CODEX.local },
+                    { value: "remote", label: CODEX.remote },
+                  ]}
+                  value={location}
+                  onChange={setLocation}
+                />
+                <label className="flex cursor-pointer items-center gap-2">
+                  <Checkbox checked={saved} onCheckedChange={setSaved} />
+                  {CODEX.saved}
+                </label>
+              </div>
+            ) : null}
+            <ol className="o-ws-steps">
+              {[...steps, ...(lastStep ? [lastStep] : [])].map(
+                (step: ConnectStep) => (
+                  <li key={step.text}>
+                    <div className="o-ws-step">
+                      <p className="o-ws-step-title">{step.text}</p>
+                      {step.code && address ? (
+                        <CodeBlock code={step.code(address)} />
+                      ) : null}
+                      {step.detail ? (
+                        <p className="wrap-anywhere">
+                          {typeof step.detail === "function"
+                            ? step.detail(address)
+                            : step.detail}
+                        </p>
+                      ) : null}
                     </div>
-                  ) : null}
-                </li>
-              ),
-            )}
-          </ol>
-          {client.id === "other" && role ? (
-            <TokenNote role={role} onNavigate={onNavigate} />
-          ) : null}
-        </TabsContent>
-      ))}
-    </Tabs>
+                  </li>
+                ),
+              )}
+            </ol>
+            {client.id === "other" && role ? (
+              <TokenNote role={role} onNavigate={onNavigate} />
+            ) : null}
+          </TabsContent>
+        );
+      })}
+    </TabsPrimitive.Root>
   );
 }
 
@@ -118,10 +152,10 @@ function TokenNote({
   onNavigate?: () => void;
 }) {
   if (role !== "owner" && role !== "admin") {
-    return <p className="text-xs text-muted-foreground">{COPY.token.member}</p>;
+    return <p className="text-(--o-ink-2)">{COPY.token.member}</p>;
   }
   return (
-    <p className="text-xs text-muted-foreground">
+    <p className="text-(--o-ink-2)">
       {COPY.token.manager}{" "}
       <Link
         to="/admin/tokens"
@@ -141,7 +175,7 @@ export function ConnectAgentDocsLink() {
       href={CONNECT_AI_DOCS_URL}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
+      className="inline-flex items-center gap-1 text-(--o-ink-2) underline underline-offset-4 hover:text-(--o-ink)"
     >
       {COPY.docsLink}
       <span className="sr-only"> (opens in a new tab)</span>
@@ -180,7 +214,7 @@ export function ConnectAgentDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent size="lg">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>

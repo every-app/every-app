@@ -60,7 +60,7 @@ The rules (`PROVIDER_SPEC_INVALID` lists every problem): a spec names settings a
 
 For APIs that act on a person's own account (Google, Microsoft 365, Slack, GitHub, Notion):
 
-1. The provider is a registered row. Deploying or installing an app that lists a preset's id (`google-workspace`, `github-oauth`) writes its row; an owner or admin can add it first with `everyapp provider add github-oauth`, which prints the redirect URI (`https://<gateway>/connect/<id>/callback`) to register in the provider's console and then asks for the client. Or paste it in **Manage workspace → Providers**, where the secret is sealed in D1. A client set as Worker secrets (`GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`) wins over a pasted one. A provider with no client can be served through each person's own Composio instead, once an owner or admin turns that on ([below](#with-no-client-composio)).
+1. The provider is a registered row. Deploying or installing an app that lists a preset's id (`google-workspace`, `github-oauth`) writes its row; an owner or admin can add it first with `everyapp provider add github-oauth`, which prints the redirect URI (`https://<gateway>/connect/<id>/callback`) to register in the provider's console and then asks for the client. Or paste it in **Settings → Integrations → Providers**, where the secret is sealed in D1. A client set as Worker secrets (`GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`) wins over a pasted one. A provider with no client can be served through each person's own Composio instead, once an owner or admin turns that on ([below](#with-no-client-composio)).
 2. The app lists the provider's own scopes it needs: `capabilities: { "github-oauth": { scopes: ["repo"], why: "…" } }`.
 3. A person connects **once, to EveryApp**. The app sends them to `connectUrl({ env, provider, returnTo })`, and the Gateway picks what happens:
    - No connection, an expired one, or one made before the app listed a scope (the provider was never asked for it): the provider's consent, asked for every scope the organization's apps list for the provider. The callback stores the connection as that person's and allows the app the connect started in.
@@ -72,7 +72,7 @@ An app the person hasn't allowed can't use their connection, in the foreground o
 
 What this gives up:
 
-- Allowing an app is a yes or no, not a limit on scopes. An allowed app can use every scope the connection holds, not only the ones it lists. The Allow page shows only the scopes the app lists; Your connections → Accounts lists every scope the connection holds.
+- Allowing an app is a yes or no, not a limit on scopes. An allowed app can use every scope the connection holds, not only the ones it lists. The Allow page shows only the scopes the app lists; Settings → Linked accounts lists every scope the connection holds.
 - The provider's consent lists the scopes of every app in the organization, including apps the person never opens.
 - A person has one account per provider. Connecting another account replaces the connection, and the other apps ask for access again.
 
@@ -82,17 +82,17 @@ Presets (`everyapp provider presets`): `google-workspace`, `microsoft-365`, `sla
 
 The common fields, with `hosts` the API hosts the token goes to, and an `auth` block: `authorizeUrl`, `tokenUrl`, optional `revokeUrl` and `revokeMethod`, `clientId` and optional `clientSecret` (setting names under the id's prefix), `inject` (`form` or `basic`), `pkce`, `scopeSeparator` (`space` or `comma`), `scopePrefix` (joined onto an app's short scope), `authorizeParams`, `tokenHeaders`, `identity` (`{ url, label, id? }`, to name the connection), `tolerated` (extra scopes a token may carry), `resource` (the RFC 8707 resource the tokens are for; an MCP app's own `<id>-mcp` row keeps the scopes its server grants; any other row is checked as usual) and `issuer` (the RFC 8414 issuer; a callback's `iss` must equal it).
 
-Disconnecting (Your connections → Accounts, Manage workspace → Providers, `everyapp provider disconnect <id> --user <email>`, `everyapp_provider_disconnect`) deletes the connection, and every app stops using it at once. The Gateway's UI and the tool also revoke it at the provider, when the spec has a `revokeUrl`. The CLI holds no token, so after its disconnect the grant stays at the provider. With `--app <app>` (the tool's `app`), only that app's access goes and the connection stays. Removing a member or the provider deletes the connections. A member losing an app, or the app being deleted, removes only that app's access. `everyapp provider connections [--user] [--provider] [--app] [--all]` lists one row per person per provider with the apps allowed to use it, never a token. `--app` narrows it to the connections one app may use. Each row says how the connection was made (`via`): `oauth`, with the Gateway's client, or `composio`.
+Disconnecting (Settings → Linked accounts, Settings → Integrations → Member accounts, `everyapp provider disconnect <id> --user <email>`, `everyapp_provider_disconnect`) deletes the connection, and every app stops using it at once. The Gateway's UI and the tool also revoke it at the provider, when the spec has a `revokeUrl`. The CLI holds no token, so after its disconnect the grant stays at the provider. With `--app <app>` (the tool's `app`), only that app's access goes and the connection stays. Removing a member or the provider deletes the connections. A member losing an app, or the app being deleted, removes only that app's access. `everyapp provider connections [--user] [--provider] [--app] [--all]` lists one row per person per provider with the apps allowed to use it, never a token. `--app` narrows it to the connections one app may use. Each row says how the connection was made (`via`): `oauth`, with the Gateway's client, or `composio`.
 
 ### With no client: Composio
 
-Composio is a third-party service where a person connects their accounts (Gmail, Slack, GitHub). It never hands a token out: it sends a request to a connected account's API and adds the token. An owner or admin can turn it on for the organization: `everyapp workspace composio on`, **Manage workspace → Providers**, or `everyapp_workspace_composio`. It is off until then. Requests to the accounts people use from Composio pass through Composio: say so before anyone turns it on.
+Composio is a third-party service where a person connects their accounts (Gmail, Slack, GitHub). It never hands a token out: it sends a request to a connected account's API and adds the token. An owner or admin can turn it on for the organization: `everyapp workspace composio on`, **Settings → Integrations → Providers**, or `everyapp_workspace_composio`. It is off until then. Requests to the accounts people use from Composio pass through Composio: say so before anyone turns it on.
 
 While it is on:
 
 - **Set up.** An OAuth provider an app lists counts as set up when the Gateway holds a client for it, or when Composio serves it and has a service for every scope the app lists. `integrationStatus()` then answers `configured: true`, and the app doesn't read Needs setup for the missing client. A provider with a client is never served through Composio.
 - **Which providers.** `github-oauth`, `slack`, `notion-oauth`, `linear-oauth`, `gitlab-oauth`, `hubspot-oauth`, `zoom`, `dropbox`, `google-workspace` (Gmail, Calendar, Drive, Sheets, Docs, Search Console, Analytics), `microsoft-365` (Outlook, OneDrive, Teams, SharePoint) and `atlassian` (Jira, Confluence). Not `spotify`, a spec of your own, a remote MCP app's row or an API-key provider.
-- **Linking.** Each person links their own Composio once: **Your connections → Accounts → Link Composio**, `everyapp provider link composio`, or `everyapp_provider_composio_link` and then `everyapp_provider_composio_link_finish`. They approve a sign-in page at Composio, and nobody types a key. The Gateway keeps their key sealed. It never reaches an app, a tool's answer or a log. Linking adds no connection.
+- **Linking.** Each person links their own Composio once: **Settings → Linked accounts → Link Composio**, `everyapp provider link composio`, or `everyapp_provider_composio_link` and then `everyapp_provider_composio_link_finish`. They approve a sign-in page at Composio, and nobody types a key. The Gateway keeps their key sealed. It never reaches an app, a tool's answer or a log. Linking adds no connection.
 - **Connecting.** `connectUrl()` is the same. Where it would lead to the provider's consent, it leads to the Gateway's Composio page: `Allow <app> to use your <provider> account from Composio?`, with each service and its account's name. **Allow** makes the person's connection and allows the app. Someone who hasn't linked signs in to Composio on that page first. A service that isn't in their Composio is named there, with a link to its page at Composio.
 - **A call.** `integrationFetch()` is the same, and so are its answers. The Gateway sends the request to Composio, with the account the connection names. `409 integration_not_connected` also covers a key Composio refuses and an account that is gone from the person's Composio.
 - **What a connection holds.** Services, not scopes. Each Google, Microsoft and Atlassian service is its own account in Composio. `everyapp_provider_connections` shows such a row with `via: "composio"`, an empty `scopes` and `services` (each with its account). An allowed app can do whatever those accounts allow in Composio.
@@ -106,11 +106,11 @@ What an app author should know: through Composio only a JSON request body can be
 A remote MCP app's credential is a provider row `<id>-mcp` (`notes` → `notes-mcp`), written with the app by `everyapp mcp add <url>`. Its `hosts` is the MCP URL's host alone, so the key or token goes nowhere else.
 
 - `--auth bearer|header|query|basic`: an `api_key` row whose value is `<ID>_MCP_TOKEN` (`everyapp secret set NOTES_MCP_TOKEN`).
-- `--auth oauth`: an `oauth2-user` row from the server's discovered metadata, with `resource` and `issuer`, the client registered by DCR or given with `--client-id`, and the discovered scopes and `scopes_supported` as `tolerated`. Each member connects their own account in the app.
+- `--auth oauth`: an `oauth2-user` row from the server's discovered metadata, with `resource` and `issuer`, the client registered by the Gateway or entered manually in Settings → Installed apps, and the requested scopes as `tolerated`. Every App asks for all scopes advertised by the MCP server unless you limit them with `--scopes` on `mcp add`. Each member connects their own account in the app.
 - `--provider <id>`: an existing provider instead (`elevenlabs`). The URL's host must be one of its hosts (`REMOTE_MCP_PROVIDER_HOST`).
 - No flag, at a URL a provider declares as its own MCP server (`mcp.url`): that provider, with its one key sent as `mcp.auth` says. No row is written and no second setting is needed.
 
-Adding the app again with another credential replaces the row and deletes its connections. `mcp remove` leaves the row with its organization; `provider remove <id>-mcp` removes it.
+A repeated add leaves existing permissions alone. `mcp remove` clears dedicated OAuth clients and connections when safe. Shared providers and operator-managed settings stay. Review the cleanup result before unsetting a key or removing a provider.
 
 ## Specs an app bundles
 
@@ -146,7 +146,7 @@ Keys can also be set alone with `everyapp secret set STRIPE_API_KEY`. `--from-en
 <!-- prettier-ignore-start -->
 <!-- providers-catalog:begin (generated from packages/sdk/src/internal/capabilities.ts by packages/cli/src/docs/providersCatalog.ts; pnpm -C packages/cli docs:update) -->
 
-The built-in catalog has 59 providers (50 API-key, 9 AI) and 12 OAuth presets. Where each key comes from, and a smoke request, are on [setup/providers](/docs/agent/setup/providers) and on [the provider pages](/docs/providers).
+The built-in catalog has 61 providers (52 API-key, 9 AI) and 13 OAuth presets. Where each key comes from, and a smoke request, are on [setup/providers](/docs/agent/setup/providers) and on [the provider pages](/docs/providers).
 
 | Id | Name | Kind | Settings | Hosts | How the key is sent |
 | --- | --- | --- | --- | --- | --- |
@@ -174,6 +174,8 @@ The built-in catalog has 59 providers (50 API-key, 9 AI) and 12 OAuth presets. W
 | `vercel` | Vercel | `api_key` | `VERCEL_API_TOKEN` | `api.vercel.com` | `Authorization: Bearer <VERCEL_API_TOKEN>` |
 | `cloudflare` | Cloudflare | `api_key` | `CLOUDFLARE_PROVIDER_API_TOKEN` | `api.cloudflare.com` | `Authorization: Bearer <CLOUDFLARE_PROVIDER_API_TOKEN>` |
 | `posthog` | PostHog | `api_key` | `POSTHOG_PERSONAL_API_KEY` | `us.posthog.com`, `eu.posthog.com` | `Authorization: Bearer <POSTHOG_PERSONAL_API_KEY>` |
+| `umami` | Umami | `api_key` | `UMAMI_API_KEY`, `UMAMI_HOST` | the host `<UMAMI_HOST>` names (a bare host or an https origin) | `Authorization: Bearer <UMAMI_API_KEY>` |
+| `plausible` | Plausible | `api_key` | `PLAUSIBLE_API_KEY`, `PLAUSIBLE_HOST` | the host `<PLAUSIBLE_HOST>` names (a bare host or an https origin) | `Authorization: Bearer <PLAUSIBLE_API_KEY>` |
 | `mixpanel` | Mixpanel | `api_key` | `MIXPANEL_SERVICE_ACCOUNT_SECRET`, `MIXPANEL_SERVICE_ACCOUNT_USERNAME` | `mixpanel.com`, `eu.mixpanel.com`, `in.mixpanel.com`, `data.mixpanel.com`, `data-eu.mixpanel.com`, `data-in.mixpanel.com`, `api.mixpanel.com`, `api-eu.mixpanel.com`, `api-in.mixpanel.com` | `Authorization: Basic base64(<MIXPANEL_SERVICE_ACCOUNT_USERNAME>:<MIXPANEL_SERVICE_ACCOUNT_SECRET>)` |
 | `segment` | Segment | `api_key` | `SEGMENT_WRITE_KEY` | `api.segment.io`, `events.eu1.segmentapis.com` | `Authorization: Basic base64(<SEGMENT_WRITE_KEY>:)` |
 | `supabase` | Supabase | `api_key` | `SUPABASE_SECRET_KEY`, `SUPABASE_HOST` | the host `<SUPABASE_HOST>` names (a bare host or an https origin) | `apikey: <SUPABASE_SECRET_KEY>` |
@@ -210,7 +212,7 @@ The built-in catalog has 59 providers (50 API-key, 9 AI) and 12 OAuth presets. W
 | `groq` | Groq | `ai` | `GROQ_API_KEY` | `api.groq.com` | `Authorization: Bearer <GROQ_API_KEY>` |
 | `cohere` | Cohere | `ai` | `COHERE_API_KEY` | `api.cohere.com` | `Authorization: Bearer <COHERE_API_KEY>` |
 
-OAuth presets (`oauth_client`: registered when an app that lists one is deployed; the Gateway runs the flow; a person connects once, for the provider scopes their organization's apps list, and allows each app that uses it): `google-workspace`, `microsoft-365`, `slack`, `github-oauth`, `notion-oauth`, `linear-oauth`, `gitlab-oauth`, `atlassian`, `hubspot-oauth`, `zoom`, `dropbox`, `spotify`. Their consoles and redirect URIs are on [the provider pages](/docs/providers). Gateway services (`service`: no host, no spec): `email`, `members`.
+OAuth presets (`oauth_client`: registered when an app that lists one is deployed; the Gateway runs the flow; a person connects once, for the provider scopes their organization's apps list, and allows each app that uses it): `google-workspace`, `microsoft-365`, `slack`, `github-oauth`, `notion-oauth`, `linear-oauth`, `gitlab-oauth`, `atlassian`, `hubspot-oauth`, `zoom`, `dropbox`, `spotify`, `x-oauth`. Their consoles and redirect URIs are on [the provider pages](/docs/providers). Gateway services (`service`: no host, no spec): `email`, `members`.
 
 <!-- providers-catalog:end -->
 <!-- prettier-ignore-end -->

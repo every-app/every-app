@@ -43,13 +43,43 @@ const PRUNE_BATCH_SIZE = 1000;
  */
 const PRUNE_MAX_BATCHES = 10;
 
+// Keep the breakdown finite while preserving every call and cost. Check
+// capacity in the insert itself so concurrent first calls share the limit.
+const MODEL_LABEL_LIMIT = 128;
+// An empty model never produces a model row. Reserve that key for overflow
+// and keep every nonempty provider label, including the display name, distinct.
+const OTHER_MODELS = "";
+const OTHER_MODELS_LABEL = "(other models)";
+const MODEL_PREFIX = "model: ";
+
+function displayModel(model: string): string {
+  if (model === OTHER_MODELS) return OTHER_MODELS_LABEL;
+  return model === OTHER_MODELS_LABEL || model.startsWith(MODEL_PREFIX)
+    ? MODEL_PREFIX + model
+    : model;
+}
+
+function modelLabel(event: UsageEvent, model: string, month: string) {
+  if (model.length > 256 || /[\x00-\x1f\x7f]/.test(model)) return OTHER_MODELS;
+  const scope = sql`organization_id = ${event.organizationId}
+    AND app_row_id = ${event.appRowId} AND provider = ${event.target} AND month = ${month}`;
+  return sql<string>`CASE
+    WHEN EXISTS (SELECT 1 FROM usage_models WHERE ${scope} AND model = ${model}) THEN ${model}
+    WHEN EXISTS (SELECT 1 FROM usage_models WHERE ${scope} AND model <> ${OTHER_MODELS}
+      LIMIT 1 OFFSET ${MODEL_LABEL_LIMIT - 1}) THEN ${OTHER_MODELS}
+    ELSE ${model} END`;
+}
+
 /**
  * Count one provider call, or add to one: the day's row for (organization,
- * app, user, kind, target) and the month's row for (organization, app),
- * each upserted with the event's deltas, in one batch so the two never
- * disagree. A call (`calls` 1) is written as soon as the provider answers;
- * what its body reported later (`calls` 0: tokens, a cost) is added by a
- * second write, and skipped when there is nothing to add.
+ * app, user, kind, target), upserted with the event's deltas, and the
+ * month's row for (organization, app) in the same batch when the event
+ * carries a cost. The month's row is read only for its cost (the monthly
+ * cap, the launcher's paused apps), and most calls report none, so a
+ * cost-free event leaves it alone: a missing row reads as no cost. A call
+ * (`calls` 1) is written as soon as the provider answers; what its body
+ * reported later (`calls` 0: tokens, a cost) is added by a second write,
+ * and skipped when there is nothing to add.
  */
 async function record(event: UsageEvent): Promise<void> {
   const at = event.at ?? new Date();
@@ -76,7 +106,7 @@ async function record(event: UsageEvent): Promise<void> {
             organizationId: event.organizationId,
             appRowId: event.appRowId,
             provider: event.target,
-            model: event.model,
+            model: modelLabel(event, event.model, utcMonth(at)),
             month: utcMonth(at),
             ...deltas,
           })
@@ -127,30 +157,37 @@ async function record(event: UsageEvent): Promise<void> {
         updatedAt: at,
       },
     });
-  const monthly = db
-    .insert(usageMonthly)
-    .values({
-      organizationId: event.organizationId,
-      appRowId: event.appRowId,
-      month: utcMonth(at),
-      ...deltas,
-    })
-    .onConflictDoUpdate({
-      target: [
-        usageMonthly.organizationId,
-        usageMonthly.appRowId,
-        usageMonthly.month,
-      ],
-      set: {
-        calls: sql`${usageMonthly.calls} + ${calls}`,
-        failures: sql`${usageMonthly.failures} + ${failure}`,
-        inputTokens: sql`${usageMonthly.inputTokens} + ${inputTokens}`,
-        outputTokens: sql`${usageMonthly.outputTokens} + ${outputTokens}`,
-        costMicros: sql`${usageMonthly.costMicros} + ${costMicros}`,
-        updatedAt: at,
-      },
-    });
-  await db.batch(model ? [daily, monthly, model] : [daily, monthly]);
+  const monthly =
+    costMicros > 0
+      ? db
+          .insert(usageMonthly)
+          .values({
+            organizationId: event.organizationId,
+            appRowId: event.appRowId,
+            month: utcMonth(at),
+            ...deltas,
+          })
+          .onConflictDoUpdate({
+            target: [
+              usageMonthly.organizationId,
+              usageMonthly.appRowId,
+              usageMonthly.month,
+            ],
+            set: {
+              calls: sql`${usageMonthly.calls} + ${calls}`,
+              failures: sql`${usageMonthly.failures} + ${failure}`,
+              inputTokens: sql`${usageMonthly.inputTokens} + ${inputTokens}`,
+              outputTokens: sql`${usageMonthly.outputTokens} + ${outputTokens}`,
+              costMicros: sql`${usageMonthly.costMicros} + ${costMicros}`,
+              updatedAt: at,
+            },
+          })
+      : null;
+  await db.batch([
+    daily,
+    ...(monthly ? [monthly] : []),
+    ...(model ? [model] : []),
+  ]);
 }
 
 function whole(value: number | undefined): number {
@@ -559,7 +596,9 @@ async function summarize({
     byApp: [...appRows.values()].sort(byCallsThenName),
     byMember: [...memberRows.values()].sort(byCalls),
     byTarget: byTarget.sort((a, b) => b.calls - a.calls),
-    byModel: (byModel as UsageModelRow[]).sort((a, b) => b.calls - a.calls),
+    byModel: (byModel as UsageModelRow[])
+      .map((row) => ({ ...row, model: displayModel(row.model) }))
+      .sort((a, b) => b.calls - a.calls),
   };
 }
 
