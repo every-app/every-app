@@ -229,14 +229,26 @@ Log in to Cloudflare, or sign in to a Gateway with --gateway.
 
 Log in to Cloudflare
 
-At a terminal, Cloudflare's own login runs (open its link and enter the code). Piped, or with --json, the link and code are printed and the run waits for the login to be approved. Already logged in, it says as whom. Unattended runs can set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID instead.
+At a terminal, Cloudflare's own login runs (open its link and enter the code). Piped, or with --json, the link and code are printed and the run waits for the login to be approved. Already logged in, it says as whom. Unattended runs can set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID instead. everyapp logout logs out again.
 
 Sign in to a Gateway (--gateway <url>)
 
-The workspace, events, ai and call commands are the Gateway's own tools, run as you. This opens the Gateway's consent page in the browser (under --json the link is in a progress event and the run waits): choose read & write and all apps for the admin commands. The grant is kept in ~/.config/everyapp/gateways.json (0600) and refreshed when stale; revoke it under Settings → Agents there, or with --sign-out. Scripts and CI set EVERYAPP_TOKEN to a personal access token (Settings → Access tokens) instead.
+The workspace, events, ai and call commands are the Gateway's own tools, run as you. This opens the Gateway's consent page in the browser (under --json the link is in a progress event and the run waits): choose read & write and all apps for the admin commands. The grant is kept in ~/.config/everyapp/gateways.json (0600) and refreshed when stale; revoke it under Settings → Agents there, or with everyapp logout --gateway <url>. Scripts and CI set EVERYAPP_TOKEN to a personal access token (Settings → Access tokens) instead.
 
 - `--gateway <url>`: Sign in to this Gateway instead: its admin API, which the workspace, events, ai and call commands use
-- `--sign-out`: With --gateway: revoke this machine's sign-in there and forget it
+
+### `everyapp logout`
+Log out of Cloudflare, or sign out of a Gateway with --gateway.
+
+Log out of Cloudflare
+
+Removes the Cloudflare login this machine keeps, the one login, setup, status, deploy and update use. Already logged out, it says so. CLOUDFLARE_API_TOKEN is not a login: while it is set, commands keep working with it, and the result says how to clear it. Gateway sign-ins stay; each one is listed with the command that signs out of it.
+
+Sign out of a Gateway (--gateway <url>)
+
+Revokes the sign-in the workspace, events, ai and call commands use at that Gateway and forgets it here. The Cloudflare login stays.
+
+- `--gateway <url>`: Sign out of this Gateway instead: revoke this machine's sign-in there and forget it
 
 ### `everyapp setup`
 Install or repair the Gateway.

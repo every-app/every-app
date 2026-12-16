@@ -134,7 +134,7 @@ async function resolveGateway(options: GatewayApiOptions, store: LinkedDevStore)
   const fromEnv = env["EVERYAPP_GATEWAY_URL"]?.trim();
   if (!named && fromEnv) return gatewayOrigin(fromEnv);
   if (!named) {
-    const signedIn = [...new Set(store.list().filter((entry) => entry.appId === MCP_ENTRY).map((entry) => entry.gateway))];
+    const signedIn = signedInGateways(store);
     if (signedIn.length === 1) return signedIn[0]!;
     if (signedIn.length > 1) {
       throw new EveryAppError(
@@ -223,6 +223,11 @@ export async function signInToGateway(
   store.put(entry);
   options.out.emit({ type: "step", step: SIGNIN_STEP, status: "ok", message: `Signed in to ${gateway}.`, data: { gateway } });
   return entry;
+}
+
+/** The Gateways this machine keeps a sign-in to. */
+export function signedInGateways(store: LinkedDevStore = openLinkedDevStore(gatewaySessionsPath())): string[] {
+  return [...new Set(store.list().filter((entry) => entry.appId === MCP_ENTRY).map((entry) => entry.gateway))];
 }
 
 /** Revoke the stored sign-in at the Gateway (best effort) and forget it; null when there was none. */

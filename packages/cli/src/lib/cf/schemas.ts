@@ -26,6 +26,14 @@ export const CfWhoamiOutput = z.looseObject({
   accounts: z
     .array(z.looseObject({ id: z.string(), name: z.string().nullish() }))
     .nullish(),
+  /** Active cf auth profile: `{ name: "default", source: "default" }` unless a named profile is active. */
+  profile: z
+    .looseObject({
+      name: z.string(),
+      source: z.string().nullish(),
+      overridden: z.boolean().nullish(),
+    })
+    .nullish(),
 });
 export type CfWhoami = z.infer<typeof CfWhoamiOutput>;
 

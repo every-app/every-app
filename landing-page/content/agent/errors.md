@@ -135,6 +135,10 @@ From a checkout of the Every App repository, `update` (or `setup` over a live Ga
 From a checkout, `update` (or `setup` over a live Gateway) is at a commit (`data.commit`) that isn't on the remote's main branch (`data.notOn`, usually `origin/main`): a branch, or commits not pushed. Nothing changed. Switch to the main branch and `git pull`, or merge the commit first. On a fork or a branch you deploy on purpose, `data.rerun` adds `--unmerged` (`data.authorize`: ask first).
 ### CLOUDFLARE_LOGIN_FAILED
 cf's login didn't complete. Run `everyapp login` again, or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+### CLOUDFLARE_LOGOUT_FAILED
+`everyapp logout` ran Cloudflare's logout and the stored login is still there. Run `everyapp logout` again (`data.rerun`).
+### CLOUDFLARE_NAMED_PROFILE
+`everyapp logout` refused to touch credentials because a named Cloudflare profile (`data.profile`) is active while `cf auth logout` only removes the default profile. Clear `CLOUDFLARE_AUTH_PROFILE` (or unbind the directory with `cf auth deactivate`) to log out of the default profile, or run `cf auth delete <profile>`.
 ### CLOUDFLARE_TOKEN_REJECTED
 Cloudflare refused `CLOUDFLARE_API_TOKEN`. Set a valid token, or unset it and `everyapp login`.
 ### COMMAND_FAILED

@@ -106,7 +106,7 @@ plan.
 
 | error or symptom | meaning | what to do |
 | --- | --- | --- |
-| `ACCESS_PERMISSION_MISSING` | the Cloudflare login or token can't manage Access | `cf auth logout`, then the next command logs in again with the Access permissions; a token needs Access: Apps and Policies (edit) and Access: Organizations, Identity Providers, and Groups (edit) (`data.url`) |
+| `ACCESS_PERMISSION_MISSING` | the Cloudflare login or token can't manage Access | `everyapp logout`, then the next command logs in again with the Access permissions; a token needs Access: Apps and Policies (edit) and Access: Organizations, Identity Providers, and Groups (edit) (`data.url`) |
 | `ACCESS_NOBODY_ALLOWED` | the Gateway has no owner yet | claim it first ([gateway.md](/docs/agent/setup/gateway)), then rerun |
 | `GATEWAY_OUTDATED` | the live Gateway can't answer Access's membership question yet | `pnpm everyapp update`, then rerun |
 | `ACCESS_TEAM_REQUIRED` | no Zero Trust team and no terminal to ask at | ask the person (step 1); rerun with `--team <name>` |

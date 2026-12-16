@@ -31,6 +31,7 @@ import { emailRoutes } from "./commands/email/command";
 import { eventsRoutes } from "./commands/events/command";
 import { installCommand } from "./commands/install/command";
 import { loginCommand } from "./commands/login/command";
+import { logoutCommand } from "./commands/logout/command";
 import { mcpRoutes } from "./commands/mcp/command";
 import { providerRoutes } from "./commands/provider/command";
 import { aiRoutes } from "./commands/ai/command";
@@ -55,6 +56,7 @@ const routes = buildRouteMap({
     db: dbRoutes,
     teardown: teardownCommand,
     login: loginCommand,
+    logout: logoutCommand,
     setup: setupCommand,
     update: updateCommand,
     install: installCommand,
@@ -118,6 +120,7 @@ const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
     "RUN A GATEWAY",
     [
       "login",
+      "logout",
       "setup",
       "update",
       "install",

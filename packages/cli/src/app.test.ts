@@ -51,6 +51,12 @@ describe("argument problems", () => {
     expect((await parse("create", "-x")).problems[0]!.message).toBe("Unknown flag -x for create");
   });
 
+  it("rejects the retired --sign-out flag before starting a Gateway login", async () => {
+    const result = await parse("login", "--gateway", "https://apps.example.invalid", "--sign-out");
+    expect(result.exitCode).toBe(ExitCode.InvalidArgument);
+    expect(result.problems).toMatchObject([{ code: "UNKNOWN_FLAG", message: "Unknown flag --sign-out for login" }]);
+  });
+
   it("says what is wrong with a value, in the words a person typed", async () => {
     expect((await parse("create", "--yes=maybe")).problems[0]).toEqual({
       code: "INVALID_VALUE",
@@ -173,7 +179,7 @@ describe("argument problems", () => {
 describe("the command tree", () => {
   it("has the build verbs, the run verbs, and nothing hidden", () => {
     const paths = commandPaths();
-    for (const route of ["create", "dev", "deploy", "release", "db migrate", "login", "setup", "update", "install", "configure", "status", "delete", "access on", "secret set", "email show", "events add", "events list", "events remove", "events enable", "events disable", "events test", "events deliveries", "events redeliver", "events types", "workspace rename", "workspace role"]) {
+    for (const route of ["create", "dev", "deploy", "release", "db migrate", "login", "logout", "setup", "update", "install", "configure", "status", "delete", "access on", "secret set", "email show", "events add", "events list", "events remove", "events enable", "events disable", "events test", "events deliveries", "events redeliver", "events types", "workspace rename", "workspace role"]) {
       expect(paths).toContain(route);
     }
     for (const gone of ["gateway", "gateway deploy", "workflow", "completion"]) {
@@ -186,7 +192,7 @@ describe("help", () => {
   it("lists the commands by what the person is doing, as they run everyapp", () => {
     const help = rootHelp();
     expect(help).toMatch(/\nBUILD AN APP\n  create {2,}Create .*\n  dev /);
-    expect(help).toMatch(/\nRUN A GATEWAY\n  login {2,}Log in .*\n  setup {2,}Install or repair the Gateway\n  update {2,}Update the Gateway to a newer release\n  install /);
+    expect(help).toMatch(/\nRUN A GATEWAY\n  login {2,}Log in .*\n  logout {2,}Log out .*\n  setup {2,}Install or repair the Gateway\n  update {2,}Update the Gateway to a newer release\n  install /);
     expect(help).toMatch(
       /\n  email {2,}.*\n  events {2,}Send the Gateway's events to Slack, Zapier, n8n or your own endpoint \(signed\), or by email\n  telemetry {2,}See the daily usage report this Gateway sends Every App, or turn it off\n  teardown /,
     );
