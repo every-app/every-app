@@ -150,6 +150,39 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("remote Codex sign-in", () => {
+  it("explains the return before Allow without collecting the callback", () => {
+    render();
+    const text = container.textContent!;
+    expect(text).toContain("only the latest link");
+    expect(text).toContain("same terminal is still waiting");
+    expect(text).toContain("page may not load");
+    expect(text).toContain("http:// and everything after the question mark");
+    expect(text).toContain("Callback URL (input hidden)");
+    expect(text).toContain("Keep it out of chat");
+    expect(container.querySelector("textarea, input[type=text]")).toBeNull();
+    expect(button("Allow").disabled).toBe(true);
+  });
+
+  it("doesn’t suggest a manual return to a site or another client", () => {
+    render({
+      ...CONTEXT,
+      client: {
+        ...CONTEXT.client,
+        redirectHost: "example.com",
+        redirectUri: "https://example.com/callback",
+        redirectIsLoopback: false,
+      },
+    });
+    expect(container.textContent).not.toContain("Callback URL");
+    render({
+      ...CONTEXT,
+      client: { ...CONTEXT.client, name: "Another client" },
+    });
+    expect(container.textContent).not.toContain("Callback URL");
+  });
+});
+
 describe("what the consent form posts", () => {
   it("is what the decision reads, with the defaults", () => {
     render();

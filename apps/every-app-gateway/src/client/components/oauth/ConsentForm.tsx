@@ -10,6 +10,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/client/components/ui/native-select";
+import { CODEX } from "@/client/lib/connectAgentCopy";
 import { domainCoversRedirect } from "./clientSite";
 import {
   ClientPublisher,
@@ -247,6 +248,16 @@ export function ConsentForm({
               </>
             ) : null}
           </ConsentBox>
+
+          {/* The name selects help text only. A client can choose its own name. */}
+          {client.redirectIsLoopback && client.name === "Codex" ? (
+            <p className="text-sm text-muted-foreground">
+              <strong className="text-foreground">
+                Started this sign-in yourself on another computer?
+              </strong>{" "}
+              {CODEX.transfer}
+            </p>
+          ) : null}
 
           <DecisionButtons
             sentDecision={sentDecision}

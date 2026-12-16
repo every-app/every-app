@@ -222,8 +222,14 @@ the consent page is theirs, never yours.
 
   Then the person types `/mcp` in Claude Code, chooses **cloudflare**,
   **Authenticate**, and allows in the browser.
-- Codex. You run `codex mcp add cloudflare --url https://mcp.cloudflare.com/mcp`;
-  the person runs `codex mcp login cloudflare` in their own terminal.
+- Codex. Ask where Codex runs. On the same computer, the person runs
+  `codex mcp add cloudflare --url https://mcp.cloudflare.com/mcp` once in
+  their terminal. It may start sign-in. Only if needed, they run
+  `codex mcp login cloudflare`. On another computer, follow the
+  [remote Codex steps](/docs/connect-ai#on-another-computer) with
+  `[mcp_servers.cloudflare]`, `url = "https://mcp.cloudflare.com/mcp"`
+  and `codex mcp login cloudflare --no-browser`. Skip configuration if
+  already saved. Never ask for or log the return address.
 - claude.ai and Claude Desktop: **Settings** → **Connectors** → **Add
   custom connector**, the URL above.
 - Cursor: in `~/.cursor/mcp.json`,

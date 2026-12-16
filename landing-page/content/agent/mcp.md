@@ -109,10 +109,13 @@ A remote tool defaults to write access unless the server marks it read-only. Ove
 
 | Client | How |
 |---|---|
-| claude.ai, ChatGPT, VS Code, Codex | Give it `https://<gateway>/mcp`; it finds the OAuth server and opens the consent page. |
+| claude.ai, ChatGPT, VS Code | Give it `https://<gateway>/mcp`; it finds the OAuth server and opens the consent page. |
+| Codex | Ask where Codex runs and follow [Connect your AI → Codex](/docs/connect-ai#codex). If saved, have the person check the URL with `codex mcp get everyapp` and stop on a mismatch. Local `codex mcp add` may start sign-in immediately. On another computer, save the URL once in the user config and have the person run `codex mcp login everyapp --no-browser` in their own terminal. |
 | Claude Code | `claude mcp add --transport http everyapp https://<gateway>/mcp`, then `/mcp` → everyapp → Authenticate. |
 | Cursor, Gemini CLI, MCP Inspector | The same URL; they register with dynamic client registration (`/oauth/register`, `MCP_DCR_ENABLED`). |
 | Scripts, anything that takes a header | A personal access token: `Authorization: Bearer epat_…`. |
+
+For Codex, use only the latest sign-in. Never ask for, read or log a callback URL. Only the person may paste it into the original hidden Codex prompt if automatic return fails. After cancellation or a bad address, stop any pending login before retrying with login alone. Check access with `everyapp_list_apps` in a new session, confirming an authorized app such as OpenMail has at least one tool without reading mail. An app marked `available: false` needs attention even if sign-in succeeded.
 
 The consent page shows the client and lets the person pick read & write or read only, and the apps (all, or some). Approving records a connection. People see and revoke theirs under Settings → Agents in the sidebar (`everyapp workspace connections`, `connection revoke`).
 
