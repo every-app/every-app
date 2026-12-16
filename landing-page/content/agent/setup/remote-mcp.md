@@ -24,12 +24,11 @@ or by itself at the URL a provider declares as its own MCP server).
 | NAME | required or optional | what it holds |
 | ---- | -------------------- | ------------- |
 | `<ID>_MCP_TOKEN` (the app id upper-cased, `-` as `_`) | required for `--auth bearer`, `header`, `query` or `basic` | What the server's docs call its API key or token. `bearer` sends `Authorization: Bearer <value>` (`--prefix Token` for another scheme); `header --header X-Api-Key` sends `X-Api-Key: <value>`; `query --param api_key` adds it to the URL; `basic` takes `user:password`. |
-| `<ID>_MCP_CLIENT_ID`, `<ID>_MCP_CLIENT_SECRET` | set by `mcp add` for OAuth | The OAuth client the Gateway signs in with. `mcp add` registers one with the server, or takes `--client-id` (and `--client-secret-from-env <VAR>`) for a server that registers none. |
 
-Each is set through `secret set`'s path, which binds it to the row's host:
-the Gateway sends it nowhere else. A row that changes (the server re-added at
-another host, say) needs its key set again; `mcp list` says
-`set for other hosts` until it is.
+The operator sets the static key with `secret set`. The Gateway binds it
+to the provider's host. Set it again if the host changes. For OAuth the
+Gateway registers and stores the client itself. Enter manually registered
+clients in Settings → Installed apps → Add MCP server. Keep client secrets out of chat.
 
 With OAuth, each member connects their own account at the Gateway's connect
 page. No token is ever shown or typed.
@@ -57,9 +56,10 @@ bound it.
 
 ## Before you start
 
-1. `pnpm everyapp status --json`: `data.installed` and `data.claimed` are
-   true; `data.gatewayUrl` is `https://<gateway host>`. Not installed, or no
-   owner: [gateway.md](/docs/agent/setup/gateway) first.
+1. Sign in to the Gateway as an owner or admin with write access, or set
+   `EVERYAPP_TOKEN` to a personal token with workspace write access.
+   Use `--gateway <url>` to select a Gateway. If you see `GATEWAY_OUTDATED`,
+   ask the operator to run `pnpm everyapp update --gateway <url>` and retry.
 2. The server's MCP address and how it authenticates, from its docs: an
    `https://` URL (often ending in `/mcp`) that speaks Streamable HTTP. The
    Gateway follows no redirects, so use the address the server answers at.
@@ -73,11 +73,9 @@ bound it.
 One step per message: give the step, wait for the words it ends with
 ("done", "I have it"), then the next.
 
-1. **You:** add it. `pnpm everyapp mcp add <url> --json` looks at the server
-   first, from this machine, and writes nothing until it knows the
-   credential:
+1. **You:** add it. `pnpm everyapp mcp add <url> --json` asks the Gateway to check the server.
    - the URL is a provider's own MCP server (the provider declares it): added
-     with that provider's key, whatever the probe says. `data.credential.setting`
+     with that provider's key, whatever the probe says. `data.credential.name`
      names the one key; nothing else is set;
    - it answers without one: added with none;
    - its 401 names OAuth metadata: added with OAuth (discovered, a client
@@ -90,7 +88,7 @@ One step per message: give the step, wait for the words it ends with
      its hosts).
 
    **OAuth scopes.** By default, Every App requests all permissions the MCP
-   server advertises, including writes. The CLI includes any additional
+   server advertises, including writes. The Gateway includes any additional
    scopes in the server's sign-in challenge. If the server advertises none,
    it decides the default grant. Each member approves access when signing in.
 
@@ -101,26 +99,19 @@ One step per message: give the step, wait for the words it ends with
    the server advertises.
 
    Add `--risk read` for a server that only reads and doesn't say so in its
-   tool annotations. The `done` event's `data.credential` says what it is and
-   whether it is `set` and `bound`; `PROVIDER_KEY_UNSET` means the key comes
-   next.
-2. **Person, a static key:** they create the key on the provider's dashboard,
-   then, in a second terminal in the `every-app` folder,
-   `pnpm everyapp secret set <ID>_MCP_TOKEN` and paste it at the hidden prompt
-   (for `basic`, `user:password`). When the person runs `mcp add` themselves
-   at a terminal, it asks `Set <NAME> now?` and shows the same prompt;
-   `--from-env <VAR>` takes it from a variable at the add. Once it is set,
-   `mcp add` checks it with one call: `Working: <n> tools`, or the warning
-   `REMOTE_MCP_CREDENTIAL_REJECTED`. Wait for "done".
+   tool annotations. When `data.setupCommand` is present, the operator sets the key next.
+2. **Person, a static key:** create the key on the provider's dashboard.
+   Run `pnpm everyapp secret set <ID>_MCP_TOKEN --gateway <url>` and
+   paste it at the hidden prompt (for basic auth, use `user:password`).
+   To read it from the environment, add `--from-env <VAR>` to `secret set`.
+   Verify with `pnpm everyapp mcp refresh <id> --json`.
 3. **Person, OAuth:** they open the connect page (`mcp add` opens it at a
    terminal; `--no-open` only prints it), sign in and approve. Every other
    member connects their own account the same way, or from the app's dialog
    on the Gateway's home page. Later, or to connect an account again:
    `pnpm everyapp mcp connect <id>` (at a terminal it opens the page and
    waits for the connection; under `--json` it prints `data.connect.url`). A server that registers no clients was refused
-   `REMOTE_MCP_OAUTH_NO_CLIENT` with the redirect URI to register: they
-   register a client in its console with that URI, then you run the add again
-   with `--client-id <id> --client-secret-from-env <VAR>`.
+   `REMOTE_MCP_OAUTH_NO_CLIENT` with the redirect URI to register: register a client in the server's console and enter it in Settings → Installed apps → Add MCP server.
 4. **Person:** who gets it. The owners and the admins open it by their role.
    Anyone else: Settings → Installed apps → the app's row → **Manage access**.
 5. **Person:** connect an AI client to the Gateway if theirs isn't yet:
@@ -131,17 +122,16 @@ One step per message: give the step, wait for the words it ends with
 ## Verify
 
 1. `pnpm everyapp mcp show <id> --json`: `data.status` is `"on"`.
-   `data.credential` is `{ kind: "none" }`, a key with `set` and `bound`
-   true, or OAuth with `connected` at least 1 (`people` lists who, never a
-   token). `data.snapshot` is null until the Gateway lists the tools, on the
-   first request to its `/mcp` (or within the hour).
+   `data.credential` is null for a public server, a key with `set` and
+   `bound` true, or OAuth with `connections` at least 1. A non-null
+   `connectedAt` means the caller has connected their own account.
 2. One tool call through the Gateway: in the person's connected client, ask
    for something the server does ("use <id> to …", or "list the tools <id>
    offers"); the client shows a call to an `<id>_<tool>` tool and its
    answer. On a Gateway with many tools the client may list them compactly:
    then it finds them with `everyapp_search_tools` (`{ "app": "<id>" }`) and
    runs one through `everyapp_call_read`. Then
-   `pnpm everyapp mcp show <id> --json` again: `data.snapshot.tools` is the
+   `pnpm everyapp mcp show <id> --json` again: `data.app.tools` is the
    count listed and `data.tools[]` has each with its `name`, `serverName`,
    `risk` and `source` (`hint`: the server's annotation; `default`: no
    annotation, counted as a write; `app`: the `--risk` default;
@@ -160,26 +150,23 @@ One step per message: give the step, wait for the words it ends with
 
 ## If it fails
 
+In CLI JSON, Gateway refusals have code `GATEWAY_TOOL_ERROR`. Read
+`data.code` for the specific reason below.
+
 | error or symptom | meaning | what to do |
 | ---------------- | ------- | ---------- |
+| `REMOTE_MCP_PROBE_FAILED` | The Gateway could not verify sign-in | Check the URL and retry. Use `--force` only for a known public server |
 | `REMOTE_MCP_NEEDS_CREDENTIAL` | The server asks for a credential and none was given | Its docs say how: `--auth` bearer, header, query, basic or oauth, or `--provider <id>`; `--force` adds it without one |
 | `REMOTE_MCP_OAUTH_DISCOVERY` | The server's OAuth metadata can't be found or isn't usable (no PKCE, not https) | If it takes an API key instead, a static `--auth` |
-| `REMOTE_MCP_OAUTH_NO_CLIENT` | The server registers no clients (or refused the registration) | Register one with the redirect URI the message prints, then `--client-id` and `--client-secret-from-env` |
-| `REMOTE_MCP_CREDENTIAL_REJECTED` (warning) | The server refused the key when `mcp add` checked it | Check the key and where it goes (`--auth`, `--header`, `--param`), then `secret set <ID>_MCP_TOKEN` again |
+| `REMOTE_MCP_OAUTH_NO_CLIENT` | The server registers no clients (or refused the registration) | Register one with the redirect URI the message prints, then enter the client in Settings → Installed apps → Add MCP server |
 | `REMOTE_MCP_PROVIDER_HOST` | `--provider`'s hosts don't include the URL's host | The server's own credential (`--auth`), or the provider whose host it is |
-| `PROVIDER_KEY_UNSET` (warning), `set for other hosts` in `mcp list` | The key isn't set, or was set for an earlier row | `pnpm everyapp secret set <NAME>` |
-| `OAuth: 0 connected` in `mcp list` | Nobody has connected an account yet | `pnpm everyapp mcp connect <id>`: the connect page, for the person to open |
-| `listing failed` with `OAuth: 1 connected` (or more) | The server refuses the connected account (403, 401) | `pnpm everyapp mcp connect <id>`: the person connects again, which replaces their connection |
-| `registered before provider credentials` in `mcp list` | The app was added before this release | `pnpm everyapp mcp remove <id>`, then add it again |
+| `needs setup` in `mcp list` | The key or connection is missing | Check `mcp show <id>`. Set the key or have the person run `mcp connect <id>` |
 | `REMOTE_MCP_URL_REFUSED` | Not `https://`, an IP address, the Gateway's own host or app domain, or a provider's host without `--provider` | The server's own MCP address, by host name, over https |
 | `REMOTE_MCP_EXISTS` | That id is in use by another server, or you supplied `--scopes` for an installed app | Another `--name`; or `mcp remove <id>`, then add again |
 | `done` with `data.added` false | The server is added already: nothing changed | `data.status` and `data.next` say where it stands and what fixes it |
-| `MCP_APP_ID_MISSING` | `mcp refresh` with no id | Rerun with one of the ids it names |
 | `REMOTE_MCP_INVALID` | A bad id, risk, header or provider, or flags that say two things | As the message says |
-| `REMOTE_MCP_PROBE_FAILED` (warning) | A redirect, or no answer from this machine | Another address; or this machine's network only (the Gateway fetches from Cloudflare) |
-| `SECRET_EMPTY` | The `--from-env` variable is empty (nothing was added) | Export it in that shell, then rerun |
 | `APP_NOT_METERED` | A cap was asked of an MCP server added by URL | None applies: its calls are counted and audited only |
-| `data.snapshot.status` `error` | The server refused the listing, or is down | Fix the credential or connect an account, then `pnpm everyapp mcp refresh <id>` |
+| `data.problem` after refresh | The server refused the listing, or is down | Fix the credential or connect an account, then `pnpm everyapp mcp refresh <id>` |
 
 ## Recover a PostHog connection missing Query
 
@@ -207,6 +194,9 @@ URL, access grants and tool overrides first. Use the same Gateway throughout.
    `pnpm everyapp mcp off posthog` and keep it for rollback.
 4. If the original prefix is essential, get approval before removing the old
    app. Removal clears its access grants, app tokens and tool overrides.
+   If the old CLI set `POSTHOG_MCP_CLIENT_ID` on the Worker, the operator
+   must clear that setting and any matching client secret before registering
+   a new client under the same id. Check for shared use first.
    Replacing its provider spec also clears that provider's connections, so
    check for other users of the provider first. After
    `pnpm everyapp mcp remove posthog --json`, repeat the add above with
@@ -217,7 +207,7 @@ URL, access grants and tool overrides first. Use the same Gateway throughout.
 ## Rerun, rotate, remove
 
 - **Rerun.** `mcp add` of a server that is added already changes nothing
-  (`--scopes` reports `REMOTE_MCP_EXISTS` to avoid implying a new grant,
+  (an explicit change to credentials or scopes reports `REMOTE_MCP_EXISTS`,
   otherwise `data.added` false, with `data.status` and `data.next`), so a rerun
   starts from Verify. `secret set` replaces.
 - **By id or URL.** Every `mcp` command that names an app takes its id or
@@ -228,15 +218,16 @@ URL, access grants and tool overrides first. Use the same Gateway throughout.
 - **Off, and back on.** `mcp off <id>` stops serving it and keeps access;
   `mcp on <id>` serves it again at once.
 - **Remove.** `pnpm everyapp mcp remove <id> --json`: everyone's access and
-  its tokens go. Its provider row, its key and people's OAuth connections
-  stay (a changed provider spec on re-add drops the connections);
-  `pnpm everyapp provider remove <id>-mcp` and
-  `pnpm everyapp secret unset <NAME>` clean them up. Then revoke the key on
-  the provider's side.
+  its tokens go. The Gateway also removes dedicated, unshared OAuth clients
+  and connections. Review `data.cleanup` for anything retained. For operator
+  settings, verify that nothing else uses them before running
+  `pnpm everyapp secret unset <NAME> --gateway <url>` and then
+  `pnpm everyapp provider remove <id>-mcp --gateway <url>`.
+  Revoke the key or grant on the provider's side separately.
 
 ## Sources
 
 - docs/design/2026-11-mcp-apps-auth.md (provider credentials, OAuth to MCP servers, not metered)
 - docs/design/2026-10-mcp-by-url.md (the remote block, the proxy)
-- In code: `packages/sdk/src/internal/remoteMcp.ts` (the URL, id, auth and risk rules), `packages/sdk/src/internal/mcpOAuth.ts` (discovery, client registration, the synthesized specs), `packages/perimeter/src/registry/remoteMcpApps.ts` (`planRemoteMcpAppAdd`, `planRemoteMcpProviderRow`), `packages/cli/src/commands/mcp/index.ts` (`mcp add` and the rest), `packages/cli/src/lib/gateway/remoteMcpApps.ts` (the rows and each credential's state)
+- In code: `packages/sdk/src/internal/remoteMcp.ts` (the URL, id, auth and risk rules), `packages/sdk/src/internal/mcpOAuth.ts` (discovery, client registration, the synthesized specs), `packages/perimeter/src/registry/remoteMcpApps.ts` (`planRemoteMcpAppAdd`, `planRemoteMcpProviderRow`), `packages/cli/src/commands/mcp/index.ts` (`mcp add` and the rest), `apps/every-app-gateway/src/server/services/McpAppService.ts` (the rows and each credential's state)
 - https://modelcontextprotocol.io/specification (Streamable HTTP, tool annotations, authorization with `resource_metadata`)

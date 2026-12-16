@@ -718,11 +718,14 @@ Add any remote MCP server as an MCP app: its tools reach members' AI clients thr
 
 The Gateway serves the server's tools on its own /mcp under <id>_<tool> names, holding the server's credential itself: every call is attributed to the member, audited and counted (MCP servers added by URL aren't metered: no cap applies), and read tools are told apart from write tools. The owners and the admins can use it at once; an admin grants others in Settings → Installed apps → Manage access.
 
-A server that is added already is left as it is: add says where it stands and the one command that fixes it, and at a terminal offers to connect an account to an OAuth one.
+The Gateway checks the server and leaves an existing app unchanged. A server that accepts anonymous requests needs no credential. The Gateway discovers OAuth when the server advertises it. Otherwise, if the server requires a credential, choose --auth or --provider. Use --force only to add the server without credentials.
 
-add looks at the URL once from this machine before writing anything. A server that answers without a credential is added with none. One whose 401 names its OAuth metadata is added with OAuth. One that asks for a credential otherwise is refused (REMOTE_MCP_NEEDS_CREDENTIAL) until you say how it authenticates; --force adds it anyway.
+With --provider <id>, the Gateway uses an existing provider for this host. With --auth bearer, header, query or basic, set the key in a separate terminal command using the setting name printed by add. Type it at the prompt or use --from-env there. For example, for a server added as notes:
+```sh
+everyapp secret set NOTES_MCP_TOKEN
+```
 
-The credential is a provider: the app's own <id>-mcp row, written beside it, or --provider <id> for one the Gateway has (its host must be the URL's). A URL a provider declares as its own MCP server uses that provider's key with no flag. --auth bearer|header|query|basic: a static value, <ID>_MCP_TOKEN. At a terminal add offers to set it (hidden input); --from-env VAR sets it from a variable; later: everyapp secret set NOTES_MCP_TOKEN Once set, add checks it with one tools/list from here. The Gateway sends it only to the URL's host. --auth oauth: the Gateway signs in to the server. add discovers its authorization server and registers a client with it, or, where the server takes client metadata documents instead, gives it the URL of the Gateway's own; for a server that takes neither, register one with the redirect URI add prints and give --client-id (--client-secret-from-env). By default, add requests every permission the MCP server advertises, including write access. Use --scopes to request fewer, or a fresh --name to test a change. Each member then connects their own account, at the connect page add prints and opens (--no-open: print only).
+With --auth oauth, the Gateway registers a client automatically. For a client that must be registered manually, use Settings → Installed apps → Add MCP server instead. By default, the Gateway requests every permission the server advertises, including write access. Use --scopes to request fewer. Each member connects their own account at the link printed by add. At a terminal add opens it for a new app unless --no-open.
 
 ```sh
 everyapp mcp add https://mcp.deepwiki.com/mcp
@@ -740,19 +743,19 @@ everyapp mcp add https://api.elevenlabs.io/v1/mcp --scopes convai_read
 - `--prefix <value>`: With --auth bearer: the scheme instead of Bearer (Token); with --auth header: what goes before the value
 - `--param <value>`: With --auth query: the query parameter the server reads the credential from (api_key)
 - `--provider <id>`: Use a provider the Gateway has as the credential (provider list names them): an API key, or an OAuth provider; the URL's host must be one of its hosts
-- `--scopes <scope,scope>`: Limit OAuth access to these comma-separated scopes (up to 40). Defaults to all advertised scopes.
-- `--client-id <id>`: With --auth oauth: a client registered with the server by hand, for a server that registers none itself
-- `--client-secret-from-env <VAR>`: --client-id's secret, from this environment variable
+- `--scopes <scope,scope>`: Limit OAuth access to up to 40 comma-separated scopes. Defaults to all advertised scopes.
+- `--client-id <id>`: Retired. Paste a manually registered client in Settings → Installed apps → Add MCP server.
+- `--client-secret-from-env <VAR>`: Retired. Paste the secret with the client in Settings → Installed apps → Add MCP server.
 - `--risk annotations|read|write`: How a tool's risk is decided: from the server's hints, unknown as write (annotations, the default), or every tool read or write
 - `--description <value>`: What the app is for, as Settings → Installed apps and everyapp_list_apps say it (default: the server's own description)
-- `--from-env <VAR>`: With a static --auth: set the credential from this environment variable (as secret set --from-env)
+- `--from-env <VAR>`: Retired. After adding a static credential, run secret set <NAME> --from-env <VAR>.
 - `--force`: Add a server that asks for a credential with none (its tools won't list until it has one)
 - `--no-open`: Print the OAuth connect page without opening it in the browser
 
 ### `everyapp mcp connect <id>`
 Connect an account to an MCP app that signs in with OAuth, or connect it again: opens the Gateway's connect page.
 
-For an MCP app whose credential is OAuth (mcp list says OAuth: <n> connected). The account is connected in the browser, by whoever signs in to the Gateway there: this command prints the Gateway's connect page and, at a terminal, opens it and waits up to five minutes for the Gateway to record the connection. A tool listing that had failed is then tried again on the next request to /mcp. Connecting again replaces that person's connection: the fix when the server refuses an account that is connected.
+For an MCP app whose credential is OAuth (mcp list says OAuth: <n> connected). The account is connected in the browser, by whoever signs in to the Gateway there: this command prints the Gateway's connect page and, at a terminal, opens it and waits up to five minutes for the Gateway to confirm your own connection. Sign in as the same person in the browser and CLI. Older Gateways may only return the page without waiting. Connecting again replaces that person's connection.
 
 Under --json or with no terminal it prints the page (data.connect.url) and doesn't wait.
 
@@ -770,7 +773,7 @@ Remove an MCP app: it leaves /mcp and Settings → Installed apps, and everyone'
 
 Like deleting an app: the Gateway stops serving its tools within 30 seconds, and everyone's access to it, the personal tokens bound to it, its tools snapshot and its place in AI connections go with it. Adding it again starts fresh. To stop serving it and keep all that, turn it off instead: everyapp mcp off <id>.
 
-Its provider row (<id>-mcp) and the key or client it holds stay, with everyone's OAuth connections; everyapp provider remove <id>-mcp and everyapp secret unset <NAME> clean them up.
+The Gateway cleans up an app's own provider and OAuth connections when safe. Shared credentials stay. Check the result for any settings that need an operator. To revoke access at the source, revoke the grant or key at the provider too.
 
 ```sh
 everyapp mcp remove treg
@@ -783,7 +786,7 @@ Turn an MCP app on: its tools reach members' AI clients through the Gateway's /m
 
 An MCP app is a data provider (DataForSEO, built in) or any remote MCP server added with everyapp mcp add <url>, offered as an app of the Gateway's own with no page and nothing to deploy: the Gateway serves its tools on its /mcp under <id>_<tool> names, with its own key, and counts and audits every call like an app's. It appears under MCP apps in Settings → Installed apps.
 
-A built-in's first on adds it: the owners and the admins can use it at once, and an admin grants other members with Manage access. On after off serves it again at once, with everyone's access kept. The key is a Gateway setting the tools need (mcp list names it):
+First enable a built-in in the installation workspace. Owners and admins can use it. An admin grants other members with Manage access. On after off serves it again at once, with everyone's access kept. The key is a Gateway setting the tools need (mcp list names it):
 ```sh
 everyapp secret set DATAFORSEO_API_KEY
 ```
@@ -818,7 +821,7 @@ everyapp mcp list
 ### `everyapp mcp show <id>`
 Show an MCP app: its address, credential, status, last tool listing and every tool with its risk.
 
-For a remote server: the URL, how the Gateway authenticates, its provider, whether the key is set (and set for the hosts it has now), or for OAuth who has connected (never a token) and the connect page, the risk default, when the tools were last listed (and the error if that failed), then every tool the server listed: its name on the Gateway, the server's own name, its risk and where that comes from (the server's hint, the app's default, your override), and whether it is on.
+For a remote server: the URL, how the Gateway authenticates, its provider, whether the key is set (and set for the hosts it has now), or for OAuth how many accounts are connected and the connect page, the risk default, when the tools were last listed (and the error if that failed), then every tool the server listed: its name on the Gateway, the server's own name, its risk and where that comes from (the server's hint, the app's default, your override), and whether it is on.
 
 ```sh
 everyapp mcp show treg
@@ -828,9 +831,9 @@ everyapp mcp show dataforseo --json
 - `<id>`: The MCP app (mcp list names them): dataforseo, the id a server was added as, or the server's URL
 
 ### `everyapp mcp refresh [<id>]`
-Drop an MCP app's tools snapshot, so the Gateway lists its tools again.
+Ask the Gateway to refresh an MCP app's tool list.
 
-Only the snapshot goes (the Gateway's copy of the tool list); the app, its access and its settings stay. The Gateway lists the tools again on the next request to its /mcp, or within the hour. Use it after the server changed its tools. With no id it changes nothing and names the apps there are, each with how its last listing went.
+Use this after the server changes its tools. The app, its access and its settings stay. With no id this changes nothing and lists the apps and their last listing errors.
 
 ```sh
 everyapp mcp refresh treg

@@ -90,6 +90,8 @@ const SERVER_ERROR_MESSAGES: Record<PublicErrorCode, string> = {
   REMOTE_MCP_INVALID: "Check the server's details and try again.",
   REMOTE_MCP_URL_REFUSED: "The Gateway can't use that URL.",
   REMOTE_MCP_EXISTS: "An MCP app with this name is on this Gateway already.",
+  REMOTE_MCP_PROBE_FAILED: "Check the server URL and try again.",
+  REMOTE_MCP_NEEDS_CREDENTIAL: "Choose how to sign in to this MCP server.",
   REMOTE_MCP_PROVIDER_HOST:
     "That provider doesn't send its credential to this server's host.",
   REMOTE_MCP_OAUTH_DISCOVERY:
@@ -138,6 +140,8 @@ const RULE_MESSAGE_CODES: ReadonlySet<string> = new Set<PublicErrorCode>([
   "REMOTE_MCP_INVALID",
   "REMOTE_MCP_URL_REFUSED",
   "REMOTE_MCP_EXISTS",
+  "REMOTE_MCP_NEEDS_CREDENTIAL",
+  "REMOTE_MCP_PROBE_FAILED",
   "REMOTE_MCP_PROVIDER_HOST",
   "REMOTE_MCP_OAUTH_DISCOVERY",
   "REMOTE_MCP_OAUTH_NO_CLIENT",

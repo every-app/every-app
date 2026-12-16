@@ -12,6 +12,7 @@
  * `everyapp`. Drives serveGatewayMcp with resolved callers, as
  * workspace-tools.sqlite.test.ts does.
  */
+import { setMcpOAuthFetchForTests } from "@/server/services/McpAppService";
 import {
   afterEach,
   beforeAll,
@@ -361,12 +362,14 @@ beforeEach(async () => {
   ];
   openDown = false;
   seen = [];
+  setMcpOAuthFetchForTests(fakeUpstream as typeof fetch);
   setRemoteUpstreamFetchForTests(fakeUpstream as typeof fetch);
   vi.spyOn(console, "log").mockImplementation(() => undefined);
 });
 
 afterEach(async () => {
   await settle();
+  setMcpOAuthFetchForTests(undefined);
   setRemoteUpstreamFetchForTests(undefined);
   vi.restoreAllMocks();
 });
@@ -478,12 +481,119 @@ describe("an admin managing MCP apps over /mcp", () => {
     expect(await refusal("everyapp_mcp_off", { app: "nope" }, admin())).toBe(
       'APP_NOT_FOUND: No MCP app "nope" here',
     );
-    expect(
-      await refusal("everyapp_mcp_on", { app: "dataforseo" }, admin()),
-    ).toBe(
-      "APP_NOT_FOUND: DataForSEO isn't added here; the operator adds it with pnpm everyapp mcp on dataforseo",
-    );
     expect(await listedApps()).toEqual([]);
+  });
+
+  it("adds a built-in once in the installation workspace, then revives it after removal", async () => {
+    const enable = () =>
+      data("everyapp_mcp_on", { app: "dataforseo" }, admin());
+    const first = await enable();
+    expect(first).toMatchObject({
+      changed: true,
+      id: "dataforseo",
+      status: "needs setup",
+    });
+    expect(await enable()).toMatchObject({
+      changed: false,
+      rowId: first["rowId"],
+    });
+    await data(
+      "everyapp_mcp_remove",
+      { app: "dataforseo", confirm: true },
+      owner(),
+    );
+    expect(await enable()).toMatchObject({
+      changed: true,
+      rowId: first["rowId"],
+    });
+  });
+
+  it("can still show and manage an app written by CLI 0.4.4", async () => {
+    // 2ccaca0e4, remoteMcpApps.addWrites and remoteMcpAppManifest.
+    // Keep this independent of today's planner and SDK defaults.
+    const name = "legacy";
+    const description = "Existing remote app";
+    await db.insert(apps).values({
+      id: "legacy-row",
+      organizationId,
+      appSlug: name,
+      name,
+      description,
+      tier: "provider",
+      scope: "org",
+      status: "active",
+      everyone: false,
+      manifest: JSON.stringify({
+        id: name,
+        name,
+        description,
+        remote: {
+          url: OPEN,
+          auth: { kind: "none" },
+          risk: "annotations",
+          tools: {},
+          rev: 1,
+        },
+      }),
+    });
+    expect(
+      await data("everyapp_mcp_show", { app: name }, admin()),
+    ).toMatchObject({
+      app: { id: name, url: OPEN, status: "on" },
+    });
+    expect(
+      await data("everyapp_mcp_off", { app: name }, admin()),
+    ).toMatchObject({ changed: true });
+    expect(
+      await data("everyapp_mcp_remove", { app: name, confirm: true }, admin()),
+    ).toMatchObject({
+      removed: { id: name, rowId: "legacy-row" },
+    });
+    expect(await listedApps()).toEqual([]);
+  });
+
+  it("advertises managed apps and resolves only unique URLs, preserving explicit scope choices", async () => {
+    expect(await data("everyapp_mcp_list", {}, admin())).toMatchObject({
+      features: ["managed-mcp-apps"],
+    });
+    const added = await addOpen();
+    const args = { url: OPEN, auth: { kind: "auto" } };
+    for (const auth of [{ kind: "oauth" }, { kind: "bearer" }]) {
+      expect(
+        await refusal("everyapp_mcp_add", { url: OPEN, auth }, admin()),
+      ).toContain("REMOTE_MCP_EXISTS");
+    }
+    expect(
+      await refusal(
+        "everyapp_mcp_add",
+        { url: OPEN, auth: { kind: "provider", provider: "github" } },
+        admin(),
+      ),
+    ).toContain("REMOTE_MCP_PROVIDER_HOST");
+    expect(await addOpen()).toMatchObject({ added: false });
+    expect(await data("everyapp_mcp_add", args, admin())).toMatchObject({
+      added: false,
+      rowId: added["rowId"],
+    });
+    expect(
+      await refusal(
+        "everyapp_mcp_add",
+        { ...args, auth: { kind: "oauth", scopes: ["read"] } },
+        admin(),
+      ),
+    ).toContain("REMOTE_MCP_EXISTS");
+    expect(
+      await data("everyapp_mcp_show", { app: OPEN + "/" }, admin()),
+    ).toMatchObject({ app: { id: "open" } });
+    await data("everyapp_mcp_add", { ...args, id: "second" }, admin());
+    expect(
+      await refusal(
+        "everyapp_mcp_remove",
+        { app: OPEN, confirm: true },
+        admin(),
+      ),
+    ).toContain("Several MCP apps");
+    expect(await listedApps()).toHaveLength(2);
   });
 
   it("lists an added built-in as needing its key, names the command, and refuses a tool override on it", async () => {
@@ -539,6 +649,7 @@ describe("an admin managing MCP apps over /mcp", () => {
       admin(),
     );
     expect(added).toEqual({
+      added: true,
       id: "treg",
       rowId: expect.any(String),
       name: "Treg",
@@ -576,7 +687,7 @@ describe("an admin managing MCP apps over /mcp", () => {
     ).toEqual([]);
 
     // A value in any field is refused without being echoed: the schema is
-    // closed, and a pasted OAuth client is Admin → Apps' alone.
+    // closed, and a pasted OAuth client is Settings → Installed apps' alone.
     for (const auth of [
       { kind: "bearer", secret: "sk-live-abcdef" },
       { kind: "oauth", clientId: "x", clientSecret: "sk-live-abcdef" },
@@ -640,9 +751,12 @@ describe("an admin managing MCP apps over /mcp", () => {
       { app: "treg", confirm: true },
       owner(),
     );
-    expect(removed["note"]).toBe(
-      "Its access, tokens, tools snapshot and place in AI connections are gone. Its provider treg-mcp and its key stay on the Gateway; pnpm everyapp provider remove treg-mcp and pnpm everyapp secret unset TREG_MCP_TOKEN clean up.",
-    );
+    expect(removed["cleanup"]).toMatchObject({
+      provider: "treg-mcp",
+      state: "operator",
+      settings: ["TREG_MCP_TOKEN"],
+    });
+    expect(removed["note"]).toContain("Check for other uses");
     expect(JSON.stringify(removed)).not.toContain(TOKEN);
   });
 

@@ -1,10 +1,10 @@
 /**
- * MCP apps from Admin → Apps (docs/design/2026-10-mcp-by-url.md, section
+ * MCP apps from Settings → Installed apps (docs/design/2026-10-mcp-by-url.md, section
  * 4, "The UI"): add a remote MCP server by URL, change it, turn an MCP app
  * of either kind on or off, remove one, list its tools again, and show it
  * with every tool's risk and where that risk comes from. The rules are the
- * registry's (@every-app/perimeter/registry remoteMcpApps.ts), the same the
- * CLI runs against D1; a refusal comes back as a PublicError with the
+ * registry's (@every-app/perimeter/registry remoteMcpApps.ts). The CLI and
+ * Admin use this service. A refusal comes back as a PublicError with the
  * rule's code and sentence, which the form shows as it is.
  *
  * A server's credential is a provider (docs/design/2026-11-mcp-apps-auth.md):
@@ -13,7 +13,7 @@
  * registered from here, sealed into `oauth_clients`, and each member
  * connects their own account; or an existing provider whose hosts include
  * the URL's. No value passes through here but the sealed paste of an
- * OAuth client a server can't register (Admin → Apps only).
+ * OAuth client a server can't register (Settings → Installed apps only).
  *
  * Owners and admins do all of it, remove included (as deleting an app
  * is). The server functions' middleware checks the role; each operation
@@ -37,6 +37,7 @@ import {
   isRemoteMcpRow,
   mcpAppRemoveUpdate,
   mcpAppStatusUpdate,
+  planProviderAppOn,
   planRemoteMcpAppAdd,
   planRemoteMcpProviderRow,
   remoteMcpAppUpdate,
@@ -61,6 +62,7 @@ import {
   remoteMcpIdFromUrl,
   remoteMcpProviderHosts,
   remoteMcpProviderId,
+  remoteMcpClientIdSetting,
   remoteMcpClientMetadataUrl,
   remoteMcpRedirectUri,
   remoteToolEnabled,
@@ -68,6 +70,7 @@ import {
   isToolRisk,
   type Capability,
   type CapabilitySettings,
+  type McpBearerChallenge,
   type McpOAuthDiscovery,
   type McpOAuthFetch,
   type McpProviderSpecResult,
@@ -88,9 +91,11 @@ import {
   McpAppRepository,
   registryRow,
 } from "@/server/repositories/McpAppRepository";
+import { providerInUse } from "@/server/repositories/mcp-provider-cleanup";
 import { OAuthClientRepository } from "@/server/repositories/OAuthClientRepository";
 import { ProviderAppAccessRepository } from "@/server/repositories/ProviderAppAccessRepository";
 import { ProviderConnectionRepository } from "@/server/repositories/ProviderConnectionRepository";
+import { OrganizationRepository } from "@/server/repositories/OrganizationRepository";
 import { ProviderRepository } from "@/server/repositories/ProviderRepository";
 import { memberMayUseApp } from "@/server/oauth/appAccess";
 import { resolveOAuthClient } from "@/server/oauth/client";
@@ -101,6 +106,7 @@ import {
   refusedGatewayHost,
   registryFromRows,
 } from "@/server/providers";
+import { mcpChallenge } from "@/server/remote-mcp/challenge";
 import { remoteMcpConnectPath } from "@/server/remote-mcp/bind";
 import { SealingUnavailableError } from "@/server/secrets/sealed";
 import {
@@ -302,7 +308,7 @@ async function listToolsWithin(
   return outcome;
 }
 
-/** The Gateway's own fetch for OAuth discovery and client registration; tests stand in for the servers. */
+/** The Gateway's own fetch for the probe, OAuth discovery and client registration; tests stand in for the servers. */
 let oauthFetch: McpOAuthFetch | undefined;
 
 /** Tests stand in for a server's metadata and registration endpoints; `undefined` restores `fetch`. */
@@ -363,7 +369,7 @@ interface OAuthClientChoice {
 /**
  * Find how the server signs in (RFC 9728 and RFC 8414 metadata, fetched
  * from here: https, public hosts, no redirects, bounded) and get a client:
- * the pasted one (Admin → Apps only), else one the server registers for
+ * the pasted one (Settings → Installed apps only), else one the server registers for
  * this Gateway (RFC 7591). Refuses `REMOTE_MCP_OAUTH_DISCOVERY` when the
  * metadata can't be read, `REMOTE_MCP_OAUTH_NO_CLIENT` when no client can
  * be had (with the redirect URI to register one by hand).
@@ -373,12 +379,14 @@ async function oauthClientFor(
   appId: string,
   name: string,
   auth: AddRemoteMcpAppInput["auth"],
-  allowPastedClient: boolean,
+  challenge: McpBearerChallenge | null,
 ): Promise<{ discovery: McpOAuthDiscovery; client: OAuthClientChoice }> {
   const fetcher = discoveryFetch();
   const discovered = await discoverMcpOAuth({
     url,
     fetch: fetcher,
+    resourceMetadataUrl: challenge?.resourceMetadata,
+    scope: challenge?.scope,
     scopes: auth.scopes,
   });
   if (!discovered.ok) {
@@ -395,12 +403,6 @@ async function oauthClientFor(
   const discovery = discovered.discovery;
   const redirectUri = remoteMcpRedirectUri(gatewayUrl(), appId);
   if (auth.clientId) {
-    if (!allowPastedClient) {
-      throw new PublicError(
-        "INVALID_INPUT",
-        "A client id and secret are pasted in Settings → Installed apps or given to the CLI, never through a tool.",
-      );
-    }
     const secret = auth.clientSecret ?? null;
     const method = chooseTokenEndpointAuthMethod(
       discovery.tokenEndpointAuthMethods,
@@ -475,7 +477,7 @@ async function prepareClient(
  * query, basic) becomes the app's own API-key row, `<appId>-mcp`, whose
  * value the operator sets with `secret set` (never here). OAuth discovers
  * the server's authorization server, registers a client (or takes the
- * pasted one, Admin → Apps only), writes the app's own `oauth2-user` row
+ * pasted one, Settings → Installed apps only), writes the app's own `oauth2-user` row
  * and seals the client into `oauth_clients` bound to it; each member then
  * connects their own account. `provider` names an existing provider whose
  * hosts include the URL's (`REMOTE_MCP_PROVIDER_HOST`); a URL a provider
@@ -488,9 +490,16 @@ async function add(
   ctx: OrgContext,
   input: AddRemoteMcpAppInput,
   actor: string | null,
-  options: { allowPastedClient?: boolean } = { allowPastedClient: true },
+  options: { source: "tool" | "admin" } = { source: "admin" },
 ): Promise<AddedRemoteMcpApp> {
   assertAdmin(ctx);
+  const fromTool = options.source === "tool";
+  if (fromTool && (input.auth.clientId || input.auth.clientSecret)) {
+    throw new PublicError(
+      "INVALID_INPUT",
+      "Paste an OAuth client id and secret only in Settings → Installed apps.",
+    );
+  }
   if (input.auth.scopes && input.auth.kind !== "oauth") {
     throw new PublicError("REMOTE_MCP_INVALID", "Only OAuth takes scopes.");
   }
@@ -506,10 +515,12 @@ async function add(
   // A provider's own MCP server, added with no credential named, takes
   // that provider's key (its `mcp` block says how).
   const declared =
-    input.auth.kind === "none"
+    input.auth.kind === "auto" || (input.auth.kind === "none" && !fromTool)
       ? providerOfMcpUrl(registry.entries(), url)
       : null;
-  const credentialKind = declared ? "provider" : input.auth.kind;
+  let credentialKind: AddRemoteMcpAppInput["auth"]["kind"] = declared
+    ? "provider"
+    : input.auth.kind;
   const providerAsked = declared?.id ?? input.auth.provider;
   const base = {
     organizationId: ctx.orgId,
@@ -534,11 +545,32 @@ async function add(
     }
   };
   const addedBy = actor ?? ctx.userId;
-  const ownKinds = credentialKind !== "none" && credentialKind !== "provider";
-  // Every rule but the credential's first (the id, the URL, an id in use),
-  // so nothing is fetched or written for a server the rules refuse.
-  if (ownKinds) {
-    plan({ auth: { kind: "none" }, mayBeOwnOAuth: credentialKind === "oauth" });
+  // Reject a bad URL, reserved id or existing app before any network call.
+  const probe =
+    credentialKind === "auto" ||
+    (fromTool && (credentialKind === "none" || credentialKind === "oauth"));
+  if (credentialKind !== "provider") {
+    plan({
+      auth: { kind: "none" },
+      mayBeOwnOAuth: credentialKind === "oauth" || credentialKind === "auto",
+    });
+  }
+  const result = probe ? await mcpChallenge(url, discoveryFetch()) : null;
+  if (result === "unreachable" && credentialKind === "auto" && !input.force) {
+    throw new PublicError(
+      "REMOTE_MCP_PROBE_FAILED",
+      "Could not check the server's sign-in method. Nothing was added. Check the URL and retry, or specify how to sign in.",
+    );
+  }
+  const challenge = result === "unreachable" ? null : result;
+  if (credentialKind === "auto") {
+    credentialKind = challenge?.resourceMetadata ? "oauth" : "none";
+  }
+  if (credentialKind === "none" && challenge && !input.force) {
+    throw new PublicError(
+      "REMOTE_MCP_NEEDS_CREDENTIAL",
+      "This server requires a credential. Choose its authentication method or provider, or use force to add it without one.",
+    );
   }
 
   let added: RemoteMcpAddPlan;
@@ -582,15 +614,43 @@ async function add(
   } else {
     const appId = wanted!;
     const name = input.name ?? appId;
+    const providerId = remoteMcpProviderId(appId);
+    // The row and its key are the Gateway's: never another organization's
+    // app's credential to rewrite or share.
+    if (
+      await McpAppRepository.providerUsedByOtherOrganization(
+        providerId,
+        ctx.orgId,
+      )
+    ) {
+      throw new PublicError(
+        "REMOTE_MCP_INVALID",
+        `${providerId} is the credential of another organization's MCP app on this Gateway; give this app another name.`,
+      );
+    }
     let spec: Record<string, unknown>;
     if (credentialKind === "oauth") {
-      const got = await oauthClientFor(
-        url,
-        appId,
-        name,
-        input.auth,
-        options.allowPastedClient === true,
-      );
+      // A client installed by an older CLI takes precedence over the
+      // sealed client. Never register a new grant that would be ignored.
+      const clientSetting = remoteMcpClientIdSetting(appId);
+      if (isSet(clientSetting)) {
+        throw new PublicError(
+          "REMOTE_MCP_INVALID",
+          `An existing OAuth client in ${clientSetting} would override this registration. Use another app id or clear that setting first.`,
+        );
+      }
+      // Avoid registering an upstream client we already know we cannot use.
+      // Check again after discovery in case a new user arrived meanwhile.
+      if (
+        registry.sourceOf(providerId) === "row" &&
+        (await providerInUse(providerId, existing?.id))
+      ) {
+        throw new PublicError(
+          "REMOTE_MCP_INVALID",
+          `Another app uses ${providerId}. Give this app another name to keep that credential intact.`,
+        );
+      }
+      const got = await oauthClientFor(url, appId, name, input.auth, challenge);
       client = got.client;
       issuer = got.discovery.issuer;
       scopes = got.discovery.scopes;
@@ -617,20 +677,6 @@ async function add(
           prefix: input.auth.prefix ?? null,
           param: input.auth.param ?? null,
         }),
-      );
-    }
-    const providerId = remoteMcpProviderId(appId);
-    // The row and its key are the Gateway's: never another organization's
-    // app's credential to rewrite or share.
-    if (
-      await McpAppRepository.providerUsedByOtherOrganization(
-        providerId,
-        ctx.orgId,
-      )
-    ) {
-      throw new PublicError(
-        "REMOTE_MCP_INVALID",
-        `${providerId} is the credential of another organization's MCP app on this Gateway; give this app another name.`,
       );
     }
     const rows = await ProviderRepository.all();
@@ -660,6 +706,16 @@ async function add(
         id === ownRow.id ? ownRow.capability : registry.get(id),
       providerSettings: settings() as CapabilitySettings,
     });
+    if (
+      providerRow.action !== "insert" &&
+      (client || providerRow.action === "replace") &&
+      (await providerInUse(providerId, existing?.id))
+    ) {
+      throw new PublicError(
+        "REMOTE_MCP_INVALID",
+        `Another app uses ${providerId}. Give this app another name to keep that credential intact.`,
+      );
+    }
   }
   const prepared =
     client && providerRow
@@ -741,7 +797,10 @@ async function add(
     secret,
     setupCommand,
     connectPath,
-    oauth: client && issuer ? { issuer, registered: client.registered } : null,
+    oauth:
+      client && issuer
+        ? { issuer, registered: client.registered, scopes }
+        : null,
     toolCount: listing ? listing.toolCount : null,
     toolsStatus: listing ? listing.status : null,
   };
@@ -855,23 +914,19 @@ async function setStatus(
 }
 
 /**
- * Remove an MCP app of either kind: the tombstone, with everyone's
- * access, its tokens, its snapshot and its place in AI connections. The
- * provider row and the key or client it holds stay on the Gateway
- * (`provider remove` and `secret unset` clean up). The members'
- * connections to its own OAuth row (`<id>-mcp`) go with the tombstone:
- * that row is this app's alone. A connection to a provider other apps
- * list stays.
+ * Remove the app and any credentials exclusively owned by it in D1.
+ * Worker secrets stay bound until the operator removes them.
  */
-async function remove(ctx: OrgContext, input: { id: string }): Promise<void> {
+async function remove(ctx: OrgContext, input: { id: string }) {
   assertAdmin(ctx);
   const row = await AppRepository.findById(input.id, ctx.orgId);
   if (!row || !mcpAppRemoveUpdate(registryRow(row))) throw notFound();
-  await AppRepository.tombstone(row);
+  const cleanup = await AppRepository.tombstone(row);
   const kind = kindOf(row);
   await announce(ctx, row, (subject) =>
     catalogue.mcpAppRemoved({ ...subject, kind }),
   );
+  return { cleanup };
 }
 
 /**
@@ -1040,6 +1095,15 @@ async function credentialOf(
         ? "connected"
         : "not_connected",
     connections: active.length,
+    connectedAt:
+      mine?.status === "active"
+        ? (access.find(
+            (grant) =>
+              grant.providerId === providerId &&
+              grant.appRowId === row?.id &&
+              grant.userId === ctx.userId,
+          )?.grantedAt ?? null)
+        : null,
     connectPath: remoteMcpConnectPath(providerId, appSlug),
     viewer: mine ? { status: mine.status, label: mine.label } : null,
   };
@@ -1216,7 +1280,50 @@ async function get(
   };
 }
 
+/** Built-ins use the installation's credentials. Only its workspace may add one. */
+async function enableBuiltin(
+  ctx: OrgContext,
+  id: string,
+  actor: string | null,
+) {
+  assertAdmin(ctx);
+  const existing = await AppRepository.findByAppSlug(id, ctx.orgId);
+  if (existing && existing.status !== DELETED_APP_STATUS) {
+    const { changed } = await setStatus(ctx, {
+      id: existing.id,
+      status: "active",
+    });
+    return { id: existing.id, changed };
+  }
+  if (
+    ctx.orgId !== (await OrganizationRepository.findInstallOrganizationId())
+  ) {
+    throw new PublicError(
+      "INVALID_INPUT",
+      "Add built-in MCP apps in the installation workspace.",
+    );
+  }
+  let plan;
+  try {
+    plan = planProviderAppOn({
+      id,
+      organizationId: ctx.orgId,
+      actor,
+      existingApp: existing ? registryRow(existing) : null,
+      now: Date.now(),
+    });
+  } catch (error) {
+    throw asPublicError(error);
+  }
+  await McpAppRepository.writeRemoteApp(plan.app, null);
+  await announce(ctx, plan.app, (subject) =>
+    catalogue.mcpAppAdded({ ...subject, kind: "builtin" }),
+  );
+  return { id: plan.app.id, changed: true };
+}
+
 export const McpAppService = {
+  enableBuiltin,
   add,
   update,
   setStatus,

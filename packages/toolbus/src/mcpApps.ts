@@ -1,5 +1,5 @@
 /**
- * The MCP app tools: Admin → Apps' MCP apps and `everyapp mcp …` as
+ * The MCP app tools: Settings → Installed apps' MCP apps and `everyapp mcp …` as
  * workspace tools on the gateway's own /mcp, under `everyapp_mcp_*`
  * (docs/design/2026-10-mcp-by-url.md, section 4, "The agent"). An MCP app
  * is a built-in provider app (DataForSEO) or a remote MCP server added by
@@ -32,7 +32,6 @@ import type { JsonObject } from "./types";
 import type { WorkspaceToolDefinition } from "./workspace";
 
 /** An MCP app's id (at most 32 characters) or its row id (a UUID). */
-const APP_REF_MAX = 64;
 /** The remote rules' bounds (packages/sdk/src/internal/remoteMcp.ts). */
 const URL_MAX = 2048;
 const REMOTE_ID_MAX = 32;
@@ -64,8 +63,8 @@ function closed(
 }
 
 const APP = text(
-  "The MCP app: its id, the prefix of its tools (`treg` for `treg_<tool>`, as everyapp_mcp_list lists it), or its row id.",
-  APP_REF_MAX,
+  "The MCP app: its id, the prefix of its tools (`treg` for `treg_<tool>`, as everyapp_mcp_list lists it), its row id, or its unique server URL.",
+  URL_MAX,
 );
 
 const ADMIN_READ = { risk: "read", minRole: "admin" } as const;
@@ -94,7 +93,7 @@ export const MCP_APP_TOOLS: readonly WorkspaceToolDefinition[] = [
     name: "mcp_add",
     title: "Add an MCP server",
     description:
-      "Add a remote MCP server by its URL as an MCP app: the Gateway serves its tools on /mcp as `<id>_<tool>` to whoever has access (the owners and the admins to start). For a server with no credential the Gateway lists its tools at once and the answer says how many. A static credential (bearer, header, query, basic) becomes the app's own provider `<id>-mcp`: the answer names its setting and the command the operator runs in a terminal to set it. OAuth: the Gateway finds how the server signs in and registers itself as a client, and each member connects their own account at the connect link the answer gives (a server that can't register clients is added in Settings → Installed apps or from the CLI with a client id). Or name an existing provider whose hosts include the URL's (`provider`). The credential itself is never passed here and never returned. Refused for a URL on this Gateway's own domains or a private address, an id in use, or a provider that doesn't send its credential to the URL's host. Owners and admins.",
+      "Add a remote MCP server by its URL as an MCP app: the Gateway serves its tools on /mcp as `<id>_<tool>` to whoever has access (the owners and the admins to start). For a server with no credential the Gateway lists its tools at once and the answer says how many. A static credential (bearer, header, query, basic) becomes the app's own provider `<id>-mcp`: the answer names its setting and the command the operator runs in a terminal to set it. OAuth: the Gateway finds how the server signs in and registers itself as a client, and each member connects their own account at the connect link the answer gives (a server that can't register clients is added in Settings → Installed apps with a client id). Or name an existing provider whose hosts include the URL's (`provider`). The credential itself is never passed here and never returned. Refused for a URL on this Gateway's own domains or a private address, an id in use by a different server, or a provider that doesn't send its credential to the URL's host. Owners and admins.",
     inputSchema: closed(
       {
         url: text(
@@ -110,6 +109,11 @@ export const MCP_APP_TOOLS: readonly WorkspaceToolDefinition[] = [
           "What the server is for. Default: a sentence naming it and its host.",
           DESCRIPTION_MAX,
         ),
+        force: {
+          type: "boolean",
+          description:
+            "Add without a credential even if the server asks for one. Only for auto or none.",
+        },
         auth: {
           description:
             "How the Gateway authenticates to the server. Never carries a value.",
@@ -118,8 +122,8 @@ export const MCP_APP_TOOLS: readonly WorkspaceToolDefinition[] = [
               kind: {
                 type: "string",
                 description:
-                  "none; bearer (`Authorization: Bearer <credential>`); header (a header of your naming); query (a query parameter on the URL); basic (the credential is `user:password`); oauth (members sign in to the server with their own accounts); provider (an existing provider of this Gateway, named in `provider`).",
-                enum: [...REMOTE_MCP_CREDENTIAL_KINDS, "provider"],
+                  "auto (use a declared provider, discover OAuth or check public access); none (explicitly anonymous); bearer (`Authorization: Bearer <credential>`); header (a header of your naming); query (a query parameter on the URL); basic (the credential is `user:password`); oauth (members sign in to the server with their own accounts); provider (an existing provider of this Gateway, named in `provider`).",
+                enum: [...REMOTE_MCP_CREDENTIAL_KINDS, "provider", "auto"],
               },
               scopes: {
                 type: "array",
@@ -165,7 +169,7 @@ export const MCP_APP_TOOLS: readonly WorkspaceToolDefinition[] = [
     name: "mcp_remove",
     title: "Remove an MCP app",
     description:
-      "Remove an MCP app, built-in or remote: it stops being served, and everyone's access, its tokens, its tools snapshot and its place in AI connections go. Its provider and the key or client it holds stay on the Gateway. To stop serving it and keep all that, use everyapp_mcp_off. Cannot be undone: needs confirm: true. Owners and admins.",
+      "Remove an MCP app, built-in or remote: it stops being served, and everyone's access, its tokens, its tools snapshot and its place in AI connections go. Removes its dedicated, unshared provider and saved connections when safe. Shared providers and operator settings stay. Revoke upstream grants separately. To stop serving it and keep all that, use everyapp_mcp_off. Cannot be undone: needs confirm: true. Owners and admins.",
     inputSchema: closed(
       {
         app: APP,
@@ -185,7 +189,7 @@ export const MCP_APP_TOOLS: readonly WorkspaceToolDefinition[] = [
     name: "mcp_on",
     title: "Turn an MCP app on",
     description:
-      "Serve an MCP app's tools again, to the same people as before. A built-in that was never added is added by the operator (`pnpm everyapp mcp on <id>`). Owners and admins.",
+      "Serve an MCP app's tools again, to the same people as before. Also adds a built-in for the first time in the installation workspace. Owners and admins.",
     inputSchema: closed({ app: APP }, ["app"]),
   },
   {

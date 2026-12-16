@@ -124,6 +124,7 @@ afterEach(async () => {
   terminal.on = false;
   terminal.picks = 0;
   await release.cleanup();
+  vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   fs.rmSync(home, { recursive: true, force: true });
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
@@ -747,7 +748,20 @@ describe("provider events", () => {
 
 describe("provider on|off", () => {
   it("say they are mcp on|off now, then run them", async () => {
-    await runMcpAlias({ flags, out: out(), createCf }, "on", "dataforseo");
+    const gateway = "https://apps.example.com";
+    vi.stubEnv("EVERYAPP_TOKEN", "epat_test");
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (address: string | URL, init: RequestInit) => {
+      expect(String(address)).toBe(`${gateway}/mcp`);
+      const { id, params } = JSON.parse(String(init.body));
+      calls.push(params.name);
+      const structuredContent = params.name === "everyapp_mcp_list"
+        ? { features: ["managed-mcp-apps"], apps: [] }
+        : { id: params.arguments.app, changed: true };
+      return Response.json({ jsonrpc: "2.0", id, result: { structuredContent } });
+    });
+    const options = { flags: { ...flags, gateway }, out: out(), createCf };
+    await runMcpAlias(options, "on", "dataforseo");
     expect(steps("provider.alias")).toEqual([
       expect.objectContaining({
         status: "ok",
@@ -757,12 +771,12 @@ describe("provider on|off", () => {
     expect(done()).toMatchObject({ data: { id: "dataforseo", on: true } });
 
     events = [];
-    await runMcpAlias({ flags, out: out(), createCf }, "off", "dataforseo");
+    await runMcpAlias(options, "off", "dataforseo");
     expect(steps("provider.alias")[0]!["message"]).toBe(
       "everyapp provider off is now everyapp mcp off; this alias goes after launch week.",
     );
     expect(done()).toMatchObject({ data: { id: "dataforseo", on: false, wasOn: true } });
-    expect(await readInstall(db())).not.toBeNull();
+    expect(calls).toEqual(["everyapp_mcp_list", "everyapp_mcp_on", "everyapp_mcp_off"]);
   });
 });
 

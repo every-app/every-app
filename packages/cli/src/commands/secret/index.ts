@@ -97,8 +97,8 @@ import { errorMessage, EveryAppError } from "@/lib/errors";
 import { connectToGateway, requestedGatewayUrl } from "@/lib/gateway/connect";
 import { readInstall, writeInstall, type InstallRecord } from "@/lib/gateway/install";
 import { acquireAppLease, acquireGatewayLease, LeasePurpose } from "@/lib/gateway/lease";
-import { bindProviderSettings, gatewayRegistry, providerRowsNaming } from "@/lib/gateway/providers";
-import { remoteMcpProviderUses } from "@/lib/gateway/remoteMcpApps";
+import { bindProviderSettings, gatewayRegistry, remoteMcpProviderUses, providerRowsNaming } from "@/lib/gateway/providers";
+
 import { operatorActor, queueEventFromCli } from "@/lib/gateway/events";
 import {
   findRegisteredApp,
@@ -309,45 +309,6 @@ export async function applyGatewaySettings(
     providers: [],
   };
   return apply(reached, changes, options, removing ? SecretAction.Unset : SecretAction.Set);
-}
-
-/**
- * Set settings a registered provider row holds from another command
- * (`mcp add`: a remote MCP app's own `<APPID>_MCP_TOKEN`, or its OAuth
- * client's `_MCP_CLIENT_ID` and `_SECRET`): `secret set`'s own path for
- * a row's setting, so the same lease, one Gateway version, and the row
- * bound to the hosts and auth it has now (`providers.value-bound-to-hosts`).
- * Each name must be a catalog setting or one a row holds.
- */
-export async function applyProviderSettings(
-  connection: Pick<
-    Awaited<ReturnType<typeof connectToGateway>>,
-    "cf" | "db" | "deployer" | "accountName" | "gatewayUrl" | "install" | "names"
-  >,
-  changes: Readonly<Record<string, string>>,
-  options: Pick<SecretOptions, "flags" | "out" | "announce">,
-): Promise<Applied> {
-  const names = Object.keys(changes);
-  const registry = await gatewayRegistry(connection.db, connection.install);
-  const providers = providerRowsNaming(registry, names);
-  const held = new Set(providers.flatMap((row) => capabilitySettings(row.capability)));
-  for (const name of names) {
-    if (!isSettableGatewaySetting(name) && !held.has(name)) throw new Error(`${name} isn't a Gateway setting`);
-  }
-  // Where each row's key goes, as secret set says it before a value is used.
-  sayWhereKeysGo(providers, names, options.out);
-  const reached: Reached = {
-    route: { gateway: names, app: null, undeclared: [] },
-    cf: connection.cf,
-    db: connection.db,
-    deployer: connection.deployer,
-    accountName: connection.accountName,
-    gatewayHost: connection.gatewayUrl.replace(/^https:\/\//, ""),
-    gatewayWorker: connection.names.worker,
-    app: null,
-    providers,
-  };
-  return (await apply(reached, changes, options, SecretAction.Set))!;
 }
 
 /**

@@ -3,7 +3,7 @@
  * Gateway's own `/mcp` (`everyapp_workspace_*`, `everyapp_ai_*`,
  * `everyapp_my_*`, …), which run through the Gateway's real services, with
  * the person's own credential (ADR-0003, "What the CLI writes"). Every
- * `workspace`, `events` and `ai` command but `ai gateway` is a thin client
+ * `mcp`, `workspace`, `events` and `ai` command but `ai gateway` is a thin client
  * of one tool, and `everyapp call <tool> [json]` reaches any of them, an
  * app's tools included, so the UI, the CLI and MCP do the same things by
  * construction.
@@ -472,6 +472,7 @@ export function toolAnswer(gateway: string, name: string, result: JsonObject): J
   if (result["isError"] === true) {
     const match = /^([A-Z][A-Z0-9_]+): ([\s\S]*)$/.exec(text);
     throw new EveryAppError("GATEWAY_TOOL_ERROR", match ? match[2]! : text || `${name} failed`, {
+      retryable: name === "everyapp_mcp_add" && match?.[1] === "REMOTE_MCP_PROBE_FAILED",
       data: { gateway, tool: name, code: match ? match[1]! : null },
     });
   }

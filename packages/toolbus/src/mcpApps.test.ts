@@ -135,6 +135,7 @@ describe("the MCP app tool definitions", () => {
       "id",
       "name",
       "description",
+      "force",
       "auth",
       "risk",
     ]);
@@ -159,7 +160,16 @@ describe("the MCP app tool definitions", () => {
     expect(
       (auth["properties"] as Record<string, Record<string, unknown>>)["kind"],
     ).toMatchObject({
-      enum: ["none", "bearer", "header", "query", "basic", "oauth", "provider"],
+      enum: [
+        "none",
+        "bearer",
+        "header",
+        "query",
+        "basic",
+        "oauth",
+        "provider",
+        "auto",
+      ],
     });
     expect(auth["properties"]).toMatchObject({
       scopes: {

@@ -89,7 +89,7 @@ export function deployerFor(
 }
 
 /** A registry rule's refusal as the CLI's error (its code and message), anything else as it is. */
-export function asEveryAppError(error: unknown): unknown {
+function asEveryAppError(error: unknown): unknown {
   if (error instanceof RegistrationError) {
     return new EveryAppError(error.code, error.message, {
       retryable: error.status >= 500,
@@ -117,7 +117,7 @@ export const text = (value: unknown): string | null =>
  * An `apps` row with its email configuration columns and the app Worker's
  * recorded secret names (each a JSON string[] or null).
  */
-export type StoredAppRow = AppRow & {
+type StoredAppRow = AppRow & {
   emailSenders: string | null;
   emailInbound: string | null;
   secretNames: string | null;
@@ -216,7 +216,7 @@ function slugify(name: string): string {
  * claim to adopt. Only ever the first organization: two deploys racing to
  * create it make one.
  */
-export async function ensureInstallOrganization(
+async function ensureInstallOrganization(
   db: D1Database,
   name: string,
   now: number,
@@ -569,7 +569,7 @@ WHERE id = ? AND status = '${DELETED_APP_STATUS}'`,
  * previous hostnames (a renamed app's). The same writes as the gateway's
  * own delete (AppRepository.tombstone).
  */
-export function withoutAppData(
+function withoutAppData(
   app: Pick<AppRow, "id" | "organizationId">,
   now: number,
 ): D1Statement[] {

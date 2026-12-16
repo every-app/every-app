@@ -1,5 +1,5 @@
 /**
- * MCP apps from Admin → Apps (docs/design/2026-10-mcp-by-url.md, section
+ * MCP apps from Settings → Installed apps (docs/design/2026-10-mcp-by-url.md, section
  * 4): add any remote MCP server by URL, change it, turn an MCP app of
  * either kind on or off, list its tools again, show it, and remove it.
  * Owners and admins, removing included (like deleting an app). The rules
@@ -57,8 +57,8 @@ export const removeMcpApp = createServerFn({ method: "POST" })
   .middleware([publicErrorMiddleware, organizationAdminMiddleware])
   .validator((data: unknown) => mcpAppIdSchema.parse(data))
   .handler(async ({ data, context }) => {
-    await McpAppService.remove(context.org, data);
-    return { removed: true };
+    const { cleanup } = await McpAppService.remove(context.org, data);
+    return { removed: true, cleanup };
   });
 
 /** List an MCP app's tools again now, and say what changed. */

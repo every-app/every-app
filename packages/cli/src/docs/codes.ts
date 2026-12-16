@@ -145,6 +145,9 @@ export function codeInventory(): CodeInventory {
     into.set(member[2]!, sites);
   }
   const hostedApi = new Map<string, Set<string>>();
+  // MCP tool refusals arrive in GATEWAY_TOOL_ERROR.data.code. Keep the
+  // error page useful as commands move out of the CLI.
+  collect([path.join(GATEWAY_DEPLOY, "..", "errors.ts")], /"(REMOTE_MCP_[A-Z_]+)"/g, errors, SRC);
   const gateway = sourceFiles(GATEWAY_DEPLOY);
   collectThrownCodes(gateway, hostedApi, GATEWAY_DEPLOY);
   collect(gateway, /(?:code|error): "([A-Z][A-Z_0-9]+)"/g, hostedApi, GATEWAY_DEPLOY);

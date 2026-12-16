@@ -14,7 +14,7 @@ interface DeleteAppModalProps {
 /**
  * Asks before deleting an app. An MCP app is removed (the tombstone
  * `everyapp mcp remove` writes: access, tokens, its tools snapshot and its
- * place in AI connections go, its credential stays), which its dialog
+ * place in AI connections go, shared credentials stay), which its dialog
  * says; turning it off, which keeps everything, is the row menu's Turn
  * off. Render it only while it is open.
  */
@@ -42,7 +42,9 @@ export function DeleteAppModal({
       {mcp ? (
         <>
           {copy.body(app.accessCount)}
-          {isRemoteMcpApp(app) ? null : (
+          {isRemoteMcpApp(app) ? (
+            <> {copy.remote}</>
+          ) : (
             <>
               {" "}
               <span className="font-mono text-xs">

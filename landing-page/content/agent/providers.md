@@ -106,11 +106,11 @@ What an app author should know: through Composio only a JSON request body can be
 A remote MCP app's credential is a provider row `<id>-mcp` (`notes` → `notes-mcp`), written with the app by `everyapp mcp add <url>`. Its `hosts` is the MCP URL's host alone, so the key or token goes nowhere else.
 
 - `--auth bearer|header|query|basic`: an `api_key` row whose value is `<ID>_MCP_TOKEN` (`everyapp secret set NOTES_MCP_TOKEN`).
-- `--auth oauth`: an `oauth2-user` row from the server's discovered metadata, with `resource` and `issuer`, the client registered by DCR or given with `--client-id`, and the requested scopes as `tolerated`. Every App asks for all scopes advertised by the MCP server unless you limit them with `--scopes` on `mcp add`. Each member connects their own account in the app.
+- `--auth oauth`: an `oauth2-user` row from the server's discovered metadata, with `resource` and `issuer`, the client registered by the Gateway or entered manually in Settings → Installed apps, and the requested scopes as `tolerated`. Every App asks for all scopes advertised by the MCP server unless you limit them with `--scopes` on `mcp add`. Each member connects their own account in the app.
 - `--provider <id>`: an existing provider instead (`elevenlabs`). The URL's host must be one of its hosts (`REMOTE_MCP_PROVIDER_HOST`).
 - No flag, at a URL a provider declares as its own MCP server (`mcp.url`): that provider, with its one key sent as `mcp.auth` says. No row is written and no second setting is needed.
 
-Adding the app again with another credential replaces the row and deletes its connections. `mcp remove` leaves the row with its organization; `provider remove <id>-mcp` removes it.
+A repeated add leaves existing permissions alone. `mcp remove` clears dedicated OAuth clients and connections when safe. Shared providers and operator-managed settings stay. Review the cleanup result before unsetting a key or removing a provider.
 
 ## Specs an app bundles
 

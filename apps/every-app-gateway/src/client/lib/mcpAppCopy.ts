@@ -1,7 +1,7 @@
 /**
  * Every string of the MCP app screens, in one place like FIRST_SCREEN
  * (firstScreen.ts), so the copy is read and edited as a whole and the
- * tests read one source: the MCP apps section of Admin → Apps, the
+ * tests read one source: the MCP apps section of Settings → Installed apps, the
  * "Add an MCP server" form and result, the MCP app edit dialog, the row menu, the remove
  * confirmation and the launcher dialog's example for a remote server.
  * A person reads "MCP app"; the code's tier is "provider".
@@ -39,7 +39,7 @@ const RISK_DEFAULT_ITEMS: readonly {
 ];
 
 export const MCP_APP_COPY = {
-  /** Admin → Apps' section under the apps table. */
+  /** Settings → Installed apps' section under the apps table. */
   section: {
     title: "MCP apps",
     hint: "Agents connected to this Gateway can use the tools in these apps.",
@@ -216,6 +216,10 @@ export const MCP_APP_COPY = {
     confirm: "Remove",
     body: (users: number) =>
       `Agents can no longer use its tools${users > 0 ? `, and ${users} ${users === 1 ? "user loses" : "users lose"} access` : ""}.`,
+    remote:
+      "This also removes saved connections used only by this app. Turn it off instead to keep them.",
+    operator: (id: string) =>
+      `The Gateway kept ${id}. Ask your operator to check Manage workspace → Providers and remove its credential and provider if unused.`,
     againBuiltinCommand: (id: string) => `pnpm everyapp mcp on ${id}`,
     againBuiltin: "turns it on again.",
   },

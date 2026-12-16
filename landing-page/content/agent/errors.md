@@ -321,14 +321,8 @@ The Gateway refused linked dev's token for this app: linked dev is off (`everyap
 The token was forgotten locally, but the Gateway couldn't revoke the grant. Revoke it under Settings → Devices.
 ### MANIFEST_NOT_FOUND
 No `everyapp.config.ts` here. Run the command in the app's directory, or name the app.
-### MCP_APP_BUILTIN
-A built-in MCP app's tools can't be changed; `everyapp mcp off <id>` stops serving it.
-### MCP_APP_ID_MISSING
-`mcp refresh` was given no app. Nothing changed; the message and `data.apps` name each MCP app with how its last listing went. Rerun with one id.
 ### MCP_APP_NO_ACCOUNT
 `mcp connect` is for an MCP app that signs in with OAuth. This one takes a key (`data.rerun` sets it), no credential, or its OAuth client isn't set yet.
-### MCP_TOOL_CHANGE_INVALID
-`mcp tool` needs something to change (`--risk`, `--on` or `--off`), and not `--on` with `--off`.
 ### MIGRATIONS_FAILED
 A local D1 migration failed. Fix the migration file it names, then run it again.
 ### MIGRATION_FAILED
@@ -403,8 +397,6 @@ The provider is registered already; the `rerun` adds `--replace`: ask first.
 A host in the spec isn't one a key may go to (an IP, `localhost`, a private name).
 ### PROVIDER_IN_USE
 Apps list the provider under `capabilities`. Remove it from them first.
-### PROVIDER_KEY_UNSET
-The MCP app is on, but its key isn't set, or was set for other hosts. Set it with `everyapp secret set <NAME>`.
 ### PROVIDER_NOT_FOUND
 Not a built-in provider, preset, file or URL, or not registered here (`everyapp provider list`).
 ### PROVIDER_PRESET_UNKNOWN
@@ -443,24 +435,20 @@ GitHub refused a call during `release --publish`. Retryable on 5xx and 429.
 A release is at most 200 MB.
 ### RELEASE_UNSUPPORTED
 The release uses a Build Output this CLI doesn't deploy. Update everyapp.
-### REMOTE_MCP_CREDENTIAL_REJECTED
-Warning: `mcp add` checked the key with one `tools/list` and the server refused it. Check the key and where it goes (`--auth`, `--header`, `--param`), then `everyapp secret set <ID>_MCP_TOKEN` again.
 ### REMOTE_MCP_EXISTS
-The id is an MCP app already, for another server (`data.url`). Add this one under its own id with `--name <id>`, or `everyapp mcp remove <id>` first to replace the other. The same server added again is not an error: `mcp add` answers `done` with `data.added` false and where it stands.
+That app id is in use. A plain repeat add with the same URL leaves it unchanged. To change credentials or scopes, test a new id with `--name <id>` before removing the original.
 ### REMOTE_MCP_INVALID
 `mcp add` got flags or a server answer a remote MCP app can't use (the message says which). Fix and rerun.
 ### REMOTE_MCP_NEEDS_CREDENTIAL
-The server asks for a credential and nothing said how to give it. Add it with `--auth bearer|header|query|basic|oauth` or `--provider <id>`; `--force` adds it with none.
+The server requires sign-in. Choose `--auth` or `--provider <id>` from its documentation. Use `--force` only when intentionally adding a server without credentials.
 ### REMOTE_MCP_OAUTH_DISCOVERY
-The server's OAuth metadata can't be found or isn't usable (no PKCE, not https). If it takes an API key instead, use a static `--auth`.
+The Gateway could not discover OAuth for this server. Check the URL and supported sign-in methods.
 ### REMOTE_MCP_OAUTH_NO_CLIENT
-The server's authorization server registers no clients. Register one with the redirect URI the message prints, then add again with `--client-id <id> --client-secret-from-env <VAR>`.
+Register a client with the redirect URI shown and enter it under Settings → Installed apps → Add MCP server. Keep the secret out of chat.
 ### REMOTE_MCP_PROBE_FAILED
-The server didn't answer the probe from this machine; the app was added anyway.
+The Gateway could not check how the server signs in. Nothing was added. Check the URL and retry, or specify the authentication method.
 ### REMOTE_MCP_PROVIDER_HOST
 `--provider`'s hosts don't include the MCP URL's host. Use the server's own `--auth`, or the provider whose host it is.
-### REMOTE_MCP_TOOL_NOT_LISTED
-The tool isn't in the server's last listing; the override is kept for when it appears.
 ### REMOTE_MCP_URL_REFUSED
 The Gateway won't fetch that MCP URL: it must be public `https://`, not an IP, not on this Gateway, and not a provider's host unless `--provider` names that provider or the URL is the MCP server that provider declares (`mcp.url`).
 ### RENAME_AMBIGUOUS

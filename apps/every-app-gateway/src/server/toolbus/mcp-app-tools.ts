@@ -1,6 +1,6 @@
 /**
  * The handlers behind the MCP app tools on the gateway's own /mcp
- * (`everyapp_mcp_*`, packages/toolbus/src/mcpApps.ts): Admin → Apps' MCP
+ * (`everyapp_mcp_*`, packages/toolbus/src/mcpApps.ts): Settings → Installed apps' MCP
  * apps for an admin's AI client, run through McpAppService exactly as the
  * server functions (serverFunctions/mcpApps.ts) run it, on the OrgContext
  * workspace-tools.ts builds from the caller's live role. Merged into its
@@ -14,7 +14,7 @@
  * an API key's setting NAME with whether it is set and bound (and the
  * command the operator runs to set it in a terminal), or an OAuth
  * provider's connection count and connect link. OAuth with a client the
- * server registers is allowed here; a pasted client is Admin → Apps' alone.
+ * server registers is allowed here; a pasted client is Settings → Installed apps' alone.
  */
 import { env } from "cloudflare:workers";
 import {
@@ -23,6 +23,7 @@ import {
 } from "@every-app/perimeter/registry";
 import {
   isProviderAppId,
+  remoteMcpIdFromUrl,
   PROVIDER_APP_TIER,
   PROVIDER_APPS,
   providerAppKeySetting,
@@ -64,11 +65,31 @@ function secretSetCommand(name: string): string {
   return `${SETUP_CLI} secret set ${name}`;
 }
 
-/**
- * The organization's live MCP app (either kind) by its id or row id. A
- * built-in that was never added has no row: the operator adds it.
- */
+function serverKey(value: string): string | null {
+  if (!URL.canParse(value)) return null;
+  const url = new URL(value);
+  if (url.username || url.password || url.hash || url.protocol !== "https:")
+    return null;
+  return url.origin + url.pathname.replace(/\/+$/, "") + url.search;
+}
+
+/** Resolve only inside the caller's workspace. Multiple installations may share one URL. */
 async function resolveMcpApp(ctx: OrgContext, ref: string) {
+  const key = serverKey(ref);
+  if (key) {
+    const matches = (await AppRepository.findAll(ctx.orgId)).filter(
+      (row) =>
+        row.tier === PROVIDER_APP_TIER &&
+        serverKey(remoteMcpBlockOf(row)?.url ?? "") === key,
+    );
+    if (matches.length > 1)
+      throw new PublicError(
+        "INVALID_INPUT",
+        "Several MCP apps use that URL. Use the app id from mcp list.",
+      );
+    if (matches[0]) return matches[0];
+    throw new PublicError("APP_NOT_FOUND", "No MCP app with that URL here");
+  }
   const byId = await AppRepository.findById(ref, ctx.orgId);
   const bySlug = byId
     ? undefined
@@ -79,7 +100,7 @@ async function resolveMcpApp(ctx: OrgContext, ref: string) {
   if (!row && isProviderAppId(ref)) {
     throw new PublicError(
       "APP_NOT_FOUND",
-      `${PROVIDER_APPS[ref].name} isn't added here; the operator adds it with ${SETUP_CLI} mcp on ${ref}`,
+      `${PROVIDER_APPS[ref].name} isn't added here; use everyapp_mcp_on to add it`,
     );
   }
   throw new PublicError("APP_NOT_FOUND", `No MCP app "${ref}" here`);
@@ -117,8 +138,9 @@ function credentialOf(details: McpAppDetails): JsonObject | null {
     provider: credential.provider,
     own: credential.own,
     connections: credential.connections,
+    connectedAt: credential.connectedAt ?? null,
     state: credential.state,
-    ...(credential.connectPath
+    ...(credential.connectPath && credential.state !== "no_client"
       ? { connect: `${gateway}${credential.connectPath}` }
       : {}),
   };
@@ -226,6 +248,7 @@ export const MCP_APP_HANDLERS: Record<string, McpAppHandler> = {
     );
     const gateway = setting("GATEWAY_URL");
     return {
+      features: ["managed-mcp-apps"],
       apps,
       ...(gateway ? { mcp: `${gateway.replace(/\/+$/, "")}/mcp` } : {}),
     };
@@ -257,7 +280,7 @@ export const MCP_APP_HANDLERS: Record<string, McpAppHandler> = {
   },
 
   async mcp_add(ctx, args, principal) {
-    // A pasted OAuth client is a secret: Admin → Apps' sealed paste takes
+    // A pasted OAuth client is a secret: Settings → Installed apps' sealed paste takes
     // it, never a tool (the model would have seen it).
     if (args["auth"] && typeof args["auth"] === "object") {
       const auth = args["auth"] as JsonObject;
@@ -267,7 +290,7 @@ export const MCP_APP_HANDLERS: Record<string, McpAppHandler> = {
       ) {
         throw new PublicError(
           "INVALID_INPUT",
-          "A client id and secret are pasted in Settings → Installed apps or given to the CLI, never through a tool.",
+          "A client id and secret are pasted in Settings → Installed apps, never through a tool.",
         );
       }
     }
@@ -281,12 +304,57 @@ export const MCP_APP_HANDLERS: Record<string, McpAppHandler> = {
           : "Invalid input",
       );
     }
-    const added = await McpAppService.add(
-      ctx,
-      parsed.data,
-      principal.email || null,
-      { allowPastedClient: false },
-    );
+    let added;
+    try {
+      added = await McpAppService.add(
+        ctx,
+        parsed.data,
+        principal.email || null,
+        { source: "tool" },
+      );
+    } catch (error) {
+      // Retrying a plain add is safe. Never claim a new scope selection took effect.
+      if (
+        !(error instanceof PublicError) ||
+        error.code !== "REMOTE_MCP_EXISTS" ||
+        parsed.data.auth.scopes
+      )
+        throw error;
+      const id = parsed.data.id ?? remoteMcpIdFromUrl(parsed.data.url);
+      const row = id && (await AppRepository.findByAppSlug(id, ctx.orgId));
+      const key = serverKey(parsed.data.url);
+      if (
+        !row ||
+        row.status === DELETED_APP_STATUS ||
+        !key ||
+        serverKey(remoteMcpBlockOf(row)?.url ?? "") !== key
+      )
+        throw error;
+      const requested = parsed.data.auth;
+      const current = remoteMcpBlockOf(row)?.auth;
+      if (
+        requested.kind !== "auto" &&
+        !(requested.kind === "none" && current?.kind === "none") &&
+        !(
+          requested.kind === "provider" &&
+          current?.kind === "provider" &&
+          current.provider === requested.provider
+        )
+      ) {
+        throw new PublicError(
+          "REMOTE_MCP_EXISTS",
+          "This app is already installed. Its credentials did not change. Use a different app id to test new credentials before removing the original.",
+        );
+      }
+      const existing = await McpAppService.get(ctx, { id: row.id });
+      const connect = credentialOf(existing)?.["connect"];
+      return {
+        ...summaryOf(existing),
+        added: false,
+        ...(connect ? { connect: { url: connect } } : {}),
+        next: "Already added. The existing settings and permissions are unchanged.",
+      };
+    }
     // The URL as the rules stored it.
     const row = await AppRepository.findById(added.rowId, ctx.orgId);
     const url = (row && remoteMcpBlockOf(row)?.url) ?? parsed.data.url;
@@ -304,6 +372,7 @@ export const MCP_APP_HANDLERS: Record<string, McpAppHandler> = {
       next = `Its tools are on /mcp as ${added.appId}_<tool>.`;
     }
     return {
+      added: true,
       id: added.appId,
       rowId: added.rowId,
       name: added.name,
@@ -334,28 +403,46 @@ export const MCP_APP_HANDLERS: Record<string, McpAppHandler> = {
       );
     }
     const details = await detailsOf(ctx, args);
-    const credential = details.credential;
-    await McpAppService.remove(ctx, { id: details.id });
+    const { cleanup } = await McpAppService.remove(ctx, { id: details.id });
+    const note = [
+      "Its access, tokens, tools snapshot and place in AI connections are gone.",
+    ];
+    if (cleanup?.state === "removed") {
+      note.push(
+        `Removed its dedicated provider ${cleanup.provider} and ${cleanup.connections} saved connections.`,
+      );
+    } else if (cleanup?.state === "operator") {
+      note.push(
+        `The operator manages ${cleanup.provider}. Check for other uses before clearing the settings and removing the provider on this Gateway.`,
+      );
+    } else if (cleanup?.state === "retained") {
+      note.push(`Kept ${cleanup.provider} because it may still be in use.`);
+    }
+    if (details.credential?.kind === "oauth")
+      note.push("Revoke any remaining grants at the provider separately.");
     return {
+      ...(cleanup ? { cleanup } : {}),
       removed: {
         id: details.appId,
         rowId: details.id,
         name: details.name,
         kind: details.kind,
       },
-      note: [
-        "Its access, tokens, tools snapshot and place in AI connections are gone.",
-        ...(credential?.own && credential.provider
-          ? [
-              `Its provider ${credential.provider} and its ${credential.kind === "oauth" ? "client and connections" : "key"} stay on the Gateway; ${SETUP_CLI} provider remove ${credential.provider}${credential.name ? ` and ${SETUP_CLI} secret unset ${credential.name}` : ""} clean up.`,
-            ]
-          : []),
-      ].join(" "),
+      note: note.join(" "),
     };
   },
 
-  async mcp_on(ctx, args) {
-    const row = await resolveMcpApp(ctx, requireText(args, "app"));
+  async mcp_on(ctx, args, principal) {
+    const ref = requireText(args, "app");
+    if (isProviderAppId(ref)) {
+      const { id, changed } = await McpAppService.enableBuiltin(
+        ctx,
+        ref,
+        principal.email || null,
+      );
+      return { ...summaryOf(await McpAppService.get(ctx, { id })), changed };
+    }
+    const row = await resolveMcpApp(ctx, ref);
     const { changed } = await McpAppService.setStatus(ctx, {
       id: row.id,
       status: "active",

@@ -5,8 +5,8 @@
  * remoteMcpApps.ts), its status, its stored block, and what the server
  * listed tool by tool (`remote_mcp_tools`, migration 0011). Its
  * credential is a provider's (`providers`, `oauth_clients`,
- * `provider_connections`), read through their own repositories. The CLI
- * writes the same rows against D1 itself (ADR-0003).
+ * `provider_connections`), read through their own repositories. The CLI and agents
+ * reach these operations through the same Gateway tools (ADR-0003).
  */
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import {
@@ -21,11 +21,13 @@ import {
   appToolCatalogs,
   appTools,
   remoteMcpTools,
+  oauthClients,
   providers,
   providerAppAccess,
   providerConnections,
 } from "@/db/schema";
 
+import { providerUnusedForRegistration } from "./mcp-provider-cleanup";
 import type { OAuthClientRepository } from "./OAuthClientRepository";
 
 type StoredApp = typeof apps.$inferSelect;
@@ -75,6 +77,14 @@ async function writeRemoteApp(
   // No matching organization means NULL, so apps.organization_id's NOT NULL
   // constraint aborts the whole batch. Tombstones retain their claim.
   const plan = provider?.plan;
+  // Even an identical spec can have a newly registered OAuth client.
+  // Never transfer the previous client's grants to its replacement.
+  const resetGrants =
+    plan?.action === "replace" ||
+    (plan?.action === "keep" && !!provider?.client);
+  const exclusive = resetGrants
+    ? sql`AND ${providerUnusedForRegistration(plan.id, app.id)}`
+    : sql``;
   const expected =
     plan && plan.action !== "insert"
       ? sql`AND EXISTS (SELECT 1 FROM providers WHERE id = ${plan.id} AND spec = ${provider?.previousSpec})`
@@ -82,7 +92,7 @@ async function writeRemoteApp(
   const values = {
     id: app.id,
     organizationId: provider
-      ? sql`(SELECT ${app.organizationId} WHERE NOT EXISTS (${otherOrganization(provider.id, app.organizationId).getSQL()}) ${expected})`
+      ? sql`(SELECT ${app.organizationId} WHERE NOT EXISTS (${otherOrganization(provider.id, app.organizationId).getSQL()}) ${expected} ${exclusive})`
       : app.organizationId,
     appSlug: app.appSlug,
     name: app.name,
@@ -123,6 +133,10 @@ async function writeRemoteApp(
             .update(providers)
             .set({ spec: plan.spec, updatedAt: now })
             .where(eq(providers.id, plan.id)),
+        ]
+      : []),
+    ...(resetGrants
+      ? [
           db
             .delete(providerAppAccess)
             .where(eq(providerAppAccess.providerId, plan.id)),
@@ -131,7 +145,11 @@ async function writeRemoteApp(
             .where(eq(providerConnections.providerId, plan.id)),
         ]
       : []),
-    ...(provider?.client ? [provider.client] : []),
+    ...(provider?.client
+      ? [provider.client]
+      : plan?.action === "replace"
+        ? [db.delete(oauthClients).where(eq(oauthClients.providerId, plan.id))]
+        : []),
     db
       .delete(appTools)
       .where(

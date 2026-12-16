@@ -1,14 +1,7 @@
 import { buildCommand, buildRouteMap } from "@stricli/core";
 import { REMOTE_MCP_CREDENTIAL_KINDS, REMOTE_MCP_RISK_DEFAULTS } from "@every-app/sdk/internal";
 import { CLI } from "@/lib/output/command";
-import { accountFlag, gatewayFlag, jsonFlag, verboseFlag } from "../flags";
-
-const connectFlags = {
-  gateway: gatewayFlag,
-  "account-id": accountFlag,
-  json: jsonFlag,
-  verbose: verboseFlag,
-} as const;
+import { apiFlags as connectFlags } from "../flags";
 
 const idParameter = {
   placeholder: "id",
@@ -75,21 +68,21 @@ const addCommand = buildCommand({
       scopes: {
         kind: "parsed",
         parse: String,
-        brief: "Limit OAuth access to these comma-separated scopes (up to 40). Defaults to all advertised scopes.",
+        brief: "Limit OAuth access to up to 40 comma-separated scopes. Defaults to all advertised scopes.",
         placeholder: "scope,scope",
         optional: true,
       },
       "client-id": {
         kind: "parsed",
         parse: String,
-        brief: "With --auth oauth: a client registered with the server by hand, for a server that registers none itself",
+        brief: "Retired. Paste a manually registered client in Settings → Installed apps → Add MCP server.",
         placeholder: "id",
         optional: true,
       },
       "client-secret-from-env": {
         kind: "parsed",
         parse: String,
-        brief: "--client-id's secret, from this environment variable",
+        brief: "Retired. Paste the secret with the client in Settings → Installed apps → Add MCP server.",
         placeholder: "VAR",
         optional: true,
       },
@@ -109,7 +102,7 @@ const addCommand = buildCommand({
       "from-env": {
         kind: "parsed",
         parse: String,
-        brief: "With a static --auth: set the credential from this environment variable (as secret set --from-env)",
+        brief: "Retired. After adding a static credential, run secret set <NAME> --from-env <VAR>.",
         placeholder: "VAR",
         optional: true,
       },
@@ -135,31 +128,22 @@ const addCommand = buildCommand({
       "from write tools. The owners and the admins can use it at once; an admin grants others",
       "in Settings → Installed apps → Manage access.",
       "",
-      "A server that is added already is left as it is: add says where it stands and the one",
-      "command that fixes it, and at a terminal offers to connect an account to an OAuth one.",
+      "The Gateway checks the server and leaves an existing app unchanged. A server that",
+      "accepts anonymous requests needs no credential. The Gateway discovers OAuth when the",
+      "server advertises it. Otherwise, if the server requires a credential, choose --auth",
+      "or --provider. Use --force only to add the server without credentials.",
       "",
-      "add looks at the URL once from this machine before writing anything. A server that",
-      "answers without a credential is added with none. One whose 401 names its OAuth metadata",
-      "is added with OAuth. One that asks for a credential otherwise is refused",
-      "(REMOTE_MCP_NEEDS_CREDENTIAL) until you say how it authenticates; --force adds it anyway.",
+      "With --provider <id>, the Gateway uses an existing provider for this host.",
+      "With --auth bearer, header, query or basic, set the key in a separate terminal command",
+      "using the setting name printed by add. Type it at the prompt or use --from-env there.",
+      "For example, for a server added as notes:",
+      `  ${CLI} secret set NOTES_MCP_TOKEN`,
       "",
-      "The credential is a provider: the app's own <id>-mcp row, written beside it, or",
-      "--provider <id> for one the Gateway has (its host must be the URL's). A URL a provider",
-      "declares as its own MCP server uses that provider's key with no flag.",
-      "  --auth bearer|header|query|basic: a static value, <ID>_MCP_TOKEN. At a terminal add",
-      "    offers to set it (hidden input); --from-env VAR sets it from a variable; later:",
-      `    ${CLI} secret set NOTES_MCP_TOKEN`,
-      "    Once set, add checks it with one tools/list from here. The Gateway sends it only to",
-      "    the URL's host.",
-      "  --auth oauth: the Gateway signs in to the server. add discovers its authorization",
-      "    server and registers a client with it, or, where the server takes client metadata",
-      "    documents instead, gives it the URL of the Gateway's own; for a server that takes",
-      "    neither, register one with the redirect URI add prints and give --client-id",
-      "    (--client-secret-from-env).",
-      "    By default, add requests every permission the MCP server advertises, including",
-      "    write access. Use --scopes to request fewer, or a fresh --name to test a change.",
-      "    Each member then connects their own account, at the connect page add prints and",
-      "    opens (--no-open: print only).",
+      "With --auth oauth, the Gateway registers a client automatically. For a client that",
+      "must be registered manually, use Settings → Installed apps → Add MCP server instead.",
+      "By default, the Gateway requests every permission the server advertises, including",
+      "write access. Use --scopes to request fewer. Each member connects their own account",
+      "at the link printed by add. At a terminal add opens it for a new app unless --no-open.",
       "",
       "Examples:",
       `  ${CLI} mcp add https://mcp.deepwiki.com/mcp`,
@@ -199,9 +183,9 @@ const connectCommand = buildCommand({
       "For an MCP app whose credential is OAuth (mcp list says OAuth: <n> connected). The",
       "account is connected in the browser, by whoever signs in to the Gateway there: this",
       "command prints the Gateway's connect page and, at a terminal, opens it and waits up to",
-      "five minutes for the Gateway to record the connection. A tool listing that had failed is",
-      "then tried again on the next request to /mcp. Connecting again replaces that person's",
-      "connection: the fix when the server refuses an account that is connected.",
+      "five minutes for the Gateway to confirm your own connection. Sign in as the same person",
+      "in the browser and CLI. Older Gateways may only return the page without waiting.",
+      "Connecting again replaces that person's connection.",
       "",
       "Under --json or with no terminal it prints the page (data.connect.url) and doesn't wait.",
       "",
@@ -229,8 +213,9 @@ const removeCommand = buildCommand({
       "place in AI connections go with it. Adding it again starts fresh. To stop serving it",
       `and keep all that, turn it off instead: ${CLI} mcp off <id>.`,
       "",
-      "Its provider row (<id>-mcp) and the key or client it holds stay, with everyone's OAuth",
-      `connections; ${CLI} provider remove <id>-mcp and ${CLI} secret unset <NAME> clean them up.`,
+      "The Gateway cleans up an app's own provider and OAuth connections when safe. Shared",
+      "credentials stay. Check the result for any settings that need an operator. To revoke",
+      "access at the source, revoke the grant or key at the provider too.",
       "",
       "Example:",
       `  ${CLI} mcp remove treg`,
@@ -255,7 +240,7 @@ const onCommand = buildCommand({
       "deploy: the Gateway serves its tools on its /mcp under <id>_<tool> names, with its own key,",
       "and counts and audits every call like an app's. It appears under MCP apps in Settings → Installed apps.",
       "",
-      "A built-in's first on adds it: the owners and the admins can use it at once, and an",
+      "First enable a built-in in the installation workspace. Owners and admins can use it. An",
       "admin grants other members with Manage access. On after off serves it again at once,",
       "with everyone's access kept. The key is a Gateway setting the tools need (mcp list names",
       "it):",
@@ -321,7 +306,7 @@ const showCommand = buildCommand({
     brief: "Show an MCP app: its address, credential, status, last tool listing and every tool with its risk",
     fullDescription: [
       "For a remote server: the URL, how the Gateway authenticates, its provider, whether the key",
-      "is set (and set for the hosts it has now), or for OAuth who has connected (never a token)",
+      "is set (and set for the hosts it has now), or for OAuth how many accounts are connected",
       "and the connect page, the risk default, when the tools were last listed",
       "(and the error if that failed), then every tool the server listed: its name on the Gateway,",
       "the server's own name, its risk and where that comes from (the server's hint, the app's",
@@ -344,12 +329,10 @@ const refreshCommand = buildCommand({
     flags: connectFlags,
   },
   docs: {
-    brief: "Drop an MCP app's tools snapshot, so the Gateway lists its tools again",
+    brief: "Ask the Gateway to refresh an MCP app's tool list",
     fullDescription: [
-      "Only the snapshot goes (the Gateway's copy of the tool list); the app, its access and its",
-      "settings stay. The Gateway lists the tools again on the next request to its /mcp, or",
-      "within the hour. Use it after the server changed its tools. With no id it changes nothing",
-      "and names the apps there are, each with how its last listing went.",
+      "Use this after the server changes its tools. The app, its access and its settings stay.",
+      "With no id this changes nothing and lists the apps and their last listing errors.",
       "",
       "Example:",
       `  ${CLI} mcp refresh treg`,
@@ -403,15 +386,6 @@ const toolCommand = buildCommand({
   },
 });
 
-/**
- * `everyapp mcp add|connect|remove|on|off|list|show|refresh|tool`: MCP apps,
- * provider apps in the code (tier `provider`): the built-in data providers
- * (`PROVIDER_APPS`) and any remote MCP server added by URL. `everyapp
- * provider …` is an alias of the group (app.ts), kept through launch week
- * for documents that still say it. `enable` and `disable` run `on` and
- * `off` for people who type them: aliases, so help, the reference and every
- * hint keep saying `on` and `off` alone.
- */
 export const mcpRoutes = buildRouteMap({
   routes: {
     add: addCommand,

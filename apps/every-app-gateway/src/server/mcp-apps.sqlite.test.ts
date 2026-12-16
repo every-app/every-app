@@ -1,5 +1,5 @@
 /**
- * MCP apps from Admin → Apps against a migrated SQLite database
+ * MCP apps from Settings → Installed apps against a migrated SQLite database
  * (services/McpAppService.ts, the server functions' service): an owner or
  * admin adds a remote MCP server by URL and the rules' row and grants are
  * written, a server with no credential has its tools listed in the same
@@ -886,11 +886,15 @@ describe("adding a remote MCP server", () => {
     expect(await db.select().from(providers)).toEqual([]);
     // Set: nothing more to do, and the tools are listed in the request.
     hoisted.env["TREG_API_TOKEN"] = "tk";
+    const probe = vi.fn(async () => new Response(null, { status: 403 }));
+    setMcpOAuthFetchForTests(probe);
     const second = await McpAppService.add(
       as(admin, "admin"),
-      { url, id: "treg-two", auth: { kind: "none" } },
+      { url, id: "treg-two", auth: { kind: "auto" } },
       null,
+      { source: "tool" },
     );
+    expect(probe).not.toHaveBeenCalled();
     expect(second).toMatchObject({
       provider: "treg",
       setupCommand: null,
@@ -910,18 +914,141 @@ describe("adding a remote MCP server", () => {
     ).rejects.toMatchObject({ code: "REMOTE_MCP_URL_REFUSED" });
   });
 
-  it("adds an OAuth server: discovery and client registration from the Gateway, the client sealed and bound to the row, a connect link", async () => {
+  it("does not mistake an outage for a public server", async () => {
+    const add = (force = false) =>
+      McpAppService.add(
+        as(admin, "admin"),
+        { url: TREG, auth: { kind: "auto" }, force },
+        null,
+        { source: "tool" },
+      );
+    setMcpOAuthFetchForTests(async () => {
+      throw new Error("timeout");
+    });
+    await expect(add()).rejects.toMatchObject({
+      code: "REMOTE_MCP_PROBE_FAILED",
+    });
+    setMcpOAuthFetchForTests(async () => new Response(null, { status: 503 }));
+    await expect(add()).rejects.toMatchObject({
+      code: "REMOTE_MCP_PROBE_FAILED",
+    });
+    expect(await db.select().from(apps)).toEqual([]);
+    expect(await db.select().from(providers)).toEqual([]);
+    await expect(add(true)).resolves.toMatchObject({ credentialKind: "none" });
+  });
+
+  it("handles credential challenges only after validation and requires an explicit override to skip authentication", async () => {
+    const probe = vi.fn(async () => new Response(null, { status: 403 }));
+    setMcpOAuthFetchForTests(probe);
+    const add = (url: string, force = false) =>
+      McpAppService.add(
+        as(admin, "admin"),
+        { url, auth: { kind: "auto" }, force },
+        null,
+        { source: "tool" },
+      );
+    await expect(add("http://localhost/mcp", true)).rejects.toMatchObject({
+      code: "REMOTE_MCP_URL_REFUSED",
+    });
+    await expect(
+      McpAppService.add(
+        as(admin, "admin"),
+        { url: TREG, auth: { kind: "auto", scopes: ["read"] } },
+        null,
+      ),
+    ).rejects.toMatchObject({ code: "REMOTE_MCP_INVALID" });
+    expect(probe).not.toHaveBeenCalled();
+    await expect(add(TREG)).rejects.toMatchObject({
+      code: "REMOTE_MCP_NEEDS_CREDENTIAL",
+    });
+    expect(probe).toHaveBeenCalledWith(
+      TREG,
+      expect.objectContaining({ method: "POST", redirect: "manual" }),
+    );
+    await expect(
+      McpAppService.add(
+        as(admin, "admin"),
+        { url: TREG, auth: { kind: "none" } },
+        null,
+        { source: "tool" },
+      ),
+    ).rejects.toMatchObject({ code: "REMOTE_MCP_NEEDS_CREDENTIAL" });
+    expect(await db.select().from(apps)).toEqual([]);
+    await expect(add(TREG, true)).resolves.toMatchObject({
+      credentialKind: "none",
+    });
+    await expect(add(TREG)).rejects.toMatchObject({
+      code: "REMOTE_MCP_EXISTS",
+    });
+    expect(probe).toHaveBeenCalledTimes(3);
+  });
+
+  it("refuses a new grant when an older CLI's client would override it", async () => {
+    hoisted.env["TREG_MCP_CLIENT_ID"] = "previous-client";
+    const fetcher = vi.fn(async () => new Response(null, { status: 404 }));
+    setMcpOAuthFetchForTests(fetcher);
+    await expect(
+      McpAppService.add(
+        as(admin, "admin"),
+        { url: TREG, auth: { kind: "oauth" } },
+        null,
+      ),
+    ).rejects.toMatchObject({
+      code: "REMOTE_MCP_INVALID",
+      message: expect.stringContaining("TREG_MCP_CLIENT_ID"),
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await db.select().from(providers)).toEqual([]);
+  });
+
+  it("keeps a shared credential intact when the original app is added back with new authentication", async () => {
+    const ctx = as(admin, "admin");
+    const first = await McpAppService.add(
+      ctx,
+      { url: TREG, auth: { kind: "bearer" } },
+      null,
+    );
+    await McpAppService.add(
+      ctx,
+      {
+        url: TREG,
+        id: "second",
+        auth: { kind: "provider", provider: "treg-mcp" },
+      },
+      null,
+    );
+    await McpAppService.remove(ctx, { id: first.rowId });
+    await expect(
+      McpAppService.add(
+        ctx,
+        { url: TREG, auth: { kind: "query", param: "token" } },
+        null,
+      ),
+    ).rejects.toMatchObject({
+      code: "REMOTE_MCP_INVALID",
+      message: expect.stringContaining("Another app"),
+    });
+    const [kept] = await db.select().from(providers);
+    expect(JSON.parse(kept!.spec).auth.kind).toBe("bearer");
+  });
+
+  it("detects OAuth and registers every advertised scope unless the caller selects a subset", async () => {
     const fetched: string[] = [];
     let registered: Record<string, unknown> | null = null;
     const scopes = Array.from({ length: 165 }, (_, i) => `item_${i}:write`);
     scopes[121] = "query:read";
     setMcpOAuthFetchForTests(async (input, init) => {
       fetched.push(input);
-      if (
-        input.startsWith(
-          "https://treg.example/.well-known/oauth-protected-resource",
-        )
-      ) {
+      if (input === TREG) {
+        return new Response(null, {
+          status: 401,
+          headers: {
+            "www-authenticate":
+              'Bearer resource_metadata="https://treg.example/custom", scope="item_0:write"',
+          },
+        });
+      }
+      if (input === "https://treg.example/custom") {
         return Response.json({
           resource: TREG,
           authorization_servers: ["https://auth.treg.example"],
@@ -957,9 +1084,11 @@ describe("adding a remote MCP server", () => {
     });
     const added = await McpAppService.add(
       as(admin, "admin"),
-      { url: TREG, name: "Treg", auth: { kind: "oauth" } },
+      { url: TREG, name: "Treg", auth: { kind: "auto" } },
       null,
+      { source: "tool" },
     );
+    expect(fetched.slice(0, 2)).toEqual([TREG, "https://treg.example/custom"]);
     expect(added).toMatchObject({
       authKind: "provider",
       credentialKind: "oauth",
@@ -968,7 +1097,7 @@ describe("adding a remote MCP server", () => {
       setupCommand: null,
       connectPath:
         "/connect/treg-mcp?app=treg&return=%2Fconnections%2Faccounts",
-      oauth: { issuer: "https://auth.treg.example", registered: "dcr" },
+      oauth: { issuer: "https://auth.treg.example", registered: "dcr", scopes },
       toolCount: null,
     });
     expect(
@@ -1026,6 +1155,20 @@ describe("adding a remote MCP server", () => {
       connections: 0,
       viewer: null,
     });
+
+    await McpAppService.remove(as(admin, "admin"), { id: added.rowId });
+    const subset = await McpAppService.add(
+      as(admin, "admin"),
+      { url: TREG, auth: { kind: "oauth", scopes: ["query:read"] } },
+      null,
+      { source: "tool" },
+    );
+    expect(subset.oauth?.scopes).toEqual(["query:read"]);
+    expect(registered).toMatchObject({ scope: "query:read" });
+    expect(
+      JSON.parse((await row(subset.rowId)).manifest!).capabilities["treg-mcp"]
+        .scopes,
+    ).toEqual(["query:read"]);
   });
 
   it("reads an OAuth server as connected for a member only once they allowed it to use their connection, and counts those connections alone", async () => {
@@ -1133,7 +1276,7 @@ describe("adding a remote MCP server", () => {
           auth: { kind: "oauth", clientId: "pasted", clientSecret: "shh" },
         },
         null,
-        { allowPastedClient: false },
+        { source: "tool" },
       ),
     ).rejects.toMatchObject({ code: "INVALID_INPUT" });
     const added = await McpAppService.add(
@@ -1147,6 +1290,7 @@ describe("adding a remote MCP server", () => {
     expect(added.oauth).toEqual({
       issuer: "https://auth.treg.example",
       registered: "pasted",
+      scopes: [],
     });
     const [client] = await db.select().from(oauthClients);
     expect(client).toMatchObject({ clientId: "pasted" });
@@ -1432,7 +1576,7 @@ describe("removing an MCP app", () => {
     expect((await row(rowId)).status).toBe("deleted");
   });
 
-  it("leaves a tombstone: access, the snapshot and what the server listed go; its provider row stays", async () => {
+  it("leaves a tombstone and removes access, tools and the unused, unbound provider", async () => {
     const { rowId } = await McpAppService.add(
       as(admin, "admin"),
       { url: TREG, auth: { kind: "bearer" } },
@@ -1451,7 +1595,7 @@ describe("removing an MCP app", () => {
         .from(appToolCatalogs)
         .where(eq(appToolCatalogs.appRowId, rowId)),
     ).toEqual([]);
-    expect(await db.select().from(providers)).toHaveLength(1);
+    expect(await db.select().from(providers)).toEqual([]);
     // Removed: nothing to remove again, or to turn on.
     await expect(
       McpAppService.remove(as(owner, "owner"), { id: rowId }),

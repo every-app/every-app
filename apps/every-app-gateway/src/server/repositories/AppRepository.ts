@@ -10,7 +10,6 @@ import {
   mcpConnections,
   orgAppSettings,
   providerAppAccess,
-  providerConnections,
   remoteMcpTools,
   userAccessTokens,
   userAppAccess,
@@ -18,9 +17,15 @@ import {
 import {
   DELETED_APP_STATUS,
   deleteUpdate,
-  type AppRow,
+  isRemoteMcpRow,
 } from "@every-app/perimeter/registry";
-import { remoteMcpProviderId } from "@every-app/sdk/internal";
+import { invalidateGatewayProviders } from "@/server/providers";
+import { PublicError } from "@/server/errors";
+import {
+  mcpProviderCleanup,
+  type McpProviderCleanup,
+  type RemovalApp,
+} from "./mcp-provider-cleanup";
 import {
   and,
   countDistinct,
@@ -260,28 +265,46 @@ async function findBinding(limit = BINDING_SWEEP_MAX) {
  * organization's settings on it (a monthly cap) and the access people
  * gave it to their OAuth connections go with it: the writes the CLI's
  * `delete` makes (`deleteUpdate` in the perimeter), plus the group grants
- * and the cap. So do the connections to its own OAuth row (`<id>-mcp`, a
- * remote MCP app's): no other app could use them.
+ * and the cap. Clean up an MCP app's own provider in the same transaction.
  */
-async function tombstone(
-  app: Pick<AppRow, "id" | "organizationId" | "status">,
-) {
+async function tombstone(app: RemovalApp): Promise<McpProviderCleanup | null> {
   const update = deleteUpdate(app);
-  if (!update) return;
-  const { id, organizationId } = app;
-  // `<slug>-mcp`, as remoteMcpProviderId names the row an MCP app owns.
-  const ownProvider = db
-    .select({
-      id: sql<string>`${apps.appSlug} || ${remoteMcpProviderId("")}`,
-    })
-    .from(apps)
-    .where(and(eq(apps.id, id), eq(apps.organizationId, organizationId)));
+  if (!update) return null;
+  const { organizationId } = app;
   const now = new Date();
-  await db.batch([
+  // A re-add can reuse the row id. If the remote app changed since the
+  // caller read it, neither tombstone it nor remove its access or client.
+  const remote =
+    app.tier &&
+    app.manifest &&
+    app.updatedAt &&
+    isRemoteMcpRow({ tier: app.tier, manifest: app.manifest })
+      ? { updatedAt: app.updatedAt, manifest: app.manifest }
+      : null;
+  const id = remote
+    ? sql<string>`(SELECT a.id FROM apps a WHERE a.id = ${app.id}
+    AND a.organization_id = ${organizationId} AND a.status = 'deleted'
+    AND a.updated_at = ${now.getTime()} AND a.manifest = ${app.manifest})`
+    : app.id;
+  const cleanup = await mcpProviderCleanup(app, id);
+  const writes = [
     db
       .update(apps)
       .set({ ...update, updatedAt: now })
-      .where(and(eq(apps.id, id), eq(apps.organizationId, organizationId))),
+      .where(
+        and(
+          eq(apps.id, app.id),
+          eq(apps.organizationId, organizationId),
+          remote
+            ? and(
+                eq(apps.updatedAt, remote.updatedAt),
+                eq(apps.status, app.status),
+                eq(apps.manifest, remote.manifest),
+              )
+            : undefined,
+        ),
+      )
+      .returning({ id: apps.id }),
     // A renamed app's previous hostnames stop being served (they stay
     // reserved to it, as its own do), and a revived app doesn't bring them back.
     db
@@ -408,25 +431,36 @@ async function tombstone(
           .where(and(eq(apps.id, id), eq(apps.organizationId, organizationId))),
       ),
     ),
-    // The members' connections to its own OAuth row (`<id>-mcp`): that row
-    // is this app's alone, so their tokens for its server go with it.
-    db
-      .delete(providerAppAccess)
-      .where(
-        and(
-          inArray(providerAppAccess.providerId, ownProvider),
-          eq(providerAppAccess.organizationId, organizationId),
-        ),
-      ),
-    db
-      .delete(providerConnections)
-      .where(
-        and(
-          inArray(providerConnections.providerId, ownProvider),
-          eq(providerConnections.organizationId, organizationId),
-        ),
-      ),
-  ]);
+  ] as const;
+  const result = cleanup
+    ? await db.batch([
+        ...writes,
+        cleanup.connections,
+        cleanup.sealed,
+        cleanup.finish,
+      ])
+    : await db.batch([...writes]);
+  if (remote && !result[0].length) {
+    throw new PublicError(
+      "REMOTE_MCP_INVALID",
+      "This MCP app changed during removal. Check the current app before removing it.",
+    );
+  }
+  if (!cleanup) return null;
+  const finish = result.at(-1);
+  const exclusive = Array.isArray(finish) && finish.length > 0;
+  const state = exclusive
+    ? cleanup.operator
+      ? "operator"
+      : "removed"
+    : "retained";
+  if (state === "removed") invalidateGatewayProviders();
+  return {
+    provider: cleanup.provider,
+    state,
+    settings: state === "operator" ? cleanup.settings : [],
+    connections: result[writes.length]?.length ?? 0,
+  };
 }
 
 /**
