@@ -25,10 +25,51 @@
   justify-content: center;
   width: var(--o-lead-ic);
 }
+/* Home's one-time dictation card: same lead box and text rhythm as a settings row,
+   without requiring .o-area-workspace. */
+.o-mac-dictation-card {
+  display: grid;
+  grid-template-columns: var(--o-lead-ic) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px var(--o-pad);
+}
+.o-mac-dictation-card-text {
+  min-width: 0;
+}
+.o-mac-dictation-card-title {
+  color: var(--o-ink);
+  font-weight: 500;
+}
+.o-mac-dictation-card-desc {
+  margin-top: 2px;
+  color: var(--o-ink-2);
+}
+.o-mac-dictation-card-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+@container (max-width: 600px) {
+  .o-mac-dictation-card {
+    grid-template-columns: var(--o-lead-ic) minmax(0, 1fr);
+    align-items: start;
+  }
+  .o-mac-dictation-card-actions {
+    grid-column: 2;
+  }
+}
 
 /* ═══════════════ Coming up ═══════════════ */
 .o-cu {
   container-type: inline-size;
+}
+/* When Notes is visible before Coming up finishes loading (after the 1.5s timeout or when
+   returning Home with cached Notes), hold the 1-day skeleton's body height so a late empty
+   or single-event answer does not pull Notes upward. */
+.o-cu-reserved > :not(header) {
+  min-height: 112px;
 }
 .o-cu-days > li {
   box-shadow: inset 0 1px 0 var(--o-line);
@@ -137,6 +178,9 @@
 /* A narrow canvas (the window at its smallest): the date heads the day, and
    each meeting's time sits over its name. */
 @container (max-width: 600px) {
+  .o-cu-reserved > :not(header) {
+    min-height: 128px;
+  }
   .o-cu-day {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;

@@ -23,6 +23,7 @@ import {
   DictationSetupScreen,
   DictationScreen,
   DictationCapsule,
+  DictationCard,
   type DictationKeyChoice,
   type DictationSetupProps,
   type SpeechChoiceProps,
@@ -148,6 +149,7 @@ function Frame({
   children,
   titleBar,
   recording,
+  bottomBar,
   folders = ready(mock.folders),
   banner,
   update,
@@ -168,6 +170,7 @@ function Frame({
         warning?: string;
       })
     | null;
+  bottomBar?: ReactNode;
   folders?: Loadable<typeof mock.folders>;
   banner?: ReactNode;
   update?: SidebarProps["update"];
@@ -189,6 +192,7 @@ function Frame({
       sidebar={sidebar}
       titleBar={titleBar}
       banner={banner}
+      bottomBar={bottomBar}
       recorder={
         recording
           ? {
@@ -2280,6 +2284,40 @@ export const scenes: Scene[] = [
           keyLabel="Right ⌘"
           problem={{ message: "Your Gateway's Scribe can't take dictation yet. Choose On this Mac in Settings → Speech to text.", fix: "speech" }}
         />
+      </Frame>
+    ),
+  },
+  {
+    id: "dictation-bar-listening",
+    group: "Dictation",
+    label: "Window bar: listening (opaque along bottom of canvas)",
+    render: () => (
+      <Frame
+        current={{ to: "home" }}
+        bottomBar={
+          <div className="absolute inset-x-0 bottom-0 z-30">
+            <DictationCapsule
+              variant="bar"
+              keyLabel="Right ⌘"
+              level={0.5}
+              now={mock.NOW}
+              session={{ phase: "recording", startedAt: mock.NOW.toISOString(), hold: false }}
+              onCancel={noop}
+            />
+          </div>
+        }
+      >
+        {home()}
+      </Frame>
+    ),
+  },
+  {
+    id: "home-dictation-card",
+    group: "Home",
+    label: "With one-time dictation card",
+    render: () => (
+      <Frame current={{ to: "home" }}>
+        {home({ notice: <DictationCard keyLabel="Right ⌘" onSetUp={noop} onDismiss={noop} /> })}
       </Frame>
     ),
   },

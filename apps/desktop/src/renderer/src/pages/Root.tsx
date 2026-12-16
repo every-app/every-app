@@ -47,7 +47,7 @@ export function Root() {
   const gateRef = useRef<Gate>("loading");
   const gate = gateOf(state, gateRef.current);
   gateRef.current = gate;
-  if (!state) return <TitleBar />;
+  if (!state) return <div className="o-mac-window"><TitleBar className="w-full" /></div>;
   const finishOnboarding = () => {
     localStorage.setItem(ONBOARDED_KEY, "1");
     setOnboarded(true);
@@ -138,8 +138,12 @@ function Welcome({
   onboarded: boolean;
   onPermissionsDone: () => void;
 }) {
-  // Signed out: before-call drafts belong to the account that wrote them.
-  useEffect(() => clearDrafts(), []);
+  // Signed out: before-call drafts and cached query data belong to the account that wrote them.
+  const client = useQueryClient();
+  useEffect(() => {
+    clearDrafts();
+    client.clear();
+  }, [client]);
   const [step, setStep] = useState<"gateway" | "permissions" | "add-app">("gateway");
   const [address, setAddress] = useState(() => addressFrom(state.auth.appUrl));
   const [missing, setMissing] = useState<Extract<Located, { kind: "missing" }> | null>(null);
@@ -439,10 +443,10 @@ function Layout({ state }: { state: AppSnapshot }) {
             </Button>
           )
         }
+        bottomBar={<DictationBar />}
       >
         <Outlet />
       </AppFrame>
-      <DictationBar />
       {searching && (
         <Suspense fallback={null}>
           <Palette open={searching} onOpenChange={setSearching} />

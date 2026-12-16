@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DictationCapsule, WAVE_BARS } from "./DictationCapsule";
 import { DictationScreen } from "./DictationScreen";
-import { DictationSetup, type DictationSetupProps } from "./DictationSetup";
+import { DictationCard, DictationSetup, type DictationSetupProps } from "./DictationSetup";
 import { DictationSettings, type DictationSettingsProps } from "./DictationSettings";
 import type { LocalModelView } from "./LocalModels";
 import { OnboardingScreen } from "./OnboardingScreen";
@@ -46,6 +46,31 @@ describe("DictationCapsule", () => {
   it("draws nothing when idle", () => {
     const { container } = render(<DictationCapsule session={{ phase: "idle" }} keyLabel="Right ⌘" level={0} />);
     expect(container.innerHTML).toBe("");
+  });
+
+  it("bar variant uses Optic's opaque bar class instead of transparent bg-background", () => {
+    render(
+      <DictationCapsule
+        variant="bar"
+        session={{ phase: "recording", startedAt: now.toISOString(), hold: false }}
+        keyLabel="Right ⌘"
+        level={0.4}
+        now={now}
+        onCancel={() => {}}
+      />,
+    );
+    const status = screen.getByRole("status");
+    expect(status.className).toContain("o-mac-dictation-bar");
+    expect(status.className).not.toContain("bg-background");
+  });
+});
+
+describe("DictationCard", () => {
+  it("uses its own Optic card layout class so it styles cleanly on Home outside workspace pages", () => {
+    render(<DictationCard keyLabel="Right ⌘" onSetUp={() => {}} onDismiss={() => {}} />);
+    const card = screen.getByRole("region", { name: "Dictation" });
+    expect(card.className).toContain("o-mac-dictation-card");
+    expect(card.className).not.toContain("o-ws-row");
   });
 });
 

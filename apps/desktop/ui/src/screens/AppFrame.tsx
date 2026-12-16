@@ -202,17 +202,12 @@ function Folders(props: SidebarProps) {
   return (
     <div className="flex flex-col gap-2">
       {folders.status === "loading" && (
-        // Two ghost rows in the rows' own shape, and New folder's place kept below them.
+        // One ghost row matching New folder's height, so an empty folder list never collapses on load.
         <ul aria-busy className="flex flex-col">
-          {[0, 1, 2].map((i) => (
-            <li key={i} className="flex h-8 items-center gap-2 px-2">
-              <span className="o-ghost size-4 shrink-0" />
-              <span
-                className="o-ghost"
-                style={{ width: i === 2 ? "38%" : `${58 - i * 14}%` }}
-              />
-            </li>
-          ))}
+          <li className="flex h-8 items-center gap-2 px-2">
+            <span className="o-ghost size-4 shrink-0" />
+            <span className="o-ghost" style={{ width: "48%" }} />
+          </li>
         </ul>
       )}
       <FolderGroup
@@ -275,7 +270,7 @@ function AccountRow({
       onClick={onOpen}
       data-slot="sidebar-menu-button"
       data-active={active ? "" : undefined}
-      className={cn(ROW, account && "o-mac-account")}
+      className={cn(ROW, "o-mac-account")}
     >
       {account ? (
         <>
@@ -407,11 +402,14 @@ export function AppFrame({
   titleBar,
   banner,
   recorder,
+  bottomBar,
   children,
   className,
 }: {
   sidebar: SidebarProps;
   recorder?: FrameRecorder | null;
+  /** An overlay bar anchored to the bottom of the canvas (active dictation). */
+  bottomBar?: ReactNode;
   titleBar?: ReactNode;
   /** A strip under the title bar (offline, sign in again); the page stays below it. */
   banner?: ReactNode;
@@ -459,6 +457,7 @@ export function AppFrame({
             />
           </div>
         )}
+        {bottomBar}
       </main>
     </div>
   );

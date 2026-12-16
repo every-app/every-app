@@ -355,20 +355,22 @@ export function DictationSetupScreen(props: DictationSetupProps) {
 /** Home's one-time card for people already past onboarding. */
 export function DictationCard({ keyLabel = "Right ⌘", onSetUp, onDismiss }: { keyLabel?: string; onSetUp?: () => void; onDismiss?: () => void }) {
   return (
-    <section aria-label="Dictation" className="o-panel o-thick o-cast o-ws-row o-mac-row">
+    <section aria-label="Dictation" className="o-panel o-thick o-cast o-mac-dictation-card">
       <span className={ROW_LEAD}>
         <MicrophoneIcon className="o-mac-row-ic" />
       </span>
-      <div className="o-ws-row-text">
-        <div className="o-ws-row-label">New: type with your voice</div>
-        <div className="o-ws-row-desc">Hold {keyLabel} in any app, talk, let go: the words are pasted where you're typing.</div>
+      <div className="o-mac-dictation-card-text">
+        <div className="o-mac-dictation-card-title">New: type with your voice</div>
+        <div className="o-mac-dictation-card-desc">Hold {keyLabel} in any app, talk, let go: the words are pasted where you're typing.</div>
       </div>
-      <Button size="sm" onClick={onSetUp}>
-        Set up dictation
-      </Button>
-      <Button size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={onDismiss}>
-        <XIcon />
-      </Button>
+      <div className="o-mac-dictation-card-actions">
+        <Button size="sm" onClick={onSetUp}>
+          Set up dictation
+        </Button>
+        <Button size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={onDismiss}>
+          <XIcon />
+        </Button>
+      </div>
     </section>
   );
 }

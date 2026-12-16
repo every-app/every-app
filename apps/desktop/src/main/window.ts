@@ -4,6 +4,7 @@
 import { app, BrowserWindow, screen } from "electron";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { WindowRevealGate } from "./windowReveal";
 
 interface Bounds {
   x?: number;
@@ -36,6 +37,7 @@ function loadBounds(): Bounds {
 
 export class MainWindow {
   private window: BrowserWindow | undefined;
+  private reveal: WindowRevealGate | undefined;
   quitting = false;
   /** The window came to the front or left it (focus, hide, minimise, close): see `facts`. */
   onFrontChange: (() => void) | undefined;
@@ -55,11 +57,8 @@ export class MainWindow {
 
   show(): void {
     if (!this.window) this.create();
-    const w = this.window!;
-    if (w.isMinimized()) w.restore();
     void app.dock?.show();
-    w.show();
-    w.focus();
+    this.reveal?.requestShow();
   }
 
   private create(): void {
@@ -84,7 +83,21 @@ export class MainWindow {
       },
     });
     this.window = w;
-    w.once("ready-to-show", () => w.show());
+    const gate = new WindowRevealGate({
+      reveal: () => {
+        if (this.window !== w || w.isDestroyed()) return;
+        if (w.isMinimized()) w.restore();
+        w.show();
+        w.focus();
+      },
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (handle) => clearTimeout(handle as NodeJS.Timeout),
+    });
+    this.reveal = gate;
+    w.once("ready-to-show", () => gate.markReady());
+    // If the renderer fails to load or crashes before first paint, still reveal so the window isn't stuck hidden.
+    w.webContents.once("did-fail-load", () => gate.markReady());
+    w.webContents.once("render-process-gone", () => gate.markReady());
     const save = () => {
       if (w.isDestroyed() || w.isFullScreen() || w.isMinimized()) return;
       try {
@@ -97,6 +110,7 @@ export class MainWindow {
     w.on("moved", save);
     w.on("close", (e) => {
       save();
+      gate.cancelPendingShow();
       if (this.quitting) return;
       // Keep running in the tray.
       e.preventDefault();
@@ -104,7 +118,11 @@ export class MainWindow {
       app.dock?.hide();
     });
     w.on("closed", () => {
-      this.window = undefined;
+      gate.reset();
+      if (this.window === w) {
+        this.window = undefined;
+        this.reveal = undefined;
+      }
       this.onFrontChange?.();
     });
     for (const event of ["focus", "blur", "show", "hide", "minimize", "restore"] as const) {

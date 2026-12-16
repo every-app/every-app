@@ -214,6 +214,21 @@
 .o-mac-canvas .o-trail-head {
   padding-top: 4px;
 }
+/* Keep content width stable when a page grows past the viewport height on classic scrollbars
+   (overlay scrollbars on macOS reserve 0px). */
+.o-mac-canvas .o-scroll {
+  scrollbar-gutter: stable;
+}
+
+/* Active dictation inside the window: an opaque bar along the bottom of the
+   canvas so content underneath never bleeds through Optic's transparent --background. */
+.o-mac-dictation-bar {
+  width: 100%;
+  border-top: 1px solid var(--o-line-2, var(--border));
+  background: var(--o-slab-solid, var(--card));
+  color: var(--o-ink, var(--foreground));
+  box-shadow: 0 -4px 16px -4px var(--o-shade-2, transparent);
+}
 
 /* ═══════════════ Notices at the top of the canvas ═══════════════ */
 /* Offline, sign in again: a strip on the content's edges under the title bar. */

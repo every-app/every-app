@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MeetingDetail } from "../types";
 import { AppFrame, Sidebar, SidebarSection, type FrameRecorder, type SidebarProps } from "./AppFrame";
+import { HomeScreen } from "./HomeScreen";
 import { MeetingScreen } from "./MeetingScreen";
 import type { LocalModelsProps, LocalModelView } from "./LocalModels";
 import { SettingsScreen } from "./SettingsScreen";
@@ -566,6 +567,55 @@ describe("AppFrame while recording", () => {
     expect(screen.queryByRole("group", { name: "Recording" })).toBeNull();
     expect(screen.getByRole("button", { name: /New note/ })).toBeTruthy();
   });
+
+  it("anchors bottomBar inside the canvas rather than over the sidebar", () => {
+    render(
+      <AppFrame sidebar={sidebar} bottomBar={<div data-testid="dictation-slot">Listening</div>}>
+        <p>Home</p>
+      </AppFrame>,
+    );
+    const canvas = screen.getByRole("main");
+    const side = screen.getByRole("complementary", { name: "Sidebar" });
+    expect(within(canvas).getByTestId("dictation-slot")).toBeTruthy();
+    expect(within(side).queryByTestId("dictation-slot")).toBeNull();
+  });
+});
+
+describe("HomeScreen cold-start layout stability", () => {
+  it("keeps Notes hidden while both panels are on initial cold load, then renders it once Coming up settles or Notes is released", () => {
+    const base = {
+      onTakeNotes: () => {},
+      onOpenMeeting: () => {},
+    };
+    const { rerender, container } = render(
+      <HomeScreen {...base} comingUp={{ status: "loading" }} recent={{ status: "loading" }} />,
+    );
+    expect(screen.getByText("Coming up")).toBeTruthy();
+    expect(container.querySelectorAll(".o-cu-day")).toHaveLength(1);
+    expect(screen.queryByText("Notes")).toBeNull();
+
+    // Once Coming up settles, Notes mounts at its final position even while still loading.
+    rerender(
+      <HomeScreen
+        {...base}
+        comingUp={{ status: "ready", data: { state: "ok", events: [] } }}
+        recent={{ status: "loading" }}
+      />,
+    );
+    expect(screen.getByText("Notes")).toBeTruthy();
+
+    // If the slow-calendar timeout fires while both are still loading, Notes mounts and Coming up reserves height.
+    rerender(
+      <HomeScreen
+        {...base}
+        comingUp={{ status: "loading" }}
+        recent={{ status: "loading" }}
+        reserveComingUpHeight
+      />,
+    );
+    expect(screen.getByText("Notes")).toBeTruthy();
+    expect(container.querySelector(".o-cu.o-cu-reserved")).toBeTruthy();
+  });
 });
 
 describe("Sidebar", () => {
@@ -644,6 +694,15 @@ describe("Sidebar", () => {
     );
     expect(screen.getByRole("heading", { name: "Scribe" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Dictation" })).toBeTruthy();
+  });
+
+  it("keeps a stable account-row height while loading and renders one compact folder ghost row", () => {
+    const { container } = render(
+      <Sidebar {...base} account={null} folders={{ status: "loading" }} />,
+    );
+    const settingsBtn = screen.getByRole("button", { name: "Settings" });
+    expect(settingsBtn.className).toContain("o-mac-account");
+    expect(container.querySelectorAll("ul[aria-busy] li")).toHaveLength(1);
   });
 });
 

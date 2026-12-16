@@ -76,7 +76,7 @@ export function DictationCapsule({ session, keyLabel, level, variant = "capsule"
         session.phase === "recording" && !bar ? "px-5" : "px-4",
         session.phase === "error" && "py-1.5 leading-[18px]",
         bar
-          ? "w-full border-t border-border bg-background/95 text-foreground"
+          ? "o-mac-dictation-bar"
           : "dark mx-auto w-fit max-w-full rounded-[20px] border border-white/20 bg-neutral-800/95 text-neutral-100 shadow-lg",
         className,
       )}

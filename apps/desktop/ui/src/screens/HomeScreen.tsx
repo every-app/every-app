@@ -37,17 +37,31 @@ export interface HomeScreenProps {
   now?: Date;
   /** A one-time card above everything (dictation's, for people past onboarding). */
   notice?: ReactNode;
+  /**
+   * Preserve the loading skeleton's height on Coming up after a slow-calendar timeout released
+   * Notes early, so a late empty or single-event response does not pull Notes upward.
+   */
+  reserveComingUpHeight?: boolean;
 }
 
 export function HomeScreen(props: HomeScreenProps) {
+  // While both panels are on their initial cold load, wait for Coming up to settle before mounting
+  // Notes below it so Notes lands directly at its final Y coordinate instead of jumping.
+  const showRecent =
+    props.comingUp.status !== "loading" ||
+    props.recent.status !== "loading" ||
+    props.reserveComingUpHeight === true;
   return (
     <ScreenBody head={<ScreenTitle>Home</ScreenTitle>}>
       {props.notice}
-      <Panel className="o-cu" labelledBy="home-coming-up">
+      <Panel
+        className={cn("o-cu", props.reserveComingUpHeight && "o-cu-reserved")}
+        labelledBy="home-coming-up"
+      >
         <PanelHead id="home-coming-up" title="Coming up" />
         <ComingUpBody {...props} />
       </Panel>
-      <Recent {...props} />
+      {showRecent && <Recent {...props} />}
     </ScreenBody>
   );
 }
@@ -65,25 +79,23 @@ function ComingUpBody(props: HomeScreenProps) {
   if (comingUp.status === "loading") {
     return (
       <ol className="o-cu-days" aria-busy aria-label="Loading">
-        {[0, 1].map((i) => (
-          <li key={i} className="o-cu-day">
-            <span className="o-cu-date">
-              <span className="o-ghost" style={{ width: 64 }} />
-            </span>
-            <ul className="o-cu-events">
-              {[0, 1].map((j) => (
-                <li key={j} className="o-cu-ev">
-                  <span className="o-cu-time">
-                    <span className="o-ghost" style={{ width: 120 }} />
-                  </span>
-                  <span className="o-cu-name">
-                    <span className="o-ghost" style={{ width: 180 - j * 40 }} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </li>
-        ))}
+        <li className="o-cu-day">
+          <span className="o-cu-date">
+            <span className="o-ghost" style={{ width: 64 }} />
+          </span>
+          <ul className="o-cu-events">
+            {[0, 1].map((j) => (
+              <li key={j} className="o-cu-ev">
+                <span className="o-cu-time">
+                  <span className="o-ghost" style={{ width: 120 }} />
+                </span>
+                <span className="o-cu-name">
+                  <span className="o-ghost" style={{ width: 180 - j * 40 }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </li>
       </ol>
     );
   }

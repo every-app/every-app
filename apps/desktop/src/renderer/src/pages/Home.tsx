@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DictationCard, HomeScreen } from "@every-app/desktop-ui";
 import { keyLabel } from "@shared/dictation";
 import { DICTATION_CARD_KEY } from "../dictation-setup";
@@ -9,6 +9,7 @@ import { api, keys } from "../api";
 import { comingUpFrom, loadable } from "../map";
 import { bridge, useAppState } from "../bridge";
 import { connectCalendar, openCalendarSetup } from "../connectCalendar";
+import { coordinatedRecent, HOME_HYDRATION_TIMEOUT_MS, shouldStartReleased, shouldStartReserved } from "../homeHydration";
 
 /** Start right away from this long before an event; earlier, open its notepad first. */
 const SOON_MS = 10 * 60_000;
@@ -20,6 +21,26 @@ export function HomePage() {
   const start = useStartRecording();
   const recent = useQuery({ queryKey: keys.meetings({ limit: 40 }), queryFn: () => api.meetings({ limit: 40 }) });
   const rec = state?.recording;
+  const comingUp = comingUpFrom(state?.calendar, rec?.calendarEventId, rec?.meetingId, state?.auth.orgName);
+  const [released, setReleased] = useState(() => shouldStartReleased(comingUp.status, recent.data !== undefined));
+  const [reserveComingUp, setReserveComingUp] = useState(() => shouldStartReserved(comingUp.status, recent.data !== undefined));
+  useEffect(() => {
+    if (released) return;
+    if (comingUp.status !== "loading") {
+      setReleased(true);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setReserveComingUp(true);
+      setReleased(true);
+    }, HOME_HYDRATION_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [comingUp.status, released]);
+  const recentView = coordinatedRecent(
+    comingUp.status,
+    loadable(recent, (r) => r.meetings),
+    released,
+  );
   // Once, for people already past onboarding: dictation is new. Gone once dismissed or set up.
   const [cardSeen, setCardSeen] = useState(() => localStorage.getItem(DICTATION_CARD_KEY) === "1");
   const seen = () => {
@@ -41,8 +62,9 @@ export function HomePage() {
           />
         ) : undefined
       }
-      comingUp={comingUpFrom(state?.calendar, rec?.calendarEventId, rec?.meetingId, state?.auth.orgName)}
-      recent={loadable(recent, (r) => r.meetings)}
+      comingUp={comingUp}
+      recent={recentView}
+      reserveComingUpHeight={reserveComingUp}
       onOpenMeeting={(id) => void navigate({ to: "/meetings/$id", params: { id } })}
       onTakeNotes={(event, { join }) => {
         const soon = new Date(event.start).getTime() - Date.now() <= SOON_MS;
