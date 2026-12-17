@@ -50,6 +50,8 @@ export interface SendEmailMessage {
   replyTo?: string | EmailAddressInput;
   /** e.g. `In-Reply-To`, `References`, `X-…`: at most 20, values on one line. */
   headers?: Record<string, string>;
+  /** Ask the provider for the RFC Message-ID for reply matching, when available. */
+  resolveMessageId?: boolean;
   attachments?: EmailAttachmentInput[];
 }
 
@@ -73,6 +75,7 @@ export interface CheckedEmailMessage {
   from?: EmailAddressInput;
   replyTo?: EmailAddressInput;
   headers?: Record<string, string>;
+  resolveMessageId?: boolean;
   attachments?: CheckedEmailAttachment[];
 }
 
@@ -316,6 +319,7 @@ const MESSAGE_FIELDS = new Set([
   "from",
   "replyTo",
   "headers",
+  "resolveMessageId",
   "attachments",
 ]);
 
@@ -378,6 +382,11 @@ function checkMessage(input: unknown): CheckedEmailMessage {
   if (!text && !html) problem("A message has a text or an html body.");
 
   const message: CheckedEmailMessage = { to, cc, bcc, subject };
+  if (input["resolveMessageId"] !== undefined) {
+    if (typeof input["resolveMessageId"] !== "boolean")
+      problem("resolveMessageId is a boolean.");
+    message.resolveMessageId = input["resolveMessageId"];
+  }
   if (text) message.text = text;
   if (html) message.html = html;
   if (input["from"] !== undefined) {

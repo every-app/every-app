@@ -269,6 +269,21 @@ describe("bundleProblems", () => {
     );
   });
 
+  it("refuses app tool grants on the hosted dispatch tier", () => {
+    const manifest = {
+      ...MANIFEST,
+      apps: {
+        openmail: {
+          tools: { get_outreach: "read" as const },
+          why: "Show replies.",
+        },
+      },
+    };
+    expect(bundleProblems(WORKER, manifest, LIMITS, false)).toContainEqual(
+      expect.stringContaining("service binding"),
+    );
+  });
+
   it("refuses Email sending bindings, which the platform's account would send", () => {
     expect(
       bundleProblems(

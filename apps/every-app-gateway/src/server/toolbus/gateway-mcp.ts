@@ -327,6 +327,62 @@ function manifestListsCapability(
   );
 }
 
+type Catalog = Awaited<
+  ReturnType<typeof AppToolRepository.findVisibleCatalogs>
+>[number];
+
+export function catalogSetup(catalog: Catalog, organizationId: string) {
+  return appSetupFor({
+    rowId: catalog.appRowId,
+    versionId: catalog.versionId,
+    secretNames: parseSecretNames(catalog.secretNames),
+    appId: catalog.appSlug,
+    tier: catalog.tier,
+    manifest: catalog.manifest,
+    organizationId,
+    // The command is for the app's own organization; a shared app seen
+    // from another is named without one, as the app lists do.
+    canFix: catalog.organizationId === organizationId,
+  });
+}
+
+export function serveCatalog(catalog: Catalog) {
+  return servedApp(
+    {
+      rowId: catalog.appRowId,
+      appId: catalog.appSlug,
+      // A provider app's identities are minted for its row, never a
+      // Worker name, and its tools live on the gateway itself.
+      audience:
+        catalog.tier === PROVIDER_APP_TIER
+          ? providerAudience(catalog.appRowId)
+          : (catalog.workerName ?? ""),
+      name: catalog.name,
+      ...(catalog.description ? { description: catalog.description } : {}),
+      baseUrl:
+        catalog.tier === PROVIDER_APP_TIER
+          ? providerBaseUrl()
+          : `https://${catalog.hostname ?? ""}`,
+      catalogHash: catalog.catalogHash,
+      ...(catalog.instructions ? { instructions: catalog.instructions } : {}),
+      tools: catalog.tools,
+    },
+    {
+      // The app row's own organization, where its catalog is kept; the
+      // call's identity carries the caller's (principal).
+      rowId: catalog.appRowId,
+      organizationId: catalog.organizationId,
+      appSlug: catalog.appSlug,
+      hostname: catalog.hostname,
+      workerName: catalog.workerName,
+      tier: catalog.tier,
+      versionId: catalog.versionId,
+      manifest: catalog.manifest,
+      name: catalog.name,
+    },
+  );
+}
+
 interface GatewayViewInput {
   requestId: string | undefined;
   principal: McpPrincipal;
@@ -353,20 +409,7 @@ async function gatewayView(input: GatewayViewInput): Promise<ToolBusView> {
   // Each app's setup, read together: one cached report per row, version
   // and recorded names (app-setup.ts), so this costs nothing per request.
   const setups = await Promise.all(
-    catalogs.map((catalog) =>
-      appSetupFor({
-        rowId: catalog.appRowId,
-        versionId: catalog.versionId,
-        secretNames: parseSecretNames(catalog.secretNames),
-        appId: catalog.appSlug,
-        tier: catalog.tier,
-        manifest: catalog.manifest,
-        organizationId: principal.organizationId,
-        // The command is for the app's own organization; a shared app seen
-        // from another is named without one, as the app lists do.
-        canFix: catalog.organizationId === principal.organizationId,
-      }),
-    ),
+    catalogs.map((catalog) => catalogSetup(catalog, principal.organizationId)),
   );
   const apps: ToolBusApp[] = [];
   const unavailable: UnavailableApp[] = [];
@@ -380,44 +423,7 @@ async function gatewayView(input: GatewayViewInput): Promise<ToolBusView> {
       });
       return;
     }
-    apps.push(
-      servedApp(
-        {
-          rowId: catalog.appRowId,
-          appId: catalog.appSlug,
-          // A provider app's identities are minted for its row, never a
-          // Worker name, and its tools live on the gateway itself.
-          audience:
-            catalog.tier === PROVIDER_APP_TIER
-              ? providerAudience(catalog.appRowId)
-              : (catalog.workerName ?? ""),
-          name: catalog.name,
-          ...(catalog.description ? { description: catalog.description } : {}),
-          baseUrl:
-            catalog.tier === PROVIDER_APP_TIER
-              ? providerBaseUrl()
-              : `https://${catalog.hostname ?? ""}`,
-          catalogHash: catalog.catalogHash,
-          ...(catalog.instructions
-            ? { instructions: catalog.instructions }
-            : {}),
-          tools: catalog.tools,
-        },
-        {
-          // The app row's own organization, where its catalog is kept; the
-          // call's identity carries the caller's (principal).
-          rowId: catalog.appRowId,
-          organizationId: catalog.organizationId,
-          appSlug: catalog.appSlug,
-          hostname: catalog.hostname,
-          workerName: catalog.workerName,
-          tier: catalog.tier,
-          versionId: catalog.versionId,
-          manifest: catalog.manifest,
-          name: catalog.name,
-        },
-      ),
-    );
+    apps.push(serveCatalog(catalog));
   });
 
   // An MCP app with no serving snapshot (a remote server that couldn't be
@@ -485,7 +491,7 @@ async function gatewayView(input: GatewayViewInput): Promise<ToolBusView> {
  * background. Never fails the request: a sync it misses happens on a later
  * one.
  */
-async function syncUnsyncedApps(
+export async function syncUnsyncedApps(
   scope: Parameters<typeof AppToolRepository.findVisibleUnsyncedApps>[0],
 ): Promise<void> {
   try {
@@ -495,7 +501,10 @@ async function syncUnsyncedApps(
       limit: INLINE_SYNCS_MAX,
       providerCatalogVersion: await providerCatalogVersion(),
     });
-    await syncUnsyncedCatalogs(unsynced, "first_use");
+    await syncUnsyncedCatalogs(
+      unsynced,
+      scope.serviceAppSlug ? "new_version" : "first_use",
+    );
   } catch (error) {
     logEvent(
       "mcp.catalog.unavailable",

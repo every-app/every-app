@@ -49,7 +49,7 @@ On `error` and `action_required` events, `data` may carry:
   - `--allow-delete-workflows` for `WORKFLOW_REMOVED`;
   - `--enable-email-routing` for `EMAIL_ROUTING_DISABLED`;
   - `--replace-mx` for `EMAIL_MX_ELSEWHERE`;
-  - `--yes` for `CONFIRMATION_REQUIRED`.
+  - `--approve-app-tools <digest>` for app tool permissions, `--register-providers` for bundled providers, or `--yes` for ordinary confirmations (`CONFIRMATION_REQUIRED`).
 - `needsTerminal: true`: only a person at a terminal can run `rerun`, so it has no `--json`. Hand it over; don't add `--json`.
 - `choices`: instead of `rerun`, when the way on is one of several commands. It's an array of `{ rerun, label, … }`. Pick one with the person.
 - `url`: a page that helps. `rollbackCommand`: cf's command to put back a database this run migrated. `stack`: on `UNEXPECTED`.
@@ -73,7 +73,7 @@ On `error` and `action_required` events, `data` may carry:
 
 ## Prompts under `--json`
 
-Nothing prompts. A yes/no question is `CONFIRMATION_REQUIRED` (pass `--yes` once the person agrees). A choice is `choose_account`, or `DOMAIN_REQUIRED` for `setup` without `--domain`. A secret's value comes from `--from-env <VAR>` or stdin, never the command line (`SECRET_VALUE_REQUIRED`). `configure <app>` reads `NAME=value` lines on stdin or `--from-env`. `teardown` needs `--confirm <account id>`.
+Nothing prompts. A yes/no question is `CONFIRMATION_REQUIRED` (use the supplied `rerun` once the person agrees). A choice is `choose_account`, or `DOMAIN_REQUIRED` for `setup` without `--domain`. A secret's value comes from `--from-env <VAR>` or stdin, never the command line (`SECRET_VALUE_REQUIRED`). `configure <app>` reads `NAME=value` lines on stdin or `--from-env`. `teardown` needs `--confirm <account id>`.
 
 ## Results in `done.data`
 

@@ -612,6 +612,10 @@ WHERE app_row_id = ?2 AND organization_id = ?3 AND revoked_at IS NULL`,
       sql: "DELETE FROM provider_app_access WHERE app_row_id = ?",
       params: [app.id],
     },
+    {
+      sql: "DELETE FROM app_tool_grants WHERE (caller_id = ?1 OR target_id = ?1) AND organization_id = ?2",
+      params: scoped,
+    },
     // A renamed app's previous hostnames stop being served; the ids stay its own.
     {
       sql: "UPDATE app_previous_ids SET retired_at = ?1 WHERE app_row_id = ?2 AND organization_id = ?3 AND retired_at IS NULL",

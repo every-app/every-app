@@ -589,6 +589,7 @@ const MILESTONES: Readonly<Record<string, Milestone>> =
         ].join("\n"),
       };
     },
+    "app.tools": (event) => event.message ? { line: event.message } : null,
     // Who can open an app that has never been live, what its manifest
     // opens to anyone on the internet, and the OpenAI paths its `ai.routes`
     // opens (every deploy): facts for the end.

@@ -3467,16 +3467,19 @@ describe("with MCP_OAUTH_ENABLED off", () => {
     // where a person allows an app to use their connection to a provider.
     const route = (path: string) =>
       serveMcpAuthRoute(new Request(`${GATEWAY}${path}`));
+    const toolPage = "/oauth/app-tools?fromApp=signals&toApp=openmail";
     const allowPage = "/oauth/app-access?state=a-state";
     const consentPage = "/oauth/consent?handle=a-handle";
 
-    // On: both are pages, and nothing else under /oauth/app-access is.
+    // The control plane handles the three consent pages.
+    expect(await route(toolPage)).toBeNull();
     expect(await route(allowPage)).toBeNull();
     expect(await route(consentPage)).toBeNull();
     expect((await route("/oauth/app-access/more"))?.status).toBe(404);
 
     hoisted.env["MCP_OAUTH_ENABLED"] = "false";
     expect(await route(allowPage)).toBeNull();
+    expect(await route(toolPage)).toBeNull();
     const consent = await route(consentPage);
     expect(consent?.status).toBe(404);
     expect(await consent!.json()).toEqual({ error: "oauth_disabled" });

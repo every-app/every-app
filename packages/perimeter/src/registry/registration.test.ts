@@ -61,6 +61,34 @@ function forApp(slug: string, extra: Partial<RegistrationInput> = {}) {
 }
 
 describe("planRegistration", () => {
+  it("limits app tool grants to organization apps with a service binding", () => {
+    const manifest = {
+      ...MANIFEST,
+      apps: {
+        openmail: { tools: { get_outreach: "read" }, why: "Read outreach." },
+      },
+    };
+    expect(planRegistration({ ...input, manifest }).app.scope).toBe("org");
+    for (const policy of [
+      { scope: "shared", isInstallOrganization: true },
+      { tier: "dispatch" },
+    ] as const) {
+      expect(() => planRegistration({ ...input, manifest, ...policy })).toThrow(
+        /apps: only organization/,
+      );
+      expect(() =>
+        markDeployedUpdate(
+          { ...registeredTodo, ...policy },
+          {
+            versionId: "version-2",
+            actor: "ops@example.com",
+            manifest,
+          },
+        ),
+      ).toThrow(/apps: only organization/);
+    }
+  });
+
   it("registers a new app as pending, with the names the rules assign", () => {
     const plan = planRegistration(input);
 

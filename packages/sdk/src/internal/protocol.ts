@@ -160,7 +160,8 @@ export interface EveryAppUser {
   channel: IdentityChannel;
   /**
    * The acting principal: the user id, the credential acting for them
-   * (`pat:<id>`, `oauth:<id>`, `access:<email>`).
+   * (`pat:<id>`, `oauth:<id>`, `access:<email>`), or the calling app's
+   * stable registry identity (`app:row:<id>`) on a signed app tool call.
    */
   actor: IdentityActor;
   scopes: string[];

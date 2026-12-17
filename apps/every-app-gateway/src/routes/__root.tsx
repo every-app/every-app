@@ -42,6 +42,7 @@ const PUBLIC_ROUTES = [
   // The same, for the page where a person allows an app to use their
   // connection to a provider.
   "/oauth/app-access",
+  "/oauth/app-tools",
   // And for the page where they use an account from their Composio in an app.
   "/oauth/composio",
 ];

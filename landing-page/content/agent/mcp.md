@@ -65,6 +65,7 @@ Named under the reserved id `everyapp`, on the Gateway connector only.
 
 - `everyapp_list_apps`, `everyapp_whoami`, `everyapp_search_tools`: answered from the caller's view.
 - `everyapp_call_read`, `everyapp_call_write`: call any app tool by name (the compact listing's way in).
+- `everyapp_my_app_permissions` lists the tools you allowed one app to use in another in this organization. Pass a permission’s `id` to `everyapp_revoke_app_permission` to remove it. Approval requires your consent in the browser.
 - `everyapp_my_tokens`, `everyapp_revoke_token`, `everyapp_my_connections`, `everyapp_revoke_connection`: the caller's own tokens and AI connections.
 
 ### Workspace tools

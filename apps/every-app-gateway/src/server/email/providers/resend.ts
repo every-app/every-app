@@ -137,6 +137,37 @@ function resendError(status: number, body: unknown): EmailDeliveryError {
   return failure(name, `Resend failed to send the message ${detail}`);
 }
 
+// POST returns Resend's record id. Only a retrieved email has the Message-ID
+// a recipient will reference. A failed lookup must never fail an accepted send.
+async function replyMessageId(
+  key: string,
+  recordId: string,
+): Promise<string | undefined> {
+  try {
+    const response = await fetch(
+      `${RESEND_EMAILS_URL}/${encodeURIComponent(recordId)}`,
+      {
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "User-Agent": "every-app-gateway",
+        },
+        redirect: "error",
+        signal: AbortSignal.timeout(3000),
+      },
+    );
+    if (response.ok) {
+      const email: unknown = await response.json();
+      const id = isRecord(email) && email["message_id"];
+      if (typeof id === "string" && /^<?[^<>\s]+@[^<>\s]+>?$/.test(id))
+        return id;
+    }
+  } catch {
+    // Preserve the successful send even when the lookup times out.
+  }
+  console.warn("Resend did not return a Message-ID for reply matching");
+  return undefined;
+}
+
 async function send(
   env: EmailProviderEnv,
   message: OutboundEmail,
@@ -177,7 +208,9 @@ async function send(
   }
   if (!response.ok) throw resendError(response.status, body);
   const id = isRecord(body) && typeof body["id"] === "string" ? body["id"] : "";
-  return { status: "delivered", ...(id ? { messageId: id } : {}) };
+  const messageId =
+    id && message.resolveMessageId ? await replyMessageId(key, id) : id;
+  return { status: "delivered", ...(messageId ? { messageId } : {}) };
 }
 
 export const resendEmailProvider: EmailProvider = {

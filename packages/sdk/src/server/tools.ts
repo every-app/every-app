@@ -25,6 +25,7 @@
  * `{ jsonSchema, validate }` pair. The SDK itself takes no dependency.
  */
 import {
+  APP_CALLABLE_KEYWORD,
   TOOL_NAME_PATTERN,
   catalogHash,
   isToolRisk,
@@ -138,6 +139,8 @@ export interface ToolDefinition<TInput = unknown> {
    * `write` creates, changes or deletes data.
    */
   risk: ToolRisk;
+  /** Allow another app to request this non-destructive tool for a signed-in user. */
+  appCallable?: boolean;
   /**
    * A write tool that deletes or can't be undone. Clients see
    * `destructiveHint: true` and ask the person before calling it.
@@ -314,7 +317,12 @@ function assertToolDefinition(
   if (definition.title !== undefined && typeof definition.title !== "string") {
     throw problem("title must be a string");
   }
-  for (const flag of ["destructive", "idempotent", "openWorld"] as const) {
+  for (const flag of [
+    "appCallable",
+    "destructive",
+    "idempotent",
+    "openWorld",
+  ] as const) {
     if (
       definition[flag] !== undefined &&
       typeof definition[flag] !== "boolean"
@@ -324,6 +332,9 @@ function assertToolDefinition(
   }
   if (definition.destructive && definition.risk === "read") {
     throw problem('is destructive, so its risk is "write"');
+  }
+  if (definition.destructive && definition.appCallable) {
+    throw problem("a destructive tool cannot be appCallable");
   }
 }
 
@@ -396,6 +407,13 @@ function describeTool(
 ): ToolDescriptorV1 | string {
   const inputSchema = objectJsonSchema(definition.input, "input");
   if (typeof inputSchema === "string") return inputSchema;
+  // The extension also works on an existing plain JSON Schema. The typed
+  // option, when present, takes precedence over the schema's marker.
+  if (Object.hasOwn(definition, "appCallable")) {
+    if (definition.appCallable === true)
+      inputSchema[APP_CALLABLE_KEYWORD] = true;
+    else delete inputSchema[APP_CALLABLE_KEYWORD];
+  }
   const outputSchema = definition.output
     ? objectJsonSchema(definition.output, "output")
     : undefined;

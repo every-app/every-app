@@ -625,6 +625,43 @@ const connectionRevokeCommand = buildCommand({
   },
 });
 
+const appPermissionsCommand = buildCommand({
+  loader: async () => (await import(".")).appPermissions,
+  parameters: {
+    positional: {
+      kind: "tuple",
+      parameters: [
+        { placeholder: "app", brief: "The app that defines the permissions, e.g. openmail", parse: String, optional: true },
+      ],
+    },
+    flags: {
+      ...apiFlags,
+      for: { kind: "parsed", parse: String, optional: true, placeholder: "app", brief: "Show permissions for one connected app, e.g. signals" },
+      after: { kind: "parsed", parse: String, optional: true, placeholder: "cursor", brief: "Continue from the previous page’s nextAfter" },
+    },
+  },
+  docs: {
+    brief: "Browse permissions by app",
+    fullDescription: docs("everyapp_my_app_permissions", [
+      "Choose an app to see who has access. Select a connection to inspect its permissions. Results come in pages of 10.",
+      "",
+      `Examples:\n  ${CLI} workspace app-permissions\n  ${CLI} workspace app-permissions openmail\n  ${CLI} workspace app-permissions openmail --for signals`,
+    ]),
+  },
+});
+
+const appPermissionRevokeCommand = buildCommand({
+  loader: async () => (await import(".")).appPermissionRevoke,
+  parameters: {
+    positional: { kind: "tuple", parameters: [{ placeholder: "id", brief: "Permission ID from workspace app-permissions", parse: String }] },
+    flags: apiFlags,
+  },
+  docs: {
+    brief: "Remove one permission you granted an app",
+    fullDescription: docs("everyapp_revoke_app_permission", [`Example:\n  ${CLI} workspace app-permission revoke 3f2a…`]),
+  },
+});
+
 const renameCommand = buildCommand({
   loader: async () => (await import(".")).rename,
   parameters: {
@@ -776,6 +813,11 @@ export const workspaceRoutes = buildRouteMap({
     audit: auditCommand,
     tokens: tokensCommand,
     token: tokenRoutes,
+    "app-permissions": appPermissionsCommand,
+    "app-permission": buildRouteMap({
+      routes: { revoke: appPermissionRevokeCommand },
+      docs: { brief: "Revoke one of your app permissions" },
+    }),
     connections: connectionsCommand,
     connection: connectionRoutes,
     "linked-dev": linkedDevCommand,

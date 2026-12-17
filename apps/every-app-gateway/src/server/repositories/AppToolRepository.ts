@@ -199,6 +199,8 @@ type VisibilityScope = {
   connectionId?: string;
   /** A token bound to one app. */
   appRowId?: string;
+  /** App-to-app calls can refresh and use just this service-bound app. */
+  serviceAppSlug?: string;
 };
 
 /**
@@ -215,6 +217,12 @@ function reachableApps(scope: VisibilityScope): SQL[] {
   return [
     scope.sharedApps ? or(own, eq(apps.scope, "shared"))! : own,
     eq(apps.status, "active"),
+    ...(scope.serviceAppSlug
+      ? [
+          eq(apps.appSlug, scope.serviceAppSlug),
+          eq(apps.tier, "service_binding"),
+        ]
+      : []),
     // Routable, or a provider app the gateway serves itself.
     or(
       and(isNotNull(apps.hostname), isNotNull(apps.workerName)),
@@ -249,12 +257,18 @@ const catalogOfApp = and(
  */
 async function findVisibleCatalogs(
   scope: VisibilityScope,
+  tool?: string,
 ): Promise<VisibleCatalog[]> {
   const visible: SQL[] = [
     ...reachableApps(scope),
     eq(appToolCatalogs.status, "ok"),
   ];
   const catalog = catalogOfApp;
+  // A grant from an app applies only to an opted-in tool on the current
+  // deployment. Never route a call using a previous version's permissions.
+  if (scope.serviceAppSlug) {
+    visible.push(eq(appToolCatalogs.versionId, apps.versionId));
+  }
 
   const [appRows, toolRows] = await db.batch([
     db
@@ -292,7 +306,7 @@ async function findVisibleCatalogs(
       .from(appTools)
       .innerJoin(apps, eq(apps.id, appTools.appRowId))
       .innerJoin(appToolCatalogs, catalog)
-      .where(and(...visible))
+      .where(and(...visible, tool ? eq(appTools.name, tool) : undefined))
       .orderBy(asc(appTools.name)),
   ]);
 

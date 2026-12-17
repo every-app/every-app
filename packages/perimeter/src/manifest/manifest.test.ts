@@ -34,6 +34,34 @@ import {
 const PRESETS = { capabilities: withOAuthPresets(CATALOG) };
 
 describe("validateManifest", () => {
+  it("preserves exact app tool grants in the registry and refuses broader grants", () => {
+    const grant = {
+      tools: { get_outreach: "read", create_outreach_draft: "write" },
+      why: "Manage outreach drafts.",
+    };
+    const manifest = {
+      id: "signals",
+      previousIds: ["leads"],
+      apps: { openmail: grant },
+    };
+    for (const parse of [validateManifest, validateManifestStrict]) {
+      expect(parse(manifest).apps).toEqual(manifest.apps);
+      for (const apps of [
+        { signals: grant },
+        { leads: grant },
+        { everyapp: grant },
+        { "*": grant },
+        { bad_id: grant },
+        { openmail: { ...grant, tools: {} } },
+        { openmail: { ...grant, tools: { "*": "read" } } },
+        { openmail: { ...grant, tools: { get_outreach: "admin" } } },
+        { openmail: { ...grant, why: " " } },
+      ]) {
+        expect(() => parse({ ...manifest, apps })).toThrow(ManifestError);
+      }
+    }
+  });
+
   it("accepts a minimal manifest", () => {
     const m = validateManifest({ id: "todo" });
     expect(m.id).toBe("todo");

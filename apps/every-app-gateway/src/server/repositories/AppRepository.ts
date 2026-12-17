@@ -3,6 +3,7 @@ import {
   appPreviousIds,
   apps,
   appToolCatalogs,
+  appToolGrants,
   appTools,
   eventSubscriptions,
   groupAppAccess,
@@ -28,6 +29,7 @@ import {
 } from "./mcp-provider-cleanup";
 import {
   and,
+  asc,
   countDistinct,
   eq,
   inArray,
@@ -180,6 +182,45 @@ async function findByAppSlug(appSlug: string, organizationId: string) {
       eq(apps.organizationId, organizationId),
     ),
   });
+}
+
+/** A caller's Worker can still issue links with its previous id during a rename. */
+async function findByCurrentOrPreviousSlug(
+  appSlug: string,
+  organizationId: string,
+) {
+  const current = await findByAppSlug(appSlug, organizationId);
+  if (current) return current;
+  const [previous] = await db
+    .select({ id: appPreviousIds.appRowId })
+    .from(appPreviousIds)
+    .where(
+      and(
+        eq(appPreviousIds.organizationId, organizationId),
+        eq(appPreviousIds.appSlug, appSlug),
+      ),
+    )
+    .limit(1);
+  return previous && findById(previous.id, organizationId);
+}
+
+/** Until the new hostname answers HTTPS, the previous address serves the app. */
+async function pendingMoveHostname(id: string, organizationId: string) {
+  const [pending] = await db
+    .select({ hostname: appPreviousIds.hostname })
+    .from(appPreviousIds)
+    .where(
+      and(
+        eq(appPreviousIds.organizationId, organizationId),
+        eq(appPreviousIds.appRowId, id),
+        isNull(appPreviousIds.movedAt),
+        isNull(appPreviousIds.retiredAt),
+      ),
+    )
+    // In a chain of pending moves, intermediate hosts may never have served HTTPS.
+    .orderBy(asc(appPreviousIds.renamedAt), asc(appPreviousIds.appSlug))
+    .limit(1);
+  return pending?.hostname;
 }
 
 /**
@@ -419,6 +460,14 @@ async function tombstone(app: RemovalApp): Promise<McpProviderCleanup | null> {
           .where(and(eq(apps.id, id), eq(apps.organizationId, organizationId))),
       ),
     ),
+    db
+      .delete(appToolGrants)
+      .where(
+        and(
+          eq(appToolGrants.organizationId, organizationId),
+          or(eq(appToolGrants.callerId, id), eq(appToolGrants.targetId, id)),
+        ),
+      ),
     // The access people gave it to their OAuth connections, in every
     // organization (a shared app's are in each member's own). The
     // connections stay: they are the person's, and other apps may use them.
@@ -491,6 +540,8 @@ export const AppRepository = {
   findById,
   findCallableById,
   findByAppSlug,
+  findByCurrentOrPreviousSlug,
+  pendingMoveHostname,
   update,
   activate,
   findBinding,

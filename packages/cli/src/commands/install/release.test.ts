@@ -290,6 +290,24 @@ describe("everyapp release", () => {
 });
 
 describe("everyapp install <release>", () => {
+  it("requires approval for tool access declared inside the fetched release", async () => {
+    const apps = { openmail: { tools: { get_outreach_messages: "read" as const }, why: "Show replies." } };
+    const { tarball } = await bundle({ ...TODO, apps });
+    const release = await open(tarball);
+    await expect(deployApp({
+      cwd: elsewhere,
+      release,
+      out: out(),
+      createCf: () => account.cf,
+      json: true,
+      yes: true,
+    })).rejects.toMatchObject({
+      code: "CONFIRMATION_REQUIRED",
+      data: { appId: "todo", appTools: apps },
+    });
+    expect(upload()).toBeUndefined();
+  });
+
   it("installs a release with no checkout of the app, uploading what a deploy from its directory uploads", async () => {
     const { tarball } = await bundle();
     const release = await open(tarball);

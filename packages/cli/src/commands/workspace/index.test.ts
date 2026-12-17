@@ -73,6 +73,9 @@ describe("the workspace commands", () => {
     await workspace.appCap(json, "crm", "off");
     await workspace.appCap({ ...json, unlimited: true }, "crm");
     await workspace.capDefault(json, 20);
+    await workspace.appPermissions(json);
+    await workspace.appPermissions({ ...json, for: "signals", after: "draft" }, "openmail");
+    await workspace.appPermissionRevoke(json, "3f2a1201-2174-4abd-b22a-7144abc62290");
     await workspace.activity({ ...json, decision: "blocked", before: { at: 5, id: "c1" } });
     await workspace.audit({ ...json, type: "member.*", before: { at: 7, id: "e1" } });
     await workspace.linkedDev(json, "on");
@@ -87,6 +90,9 @@ describe("the workspace commands", () => {
       ["everyapp_workspace_app_cap", { app: "crm", costUsd: null }],
       ["everyapp_workspace_app_cap", { app: "crm", unlimited: true }],
       ["everyapp_workspace_cap_default", { costUsd: 20 }],
+      ["everyapp_my_app_permissions", {}],
+      ["everyapp_my_app_permissions", { app: "openmail", connectedApp: "signals", after: "draft" }],
+      ["everyapp_revoke_app_permission", { id: "3f2a1201-2174-4abd-b22a-7144abc62290" }],
       ["everyapp_workspace_activity", { decision: "blocked", before: { createdAt: 5, id: "c1" } }],
       ["everyapp_workspace_audit", { type: "member.*", before: { time: 7, id: "e1" } }],
       ["everyapp_workspace_linked_dev", { on: true }],

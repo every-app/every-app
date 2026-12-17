@@ -33,6 +33,7 @@ export interface OutboundEmail {
   /** Absent: replies go to the sender. */
   replyTo?: EmailAddressInput;
   headers?: Record<string, string>;
+  resolveMessageId?: boolean;
   /** Base64 content, which every provider takes as is. */
   attachments?: readonly CheckedEmailAttachment[];
 }

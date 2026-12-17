@@ -1,11 +1,11 @@
 import { ALLOW_FIELDS } from "@/schemas/app-access";
 import type { AppAccessContext } from "@/server/oauth/appAccessConsent";
 import { AppIcon } from "@/client/components/AppIcon";
-import { BrandMark } from "@/client/components/BrandLink";
 import { ProviderIcon } from "@/client/components/ProviderIcon";
 import {
   ComposioAllowsNote,
   ConsentBox,
+  ConsentBrand,
   ConsentCard,
   ConsentHeader,
   ConsentRow,
@@ -49,7 +49,7 @@ export function AppAccessForm({
       <input type="hidden" name={ALLOW_FIELDS.state} value={context.state} />
 
       <ConsentCard>
-        <BrandMark className="justify-center" />
+        <ConsentBrand />
 
         <ConsentHeader
           from={<AppIcon app={app} />}
@@ -92,9 +92,9 @@ export function AppAccessForm({
               {scopes.length > 0 ? (
                 <ConsentRow label="Scopes">
                   {/* A long scope wraps inside its chip: it is never cut short. */}
-                  <ul className="flex flex-wrap justify-end gap-1.5">
+                  <ul className="flex flex-wrap gap-1.5 @min-[22rem]:justify-end">
                     {scopes.map((scope) => (
-                      <li key={scope}>
+                      <li key={scope} className="min-w-0 max-w-full">
                         <code className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-xs font-normal">
                           {scope}
                         </code>

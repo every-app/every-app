@@ -265,6 +265,13 @@ export interface EveryAppManifest {
   )[];
   /** Capabilities by id (`members`, `email`, `dataforseo`, …). */
   readonly capabilities?: { readonly [id: string]: EveryAppCapabilityEntry };
+  /** Calls to other apps, by app id and exact local tool name. Each tool must opt in. */
+  readonly apps?: {
+    readonly [appId: string]: {
+      readonly tools: { readonly [tool: string]: "read" | "write" };
+      readonly why: string;
+    };
+  };
   /** The app's own secrets, by name or with their need. */
   readonly secrets?: readonly (string | EveryAppSecretEntry)[];
   /** The app's plain settings: per-install values that aren't secrets. */

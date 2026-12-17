@@ -90,7 +90,7 @@ export interface BuiltEvent {
 
 type CapSource = "app" | "default";
 type McpAppKind = "builtin" | "remote";
-type ToolClientKind = "pat" | "session" | "dev" | "oauth" | "access";
+type ToolClientKind = "app" | "pat" | "session" | "dev" | "oauth" | "access";
 
 /** Tool names an app.tools_changed event lists, each way. */
 const TOOL_NAMES_MAX = 50;

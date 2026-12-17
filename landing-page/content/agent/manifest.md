@@ -174,6 +174,25 @@ features: {
 
 A name goes in one place: the top level or one feature. A capability or provider belongs to one feature at most. A feature lists something to set.
 
+## `apps`
+
+Under `apps.<id>.tools`, list the tools this app can request in another app in the same organization. Use the target app's id, each tool's local name and its exact risk. Explain the purpose in `apps.<id>.why`. The operator reviews these permissions before installation or deployment. Each person can then approve or decline the entire request on the Gateway.
+
+```ts
+apps: {
+  openmail: {
+    tools: {
+      create_outreach_draft: "write",
+      get_outreach: "read",
+      get_outreach_messages: "read",
+    },
+    why: "Save drafts for review, track their status and show replies to the author.",
+  },
+},
+```
+
+Both apps must use private service bindings. The target must opt in each tool. The signed-in person needs access to both apps on every call. See [Calling another app](/docs/agent/tools#calling-another-app) for the server API and its limits.
+
 ## `ai`
 
 Limits on the app's use of the Gateway's AI proxy (not `resources.ai`):

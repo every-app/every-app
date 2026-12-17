@@ -52,7 +52,9 @@ const { messageId, status } = await sendEmail({
 
 The message takes `to`, `cc`, `bcc` (50 recipients together), `subject` (one line), `text` and/or `html`, `from` (absent: the Gateway's sender; present: must match one of the app's senders), `replyTo`, `headers` (up to 20, no reserved names) and `attachments` (up to 32, base64 `content`, `disposition` `attachment` or `inline` with `contentId`). The whole body is at most 5 MiB. `status` is `delivered`, `queued`, or `logged` (local dev, not sent). From a cron or `email()` handler, pass `for: { background: true, organizationId }`.
 
-It throws `GatewayRefusalError` with a code:
+For reply matching, set `resolveMessageId: true` on the message. Resend normally returns a record ID. With this option the Gateway [retrieves the sent email](https://resend.com/changelog/message-id-for-sent-emails) and returns its RFC Message-ID in `messageId`. This needs a key that can read sent mail. If the lookup fails, the send still succeeded and `messageId` is absent. Never resend just because the ID is missing.
+
+Failed sends throw `GatewayRefusalError` with one of these codes.
 
 - `capability_not_requested`: the manifest doesn't list `email`.
 - `email_sender_not_allowed`: `from` matches no sender.

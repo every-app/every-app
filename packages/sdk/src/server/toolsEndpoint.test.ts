@@ -6,6 +6,7 @@ import {
   SYSTEM_HEADER,
   TOOLS_CALL_PATH,
   TOOLS_LIST_PATH,
+  appToolScope,
   mintIdentityJwt,
   mintPublicMarkerJwt,
   mintSystemJwt,
@@ -48,6 +49,7 @@ const tools = defineTools(
     create_todo: {
       description: "Create a todo.",
       risk: "write",
+      appCallable: true,
       input: z.object({ title: z.string().trim().min(1) }).strict(),
       handler: ({ title }) => `created ${title}`,
     },
@@ -55,7 +57,10 @@ const tools = defineTools(
       description: "Delete a todo.",
       risk: "write",
       destructive: true,
-      input: z.object({ id: z.string() }).strict(),
+      input: z
+        .object({ id: z.string() })
+        .strict()
+        .meta({ "x-everyapp-app-callable": true }),
       handler: () => "deleted",
     },
     find_todo: {
@@ -174,6 +179,11 @@ describe("POST /__everyapp/tools/list", () => {
       instructions: "Never guess ids.",
     });
     expect(body.hash).toMatch(/^sha256:/);
+    expect(
+      body.tools.find((tool) => tool.name === "create_todo")?.inputSchema,
+    ).toMatchObject({
+      "x-everyapp-app-callable": true,
+    });
     expect(
       body.tools.find((tool) => tool.name === "delete_todo"),
     ).toMatchObject({ risk: "write", annotations: { destructiveHint: true } });
@@ -336,6 +346,42 @@ describe("POST /__everyapp/tools/list", () => {
 });
 
 describe("POST /__everyapp/tools/call", () => {
+  it("rechecks the deployed tool's opt-in before serving an app actor", async () => {
+    const list = await fetchApp(
+      post(TOOLS_LIST_PATH, { v: 1 }, { [SYSTEM_HEADER]: await systemToken() }),
+    );
+    const catalog = (await list.json()) as ToolsListResponseV1;
+    const token = async (name: string) => {
+      const descriptor = catalog.tools.find((item) => item.name === name)!;
+      return identity({
+        actor: "app:row:signals",
+        toolCall: { id: "call_1", name },
+        scopes: ["mcp:read", "mcp:write", await appToolScope(descriptor)],
+      });
+    };
+    const created = await call(
+      "create_todo",
+      { title: "review" },
+      await token("create_todo"),
+    );
+    expect(created.body.result.content[0].text).toBe("created review");
+    const unbound = await identity({
+      actor: "app:row:signals",
+      toolCall: { id: "call_1", name: "create_todo" },
+    });
+    expect(
+      (await call("create_todo", { title: "review" }, unbound)).status,
+    ).toBe(403);
+    for (const name of ["list_todos", "delete_todo"]) {
+      const result = await call(
+        name,
+        name === "list_todos" ? {} : { id: "t" },
+        await token(name),
+      );
+      expect(result.status, name).toBe(403);
+    }
+  });
+
   it("runs the tool for the verified caller and reports the catalog hash", async () => {
     seen.contexts = [];
     const { status, body } = await call("list_todos", {});

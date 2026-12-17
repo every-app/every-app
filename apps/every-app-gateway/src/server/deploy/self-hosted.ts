@@ -224,6 +224,11 @@ export function selfHostedBundleProblems(
     ),
   };
   const problems: string[] = [];
+  // Only the CLI obtains the Cloudflare operator's approval for app tools.
+  if (Object.keys(manifest.apps ?? {}).length)
+    problems.push(
+      "This app requests tools from another app. Ask the Gateway operator to review the permissions with everyapp install in the CLI.",
+    );
   if (
     manifest.migrations?.dialect === "postgresql" ||
     manifest.migrations?.engine === "prisma"

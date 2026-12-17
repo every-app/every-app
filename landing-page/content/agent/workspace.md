@@ -57,6 +57,7 @@ People are named by email or user id, apps by manifest id or row id, groups by n
 | `workspace audit [--actor] [--type] [--since] [--limit] [--before]` | `everyapp_workspace_audit`: the audit log (90 days) |
 | `workspace tokens [--all]`, `workspace token revoke <id>` | `everyapp_my_tokens`, `everyapp_revoke_token`: your own, never a value |
 | `workspace connections`, `workspace connection revoke <id>` | `everyapp_my_connections`, `everyapp_revoke_connection`: your own |
+| `workspace app-permissions [app]`, `workspace app-permission revoke <id>` | `everyapp_my_app_permissions`, `everyapp_revoke_app_permission` browse and revoke your own permissions. Only the browser consent screen can grant access. |
 | `workspace linked-dev [on\|off\|show]` | `everyapp_workspace_linked_dev`; `show` reads `linkedDev` from `everyapp_workspace_show` |
 | `telemetry [on\|off\|show]` | `everyapp_workspace_telemetry`; `show` is `everyapp_workspace_telemetry_show`: whether this Gateway sends Every App its daily usage report, with the exact next report (`nextReport`). It is the person's choice: turn it off when they ask, never on without asking ([usage reports](/docs/telemetry)) |
 | `workspace composio [on\|off\|show] [--yes]` | `everyapp_workspace_composio`: whether people may use the accounts in their own Composio for OAuth providers the Gateway holds no client for; `show` reads `composio` from `everyapp_workspace_show`. Off deletes every link and every connection made through Composio ([setup/composio](/docs/agent/setup/composio)) |
@@ -65,9 +66,15 @@ People are named by email or user id, apps by manifest id or row id, groups by n
 
 Nothing makes a personal access token but Settings → Access tokens.
 
+## App permissions
+
+`workspace app-permissions` starts with the apps that define permissions. Choose OpenMail to see the apps with access. Select Signals to inspect its Read and Write permissions. Selecting a permission prints a revoke command. Browsing changes nothing.
+
+For scripts, `workspace app-permissions openmail --json` returns the connected apps. Add `--for signals` to get the permissions and IDs for that connection. Results have up to 10 entries. While `data.nextAfter` has a value, repeat the same command with `--after <value>`.
+
 ## The MCP tools
 
-Owners and admins see the `everyapp_workspace_*` tools; members see none. A read-only connection sees the read tools only, and a credential narrowed to some apps sees none of them. Everyone gets their own: `everyapp_my_tokens`, `everyapp_revoke_token`, `everyapp_my_connections`, `everyapp_revoke_connection`. The full list is on [mcp](/docs/agent/mcp#workspace-tools).
+Owners and admins see the `everyapp_workspace_*` tools; members see none. A read-only connection sees the read tools only, and a credential narrowed to some apps sees none of them. Members can list and revoke their own tokens, AI connections and app permissions. The full list is on [mcp](/docs/agent/mcp#workspace-tools).
 
 Rules every tool holds:
 

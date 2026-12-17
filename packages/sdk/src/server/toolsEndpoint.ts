@@ -23,8 +23,10 @@ import {
   TOOLS_CALL_PATH,
   TOOLS_LIST_PATH,
   TOOLS_PROTOCOL_VERSION,
+  appToolScope,
   assertOrganizationPin,
   catalogHash,
+  isAppCallable,
   requiredScopeForRisk,
   resolveVerifyOptions,
   verifyIdentity,
@@ -278,6 +280,30 @@ async function callTool(
   if (!tool) {
     return toolsError(404, "unknown_tool", `Unknown tool: ${call.name}`);
   }
+  // A redeploy can change a tool before the Gateway's catalog refreshes.
+  // Ordinary MCP calls can still proceed if a catalog cannot be built.
+  const catalog = await catalogFor(options.toolSet).catch((error: unknown) => {
+    console.error(error);
+    return undefined;
+  });
+  if (user.actor.sub.startsWith("app:")) {
+    const live = catalog?.tools.find((item) => item.name === call.name);
+    const approved = user.scopes.find((s) => s.startsWith("app-tool:"));
+    if (live && approved && approved !== (await appToolScope(live))) {
+      return toolsError(
+        409,
+        "tool_changed",
+        "The deployed tool changed after approval.",
+      );
+    }
+    if (!live || !isAppCallable(live) || !approved) {
+      return toolsError(
+        403,
+        "forbidden",
+        "This app call is not approved for the deployed tool.",
+      );
+    }
+  }
   const scope = requiredScopeForRisk(tool.risk);
   if (!user.scopes.includes(scope)) {
     return toolsError(
@@ -303,15 +329,6 @@ async function callTool(
     );
   }
 
-  // The hash only lets the gateway notice a newer catalog: a catalog that
-  // can't be built is logged here, and doesn't stop this tool from running.
-  const hash = await catalogFor(options.toolSet).then(
-    (catalog) => catalog.hash,
-    (error: unknown) => {
-      console.error(error);
-      return "";
-    },
-  );
   let result: ToolCallResultV1;
   try {
     // The call runs in the request context like a page would: its Gateway
@@ -351,7 +368,7 @@ async function callTool(
 
   return toolsJson(200, {
     v: TOOLS_PROTOCOL_VERSION,
-    catalogHash: hash,
+    catalogHash: catalog?.hash ?? "",
     result,
   });
 }

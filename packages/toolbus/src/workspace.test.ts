@@ -142,6 +142,8 @@ describe("the workspace tool definitions", () => {
       "revoke_token",
       "my_connections",
       "revoke_connection",
+      "my_app_permissions",
+      "revoke_app_permission",
       // mcpApps.ts, listed after these (mcpApps.test.ts).
       "mcp_list",
       "mcp_show",
@@ -254,13 +256,15 @@ describe("the workspace tool definitions", () => {
     );
   });
 
-  it("split the member-level tools from the admin ones: the four on the caller's own account", () => {
+  it("separates member tools from admin tools", () => {
     expect(MEMBER_TOOLS).toEqual([
       "everyapp_ai_show",
       "everyapp_my_tokens",
       "everyapp_revoke_token",
       "everyapp_my_connections",
       "everyapp_revoke_connection",
+      "everyapp_my_app_permissions",
+      "everyapp_revoke_app_permission",
     ]);
     expect(ADMIN_TOOLS.length + OWNER_TOOLS.length + MEMBER_TOOLS.length).toBe(
       WORKSPACE_TOOLS.length,
@@ -553,7 +557,6 @@ describe("listing the workspace tools", () => {
     );
     // An admin: the same, since no tool is owner-only.
     expect(names(ADMIN, "full")).toEqual(names(OWNER, "full"));
-    // A member: the four on their own account.
     expect(names(MEMBER, "full")).toEqual(MEMBER_TOOLS);
     // Read-only connections: the read tools of the role.
     expect(names(readOnly(ADMIN), "full")).toEqual(
@@ -563,6 +566,7 @@ describe("listing the workspace tools", () => {
       "everyapp_ai_show",
       "everyapp_my_tokens",
       "everyapp_my_connections",
+      "everyapp_my_app_permissions",
     ]);
     // The compact listing leaves them out: the search finds them.
     expect(names(OWNER, "compact")).toEqual([]);

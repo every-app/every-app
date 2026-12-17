@@ -2,9 +2,7 @@
  * The workspace tools: every admin action of the gateway's UI (Admin →
  * Users, Groups, Apps, Usage, Activity, and the organization's name) as a
  * built-in on the gateway's own /mcp, under `everyapp_workspace_*`, plus
- * the four member-level ones a person has on their own account
- * (`everyapp_my_tokens`, `everyapp_revoke_token`, `everyapp_my_connections`,
- * `everyapp_revoke_connection`).
+ * the member's own tokens, AI connections and app permissions.
  *
  * Only the definitions live here (name, title, a description written for
  * an AI client, risk, the lowest role that sees the tool, the input
@@ -971,6 +969,31 @@ export const WORKSPACE_TOOLS: readonly WorkspaceToolDefinition[] = [
     inputSchema: objectWith({ connection: id("The connection's id.") }, [
       "connection",
     ]),
+  },
+  {
+    risk: "read",
+    minRole: "member",
+    name: "my_app_permissions",
+    title: "My app permissions",
+    description:
+      "Browse your permissions by app. Pass app to see which apps have access. Add connectedApp to inspect one connection's permissions and their revocation IDs. Pages contain up to 10 entries. Pass nextAfter as after for more.",
+    inputSchema: objectWith({
+      app: id("The app that defines the permissions, e.g. openmail."),
+      connectedApp: id("An app with access, e.g. signals. Requires app."),
+      after: id("The previous page's nextAfter for the same selection."),
+    }),
+  },
+  {
+    risk: "write",
+    minRole: "member",
+    name: "revoke_app_permission",
+    title: "Revoke one of my app permissions",
+    description:
+      "Remove your permission for one app to use a tool in another app in this workspace. Only you can grant access again in the browser.",
+    inputSchema: objectWith(
+      { id: id("The permission id from everyapp_my_app_permissions.") },
+      ["id"],
+    ),
   },
   ...MCP_APP_TOOLS,
 ];

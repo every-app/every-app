@@ -182,8 +182,9 @@ Workspace tools (Gateway connector only; every admin action of the UI, listed
          `everyapp_workspace_event_redeliver`, `everyapp_workspace_remove`
          and `everyapp_workspace_app_delete` (the last two ask `confirm: true`;
          an admin never removes an owner); every member gets their own
-         `everyapp_my_tokens`, `everyapp_revoke_token`, `everyapp_my_connections`
-         and `everyapp_revoke_connection`. A user is an email or id, an app a
+         `everyapp_my_tokens`, `everyapp_revoke_token`, `everyapp_my_connections`,
+         `everyapp_revoke_connection`, `everyapp_my_app_permissions`
+         and `everyapp_revoke_app_permission`. A user is an email or id, an app a
          manifest id or row id, a group a name or `grp_` id, an event
          subscription a name or `sub_` id. MCP apps, the
          `mcp` commands as tools: `everyapp_mcp_list`, `everyapp_mcp_show`,
@@ -264,6 +265,34 @@ Changes: 2026-07-28 clients (Claude Code) hold a `subscriptions/listen` stream
          new `Mcp-Session-Id` on their next request (a stale session's
          `tools/list` answers 404, so the client initializes again).
          `tools/list` carries `ttlMs: 60000` (a minute's cache).
+
+## Calling another app
+
+On the receiving side, set `appCallable: true` on each tool you want other apps to use. Give it a clear title for the permission screen. Keep checks such as mailbox membership and record ownership in the handler. Destructive tools are ineligible.
+
+The operator approves the calling app's [manifest request](/docs/agent/manifest#apps) at install or deploy time. Give each person a link to the Gateway’s consent page. Allow and Don’t allow both return the person to the calling app’s home page. Use `appToolConsentUrl({ env, app: "openmail", tool: "create_outreach_draft" })` from `@every-app/sdk/server`. Omit `tool` to request all eligible tools together. People approve the permissions shown as a group or decline the request. Opening the link grants nothing. Declining leaves existing permissions unchanged. Keep unrelated features available. People can remove individual permissions in **Settings → Linked accounts → App permissions**.
+
+To show connection status, call `await appToolPermissions({ env, app: "openmail" })` from `@every-app/sdk/server` on a signed-in request. Each eligible tool has a `tool` name, a `granted` flag, and the target app’s `title` and `risk` (`read` or `write`). Display that title and access level on your connection screen so they match the Gateway consent page. Use your manifest’s `why` to explain what your app will do with that access. Recheck when the person returns from consent. The check runs no tools. The Gateway still verifies permission on every call.
+
+Call the tool from a server handler when the person chooses the action. Keep the app and tool names fixed in code.
+
+```ts
+import { callAppTool } from "@every-app/sdk/server";
+
+const result = await callAppTool({
+  env,
+  app: "openmail",
+  tool: "create_outreach_draft",
+  arguments: { mailboxId, to, subject, bodyHtml },
+  for: request,
+});
+```
+
+The SDK uses the current request when you omit `for`. A Gateway refusal throws `GatewayRefusalError`. For `app_tool_consent_required`, offer the review link and let the person retry. A change to the declared purpose or tool definition requires fresh consent. Check `result.isError` for a tool error and validate the returned content before using it.
+
+OpenMail returns a path to the draft for review and sending in OpenMail. Request `get_outreach` for status and `get_outreach_messages` separately for message content. Both reads are limited to outreach created by the same person through the same app.
+
+The Gateway checks the current catalog and access on each call, then issues a new identity scoped to that tool with actor `app:row:<installation-id>`. The actor stays the same when the app is renamed. The receiving SDK verifies that the live tool definition still matches the one the Gateway signed. Calls require organization apps on service bindings. Background jobs, linked development, shared apps and nested tool calls cannot use this path. To track changes between visits, subscribe to events containing opaque identifiers and fetch private details when the person returns.
 
 ## Local: pnpm everyapp dev
 

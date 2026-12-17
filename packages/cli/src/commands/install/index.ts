@@ -1,6 +1,7 @@
 import { fetchAppRelease, type AppRelease } from "@/lib/app/release";
 import { requestedGatewayUrl } from "@/lib/gateway/connect";
 import { CLI } from "@/lib/output/command";
+import { appToolFacts } from "../deploy/steps/appTools";
 import { CancelledError } from "@/lib/errors";
 import { canPromptInTerminal, confirmYesAtTerminal } from "@/lib/output/prompt";
 import { runCommand } from "@/lib/output/run";
@@ -16,6 +17,7 @@ function releaseChecked(release: AppRelease, source: string) {
     app: release.manifest.id,
     version: release.release.version,
     builtWith: release.release.cliVersion,
+    ...(release.manifest.apps ? { appTools: release.manifest.apps, facts: appToolFacts(release.manifest.apps) } : {}),
     next: [{ command: `${CLI} install ${source}`, note: "installs it" }],
   };
 }
@@ -62,6 +64,7 @@ export async function install(flags: AppDeployFlags & { "dry-run"?: boolean }, s
         replaceMx: flags["replace-mx"],
         waitForLive: !flags["no-wait"],
         registerProviders: flags["register-providers"],
+        approveAppTools: flags["approve-app-tools"],
         yes: flags.yes,
         offerInstall: { yes: flags.yes },
       });

@@ -349,6 +349,22 @@ describe("createHumanSink", () => {
     ]);
   });
 
+  it("shows the app permissions once, without repeating them at the end of the deploy", () => {
+    const { sink, lines } = human();
+    sink.emit({ type: "step", step: "app.tools", status: "ok", message: "App permissions for todo on example.com\n  App    openmail\n  Read   get_outreach\n  Write  create_outreach_draft" });
+    sink.emit({
+      type: "step",
+      step: "app.register",
+      status: "ok",
+      data: {
+        firstDeploy: false,
+        appTools: { openmail: { tools: { get_outreach: "read", create_outreach_draft: "write" }, why: "Manage outreach drafts." } },
+      },
+    });
+    sink.emit({ type: "done" });
+    expect(lines().join("\n").match(/get_outreach/g)).toHaveLength(1);
+  });
+
   it("says what a redeploy's manifest opens to the internet, after where the app is", () => {
     const { sink, lines } = human();
     sink.emit({

@@ -120,6 +120,14 @@ export const appTakeoverFlags = {
       "Register the providers the app bundles, which tell the Gateway where to send their keys (--yes doesn't)",
     optional: true,
   },
+  "approve-app-tools": {
+    kind: "parsed",
+    parse: String,
+    placeholder: "digest",
+    brief:
+      "Approve the app permissions reviewed in a previous run (--yes doesn't)",
+    optional: true,
+  },
 } as const;
 
 /** The flags of a command that acts on the Gateway. */
@@ -138,5 +146,6 @@ export interface AppDeployFlags extends GatewayCommandFlags {
   "enable-email-routing"?: boolean;
   "replace-mx"?: boolean;
   "register-providers"?: boolean;
+  "approve-app-tools"?: string;
   "no-wait"?: boolean;
 }

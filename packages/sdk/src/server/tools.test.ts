@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { catalogHash } from "../internal";
+import { catalogHash, isAppCallable } from "../internal";
 import {
   SDK_VERSION,
   defineTools,
@@ -62,6 +62,12 @@ describe("defineTools", () => {
       ["list", { ...valid, output: "nope" }, "output must be"],
       ["list", { ...valid, handler: "nope" }, "needs a handler"],
       ["list", { ...valid, idempotent: "yes" }, "idempotent must be"],
+      ["list", { ...valid, appCallable: "yes" }, "appCallable must be"],
+      [
+        "delete",
+        { ...valid, risk: "write", appCallable: true, destructive: true },
+        "cannot be appCallable",
+      ],
     ];
     for (const [name, definition, message] of cases) {
       expect(
@@ -172,6 +178,7 @@ describe("tool catalog", () => {
     const plain: PlainToolSchema<{ q: string }> = {
       jsonSchema: {
         $schema: "https://json-schema.org/draft/2020-12/schema",
+        "x-everyapp-app-callable": true,
         type: "object",
         properties: { q: { type: "string" } },
         required: ["q"],
@@ -192,7 +199,12 @@ describe("tool catalog", () => {
       }),
     );
     const [descriptor] = (await internals.catalog()).tools;
+    expect(isAppCallable(descriptor!)).toBe(true);
+    expect(
+      isAppCallable({ inputSchema: Object.create(descriptor!.inputSchema) }),
+    ).toBe(false);
     expect(descriptor?.inputSchema).toEqual({
+      "x-everyapp-app-callable": true,
       type: "object",
       properties: { q: { type: "string" } },
       required: ["q"],

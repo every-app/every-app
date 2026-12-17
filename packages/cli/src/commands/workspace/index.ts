@@ -262,6 +262,17 @@ function shownTokens(answer: JsonObject, all?: boolean): JsonObject[] {
 export const tokenRevoke = (flags: ToolCommandFlags, token: string) =>
   runTool(flags, { tool: "everyapp_revoke_token", args: { token }, done: () => `Revoked the token ${token}`, display: () => "" });
 
+export { appPermissions } from "./permissions";
+
+export const appPermissionRevoke = (flags: ToolCommandFlags, id: string) =>
+  runTool(flags, {
+    tool: "everyapp_revoke_app_permission",
+    args: { id },
+    done: () => `Revoked app permission ${id}`,
+    short: () => ({ headline: "Revoked app permission" }),
+    display: () => "",
+  });
+
 export const connections = (flags: ToolCommandFlags) =>
   read(flags, "everyapp_my_connections", {}, (answer) => `${rows(answer["connections"]).length} AI connections`);
 

@@ -1027,13 +1027,14 @@ describe("self-hosted Gateway app installs (the gate and the install organizatio
     });
   });
 
-  it("registers the presets a release names once it installs, and nothing on review", async () => {
-    // A self-hosted install takes only a production build.
+  function productionRelease(
+    manifest: Record<string, unknown> & { id: string },
+  ) {
     releases.set(
       REPO,
       packRelease(
         releaseFiles({
-          manifest: { ...TODO, capabilities: WITH_GOOGLE },
+          manifest,
           worker: builtWorker(),
           modules: MODULES,
           migrations: { "0000_init.sql": MIGRATION },
@@ -1045,6 +1046,38 @@ describe("self-hosted Gateway app installs (the gate and the install organizatio
         }),
       ),
     );
+  }
+
+  it("requires CLI approval for app tools before browser review or installation", async () => {
+    const manifest = {
+      ...TODO,
+      apps: {
+        openmail: {
+          tools: { get_outreach: "read" },
+          why: "Show draft status.",
+        },
+      },
+    };
+    productionRelease(manifest);
+    for (const review of [true, false]) {
+      const response = await handlers(InstallRoute)["POST"]!({
+        request: adminRequest("/api/admin/apps/install", "user-alice", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ repoUrl: REPO, organizationId: acme, review }),
+        }),
+      });
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({
+        error: "BUNDLE_REFUSED",
+        message: expect.stringContaining("everyapp install"),
+      });
+    }
+    await expectNothingRegistered();
+  });
+
+  it("registers the presets a release names once it installs, and nothing on review", async () => {
+    productionRelease({ ...TODO, capabilities: WITH_GOOGLE });
     const review = await handlers(InstallRoute)["POST"]!({
       request: adminRequest("/api/admin/apps/install", "user-alice", {
         method: "POST",

@@ -639,6 +639,32 @@ describe("app mail through Resend", () => {
     workerEnv.RESEND_API_KEY = "re_test_key";
   });
 
+  it("resolves the RFC Message-ID only for sends requesting reply matching", async () => {
+    const fetchMock = resendAnswer(200, { message_id: "<sent@example.com>" });
+    fetchMock.mockResolvedValueOnce(Response.json({ id: "resend-record" }));
+    const response = await call({
+      body: { ...MESSAGE, resolveMessageId: true },
+    });
+    expect(await response.json()).toEqual({
+      status: "delivered",
+      messageId: "<sent@example.com>",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]![0]).toBe(
+      "https://api.resend.com/emails/resend-record",
+    );
+  });
+
+  it("keeps a successful send when the key cannot retrieve its Message-ID", async () => {
+    const fetchMock = resendAnswer(403, { name: "restricted_api_key" });
+    fetchMock.mockResolvedValueOnce(Response.json({ id: "resend-record" }));
+    const response = await call({
+      body: { ...MESSAGE, resolveMessageId: true },
+    });
+    expect(await response.json()).toEqual({ status: "delivered" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("sends through Resend, not the binding, with the app's sender, cc and attachments", async () => {
     const fetchMock = resendAnswer(200, { id: "resend-msg-1" });
     const response = await call({

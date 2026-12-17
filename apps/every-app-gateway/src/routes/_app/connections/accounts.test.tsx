@@ -23,6 +23,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  listMyAppToolGrants: vi.fn(),
+  revokeAppTool: vi.fn(),
   listMyConnections: vi.fn(),
   disconnectConnection: vi.fn(),
   removeConnectionApp: vi.fn(),
@@ -36,7 +38,16 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute:
     () =>
-    (options: Record<string, unknown>): unknown => ({ options }),
+    (options: Record<string, unknown>): unknown => ({
+      options,
+    }),
+}));
+vi.mock("@/client/hooks/useAppLibrary", () => ({
+  useAppLibrary: () => ({ apps: [] }),
+}));
+vi.mock("@/serverFunctions/appToolConsent", () => ({
+  listMyAppToolGrants: mocks.listMyAppToolGrants,
+  revokeAppTool: mocks.revokeAppTool,
 }));
 vi.mock("@/serverFunctions/connections", () => ({
   listMyConnections: mocks.listMyConnections,
@@ -96,6 +107,7 @@ async function render(View = Page) {
 }
 
 beforeEach(() => {
+  mocks.listMyAppToolGrants.mockResolvedValue({ grants: [] });
   mocks.listMyConnections.mockReset();
   mocks.disconnectConnection.mockReset();
   mocks.removeConnectionApp.mockReset();
@@ -232,6 +244,69 @@ async function confirm(label: string) {
   await act(async () => button.click());
   await settle();
 }
+
+describe("App permissions", () => {
+  const apps = { fromApp: "signals", toApp: "mail" };
+  const names = { ...apps, fromName: "Sales", toName: "OpenMail" };
+  const tools = [
+    { tool: "get_status", title: "Check status", risk: "read", granted: false },
+    { tool: "send_email", title: "Send email", risk: "write", granted: false },
+    { tool: "list_drafts", title: "List drafts", risk: "read", granted: true },
+  ];
+  it("removes only the selected permission after confirming", async () => {
+    mocks.revokeAppTool.mockResolvedValue({ ok: true });
+    mocks.listMyAppToolGrants.mockResolvedValue({
+      grants: [
+        ...tools.map((item) => ({
+          ...names,
+          ...item,
+          id: "grant_" + item.tool,
+        })),
+        {
+          ...names,
+          ...tools[1],
+          fromApp: "workflows",
+          fromName: "Workflows",
+          id: "second_caller",
+        },
+        {
+          ...names,
+          ...tools[0],
+          toApp: "reports",
+          toName: "Reports",
+          id: "second_target",
+        },
+      ],
+    });
+    await render();
+    const permissions = section("App permissions")!;
+    expect(
+      [...permissions.querySelectorAll("h3 bdi")].map((el) => el.textContent),
+    ).toEqual(["OpenMail", "Reports"]);
+    const mail = permissions.querySelector('[aria-label="OpenMail"]')!;
+    const callers = [...mail.querySelectorAll<HTMLButtonElement>("h4 button")];
+    expect(callers.map((el) => el.querySelector("bdi")?.textContent)).toEqual([
+      "Sales",
+      "Workflows",
+    ]);
+    await act(async () => callers[0].click());
+    await settle();
+    expect(permissions.querySelectorAll('[aria-expanded="true"]')).toHaveLength(
+      1,
+    );
+    const remove = mail.querySelector<HTMLButtonElement>(
+      '[aria-label="Remove access to Send email for Sales in OpenMail"]',
+    )!;
+    await act(async () => remove.click());
+    await settle();
+    expect(mocks.revokeAppTool).not.toHaveBeenCalled();
+    await confirm("Remove access");
+    expect(mocks.revokeAppTool).toHaveBeenCalledTimes(1);
+    expect(mocks.revokeAppTool.mock.calls[0][0]).toEqual({
+      data: { id: "grant_send_email" },
+    });
+  });
+});
 
 describe("Accounts used by your apps", () => {
   it("lists each connection once on one line: its account, the apps that use it, and what it lets them do in plain words", async () => {

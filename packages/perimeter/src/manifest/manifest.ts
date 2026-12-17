@@ -39,6 +39,8 @@ import {
   type CapabilityLookup,
   type SettingNeedFields,
   APP_SINK_PATTERNS_MAX,
+  TOOL_NAME_PATTERN,
+  TOOL_RISKS,
   appSinkPatternProblem,
 } from "@every-app/sdk/internal";
 import {
@@ -700,6 +702,8 @@ const EmailSchema = z
 /** What a dispatch-tier manifest may not declare; the hosted deploy API refuses it too (`manifestProblems`). */
 export const DISPATCH_INBOUND_PROBLEM =
   "email.inbound: apps in a dispatch namespace don't receive mail";
+export const DISPATCH_APP_TOOLS_PROBLEM =
+  "apps: only organization apps with a service binding can call other apps' tools";
 
 /**
  * Cloudflare's limits for one of the app's Workers. `cpuMs` raises the CPU
@@ -844,6 +848,25 @@ const AppIdSchema = z
     "id must be kebab-case (lowercase, digits, hyphens)",
   );
 
+/** Exact local names and risks only. Stored grants follow the same rules. */
+const AppToolGrantsSchema = z.record(
+  AppIdSchema.max(63).refine((id) => !isReservedAppId(id), "reserved app id"),
+  z.strictObject({
+    tools: z
+      .record(z.string().regex(TOOL_NAME_PATTERN), z.enum(TOOL_RISKS))
+      .refine(
+        (tools) => Object.keys(tools).length > 0,
+        "list at least one app tool",
+      ),
+    why: z
+      .string()
+      .min(1)
+      .max(200)
+      .regex(PLAIN_TEXT)
+      .regex(/\S/, "say why the app needs these tools"),
+  }),
+);
+
 /** The manifest's fields that take no lookup; {@link manifestSchemaStrict} adds the rest. */
 const MANIFEST_FIELDS = {
   /** Stable app id, kebab-case. Used in the app hostname's first DNS label. */
@@ -924,6 +947,7 @@ const MANIFEST_FIELDS = {
    * out (the default), none.
    */
   events: EventsSchema.optional(),
+  apps: AppToolGrantsSchema.optional(),
 };
 
 export const PublicRouteSchemaStrict = PublicRouteSchema.strict();
@@ -1575,15 +1599,16 @@ export type EveryAppManifest = z.infer<typeof ManifestSchemaStrict>;
  * A stored manifest as a row's reader takes it: what the strict schema
  * says, with unknown keys kept and value rules left out ({@link loosen}),
  * so a row registered by another everyapp still routes. Its
- * `capabilities` read as {@link CapabilityRequestSchema} does, never
+ * `capabilities` and `apps` retain their grant schemas, never
  * loosened: what they grant is read exactly. `email.inbound` that isn't a
  * boolean (the address list rows held before 2026-10-19) reads as
  * undeclared, so such a row still routes.
  */
 export const ManifestSchema = loosen(
-  ManifestSchemaStrict.omit({ capabilities: true, email: true }),
+  ManifestSchemaStrict.omit({ capabilities: true, apps: true, email: true }),
 ).extend({
   capabilities: StoredCapabilitiesSchema.optional(),
+  apps: AppToolGrantsSchema.optional(),
   email: z
     .object({ inbound: z.boolean().optional().catch(undefined) })
     .catchall(z.unknown())
@@ -1692,6 +1717,7 @@ export function validateManifest(input: unknown): Manifest {
   }
   const manifest = parsed.data;
 
+  assertOtherApps(manifest);
   for (const route of manifest.public ?? []) {
     assertPublicPathIsSafe(route.path);
   }
@@ -1700,6 +1726,16 @@ export function validateManifest(input: unknown): Manifest {
   }
   assertBearerRoutesAreSafe(manifest);
   return manifest;
+}
+
+function assertOtherApps(manifest: Manifest): void {
+  for (const id of Object.keys(manifest.apps ?? {})) {
+    if (id === manifest.id || manifest.previousIds?.includes(id)) {
+      throw new ManifestError(
+        `Invalid manifest: apps.${id}: an app cannot call its own tools`,
+      );
+    }
+  }
 }
 
 /** How a `publicAssets` pattern is named in a refusal. */
@@ -1854,6 +1890,7 @@ export function validateManifestStrict(
     );
   }
   assertPreviousIds(manifest);
+  assertOtherApps(manifest);
 
   for (const route of manifest.public ?? []) {
     assertPublicPathIsSafe(route.path);
@@ -2167,12 +2204,17 @@ export function bindingNamesOf(
  * EVERY_APP_ORG_ID only, and nothing sets another.
  */
 export function manifestTierProblems(
-  manifest: Pick<Manifest, "resources" | "email" | "secrets" | "settings">,
+  manifest: Pick<
+    Manifest,
+    "resources" | "email" | "secrets" | "settings" | "apps"
+  >,
   tier: string,
 ): string[] {
   if (tier === "service_binding") return [];
   if (tier !== "dispatch") return [`apps on tier "${tier}" can't be deployed`];
   const problems: string[] = [];
+  if (Object.keys(manifest.apps ?? {}).length)
+    problems.push(DISPATCH_APP_TOOLS_PROBLEM);
   if (manifest.resources?.hyperdrive?.length) {
     problems.push(
       "resources.hyperdrive: Hyperdrive isn't available to apps in a dispatch namespace (an account holds at most 25 configs)",

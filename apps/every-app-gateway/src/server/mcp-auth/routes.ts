@@ -12,12 +12,13 @@
  * | `GET /oauth/authorize`                            | authorize.ts, then the page                 |
  * | `POST /oauth/consent/decision`                    | authorize.ts                                |
  * | `/oauth/consent`                                  | the TanStack page (null here)               |
+ * | `/oauth/app-tools`                                | the TanStack page (null here), always       |
  * | `/oauth/app-access`                               | the TanStack page (null here), always       |
  * | `/oauth/composio`                                 | the TanStack page (null here), always       |
  *
  * Any other `/mcp/*`, `/oauth/*` or OAuth discovery path is 404. With
  * MCP_OAUTH_ENABLED off (or a GATEWAY_URL OAuth can't use), every OAuth path
- * but those two pages is 404 and `/mcp` accepts personal access tokens
+ * but those three pages is 404 and `/mcp` accepts personal access tokens
  * only. They are where a person allows an app to use their connection to
  * an OAuth provider, or uses an account from their Composio in one
  * (server/oauth/flow.ts): no part of the Gateway's own OAuth server, and
@@ -125,7 +126,12 @@ export async function serveMcpAuthRoute(
     return json(404, { error: "not_found" });
   }
   if (pathname !== MCP_PATH && !isOauthPath(pathname)) return null;
-  if (pathname === ALLOW_PAGE || pathname === COMPOSIO_PAGE) return null;
+  if (
+    pathname === "/oauth/app-tools" ||
+    pathname === ALLOW_PAGE ||
+    pathname === COMPOSIO_PAGE
+  )
+    return null;
   try {
     return await dispatch(request, pathname);
   } catch (error) {

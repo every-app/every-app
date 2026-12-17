@@ -80,6 +80,7 @@ const READS = [
   "listEventTypes",
   "listGroups",
   "listMembers",
+  "listMyAppToolGrants",
   "listMyConnections",
   "listOAuthPresets",
   "listOAuthProviders",

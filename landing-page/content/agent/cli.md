@@ -144,6 +144,7 @@ Someone else's published app: everyapp install <url>. To publish this one: every
 - `--enable-email-routing`: Turn on Email Routing for the app's inbound domains that don't route mail yet (locks their MX and SPF records to Cloudflare)
 - `--replace-mx`: Turn on Email Routing even for a domain whose MX records deliver its mail elsewhere (Google Workspace...): they are replaced, and that mail stops arriving there
 - `--register-providers`: Register the providers the app bundles, which tell the Gateway where to send their keys (--yes doesn't)
+- `--approve-app-tools <digest>`: Approve the app permissions reviewed in a previous run (--yes doesn't)
 - `--no-wait`: Don't wait for the app to go live; the Gateway makes it live within a minute, or on its first visit
 - `--yes`: With no Gateway yet, install one at apps.<zone> without asking, and rename the app previousIds names without asking (never Cloudflare's own questions, or replacing a Worker changed outside everyapp)
 
@@ -310,6 +311,7 @@ No Gateway in any account the login sees, and none named? At a terminal it offer
 - `--enable-email-routing`: Turn on Email Routing for the app's inbound domains that don't route mail yet (locks their MX and SPF records to Cloudflare)
 - `--replace-mx`: Turn on Email Routing even for a domain whose MX records deliver its mail elsewhere (Google Workspace...): they are replaced, and that mail stops arriving there
 - `--register-providers`: Register the providers the app bundles, which tell the Gateway where to send their keys (--yes doesn't)
+- `--approve-app-tools <digest>`: Approve the app permissions reviewed in a previous run (--yes doesn't)
 - `--no-wait`: Don't wait for the app to go live; the Gateway makes it live within a minute, or on its first visit
 - `--dry-run`: Download and check the release, as an install would before deploying, and deploy nothing: no Gateway and no Cloudflare login
 - `--yes`: With no Gateway yet, install one at apps.<zone> without asking, and rename the app the release's previousIds names without asking (never Cloudflare's own questions, or replacing a Worker changed outside everyapp)
@@ -1412,6 +1414,34 @@ everyapp workspace token revoke 3f2a…
 The Gateway tool: everyapp_revoke_token (everyapp call everyapp_revoke_token).
 
 - `<id>`: The token's id or name (workspace tokens lists them)
+
+### `everyapp workspace app-permissions [<app>]`
+Browse permissions by app.
+
+Choose an app to see who has access. Select a connection to inspect its permissions. Results come in pages of 10.
+
+```sh
+everyapp workspace app-permissions
+everyapp workspace app-permissions openmail
+everyapp workspace app-permissions openmail --for signals
+```
+
+The Gateway tool: everyapp_my_app_permissions (everyapp call everyapp_my_app_permissions).
+
+- `<app>`: The app that defines the permissions, e.g. openmail
+- `--for <app>`: Show permissions for one connected app, e.g. signals
+- `--after <cursor>`: Continue from the previous page’s nextAfter
+
+### `everyapp workspace app-permission revoke <id>`
+Remove one permission you granted an app.
+
+```sh
+everyapp workspace app-permission revoke 3f2a…
+```
+
+The Gateway tool: everyapp_revoke_app_permission (everyapp call everyapp_revoke_app_permission).
+
+- `<id>`: Permission ID from workspace app-permissions
 
 ### `everyapp workspace connections`
 Your AI connections to the Gateway: which AI app, which apps it may use, read or write.

@@ -35,6 +35,8 @@ interface GatewayOffer {
   yes?: boolean;
   /** Asks the person at the terminal (tests answer for them). */
   confirm?: Confirm;
+  /** Check the app's permissions before setup writes anything. */
+  beforeInstall?: (gatewayUrl: string) => Promise<void>;
   verbose?: boolean;
 }
 
@@ -89,6 +91,7 @@ export async function offerGateway({
     }
   }
   // A deploy installs the default Gateway; a named one is setup --name's.
+  await offer.beforeInstall?.(`https://${host}`);
   await installGateway({
     whoami,
     discovery,

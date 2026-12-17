@@ -260,6 +260,13 @@
       "when": 1794872751990,
       "tag": "0038_telemetry_state",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1797484079113,
+      "tag": "0039_app_tool_grants",
+      "breakpoints": true
     }
   ]
 }

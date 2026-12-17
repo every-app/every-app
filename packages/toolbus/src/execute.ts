@@ -29,6 +29,7 @@ import {
   MCP_WRITE_SCOPE,
   TOOLS_CALL_PATH,
   TOOLS_PROTOCOL_VERSION,
+  appToolScope,
   mintIdentityJwt,
   type ToolCallResultV1,
 } from "@every-app/sdk/internal";
@@ -97,6 +98,8 @@ export function scopesForAccess(access: McpPrincipal["access"]): string[] {
 /** `act.sub` on the minted identity: the credential acting for the user. */
 function actorFor(principal: McpPrincipal): string {
   switch (principal.credential.kind) {
+    case "app":
+      return `app:row:${principal.credential.rowId}`;
     case "pat":
       return `pat:${principal.credential.id}`;
     case "oauth":
@@ -543,6 +546,10 @@ async function runAppTool(
   // principal's access; the write wrapper and a direct call mint the
   // principal's own.
   const access = ctx.via?.ceiling === "read" ? "read" : principal.access;
+  const scopes = scopesForAccess(access);
+  if (principal.credential.kind === "app") {
+    scopes.push(await appToolScope(tool));
+  }
   const identity = await mintIdentityJwt(deps.signing.privateKeyPem, {
     subject: {
       sub: principal.userId,
@@ -556,7 +563,7 @@ async function runAppTool(
     keyId: deps.signing.keyId,
     channel: "mcp",
     actor: { sub: actorFor(principal) },
-    scopes: scopesForAccess(access),
+    scopes,
     toolCall: { id: ctx.callId, name: tool.name },
   });
 
@@ -599,7 +606,12 @@ async function runAppTool(
     };
   }
 
-  if (answer.drifted) deps.onCatalogDrift?.(app);
+  // Older receivers (including OpenMail on SDK 0.3) can reject arguments
+  // or scope before reporting a changed tool. Refresh without replaying.
+  const earlyRefusal =
+    principal.credential.kind === "app" &&
+    (answer.outcome === "invalid_arguments" || answer.reason === "forbidden");
+  if (answer.drifted || earlyRefusal) deps.onCatalogDrift?.(app);
   audit(name, {
     ...allowed,
     outcome: answer.outcome,
@@ -702,16 +714,18 @@ async function readAppAnswer(
       drifted: false,
     };
   }
-  if (code === "unknown_tool") {
-    // The snapshot lists a tool the deployed app no longer has.
+  if (code === "unknown_tool" || code === "tool_changed") {
+    // Refresh the snapshot without replaying a potentially mutating call.
     return {
       result: errorResult(
-        `${tool.name} is no longer available in ${app.name}. Its tool list is being refreshed; list tools again.`,
+        code === "tool_changed"
+          ? `${tool.name} changed in ${app.name}. Its permissions are being refreshed. Review access before retrying.`
+          : `${tool.name} is no longer available in ${app.name}. Its tool list is being refreshed; list tools again.`,
       ),
       outcome: "app_error",
       bytes: read.bytes,
       drifted: true,
-      reason: "unknown_tool",
+      reason: code,
     };
   }
   return failed(code);

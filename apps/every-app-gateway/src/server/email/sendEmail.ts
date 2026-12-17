@@ -29,6 +29,7 @@ export type SendEmailOptions = {
   /** Absent: replies go to the sender. */
   replyTo?: EmailAddressInput;
   headers?: Record<string, string>;
+  resolveMessageId?: boolean;
   /** Base64 content, which every provider takes as is. */
   attachments?: readonly CheckedEmailAttachment[];
 };
@@ -206,6 +207,7 @@ export async function sendEmail(
       ...(options.html ? { html: options.html } : {}),
       ...(options.replyTo ? { replyTo: options.replyTo } : {}),
       ...(options.headers ? { headers: options.headers } : {}),
+      ...(options.resolveMessageId ? { resolveMessageId: true } : {}),
       ...(options.attachments ? { attachments: options.attachments } : {}),
     });
   } catch (error) {

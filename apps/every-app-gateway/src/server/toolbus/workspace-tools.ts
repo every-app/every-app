@@ -46,6 +46,7 @@ import { EventSubscriptionService } from "@/server/events/subscriptions";
 import { resolvePrimaryOrganizationRole } from "@/server/org-roles";
 import type { OrgContext } from "@/server/organization/orgContext";
 import { AppRepository } from "@/server/repositories/AppRepository";
+import { AppToolGrantRepository } from "@/server/repositories/AppToolGrantRepository";
 import { EventDeliveryRepository } from "@/server/repositories/EventDeliveryRepository";
 import { GroupRepository } from "@/server/repositories/GroupRepository";
 import { McpToolCallRepository } from "@/server/repositories/McpToolCallRepository";
@@ -1196,6 +1197,30 @@ const HANDLERS: Record<string, Handler> = {
       endsThisConnection:
         principal.credential.kind === "oauth" && principal.credential.id === id,
     };
+  },
+
+  async my_app_permissions(ctx, args) {
+    const toApp = text(args["app"]);
+    const fromApp = text(args["connectedApp"]);
+    if (fromApp && !toApp)
+      throw new PublicError(
+        "INVALID_INPUT",
+        "Choose the app being accessed first.",
+      );
+    return AppToolGrantRepository.page(
+      ctx,
+      toApp,
+      fromApp,
+      text(args["after"]),
+    );
+  },
+
+  async revoke_app_permission(ctx, args) {
+    const id = requireText(args, "id").trim();
+    if (!(await AppToolGrantRepository.revoke(ctx, id))) {
+      throw new PublicError("INVALID_INPUT", "App permission not found");
+    }
+    return { revoked: id };
   },
 
   ...MCP_APP_HANDLERS,

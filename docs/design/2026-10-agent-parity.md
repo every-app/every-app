@@ -279,6 +279,10 @@ The fixture `packages/cli/src/docs/parity.test.ts` reads this section:
 | Settings → Groups → Apps: save | `groups.setGroupApps` | `workspace group apps` | `everyapp_workspace_group_apps_set` | |
 | After sign-in: the onboarding checklist's state, fetched and shown nowhere since the four-app home (#583) | `onboarding.getOnboardingStatus` | `status` | — | no MCP: dead code (`onboardingCollection.ts` warms it after sign-in; no component reads it); TODO: delete the function and the collection, then this row |
 | OAuth consent: what the AI app asks for | `oauthConsent.getConsentContext` | — | — | no twin: the consent page is the human's decision by design; an agent connects with a personal access token or OAuth instead |
+| Linked accounts → App permissions | `appToolConsent.listMyAppToolGrants` | `workspace app-permissions` | `everyapp_my_app_permissions` | Only the caller’s permissions in this organization |
+| Review the tools an app requests | `appToolConsent.previewAppToolConsent` | — | — | no twin: the permission screen belongs to the signed-in person |
+| Allow the reviewed set of tools | `appToolConsent.allowAppTools` | — | — | no twin: only the person can consent. Install approval lets an app ask. |
+| Remove access to a tool | `appToolConsent.revokeAppTool` | `workspace app-permission revoke` | `everyapp_revoke_app_permission` | Only the caller’s permission in this organization |
 | The Allow page (`/oauth/app-access`): the app asking to use my connection to a provider, the account and the scopes | `appAccessConsent.getAppAccessContext` | — | — | no twin: a browser flow with the person's consent, like Connect <provider>; allowing an app is the person's own decision, and an agent hands them the app's `connectPath` |
 | The active organization and my role | `organizations.getActiveOrganization` | `workspace show` | `everyapp_whoami` | |
 | Accept an invitation | `organizations.acceptInvitation` | — | — | no twin: joining is the invited person's own act in their browser |

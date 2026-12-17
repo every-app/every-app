@@ -6,9 +6,8 @@ import type { AppDeployFlags } from "../flags";
 import { deployApp } from "./deployApp";
 
 /**
- * `everyapp deploy`: the app in this directory, built here. No question
- * first, unless there is no Gateway yet (then it offers to install one) or
- * the deploy renames the app (`previousIds`, lib/gateway/rename.ts).
+ * `everyapp deploy`: the app in this directory, built here. Setup, app tool
+ * permissions, bundled providers and renames may need confirmation.
  * The first line says what is deployed where (`Deploying todo to example.com (Acme)`),
  * and the last that it is live, at its URL. A published release is
  * `everyapp install <source>` (commands/install), and packing one is
@@ -31,6 +30,7 @@ export async function deploy(flags: AppDeployFlags): Promise<void> {
       replaceMx: flags["replace-mx"],
       waitForLive: !flags["no-wait"],
       registerProviders: flags["register-providers"],
+      approveAppTools: flags["approve-app-tools"],
       yes: flags.yes,
       offerInstall: { yes: flags.yes },
     });

@@ -8,7 +8,7 @@ import {
   foreignKey,
   primaryKey,
 } from "drizzle-orm/sqlite-core";
-import { organizations, users } from "./auth.schema";
+import { members, organizations, users } from "./auth.schema";
 
 /**
  * Organization app catalog - managed per organization. The CLI writes the
@@ -181,6 +181,45 @@ export const appPreviousIds = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.organizationId, table.appSlug] }),
     index("app_previous_ids_app_row_id_idx").on(table.appRowId),
+  ],
+);
+
+// Personal approval is narrower than opening both apps. A membership or
+// installation cannot carry a grant into another organization.
+export const appToolGrants = sqliteTable(
+  "app_tool_grants",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id").notNull(),
+    userId: text("user_id").notNull(),
+    callerId: text("caller_id").notNull(),
+    targetId: text("target_id").notNull(),
+    tool: text("tool").notNull(),
+    title: text("title").notNull(),
+    risk: text("risk", { enum: ["read", "write"] }).notNull(),
+    permissionHash: text("permission_hash").notNull(),
+    grantedAt: integer("granted_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("app_tool_grants_scope").on(
+      t.organizationId,
+      t.userId,
+      t.callerId,
+      t.targetId,
+      t.tool,
+    ),
+    foreignKey({
+      columns: [t.organizationId, t.userId],
+      foreignColumns: [members.organizationId, members.userId],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.callerId, t.organizationId],
+      foreignColumns: [apps.id, apps.organizationId],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.targetId, t.organizationId],
+      foreignColumns: [apps.id, apps.organizationId],
+    }).onDelete("cascade"),
   ],
 );
 

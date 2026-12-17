@@ -161,6 +161,7 @@ import { installDependencies } from "@/lib/package-manager";
 import { warnSdkVersion } from "@/lib/app/sdkVersion";
 import { readBundledProviderSpecs, releasedProviderSpecs } from "@/lib/app/bundledProviders";
 import { registerBundledProviders } from "./steps/bundledProviders";
+import { approveAppTools } from "./steps/appTools";
 
 interface DeployAppOptions {
   /** The app's directory; with `release`, where its secrets file is read. */
@@ -204,6 +205,8 @@ interface DeployAppOptions {
    * key will go to, so an agent's habitual `--yes` must not approve it.
    */
   registerProviders?: boolean;
+  /** The operator's approval digest for this app's tool requests on this Gateway. */
+  approveAppTools?: string;
   /**
    * `--yes`: rename the app its `previousIds` names without asking
    * (docs/design/2026-11-app-rename.md). Unattended without it, a rename
@@ -312,6 +315,18 @@ async function deploySteps(
   // 1. The gateway, through the Cloudflare login: its account, D1 and
   // install. With none anywhere, `deploy` offers to install one first.
   const offer = options.offerInstall;
+  // Setup can write before connectToGateway returns. Ask once, and check
+  // that the Gateway found after setup is the one the operator approved.
+  let approvedGateway: string | undefined;
+  const reviewTools = async (gatewayUrl: string) => {
+    if (gatewayUrl === approvedGateway) return;
+    await approveAppTools({
+      manifest, gatewayUrl, out, interactive,
+      approval: options.approveAppTools,
+      confirm: options.confirm,
+    });
+    approvedGateway = gatewayUrl;
+  };
   // A Gateway installed on the way comes from where setup takes it (no install row yet).
   const setupGateway = gatewayFor(options.reconcile, null, out, options.verbose);
   out.emit({ type: "step", step: "app.connect", status: "start", message: "Finding your Gateway..." });
@@ -333,6 +348,7 @@ async function deploySteps(
                 accountId: options.accountId,
                 yes: offer.yes,
                 confirm: offer.confirm,
+                beforeInstall: reviewTools,
                 verbose: options.verbose,
                 deps: {
                   ...setupDeps({ gateway: setupGateway, interactive }),
@@ -344,6 +360,7 @@ async function deploySteps(
         : undefined,
     });
   out.emit({ type: "step", step: "app.connect", status: "ok", data: { gatewayUrl } });
+  await reviewTools(gatewayUrl);
   out.emit({ type: "step", step: "app.prepare", status: "start", message: "Preparing your app" });
   // Before provider registration, renames, or app writes. A code-only
   // redeploy of an already bound and published app needs no Gateway upload.
@@ -491,7 +508,7 @@ async function deploySteps(
   // it; what the manifest opens to the internet it says every time; so
   // does the manifest's `ai.routes` (OpenAI paths beyond inference on the
   // Gateway's shared key: the manifest is their grant, so the deploy shows
-  // them).
+  // them). App tool grants are also shown on every deploy.
   const publicRoutes = publicRoutesOf(manifest);
   const aiRoutes = manifest.ai?.routes ?? [];
   out.emit({
@@ -510,6 +527,7 @@ async function deploySteps(
       hasOwner,
       publicRoutes,
       ...(aiRoutes.length > 0 ? { aiRoutes } : {}),
+      ...(manifest.apps ? { appTools: manifest.apps } : {}),
       scope: plan.app.scope,
       organizationId: organization.id,
       organizationName: organization.name,

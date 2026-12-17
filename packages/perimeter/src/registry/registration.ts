@@ -27,6 +27,7 @@ import { PROVIDER_APP_TIER } from "@every-app/sdk/internal";
 import type { AppScope, Tier } from "./apps";
 import {
   bucketNameFor,
+  DISPATCH_APP_TOOLS_PROBLEM,
   isRegistryWorkerName,
   isReservedAppId,
   ManifestError,
@@ -263,7 +264,11 @@ export function appNames(input: AppNamesInput): {
  * A manifest a registration writes: strict, as the CLI checked it (a
  * provider the Gateway registered is checked against its registry there).
  */
-function validateRegistryManifest(raw: unknown, appSlug: string): Manifest {
+function validateRegistryManifest(
+  raw: unknown,
+  appSlug: string,
+  { tier, scope }: { tier?: string; scope?: string },
+): Manifest {
   let manifest: Manifest;
   try {
     manifest = validateManifestStrict(raw, { unknownCapabilities: "accept" });
@@ -280,6 +285,16 @@ function validateRegistryManifest(raw: unknown, appSlug: string): Manifest {
       status: 400,
       code: "INVALID_MANIFEST",
       message: `manifest.id "${manifest.id}" does not match appId "${appSlug}"`,
+    });
+  }
+  if (
+    Object.keys(manifest.apps ?? {}).length &&
+    (tier !== "service_binding" || scope !== "org")
+  ) {
+    throw new RegistrationError({
+      status: 400,
+      code: "INVALID_MANIFEST",
+      message: DISPATCH_APP_TOOLS_PROBLEM,
     });
   }
   return manifest;
@@ -513,7 +528,10 @@ export function planRegistration(input: RegistrationInput): RegistrationPlan {
   }
   // Reserved and malformed ids first, as appNames would refuse them.
   const names = appNames(input);
-  const manifest = validateRegistryManifest(input.manifest, input.appSlug);
+  const manifest = validateRegistryManifest(input.manifest, input.appSlug, {
+    tier,
+    scope,
+  });
   const { workerName, hostname } = names;
 
   for (const [owner, column, name] of [
@@ -614,7 +632,7 @@ export interface DeployedUpdate {
 type DeployableApp = Pick<
   AppRow,
   "appSlug" | "status" | "hostname" | "workerName"
-> & { tier?: string };
+> & { tier?: string; scope?: string };
 
 function assertLiveApp(app: DeployableApp): void {
   if (app.status === DELETED_APP_STATUS) {
@@ -650,7 +668,9 @@ export function markDeployedUpdate(
 ): DeployedUpdate {
   assertLiveApp(app);
   return {
-    manifest: JSON.stringify(validateRegistryManifest(manifest, app.appSlug)),
+    manifest: JSON.stringify(
+      validateRegistryManifest(manifest, app.appSlug, app),
+    ),
     versionId,
     deployedAt: now,
     deployedByActor: actor,
@@ -820,7 +840,7 @@ export function planRename(input: RenameInput): RenamePlan {
     gatewayName: input.gatewayName,
     previousAppIds,
   });
-  const manifest = validateRegistryManifest(input.manifest, toSlug);
+  const manifest = validateRegistryManifest(input.manifest, toSlug, app);
   const { hostname } = names;
   for (const [owner, column] of [
     [input.hostnameOwner, "hostname"],

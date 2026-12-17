@@ -272,6 +272,7 @@ export async function handleEmailSend({
       ...(message.from ? { from: message.from } : {}),
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
       ...(message.headers ? { headers: message.headers } : {}),
+      ...(message.resolveMessageId ? { resolveMessageId: true } : {}),
       ...(message.attachments ? { attachments: message.attachments } : {}),
     });
   } catch (error) {

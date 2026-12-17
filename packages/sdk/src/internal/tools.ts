@@ -16,6 +16,9 @@ export const TOOLS_PROTOCOL_VERSION = 1;
 export const TOOLS_PATH_PREFIX = "/__everyapp/tools";
 export const TOOLS_LIST_PATH = `${TOOLS_PATH_PREFIX}/list`;
 export const TOOLS_CALL_PATH = `${TOOLS_PATH_PREFIX}/call`;
+/** A caller app posts to the Gateway here. Only the Gateway uses TOOLS_CALL_PATH. */
+export const APP_TOOL_CALL_PATH = "/api/apps/call";
+export const APP_CALLABLE_KEYWORD = "x-everyapp-app-callable";
 
 /**
  * A tool reads or writes. A write tool that deletes or can't be undone also
@@ -67,6 +70,22 @@ export interface ToolDescriptorV1 {
   annotations?: ToolAnnotationsV1;
 }
 
+/** Both the Gateway's snapshot and the live app must permit the call. */
+export function isAppCallable(
+  tool: Pick<ToolDescriptorV1, "inputSchema" | "annotations">,
+): boolean {
+  return (
+    !tool.annotations?.destructiveHint &&
+    Object.hasOwn(tool.inputSchema, APP_CALLABLE_KEYWORD) &&
+    tool.inputSchema[APP_CALLABLE_KEYWORD] === true
+  );
+}
+
+/** A signed app call covers exactly the approved tool, independent of siblings. */
+export async function appToolScope(tool: ToolDescriptorV1): Promise<string> {
+  return `app-tool:${await catalogHash({ tools: [tool] })}`;
+}
+
 export interface ToolsListRequestV1 {
   v: 1;
 }
@@ -110,6 +129,7 @@ export interface ToolCallResultV1 {
 
 export type ToolsErrorCodeV1 =
   | "unknown_tool"
+  | "tool_changed"
   | "invalid_arguments"
   | "invalid_request"
   | "forbidden"

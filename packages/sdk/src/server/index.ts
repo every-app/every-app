@@ -23,6 +23,7 @@ export type { EveryAppEnv } from "./env.js";
 export { GATEWAY_ERROR_HEADER } from "../internal/protocol.js";
 export {
   connectPath,
+  appToolConsentUrl,
   connectUrl,
   type ConnectUrlOptions,
 } from "./connectUrl.js";
@@ -55,6 +56,11 @@ export {
 } from "./nodeServer.js";
 export { sendEmail, type SendEmailOptions } from "./sendEmail.js";
 export { listMembers, type ListMembersOptions } from "./listMembers.js";
+export {
+  appToolPermissions,
+  callAppTool,
+  type CallAppToolOptions,
+} from "./callAppTool.js";
 export { emit, type EmitOptions } from "./emit.js";
 export {
   WEBHOOK_MAX_BYTES_DEFAULT,
@@ -95,4 +101,4 @@ export {
   type ToolSchema,
   type ToolSet,
 } from "./tools.js";
-export type { ToolRisk } from "../internal/index.js";
+export type { ToolRisk, ToolCallResultV1 } from "../internal/index.js";

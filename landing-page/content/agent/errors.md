@@ -148,7 +148,7 @@ The sign-in `provider link composio` started at Composio ran out (about 10 minut
 ### COMPOSIO_OFF
 `provider link composio` ran while Composio is off for the organization. Nothing was linked. An owner or admin turns it on with the `rerun` (`everyapp workspace composio on`): tell them first that requests to the accounts people use from Composio pass through Composio. Then link again.
 ### CONFIRMATION_REQUIRED
-A step needs a yes and nobody could answer. Ask the person; if they agree, run the `rerun` (it adds `--yes`). `--yes` never approves bundled providers: that's `--register-providers`.
+A step needs approval. Show the person what the command requests and run the supplied `rerun` only if they agree. App tool permissions require `--approve-app-tools <digest>` and bundled providers require `--register-providers`. `--yes` covers neither.
 ### D1_NOT_FOUND
 The app has no production D1 database for that binding yet. Deploy it first.
 ### DATABASE_URL_INVALID

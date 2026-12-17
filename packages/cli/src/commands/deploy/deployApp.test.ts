@@ -22,7 +22,7 @@ import { cfD1Database } from "@/lib/cf/d1";
 import { FakeCf } from "@/lib/cf/fakeCf";
 import type { CfRunner } from "@/lib/cf/runner";
 import { getWorkerDeployment } from "@/lib/cf/workers";
-import { rollbackFor } from "@/lib/errors";
+import { EveryAppError, rollbackFor } from "@/lib/errors";
 import { applyGateway } from "@/lib/gateway/apply";
 import { readInstall, writeInstall } from "@/lib/gateway/install";
 import { reconcileGateway } from "@/lib/gateway/reconcile";
@@ -332,7 +332,36 @@ describe("deploy", () => {
     expect(account.cf.calls.some((call) => call.args.join(" ").includes("/api/"))).toBe(false);
   });
 
-  it("carries the routes the manifest opens to the internet for the end of the run and done's data", async () => {
+  it("pins unattended approval to the caller, tools, risk and reason even with --yes", async () => {
+    const tools = { get_outreach: "read", create_outreach_draft: "write" } as const;
+    const grant = { tools, why: "Manage outreach drafts." };
+    const caller = { ...TODO, apps: { openmail: grant } };
+    const unattended = { json: true, yes: true };
+    const error = await deploy(caller, unattended).catch((cause: unknown) => cause);
+    expect(error).toMatchObject({
+      code: "CONFIRMATION_REQUIRED",
+      authorize: true,
+      data: { appId: "todo", gatewayUrl: GATEWAY_URL, appTools: caller.apps },
+      message: expect.stringContaining("  App    openmail\n  Read   get_outreach\n  Write  create_outreach_draft\n  Why    Manage outreach drafts."),
+    });
+    if (!(error instanceof EveryAppError)) throw error;
+    const approveAppTools = error.rerun?.match(/--approve-app-tools ([a-f0-9]{64})$/)?.[1];
+    expect(approveAppTools).toBeDefined();
+    const approved = { ...unattended, approveAppTools };
+    for (const changed of [
+      { ...caller, id: "another" },
+      { ...caller, apps: { openmail: { ...grant, why: "Read replies." } } },
+      { ...caller, apps: { openmail: { ...grant, tools: { ...tools, get_outreach: "write" as const } } } },
+      { ...caller, apps: { openmail: { ...grant, tools: { ...tools, get_outreach_messages: "read" as const } } } },
+    ]) {
+      await expect(deploy(changed, approved)).rejects.toMatchObject({ code: "CONFIRMATION_REQUIRED" });
+    }
+    expect(appRow("todo")).toBeUndefined();
+    expect(appRow("another")).toBeUndefined();
+    await expect(deploy(caller, approved)).resolves.toMatchObject({ live: true });
+  });
+
+  it("discloses public routes and asks for app tool grants even on redeploy", async () => {
     const plain = await deploy();
     expect(plain.publicRoutes).toEqual([]);
     expect(deployDone(plain).data).toMatchObject({ publicRoutes: [] });
@@ -341,8 +370,14 @@ describe("deploy", () => {
     const hooks: EveryAppCliManifest = {
       ...TODO,
       public: [{ path: "/hooks/*" }, { path: "/collect", methods: ["POST"] }],
+      apps: { openmail: { tools: { get_outreach: "read" }, why: "Read outreach." } },
     };
-    const result = await deploy(hooks);
+    const confirm = vi.fn(async () => true);
+    const result = await deploy(hooks, { interactive: true, yes: true, confirm });
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(
+      "Let todo ask users for this access?",
+      ["App permissions for todo on example.com", "  App   openmail", "  Read  get_outreach", "  Why   Read outreach."],
+    );
     const routes = [
       { path: "/hooks/*", methods: ["GET"] },
       { path: "/collect", methods: ["POST"] },
@@ -351,7 +386,7 @@ describe("deploy", () => {
     // The register step carries them, so a person sees them at the end of
     // the run, first deploy or not.
     expect(events.find((event) => event["step"] === "app.register")).toMatchObject({
-      data: { appId: "todo", firstDeploy: false, publicRoutes: routes },
+      data: { appId: "todo", firstDeploy: false, publicRoutes: routes, appTools: hooks.apps },
     });
     expect(deployDone(result).data).toMatchObject({ url: "https://todo.example.com", publicRoutes: routes });
   });
@@ -2320,6 +2355,20 @@ describe("deploy with no Gateway in the account yet", () => {
       rerun: "pnpm everyapp setup --domain apps.example.com",
       message: expect.stringContaining("Install a Gateway first: Acme has none yet"),
     });
+    expect(account.deploys).toEqual([]);
+    expect(account.databases.size).toBe(0);
+  });
+
+  it("cancels before setup writes anything when the operator declines app tool access", async () => {
+    const caller: EveryAppCliManifest = {
+      ...TODO,
+      apps: { openmail: { tools: { get_outreach: "read" }, why: "Check draft status." } },
+    };
+    await expect(deploy(caller, {
+      interactive: true,
+      offerInstall: { yes: true, setup: setupSeams() },
+      confirm: async () => false,
+    })).rejects.toThrow("Cancelled. Nothing was installed or deployed.");
     expect(account.deploys).toEqual([]);
     expect(account.databases.size).toBe(0);
   });

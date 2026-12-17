@@ -7,6 +7,12 @@ description: What everyapp deploy does from its first line to Live, what can sto
 
 The credential is the Cloudflare login (`everyapp login`), or `CLOUDFLARE_API_TOKEN` with `CLOUDFLARE_ACCOUNT_ID` for unattended runs. The Gateway is found through that login; `--gateway` or `--account-id` pick when there are several. With no Gateway yet, `deploy` offers to install one (`--yes` does without asking).
 
+## App tool permissions
+
+When the manifest lists `apps`, both `deploy` and `install` ask the Cloudflare operator to review the calling app, Gateway, target tools, risks and reasons before making changes. Every deploy requires approval. Users still decide whether the app can act for them. You can review a release offline with `everyapp install <source> --dry-run`.
+
+In unattended runs, including `--json`, the command stops with `CONFIRMATION_REQUIRED`. Show the operator the requested permissions. Only after they agree, run the supplied `rerun` with `--approve-app-tools <digest>`. A reviewed digest works again for the same Gateway, caller and permissions. If any of those change, review them again. `--yes` never approves app tools.
+
 ## Older Gateways
 
 If the CLI says `GATEWAY_UPDATE_REQUIRED`, ask the owner to run `everyapp update --gateway https://<gateway host>` once, then retry the original command. Existing app URLs stay the same. You can still deploy code to an already bound app at the same address. Adding an app, renaming it, retiring or restoring an old name, and deleting it require the update first. An app deploy cannot make that switch, even with `--yes`.
@@ -15,7 +21,7 @@ If the CLI says `GATEWAY_UPDATE_REQUIRED`, ask the owner to run `everyapp update
 
 Each is a `step` event ([json](/docs/agent/json)):
 
-1. `app.connect`: the login and the Gateway.
+1. `app.connect`: the login and the Gateway. When the app requests tools, `app.tools` shows the permissions before any setup or registration.
 2. `app.deploy`: the first line, saying what goes where.
 3. `app.providers`: provider specs the app bundles in `.everyapp/providers/*.json` are registered only with the person's yes (`--register-providers`; `--yes` doesn't cover them).
 4. `app.rename`: only when `previousIds` names the app this one was ([below](#renaming-an-app)): what moves, then a confirmation (`--yes` gives it; unattended without it, `CONFIRMATION_REQUIRED`).
@@ -72,6 +78,8 @@ The old id stays the app's for good: its Worker carries it, so no new app can ta
 ## Gateway app installs
 
 Browser installs (Settings → Installed apps → Install app, or `/install?source=<release URL>`) let the Gateway deploy a release itself. They are off by default. `everyapp deploy-token add`, at a terminal, opens Cloudflare's page for an account token with the permissions the installer needs filled in, and stores it as `CF_DEPLOY_TOKEN` with `BROWSER_APP_INSTALLS=on`. Those permissions are Workers Scripts, D1, KV, R2, Queues, Hyperdrive, Vectorize, AI Gateway, Secrets Store, Access: Apps and Policies, Email Routing Rules and Zone Settings Edit, plus DNS and Zone Read on the Gateway's zone. `everyapp deploy-token remove` turns installs off.
+
+Releases that request tools from another app require `everyapp install` in the CLI so the Cloudflare operator can review the permissions. The browser installer refuses those releases.
 
 Only owners and admins install, from a sign-in in the last 10 minutes. The approval page shows the release, its settings and any bundled providers, and the install is bound to the reviewed hash. Sources are public GitHub repositories or `https://oss.new/apps/<key>` URLs. The Gateway never builds release source. Codes: [errors](/docs/agent/errors#the-gateways-deploy-api).
 

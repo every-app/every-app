@@ -3,7 +3,6 @@ import { ShieldWarningIcon as ShieldAlert } from "@phosphor-icons/react";
 import { CONSENT_FIELDS } from "@/schemas/consent-decision";
 import type { ConsentContext } from "@/server/mcp-auth/consent";
 import { AppIcon } from "@/client/components/AppIcon";
-import { BrandMark } from "@/client/components/BrandLink";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import {
   NativeSelect,
@@ -13,6 +12,7 @@ import { domainCoversRedirect } from "./clientSite";
 import {
   ClientPublisher,
   ConsentBox,
+  ConsentBrand,
   ConsentCard,
   ConsentHeader,
   ConsentRow,
@@ -106,7 +106,7 @@ export function NativeConsentForm({
       )}
 
       <ConsentCard>
-        <BrandMark className="justify-center" />
+        <ConsentBrand />
 
         <ConsentHeader
           from={<InitialsTile name={client.name} />}

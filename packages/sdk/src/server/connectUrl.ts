@@ -15,6 +15,7 @@
  * (in local dev also localhost).
  */
 import { APP_ID_ENV, ConfigurationError } from "../internal/index.js";
+import { gatewayUrl } from "./gatewayUrl.js";
 
 export interface ConnectUrlOptions {
   /** The Worker env: `GATEWAY_URL` and the app's id, which every deployed Worker and `everyapp dev` set. */
@@ -52,14 +53,36 @@ export function connectUrl({
   } catch {
     throw new ConfigurationError(`GATEWAY_URL isn't a URL: ${gateway}`);
   }
-  const app = values[APP_ID_ENV];
+  const url = new URL(connectPath(provider), base.origin);
+  url.searchParams.set("app", callingApp(env));
+  if (returnTo) url.searchParams.set("return", returnTo);
+  return url.toString();
+}
+
+function callingApp(env: object): string {
+  const app = (env as Record<string, unknown>)[APP_ID_ENV];
   if (typeof app !== "string" || !app.trim()) {
     throw new ConfigurationError(
-      `connectUrl() needs ${APP_ID_ENV} in the Worker env: the link names the app that asks, and the deploy and everyapp dev set it.`,
+      `The connection link needs ${APP_ID_ENV} in the Worker env to name the app that asks.`,
     );
   }
-  const url = new URL(connectPath(provider), base.origin);
-  url.searchParams.set("app", app.trim());
-  if (returnTo) url.searchParams.set("return", returnTo);
+  return app.trim();
+}
+
+/** Send the signed-in person to the Gateway to review one tool, or all
+ * requested tools for an app. Following the link never grants access. */
+export function appToolConsentUrl({
+  env,
+  app,
+  tool,
+}: {
+  env: object;
+  app: string;
+  tool?: string;
+}): string {
+  const url = new URL(gatewayUrl(env, "/oauth/app-tools"));
+  url.searchParams.set("fromApp", callingApp(env));
+  url.searchParams.set("toApp", app);
+  if (tool) url.searchParams.set("tool", tool);
   return url.toString();
 }

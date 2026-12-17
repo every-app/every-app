@@ -1,4 +1,5 @@
 import {
+  APP_TOOL_CALL_PATH,
   CATALOG,
   EVENTS_EMIT_PATH,
   GATEWAY_ERROR_HEADER,
@@ -277,7 +278,11 @@ export async function handleAppGatewayRequest({
     let props = parseCallerProps(rawProps);
     let app: RegisteredApp | null;
     try {
-      app = await resolveCallerApp(registry, props);
+      // A removed app grant must stop the next tool call, even on a warm isolate.
+      app =
+        new URL(request.url).pathname === APP_TOOL_CALL_PATH
+          ? await lookupCallerApp(registry, props)
+          : await resolveCallerApp(registry, props);
       // A Worker uploaded before its app was renamed names the old id
       // until its next upload: the same Worker, so the same app, under
       // the id it has now (docs/design/2026-11-app-rename.md).
@@ -408,6 +413,22 @@ export async function handleAppGatewayRequest({
         { "retry-after": String(check.retryAfterSeconds) },
       );
     };
+
+    if (route.kind === "app-tool") {
+      const user =
+        !trusted && app.scope === "org"
+          ? await resolveAttribution(request, props, env)
+          : null;
+      if (!user || user.channel !== "web" || !user.scopes.includes("*")) {
+        throw new AppGatewayError(
+          "caller_identity_required",
+          403,
+          "App tools require a signed-in person on the calling app.",
+        );
+      }
+      const { handleAppToolCall } = await import("./toolbus/app-call");
+      return await handleAppToolCall(request, app, user);
+    }
 
     if (route.kind === "events") {
       // An app's own event: attributed like a capability call, never
@@ -711,19 +732,35 @@ async function noteCapCheckLater(
 type GatewayRoute =
   | { kind: "ai"; provider: string }
   | { kind: "integration" }
+  | { kind: "app-tool" }
   | { kind: "events" };
 
-/** AI providers under /api/ai/<provider>, capabilities under /api/integrations/, the app's own events at /api/events/emit. */
+/** Routes available exclusively through the app's private Gateway binding. */
 function routeFromPath(request: Request): GatewayRoute {
   const { pathname } = new URL(request.url);
   const ai = pathname.match(/^\/api\/ai\/([a-z][a-z0-9-]*)(\/|$)/);
   if (ai?.[1]) return { kind: "ai", provider: ai[1] };
   if (pathname.startsWith("/api/integrations/")) return { kind: "integration" };
   if (pathname === EVENTS_EMIT_PATH) return { kind: "events" };
+  if (pathname === APP_TOOL_CALL_PATH) return { kind: "app-tool" };
   throw new AppGatewayError(
     "invalid_gateway_route",
     404,
-    "The named gateway entrypoint only serves AI provider, capability proxy and event emit paths.",
+    "The named gateway entrypoint only serves AI provider, capability proxy, app tool and event emit paths.",
+  );
+}
+
+async function lookupCallerApp(
+  registry: AppRegistry,
+  props: AppCallerProps,
+): Promise<RegisteredApp | null> {
+  return (
+    (await registry.findByOrgApp(props.organizationId, props.appId)) ??
+    (await registry.findByOrgPreviousApp?.(
+      props.organizationId,
+      props.appId,
+    )) ??
+    null
   );
 }
 
@@ -741,13 +778,7 @@ async function resolveCallerApp(
   if (cached && cached.expiresAt > now) return cached.app;
   if (cached) callerCache.delete(key);
 
-  const app =
-    (await registry.findByOrgApp(props.organizationId, props.appId)) ??
-    (await registry.findByOrgPreviousApp?.(
-      props.organizationId,
-      props.appId,
-    )) ??
-    null;
+  const app = await lookupCallerApp(registry, props);
   callerCache.set(key, {
     app,
     expiresAt: now + (app ? CALLER_CACHE_HIT_TTL_MS : CALLER_CACHE_MISS_TTL_MS),

@@ -1,15 +1,21 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   ArrowClockwiseIcon as RotateCw,
+  ArrowRightIcon,
   PlugsConnectedIcon as Unplug,
   SidebarSimpleIcon as PanelRight,
   UserMinusIcon as UserMinus,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { authClient } from "@/client/auth-client";
 import { ConnectionVia } from "@every-app/sdk/internal";
+import {
+  AppToolGrants,
+  useAppToolGrants,
+} from "@/client/components/AppToolGrants";
 import { ComposioSection } from "@/client/components/composio/ComposioSection";
 import { ConnectedAccountSheet } from "@/client/components/ConnectedAccountSheet";
 import {
@@ -314,6 +320,8 @@ function AccountName({ account }: { account: Account }) {
 
 function AccountsTab() {
   const accountsQuery = useConnectedAccounts();
+  const grants = useAppToolGrants();
+  const loadingLists = accountsQuery.isLoading || grants.isLoading;
   const refresh = useRefreshIntegrations();
   const removal = useConnectionRemoval<Account>({
     person: null,
@@ -394,8 +402,14 @@ function AccountsTab() {
           />
         </SettingsSection>
 
-        <ComposioSection />
+        {/* Load all three sections together, revealing each after the rows
+            above it have settled so the actions stay under the pointer. */}
+        {!accountsQuery.isLoading && <AppToolGrants grants={grants} />}
+        <div className={loadingLists ? "hidden" : "contents"}>
+          <ComposioSection />
+        </div>
       </SettingsTab>
+      {!loadingLists && <MemberAccountsLink />}
 
       {details ? (
         <ConnectedAccountSheet
@@ -410,5 +424,15 @@ function AccountsTab() {
 
       {removal.dialogs}
     </>
+  );
+}
+
+function MemberAccountsLink() {
+  const { data } = authClient.useActiveMemberRole();
+  if (data?.role !== "admin" && data?.role !== "owner") return null;
+  return (
+    <Link to="/admin/member-accounts" className="o-gw-related-link">
+      Review member accounts <ArrowRightIcon className="size-4" aria-hidden />
+    </Link>
   );
 }

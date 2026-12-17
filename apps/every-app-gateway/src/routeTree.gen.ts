@@ -25,6 +25,7 @@ import { Route as AppConnectionsRouteImport } from './routes/_app/connections'
 import { Route as AppDirectoryRouteImport } from './routes/_app/directory'
 import { Route as AppOrganizationsRouteImport } from './routes/_app/organizations'
 import { Route as OauthAppAccessRouteImport } from './routes/oauth/app-access'
+import { Route as OauthAppToolsRouteImport } from './routes/oauth/app-tools'
 import { Route as OauthComposioRouteImport } from './routes/oauth/composio'
 import { Route as OauthConsentRouteImport } from './routes/oauth/consent'
 import { Route as AppAdminIndexRouteImport } from './routes/_app/admin/index'
@@ -131,6 +132,11 @@ const AppOrganizationsRoute = AppOrganizationsRouteImport.update({
 const OauthAppAccessRoute = OauthAppAccessRouteImport.update({
   id: '/oauth/app-access',
   path: '/oauth/app-access',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OauthAppToolsRoute = OauthAppToolsRouteImport.update({
+  id: '/oauth/app-tools',
+  path: '/oauth/app-tools',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OauthComposioRoute = OauthComposioRouteImport.update({
@@ -291,6 +297,7 @@ export interface FileRoutesByFullPath {
   '/directory': typeof AppDirectoryRoute
   '/organizations': typeof AppOrganizationsRoute
   '/oauth/app-access': typeof OauthAppAccessRoute
+  '/oauth/app-tools': typeof OauthAppToolsRoute
   '/oauth/composio': typeof OauthComposioRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/admin/activity': typeof AppAdminActivityRoute
@@ -333,6 +340,7 @@ export interface FileRoutesByTo {
   '/directory': typeof AppDirectoryRoute
   '/organizations': typeof AppOrganizationsRoute
   '/oauth/app-access': typeof OauthAppAccessRoute
+  '/oauth/app-tools': typeof OauthAppToolsRoute
   '/oauth/composio': typeof OauthComposioRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/': typeof AppIndexRoute
@@ -380,6 +388,7 @@ export interface FileRoutesById {
   '/_app/directory': typeof AppDirectoryRoute
   '/_app/organizations': typeof AppOrganizationsRoute
   '/oauth/app-access': typeof OauthAppAccessRoute
+  '/oauth/app-tools': typeof OauthAppToolsRoute
   '/oauth/composio': typeof OauthComposioRoute
   '/oauth/consent': typeof OauthConsentRoute
   '/_app/': typeof AppIndexRoute
@@ -428,6 +437,7 @@ export interface FileRouteTypes {
     | '/directory'
     | '/organizations'
     | '/oauth/app-access'
+    | '/oauth/app-tools'
     | '/oauth/composio'
     | '/oauth/consent'
     | '/admin/activity'
@@ -470,6 +480,7 @@ export interface FileRouteTypes {
     | '/directory'
     | '/organizations'
     | '/oauth/app-access'
+    | '/oauth/app-tools'
     | '/oauth/composio'
     | '/oauth/consent'
     | '/'
@@ -516,6 +527,7 @@ export interface FileRouteTypes {
     | '/_app/directory'
     | '/_app/organizations'
     | '/oauth/app-access'
+    | '/oauth/app-tools'
     | '/oauth/composio'
     | '/oauth/consent'
     | '/_app/'
@@ -559,6 +571,7 @@ export interface RootRouteChildren {
   SignUpRoute: typeof SignUpRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
   OauthAppAccessRoute: typeof OauthAppAccessRoute
+  OauthAppToolsRoute: typeof OauthAppToolsRoute
   OauthComposioRoute: typeof OauthComposioRoute
   OauthConsentRoute: typeof OauthConsentRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -681,6 +694,13 @@ declare module '@tanstack/react-router' {
       path: '/oauth/app-access'
       fullPath: '/oauth/app-access'
       preLoaderRoute: typeof OauthAppAccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/oauth/app-tools': {
+      id: '/oauth/app-tools'
+      path: '/oauth/app-tools'
+      fullPath: '/oauth/app-tools'
+      preLoaderRoute: typeof OauthAppToolsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/oauth/composio': {
@@ -981,6 +1001,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignUpRoute: SignUpRoute,
   VerifyEmailRoute: VerifyEmailRoute,
   OauthAppAccessRoute: OauthAppAccessRoute,
+  OauthAppToolsRoute: OauthAppToolsRoute,
   OauthComposioRoute: OauthComposioRoute,
   OauthConsentRoute: OauthConsentRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
