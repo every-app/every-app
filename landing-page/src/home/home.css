@@ -916,12 +916,14 @@ html:has(.home-dialog[open]) {
     }
   }
 }
-/* On shorter laptops, share the height reduction between the masthead,
-   intro and two rows of cards. */
+/* Shorten the shared masthead on smaller laptop screens. Only the homepage
+   also trims the intro and two rows of cards. */
 @media (min-width: 901px) and (max-height: 960px) {
-  .ea-front:has(.intro) {
+  .ea-front {
     --trim: min(60px, (960px - 100svh) * 0.3);
     --header-height: calc(82px - var(--trim) * 0.3);
+  }
+  .ea-front:has(.intro) {
     --art-height: calc(115px - var(--trim) * 0.6);
     & .intro {
       padding-block: calc(64px - var(--trim) * 0.55)
