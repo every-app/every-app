@@ -1290,12 +1290,15 @@ html:has(.home-dialog[open]) {
     max-height: calc(100% - 32px);
     overflow: auto;
     overscroll-behavior: contain;
-    scroll-padding-top: 80px;
     border: 1px solid var(--line);
     box-shadow: 0 24px 100px -22px #19202c40;
     border-radius: 14px;
     background: var(--surface);
     color: var(--ink);
+    &[open] {
+      display: flex;
+      flex-direction: column;
+    }
     &::backdrop {
       background: light-dark(#0a0d1169, #060707ab);
       backdrop-filter: blur(4px);
@@ -1305,9 +1308,9 @@ html:has(.home-dialog[open]) {
       letter-spacing: -0.036em;
     }
     & h2 {
+      align-self: center;
       font-size: 34px;
       line-height: 1.14;
-      margin-bottom: 12px;
       outline: 0;
     }
     & p {
@@ -1323,31 +1326,20 @@ html:has(.home-dialog[open]) {
       color: var(--muted);
       line-height: 1.5;
     }
-    & .section-tag {
-      font-size: 14px;
-      font-weight: 480;
-      color: var(--body);
-      gap: 9px;
-      letter-spacing: -0.013em;
-    }
-    & .section-tag:before {
-      width: 7px;
-      height: 7px;
-    }
   }
   & .dialog-head {
-    position: sticky;
-    top: 0;
-    background: var(--surface);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    z-index: 1;
-    gap: 14px;
-    padding: 6px 12px 6px 28px;
-    border-bottom: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 12px;
+    padding: 22px 16px 10px 28px;
+    align-items: start;
+  }
+  & .dialog-head button + h2 {
+    grid-column: 1 / -1;
+    margin-top: 8px;
   }
   & .dialog-head button {
+    justify-self: start;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -1356,6 +1348,7 @@ html:has(.home-dialog[open]) {
     font-weight: 500;
   }
   & .dialog-head .close {
+    grid-area: 1 / 2;
     justify-content: center;
     width: 44px;
     border-radius: 7px;
@@ -1364,7 +1357,9 @@ html:has(.home-dialog[open]) {
     background: var(--soft);
   }
   & .dialog-content {
-    padding: 27px 28px 30px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0 28px 30px;
   }
   & .dialog-actions {
     flex-wrap: wrap;
@@ -1457,6 +1452,10 @@ html:has(.home-dialog[open]) {
     margin: 24px 0;
     color: light-dark(#171c22, #f2f4f7);
     letter-spacing: -0.006em;
+    & > small {
+      display: block;
+      margin-top: 8px;
+    }
     & strong {
       font-weight: 600;
     }
@@ -1664,14 +1663,13 @@ html:has(.home-dialog[open]) {
       border-radius: 12px;
     }
     & .dialog-head {
-      padding: 5px 8px 5px 18px;
+      padding: 14px 8px 6px 19px;
     }
     & .dialog-content {
-      padding: 20px 19px 22px;
+      padding: 0 19px 22px;
     }
     & .home-dialog h2 {
       font-size: 28px;
-      margin-bottom: 10px;
     }
     & .home-dialog p {
       font-size: 15px;
@@ -1759,8 +1757,11 @@ html:has(.home-dialog[open]) {
 }
 @media (max-width: 370px) {
   .ea-front {
+    & .dialog-head {
+      padding: 14px 6px 6px 14px;
+    }
     & .dialog-content {
-      padding: 17px 14px;
+      padding: 0 14px 17px;
     }
     & .demo-deal {
       font-size: 13px;

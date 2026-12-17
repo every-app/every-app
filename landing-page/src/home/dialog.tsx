@@ -70,20 +70,11 @@ function CopyButton({
   );
 }
 
-function Brief({
-  title,
-  initial,
-  active = true,
-}: {
-  title: string;
-  initial: string;
-  active?: boolean;
-}) {
+function Brief({ initial }: { initial: string }) {
   const [text, setText] = useState(initial);
   const input = useRef<HTMLTextAreaElement>(null);
   return (
     <>
-      <h2 id={active ? "ea-title" : undefined}>{title}</h2>
       <p>Paste this prompt into your AI agent. You can edit it first.</p>
       <label className="brief-label" htmlFor="ea-brief">
         Your prompt
@@ -113,7 +104,6 @@ function Setup({ app }: { app?: HomeApp }) {
   const instructions = useRef<HTMLTextAreaElement>(null);
   return (
     <>
-      <h2 id="ea-title">Set up your Gateway</h2>
       <p>
         Your Gateway gives your team one sign-in for all your apps. Setup takes
         about 20 minutes.
@@ -189,22 +179,20 @@ export function HomeDialog({
     request.screen,
   );
   const box = useRef<HTMLDialogElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const backTo = useRef<HTMLButtonElement | null>(null);
   const app = request.screen === "app" ? request.app : undefined;
   const showBack = !!app && screen !== "app";
   useEffect(() => {
     const dialog = box.current!;
     if (!dialog.open) dialog.showModal();
-    dialog.scrollTop = 0;
-    const target =
-      screen === "app" && backTo.current
-        ? backTo.current
-        : dialog.querySelector<HTMLElement>("#ea-title");
-    if (target) {
-      if (target.tagName === "H2") target.tabIndex = -1;
-      target.focus({ preventScroll: true });
-      if (target === backTo.current)
-        target.scrollIntoView({ block: "nearest" });
+    content.current!.scrollTop = 0;
+    if (screen === "app" && backTo.current) {
+      backTo.current.focus({ preventScroll: true });
+      backTo.current.scrollIntoView({ block: "nearest" });
+    } else {
+      title.current?.focus({ preventScroll: true });
     }
   }, [screen]);
   return (
@@ -218,15 +206,17 @@ export function HomeDialog({
       }}
     >
       <div className="dialog-head">
-        {showBack ? (
+        {showBack && (
           <button type="button" onClick={() => setScreen("app")}>
             <ArrowLeft size={16} /> Back to {app.item.name}
           </button>
-        ) : (
-          <span className="section-tag">
-            {app ? "Example · Sample data" : "EveryApp"}
-          </span>
         )}
+        <h2 id="ea-title" ref={title} tabIndex={-1}>
+          {screen === "setup" && "Set up your Gateway"}
+          {screen === "app" && app?.item.name}
+          {screen === "edit" && app && `Customize ${app.item.name}`}
+          {request.screen === "build" && (request.title ?? "Describe your app")}
+        </h2>
         <button
           type="button"
           className="close"
@@ -236,15 +226,13 @@ export function HomeDialog({
           <X size={20} />
         </button>
       </div>
-      <div className="dialog-content">
+      <div className="dialog-content" ref={content}>
         {app && (
           <div hidden={screen !== "app"}>
-            <h2 id={screen === "app" ? "ea-title" : undefined}>
-              {app.item.name}
-            </h2>
             <p>{app.starter.details}</p>
             <div className="product-sample">
               <AppPreview id={app.starter.id} />
+              <small>Example · Sample data</small>
             </div>
             <div className="dialog-actions">
               <button
@@ -283,21 +271,14 @@ export function HomeDialog({
         {app && (
           <div hidden={screen !== "edit"}>
             <Brief
-              title={`Customize ${app.item.name}`}
               initial={`Customize our copy of ${app.item.name} in EveryApp. ${app.starter.request}`}
-              active={screen === "edit"}
             />
           </div>
         )}
         {screen === "setup" && (
           <Setup app={request.screen === "setup" ? request.app : app} />
         )}
-        {request.screen === "build" && (
-          <Brief
-            title={request.title ?? "Describe your app"}
-            initial={request.brief}
-          />
-        )}
+        {request.screen === "build" && <Brief initial={request.brief} />}
       </div>
     </dialog>
   );
