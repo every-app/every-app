@@ -149,6 +149,23 @@ describe("handleGatewayRequest", () => {
     expect(payload.sub).toBe("user_1");
   });
 
+  it("passes on a GET that arrived with a body stream instead of answering 502", async () => {
+    // Seen live behind a reverse proxy: a browser's second GET of a page came
+    // in with a body stream, and new Request(url, { method: "GET", body })
+    // threw "Request with a GET or HEAD method cannot have a body".
+    const base = req("/tasks");
+    const stream = new ReadableStream({ start: (c) => c.close() });
+    const get = new Proxy(base, {
+      get(target, key) {
+        if (key === "body") return stream;
+        const value = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const res = await handleGatewayRequest(get, deps());
+    expect(res.status).toBe(200);
+  });
+
   it("mints the identity for the session the authenticator lets in as", async () => {
     // The member acts under another of their organizations; the
     // authenticator lets them in as their membership in the app's.
