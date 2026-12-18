@@ -5,6 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { createHumanSink, createNdjsonSink } from "@/lib/output/events";
+import { reportFailure } from "@/lib/output/report";
 import { resolveCfBinary } from "./bin";
 import { CfError, CfOutputError, CfTimeoutError } from "./errors";
 import { makeCfTempDir } from "./privateDir";
@@ -91,6 +93,24 @@ switch (scenario) {
   case "aborted":
     // A destructive command without --force, run without a terminal.
     process.stderr.write("? This permanently deletes the D1 database. Continue?\n  (non-interactive; pass --force to confirm)\nAborted.\n");
+    break;
+  case "refused": {
+    const body = JSON.parse(rest[0]);
+    process.stdout.write(JSON.stringify(body));
+    process.stderr.write("┌ APIError\n│ [10034] Refused " + body.secrets.ANY_NAME.text +
+      "\n│ Authorization: Bearer from-a-credential-file\n│ " + process.env.CLOUDFLARE_API_TOKEN + "\n└\n");
+    process.exitCode = 1;
+    break;
+  }
+  case "diagnostic":
+    process.stderr.write(process.env.CF_API_TOKEN.slice(0, 5));
+    setTimeout(() => {
+      process.stderr.write(process.env.CF_API_TOKEN.slice(5) + " upload failed\n");
+      if (rest[0] === "hang") {
+        process.stderr.write("┌ Error\n│ " + process.env.CF_API_TOKEN.slice(0, 7) + "\n│ lo");
+        forever();
+      } else process.exitCode = 1;
+    }, 20);
     break;
   case "fail":
     process.stderr.write("\n┌ Error\n│ Expected a D1 database ID, but received <database>=\"DB\".\n└\n");
@@ -398,6 +418,52 @@ describe("createCfRunner", () => {
       exitCode: 1,
       message: 'Expected a D1 database ID, but received <database>="DB".',
     });
+  });
+
+  it("keeps echoed request and login credentials out of errors, including JSON data and verbose output", async () => {
+    const cf = createCfRunner(options);
+    const error = await cf.run({
+      plane: "account", mode: "json",
+      args: (files) => ["refused", `@${files["secrets.json"]}`],
+      files: { "secrets.json": { secrets: { ANY_NAME: { text: 'private"first\nprivate-last' } } } },
+      env: { CLOUDFLARE_API_TOKEN: "private-login" },
+    }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ kind: "email_unverified", apiCodes: [10034] });
+    let output = "";
+    const write = (line: string) => { output += line; };
+    reportFailure(createNdjsonSink(write), error);
+    expect(JSON.parse(output)).toMatchObject({
+      code: "CF_EMAIL_UNVERIFIED", data: { cloudflare: expect.stringContaining("[10034] Refused") },
+    });
+    reportFailure(createHumanSink({ write, writeProblem: write, verbose: true }), error);
+    expect(output + JSON.stringify(error) + (error as Error).stack).not.toMatch(/private-(?:login|last)|private"first|from-a-credential-file/);
+  });
+
+  it.each(["fail", "hang"])("redacts across chunks in streamed output and the %s diagnostic", async (scenario) => {
+    const cf = createCfRunner({ ...options, env: { ...process.env, CF_API_TOKEN: "private-login" } });
+    let streamed = "";
+    const error = await cf.run({
+      plane: "account", mode: "text", args: ["diagnostic", scenario], timeoutMs: 1000,
+      onOutput: (chunk) => { streamed += chunk; },
+    }).catch((caught: unknown) => caught);
+    expect(streamed).toContain("upload failed");
+    expect((error as Error).message).toContain("upload failed");
+    expect(error).toBeInstanceOf(scenario === "hang" ? CfTimeoutError : CfError);
+    expect(streamed + JSON.stringify(error) + (error as Error).message).not.toContain("private");
+  });
+
+  it("omits argument values and response data from schema diagnostics", async () => {
+    const cf = createCfRunner(options);
+    const schema = z.object({
+      extra: z.string().superRefine((value, ctx) => ctx.addIssue({ code: "custom", message: value })),
+    });
+    const error = await runCfJson(cf, {
+      args: ["env", "--sql", "private-query"],
+      plane: "account",
+      env: { EXTRA: "private-result" },
+    }, schema).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(CfOutputError);
+    expect((error as Error).message).not.toContain("private");
   });
 
   it("classifies the strict-mode abort cf prints on stdout", async () => {

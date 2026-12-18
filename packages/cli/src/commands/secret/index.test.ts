@@ -323,14 +323,16 @@ describe("secret set routes each name by what it is", () => {
     const workerName = await deploy(dir, TODO);
     account.cf.override(
       (args) => args.slice(0, 3).join(" ") === "workers secrets bulk-edit" && args.includes(workerName),
-      { exitCode: 1, stderr: "┌ Error\n│ Authentication error [code: 10000]\n└\n" },
+      { exitCode: 1, stderr: `┌ Error\n│ Authentication error [code: 10000] for ${VALUES["GITHUB_TOKEN"]}\n└\n` },
     );
 
     await expect(set(dir, "OPENAI_API_KEY", "GITHUB_TOKEN")).rejects.toMatchObject({
       code: "SECRETS_PARTIALLY_APPLIED",
-      message: expect.stringMatching(
-        /^Couldn't set GITHUB_TOKEN on todo\nCloudflare said: .*Authentication error.*\nOPENAI_API_KEY is set; only GITHUB_TOKEN is left\.$/,
-      ),
+      message: [
+        "Couldn't set GITHUB_TOKEN on todo",
+        "Cloudflare said: Authentication error [code: 10000] for [redacted]",
+        "OPENAI_API_KEY is set; only GITHUB_TOKEN is left.",
+      ].join("\n"),
       rerun: "pnpm everyapp secret set GITHUB_TOKEN",
       data: { left: ["GITHUB_TOKEN"], applied: { gateway: { names: ["OPENAI_API_KEY"] } } },
     });

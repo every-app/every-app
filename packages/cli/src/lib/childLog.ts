@@ -18,6 +18,7 @@ import path from "node:path";
 import chalk from "chalk";
 import { execa } from "execa";
 import { EveryAppError } from "@/lib/errors";
+import { diagnosticLines, diagnosticRedactor } from "@/lib/output/diagnostics";
 import { outputTail } from "@/lib/output/text";
 
 interface RunLoggedOptions {
@@ -43,15 +44,19 @@ export async function runLogged(
   args: readonly string[],
   options: RunLoggedOptions,
 ): Promise<void> {
-  const commandLine = [command, ...args].join(" ");
+  const redact = diagnosticRedactor({ ...process.env, ...options.env });
+  const commandLine = redact([command, ...args].join(" "));
   const file = await newLogFile(options.logName ?? commandLine);
   const log = fs.createWriteStream(file, { flags: "wx", mode: 0o600 });
   const header = `$ ${commandLine}\n# in ${options.cwd ?? process.cwd()}\n\n`;
   log.write(header);
-  const echo = options.echo ? echoed(commandLine) : null;
-  const record = (chunk: Buffer) => {
-    log.write(chunk);
-    echo?.write(chunk);
+  const echo = (line: string) => process.stderr.write(`${chalk.dim(`  ${line}`)}\n`);
+  if (options.echo) echo(`$ ${commandLine}`);
+  const record = (text: string) => {
+    log.write(text);
+    if (options.echo) {
+      for (const line of text.replace(/\r?\n$/, "").split(/\r?\n/)) echo(line);
+    }
   };
 
   const child = execa(command, [...args], {
@@ -64,10 +69,13 @@ export async function runLogged(
     buffer: false,
     reject: false,
   });
-  child.stdout?.on("data", record);
-  child.stderr?.on("data", record);
+  for (const stream of [child.stdout, child.stderr]) {
+    const lines = diagnosticLines(redact, record);
+    stream?.setEncoding("utf8");
+    stream?.on("data", lines.push);
+    stream?.on("end", lines.end);
+  }
   const result = await child;
-  echo?.end();
   await new Promise<void>((resolve) => log.end(resolve));
   if (!result.failed) return;
 
@@ -75,10 +83,10 @@ export async function runLogged(
   const tail = await lastLines(file, header.length);
   const why =
     result.exitCode !== undefined
-      ? `${result.command} exited with code ${result.exitCode}`
+      ? `${commandLine} exited with code ${result.exitCode}`
       : result.signal
-        ? `${result.command} was stopped by ${result.signal}`
-        : result.shortMessage;
+        ? `${commandLine} was stopped by ${result.signal}`
+        : redact(result.shortMessage ?? commandLine);
   throw new EveryAppError(
     options.code ?? "COMMAND_FAILED",
     [
@@ -92,28 +100,6 @@ export async function runLogged(
       data: { command: commandLine, exitCode: result.exitCode ?? null, tail, log: file },
     },
   );
-}
-
-/**
- * A child's output echoed to stderr (--verbose) under its command line,
- * each line dim and indented, so it reads apart from everyapp's own.
- */
-function echoed(commandLine: string): { write: (chunk: Buffer) => void; end: () => void } {
-  const say = (line: string) => process.stderr.write(`${chalk.dim(`  ${line}`)}\n`);
-  say(`$ ${commandLine}`);
-  // A line split across chunks waits for its end.
-  let pending = "";
-  return {
-    write: (chunk) => {
-      const lines = `${pending}${chunk.toString("utf8")}`.split(/\r?\n/);
-      pending = lines.pop() ?? "";
-      for (const line of lines) say(line);
-    },
-    end: () => {
-      if (pending) say(pending);
-      pending = "";
-    },
-  };
 }
 
 /** A new private log file in a fresh directory under $TMPDIR, named after `name`'s first two words. */

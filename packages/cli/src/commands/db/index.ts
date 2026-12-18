@@ -25,7 +25,7 @@ import {
   resolveMigrationBinding,
   type EveryAppCliManifest,
 } from "@/lib/manifest";
-import { CLI, thisCommand } from "@/lib/output/command";
+import { asCommand, CLI, commandArgs, thisCommand } from "@/lib/output/command";
 import type { EventSink } from "@/lib/output/events";
 import { runCommand } from "@/lib/output/run";
 import type { GatewayCommandFlags } from "../flags";
@@ -149,7 +149,7 @@ interface QueryCommandFlags extends GatewayCommandFlags {
 export async function query(flags: QueryCommandFlags,
   sql?: string,
 ): Promise<void> {
-  await runCommand(flags, async (out) => {
+  const run = () => runCommand(flags, async (out) => {
     const database: Database = flags.local ? "local" : "production";
     const results = await queryAppD1({
       cwd: process.cwd(),
@@ -172,6 +172,15 @@ export async function query(flags: QueryCommandFlags,
       display: formatQueryResults(results, database),
     });
   });
+  if (sql === undefined) return run();
+  // Even a silent cf timeout includes a rerun. Keep inline SQL out of it
+  // and ask for the original input on stdin, retaining the chosen database.
+  const retry = ["db", "query", "--file", "-"];
+  for (const [flag, value] of Object.entries(flags)) {
+    if (value === true) retry.push(`--${flag}`);
+    if (typeof value === "string" && flag !== "file") retry.push(`--${flag}`, value);
+  }
+  return asCommand(retry, run);
 }
 
 /** The SQL to run: the argument, or `--file` (`-`: stdin), never both. */
@@ -249,7 +258,7 @@ export async function queryAppD1({
     throw new EveryAppError(
       "UNKNOWN_D1_BINDING",
       `No D1 binding ${target} in everyapp.config.ts\nIt declares ${bindings.join(", ")}.`,
-      { rerun: thisCommand([], { argv: withBinding(process.argv.slice(2), bindings[0]!) }) },
+      { rerun: thisCommand([], { argv: withBinding(commandArgs(), bindings[0]!) }) },
     );
   }
 
@@ -306,7 +315,9 @@ async function queryLocal({
         cwd,
         local: true,
         env: devRegistryEnv(cwd),
-        args: [
+        // Use the same private argument transport and filtering as remote SQL.
+        files: { "query.sql": sql },
+        args: (files) => [
           "d1",
           "raw",
           localD1Id(workerNameFor(manifest.id), binding),
@@ -314,7 +325,7 @@ async function queryLocal({
           "--persist-to",
           ".cloudflare/state",
           "--sql",
-          sql,
+          `@${files["query.sql"]}`,
         ],
       },
       D1RawOutput,

@@ -43,7 +43,7 @@ import { isCfError, isNetworkDrop } from "@/lib/cf/errors";
 import type { CfRunner } from "@/lib/cf/runner";
 import type { CfWhoami } from "@/lib/cf/schemas";
 import { ActionRequiredError, EveryAppError } from "@/lib/errors";
-import { CLI, thisCommand, thisCommandWithout } from "@/lib/output/command";
+import { CLI, commandArgs, thisCommand, thisCommandWithout } from "@/lib/output/command";
 import { choose, tellPerson } from "@/lib/output/prompt";
 import { isVerboseRun } from "@/lib/output/terminal";
 import chalk from "chalk";
@@ -393,7 +393,7 @@ export function requireGateway(
 export function checkGatewayUrl(
   gateway: FoundGateway & { install: InstallRecord },
   requested: string | undefined,
-  argv: readonly string[] = process.argv.slice(2),
+  argv: readonly string[] = commandArgs(),
 ): void {
   if (!requested) return;
   const host = new URL(requested).host.toLowerCase();

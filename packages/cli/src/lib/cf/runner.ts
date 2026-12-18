@@ -41,6 +41,7 @@ import {
   stopChild,
   type LongRunningProcess,
 } from "@/lib/longRunning";
+import { diagnosticLines, diagnosticRedactor } from "@/lib/output/diagnostics";
 import { handTerminalOver } from "@/lib/output/terminal";
 import { outputTail } from "@/lib/output/text";
 import { buildNodeOptions } from "@/lib/runtime";
@@ -88,7 +89,7 @@ export interface CfCall {
   /** Written to a private temp directory (files 0600) and removed afterwards. */
   files?: Record<string, string | object>;
   env?: Record<string, string | undefined>;
-  /** Sees stdout and stderr as they arrive (piped modes), e.g. a login's code. */
+  /** Filtered diagnostic lines, except for a device login's immediate prompt. */
   onOutput?: (chunk: string) => void;
   /**
    * Write stdout's bytes to this file instead of keeping them as text (piped
@@ -191,6 +192,7 @@ export function createCfRunner(options: CfRunnerOptions = {}): CfRunner {
         return await spawnCf({
           binary,
           args,
+          files: call.files,
           argFiles: Object.values(files?.paths ?? {}).filter((file) => args.includes(`@${file}`)),
           cwd,
           env,
@@ -240,7 +242,8 @@ export async function runCfJson<T>(
   }
   const validated = schema.safeParse(parsed);
   if (!validated.success) {
-    throw new CfOutputError(command, validated.error.message);
+    // Schema messages and paths can contain response values.
+    throw new CfOutputError(command, `unexpected response shape (${validated.error.issues[0]?.code})`);
   }
   return validated.data;
 }
@@ -332,6 +335,7 @@ interface SpawnCfOptions {
   args: string[];
   /** Files named `@<file>` in `args`, whose contents cf gets in their place ({@link argFilesPreload}). */
   argFiles?: readonly string[];
+  files?: CfCall["files"];
   cwd: string;
   env: NodeJS.ProcessEnv;
   onOutput?: (chunk: string) => void;
@@ -343,6 +347,7 @@ interface SpawnCfOptions {
 
 function spawnCf(options: SpawnCfOptions): Promise<CfResult> {
   const command = describe(options.args);
+  const redact = diagnosticRedactor(options.env, options.files);
   const interactive = options.mode === "interactive";
   // cf draws on the terminal itself: our spinner and open line make way.
   if (interactive) handTerminalOver();
@@ -380,6 +385,13 @@ function spawnCf(options: SpawnCfOptions): Promise<CfResult> {
       outcome();
     };
 
+    // A timeout can cut a credential in half. Skip the unfinished line
+    // and don't flush partial output to a verbose listener after stopping.
+    const lastDiagnostic = () => {
+      let last: string | undefined;
+      diagnosticLines(redact, (text) => { last = outputTail(text).at(-1)?.trim(); }).push(stderr);
+      return last;
+    };
     const timeoutMs = options.timeoutMs;
     const deadline =
       timeoutMs === undefined
@@ -387,7 +399,7 @@ function spawnCf(options: SpawnCfOptions): Promise<CfResult> {
         : setTimeout(() => {
             stopChild(child, !interactive && PROCESS_GROUPS);
             finish(() =>
-              reject(new CfTimeoutError(command, timeoutMs, outputTail(stderr).at(-1)?.trim())),
+              reject(new CfTimeoutError(command, timeoutMs, lastDiagnostic())),
             );
           }, timeoutMs);
 
@@ -416,14 +428,23 @@ function spawnCf(options: SpawnCfOptions): Promise<CfResult> {
     written.catch(() => undefined);
     if (sink) child.stdout?.pipe(sink);
 
+    // A device login needs its prompt immediately, even without a newline.
+    const login = options.args[0] === "auth" && options.args[1] === "login";
     for (const [stream, append] of [
       ...(sink ? [] : [[child.stdout, (text: string) => (stdout += text)] as const]),
       [child.stderr, (text: string) => (stderr += text)],
     ] as const) {
-      stream?.on("data", (chunk: Buffer) => {
-        append(chunk.toString());
-        options.onOutput?.(chunk.toString());
+      const lines = options.onOutput && !login ? diagnosticLines(redact, options.onOutput) : null;
+      stream?.setEncoding("utf8");
+      stream?.on("data", (chunk: string) => {
+        if (settled) return;
+        append(chunk);
+        if (login) options.onOutput?.(chunk);
+        else lines?.push(chunk);
         watch();
+      });
+      stream?.on("end", () => {
+        if (!settled) lines?.end();
       });
     }
 
@@ -448,7 +469,7 @@ function spawnCf(options: SpawnCfOptions): Promise<CfResult> {
               kind: "unknown" as const,
             }
           : parseCfOutput(stderr, stdout);
-        reject(new CfError(parsed, { exitCode: code, stderr, stdout }));
+        reject(new CfError(parsed, { exitCode: code, stderr, stdout }, redact));
       });
     });
   });
@@ -475,5 +496,6 @@ function isCompleteJson(text: string): boolean {
 }
 
 function describe(args: CfCall["args"]): string {
-  return typeof args === "function" ? "cf" : ["cf", ...args].join(" ");
+  // Never echo a request body, SQL statement or other argument value.
+  return typeof args === "function" || !args[0] ? "cf" : `cf ${args[0]}`;
 }

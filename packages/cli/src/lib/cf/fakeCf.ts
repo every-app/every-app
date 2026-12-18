@@ -11,6 +11,7 @@
  * `exitCode` throws the same `CfError` the real runner would, parsed from
  * its output, and so does cf's `Aborted.` after a confirmation it declined.
  */
+import { diagnosticRedactor } from "@/lib/output/diagnostics";
 import fs from "node:fs/promises";
 import type {
   CfCall,
@@ -112,14 +113,15 @@ export class FakeCf implements CfRunner {
     if (call.stdoutFile && exitCode === 0) {
       await fs.writeFile(call.stdoutFile, response.stdoutBytes ?? stdout);
     }
-    if (stdout) call.onOutput?.(stdout);
-    if (stderr) call.onOutput?.(stderr);
+    const redact = diagnosticRedactor({ ...process.env, ...call.env }, call.files);
+    if (stdout) call.onOutput?.(redact(stdout));
+    if (stderr) call.onOutput?.(redact(stderr));
     if (exitCode !== 0) {
       throw new CfError(parseCfOutput(stderr, stdout), {
         exitCode,
         stderr,
         stdout,
-      });
+      }, redact);
     }
     const aborted = abortedCfError(["cf", ...args].join(" "), stderr);
     if (aborted) throw aborted;

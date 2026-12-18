@@ -14,6 +14,7 @@
  * strings come from cf's own output and source, and the plan and subdomain
  * ones are unverified until a live account run.
  */
+import { diagnosticRedactor } from "@/lib/output/diagnostics";
 import { outputTail } from "@/lib/output/text";
 type CfErrorKind =
   | "auth"
@@ -41,20 +42,30 @@ export class CfError extends Error {
   readonly kind: CfErrorKind;
   readonly apiCodes: number[];
   readonly exitCode: number | null;
+  readonly networkDrop: boolean;
+  readonly trafficSplitRefusal: boolean;
+  readonly queueHandlerMissing: boolean;
   readonly stderr: string;
   readonly stdout: string;
 
   constructor(
     parsed: ParsedCfError,
     details: { exitCode: number | null; stderr: string; stdout?: string },
+    redact = diagnosticRedactor(process.env),
   ) {
-    super(parsed.message);
+    // Classify the original output, but only retain safe diagnostics. Other
+    // commands quote these in warnings, build tails and structured error data.
+    super(redact(parsed.message));
     this.name = "CfError";
     this.kind = parsed.kind;
     this.apiCodes = parsed.apiCodes;
     this.exitCode = details.exitCode;
-    this.stderr = details.stderr;
-    this.stdout = details.stdout ?? "";
+    this.networkDrop = parsed.kind === "unknown" && NETWORK_DROP.test(parsed.message);
+    this.trafficSplitRefusal = parsed.kind === "strict_conflict" &&
+      TRAFFIC_SPLIT.test(`${details.stdout ?? ""}\n${details.stderr}`);
+    this.queueHandlerMissing = /Queue handler is missing/i.test(parsed.message);
+    this.stderr = redact(details.stderr);
+    this.stdout = redact(details.stdout ?? "");
   }
 }
 
@@ -110,7 +121,7 @@ const TRAFFIC_SPLIT = /replace the active traffic split|The active traffic split
 
 /** A `strict_conflict` that is cf refusing to replace a traffic split. */
 export function isTrafficSplitRefusal(error: CfError): boolean {
-  return error.kind === "strict_conflict" && TRAFFIC_SPLIT.test(`${error.stdout}\n${error.stderr}`);
+  return error.trafficSplitRefusal;
 }
 
 const KIND_RULES: Array<
@@ -187,7 +198,7 @@ export function abortedCfError(command: string, stderr: string): CfError | null 
       apiCodes: [],
       kind: "aborted",
     },
-    { exitCode: 0, stderr },
+    { exitCode: 0, stderr: "" },
   );
 }
 
@@ -254,6 +265,8 @@ function lastLines(...outputs: string[]): string {
   return outputTail(...outputs).join("\n") || "cf failed without an error message";
 }
 
+const NETWORK_DROP = /fetch failed|Envelope Error|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|socket hang up|network/i;
+
 /**
  * Whether a failure is the network's (a Wi-Fi drop, a laptop that slept, a
  * reset connection), worth asking again, rather than an answer from
@@ -261,17 +274,8 @@ function lastLines(...outputs: string[]): string {
  * ("fetch failed Envelope Error").
  */
 export function isNetworkDrop(error: unknown): boolean {
-  const message =
-    error instanceof CfError
-      ? error.kind === "unknown"
-        ? error.message
-        : ""
-      : error instanceof TypeError
-        ? error.message
-        : "";
-  return /fetch failed|Envelope Error|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|socket hang up|network/i.test(
-    message,
-  );
+  if (error instanceof CfError) return error.networkDrop;
+  return error instanceof TypeError && NETWORK_DROP.test(error.message);
 }
 
 /**

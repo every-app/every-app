@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { CancelledError } from "@/lib/errors";
 import { packageDir } from "@/lib/checkout";
 import { isInterrupted, trackChild } from "@/lib/interrupt";
+import { diagnosticRedactor } from "@/lib/output/diagnostics";
 import { PROCESS_GROUPS, stopChild } from "@/lib/longRunning";
 import { abortedCfError, CfError, CfTimeoutError, parseCfOutput } from "./errors";
 import type { CfBinary } from "./bin";
@@ -72,7 +73,7 @@ export class WorkerReaders {
     const { code, stderr, stdout } = answer;
     if (code !== 0) {
       stopChild(child, PROCESS_GROUPS);
-      throw new CfError(parseCfOutput(stderr, stdout), { exitCode: code, stderr, stdout });
+      throw new CfError(parseCfOutput(stderr, stdout), { exitCode: code, stderr, stdout }, diagnosticRedactor(env));
     }
     this.idle.push(child);
     const aborted = abortedCfError(command, stderr);

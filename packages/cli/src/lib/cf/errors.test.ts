@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CfError, isTrafficSplitRefusal, isWorkerNotFound, parseCfOutput } from "./errors";
+import { CfError, isNetworkDrop, isTrafficSplitRefusal, isWorkerNotFound, parseCfOutput } from "./errors";
 
 // Captured from cf 1.0.0-beta.14 with NO_COLOR=1, logged out and offline.
 const D1_ID_REJECTED = `
@@ -148,6 +148,15 @@ describe("parseCfOutput", () => {
     const build = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`);
     const message = parseCfOutput(build.slice(25).join("\n"), build.slice(0, 25).join("\n")).message;
     expect(message.split("\n")).toEqual(build.slice(10));
+  });
+
+  it("decides retries and deploy remedies before the diagnostic is hidden", () => {
+    const hidden = (stderr: string) =>
+      new CfError(parseCfOutput(stderr), { exitCode: 1, stderr }, () => "[redacted]");
+    expect(isNetworkDrop(hidden("fetch failed"))).toBe(true);
+    expect(isNetworkDrop(hidden("Authentication error [code: 10000] network"))).toBe(false);
+    expect(isTrafficSplitRefusal(hidden("The active traffic split is unchanged"))).toBe(true);
+    expect(hidden("Queue handler is missing").queueHandlerMissing).toBe(true);
   });
 
   it("finds cf's refusal to replace a traffic split unattended", () => {

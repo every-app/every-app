@@ -2,11 +2,11 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeCf } from "@/lib/cf/fakeCf";
 import { createNdjsonSink } from "@/lib/output/events";
 import { reportFailure } from "@/lib/output/report";
-import { migrateLocal, queryAppD1 } from "./index";
+import { migrateLocal, query, queryAppD1 } from "./index";
 import { formatQueryResults, readsOnly } from "./queryOutput";
 
 let cwd: string;
@@ -140,6 +140,39 @@ describe("queryAppD1", () => {
         },
       ]),
     });
+  });
+
+  it("keeps SQL out of cf errors and asks for stdin on a corrected retry", async () => {
+    const binary = path.join(cwd, "echo.cjs");
+    const sql = "select 'synthetic-passphrase'";
+    await fs.writeFile(binary, `
+      const sql = process.argv[process.argv.indexOf("--sql") + 1];
+      console.error("Refused " + sql);
+      process.exitCode = 1;
+    `);
+    const previous = { argv: process.argv, exitCode: process.exitCode };
+    let output = "";
+    vi.stubEnv("EVERYAPP_CF_BINARY", binary);
+    vi.spyOn(process, "cwd").mockReturnValue(cwd);
+    vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      output += String(chunk);
+      return true;
+    });
+    try {
+      process.argv = ["node", "everyapp", "db", "query", "--local", "--json", sql];
+      await query({ local: true, json: true }, sql);
+      expect(output).toContain("Refused [redacted]");
+      process.argv.push("--binding", "OTHER");
+      await query({ local: true, json: true, binding: "OTHER" }, sql);
+      const last = JSON.parse(output.trim().split("\n").at(-1)!);
+      expect(last.data.rerun).toBe("pnpm everyapp db query --file - --local --json --binding DB");
+      expect(output).not.toContain("synthetic-passphrase");
+    } finally {
+      process.argv = previous.argv;
+      process.exitCode = previous.exitCode;
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+    }
   });
 
   it("keeps D1's time and changes with each statement's rows", async () => {

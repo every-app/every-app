@@ -455,13 +455,13 @@ function explainDeployFailure(
     return new ActionRequiredError(
       "register_workers_subdomain",
       "Choose a workers.dev subdomain for this Cloudflare account\nCloudflare needs one before an account's first Worker. Apps never use it.",
-      error.message.match(/https:\/\/dash\.cloudflare\.com\/\S+/)?.[0] ??
-        `https://dash.cloudflare.com/${accountId}/workers/onboarding`,
+      // The diagnostic may have masked the account id in cf's link.
+      `https://dash.cloudflare.com/${accountId}/workers/onboarding`,
     );
   }
   // The version went live, then Cloudflare refused its queue consumers:
   // the bundle exports no queue() handler (code 11001, seen live).
-  if (/Queue handler is missing/i.test(error.message)) {
+  if (error.queueHandlerMissing) {
     return new EveryAppError(
       "QUEUE_HANDLER_MISSING",
       `${workerName}'s new version is live without its queue consumers\nIts bundle exports no queue() handler, which Cloudflare needs before it delivers a message.`,
