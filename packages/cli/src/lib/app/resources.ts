@@ -5,6 +5,21 @@ import { isCfError } from "@/lib/cf/errors";
 import { createHyperdrive, findHyperdrive, updateHyperdrive } from "@/lib/cf/hyperdrive";
 import { createQueue, getQueue, listQueues } from "@/lib/cf/queues";
 import { findArtifactsNamespace } from "@/lib/cf/artifacts";
+import {
+  createPipeline,
+  createPipelineSink,
+  createPipelineStream,
+  createBasinToken,
+  findPipeline,
+  findPipelineSink,
+  findPipelineStream,
+  hasCatalogTable,
+  isPipelineOutdated,
+  isSinkTokenNotReady,
+  revokeBasinToken,
+  updatePipelineSink,
+  updatePipelineTables,
+} from "@/lib/cf/basin";
 import { createR2Bucket, findR2Bucket } from "@/lib/cf/r2";
 import {
   createD1,
@@ -43,6 +58,21 @@ export const resourceInstaller = createResourceProvisioner<CfRunner>({
   listSecretsStores,
   findStoreSecret,
   createStoreSecret,
+  pipelines: {
+    findPipelineStream,
+    createPipelineStream,
+    findPipelineSink,
+    hasCatalogTable,
+    createPipelineSink,
+    updatePipelineSink,
+    isPipelineOutdated,
+    updatePipelineTables,
+    findPipeline,
+    createPipeline,
+    createSinkToken: (cf, accountId, bucket, discard) => createBasinToken(cf, accountId, bucket, discard, "sink"),
+    revokeSinkToken: revokeBasinToken,
+    isSinkTokenNotReady,
+  },
   isCfError,
   CLI,
   thisCommand,

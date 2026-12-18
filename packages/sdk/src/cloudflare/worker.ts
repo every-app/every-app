@@ -11,6 +11,7 @@ import {
   bucketNameFor,
   catalogBindingFor,
   helperWorkerName,
+  pipelineNamesFor,
   r2BindingsOf,
   sentinelDeployTarget,
   workflowNameFor,
@@ -122,6 +123,7 @@ export interface EveryAppWorkerManifest {
           readonly sql?: boolean;
         }
     )[];
+    pipelines?: readonly { readonly name: string }[];
     durableObjects?: readonly ClassResource[];
     workflows?: readonly ClassResource[];
     /** Hyperdrive configs, named `<app worker>--<binding>` by the deploy. */
@@ -362,6 +364,10 @@ export interface HyperdriveBinding {
   id: string;
   dev?: { connectionString?: string };
 }
+export interface PipelineBinding {
+  type: "pipeline";
+  streamId: string;
+}
 /** A producer binding to one of the app's queues. */
 export interface QueueBinding {
   type: "queue";
@@ -527,6 +533,7 @@ export type EveryAppBinding =
   | R2Binding
   | HyperdriveBinding
   | QueueBinding
+  | PipelineBinding
   | AiBinding
   | BrowserBinding
   | ImagesBinding
@@ -569,6 +576,13 @@ type R2Names<M> = M extends { resources: { r2: readonly (infer B)[] } }
   ? B extends { name: infer N extends string }
     ? N
     : B & string
+  : never;
+type PipelineNames<M> = M extends {
+  resources: { pipelines: readonly (infer P)[] };
+}
+  ? P extends { name: infer N extends string }
+    ? N
+    : never
   : never;
 type AiNames<M> = M extends { resources: { ai: readonly (infer B)[] } }
   ? B & string
@@ -701,6 +715,8 @@ type ResourceEnv<M, TEntrypoint> = { [B in D1Names<M>]: D1Binding } & {
   [B in R2Names<M>]: R2Binding;
 } & {
   [B in CatalogNames<M>]: JsonBinding<R2CatalogValue>;
+} & {
+  [B in PipelineNames<M>]: PipelineBinding;
 } & {
   [B in QueueNames<M>]: QueueBinding;
 } & {
@@ -1150,6 +1166,7 @@ export function everyAppWorker<
   addBrowserBindings(env, manifest);
   addImagesBindings(env, manifest);
   addAiGatewayBindings(env, manifest, name, deploy);
+  addPipelineBindings(env, manifest, name, deploy);
   addSendEmailBindings(env, manifest);
   addSecretsStoreBindings(env, manifest, name, deploy);
   addAnalyticsEngineBindings(env, manifest, name);
@@ -1309,6 +1326,7 @@ export function everyAppAuxiliaryWorker<
   addBrowserBindings(env, manifest);
   addImagesBindings(env, manifest);
   addAiGatewayBindings(env, manifest, appWorker, deploy);
+  addPipelineBindings(env, manifest, appWorker, deploy);
   addSecretsStoreBindings(env, manifest, appWorker, deploy);
   addAnalyticsEngineBindings(env, manifest, appWorker);
   addArtifactsBindings(env, manifest, appWorker, deploy);
@@ -1681,6 +1699,27 @@ function addAiGatewayBindings(
       ? { ...provisioned(deploy.resources.aiGateway, binding) }
       : { id: aiGatewayIdFor(appWorker, binding), accountId: "", url: "" };
     env[binding] = { type: "json", value };
+  }
+}
+
+function addPipelineBindings(
+  env: Record<string, EveryAppBinding>,
+  manifest: EveryAppWorkerManifest,
+  appWorker: string,
+  deploy: EveryAppDeployTarget | undefined,
+): void {
+  for (const { name: binding } of manifest.resources?.pipelines ?? []) {
+    if (env[binding]) {
+      throw new Error(
+        `pipelines: ${binding} reuses a binding name the Worker already has.`,
+      );
+    }
+    env[binding] = {
+      type: "pipeline",
+      streamId: deploy
+        ? provisioned(deploy.resources.pipelines, binding).streamId
+        : pipelineNamesFor(appWorker, binding).stream,
+    };
   }
 }
 

@@ -384,6 +384,13 @@ export async function installApp<C>(
       appId: manifest.id,
     });
     resources.catalog = await ports.enableCatalog(bucket);
+    const pipelines = await ports.resources.provisionPipelines({
+      ...ownership,
+      manifest,
+      accountId,
+      catalog: resources.catalog,
+    });
+    if (pipelines) resources.pipelines = pipelines;
   }
   const target: InstallTarget = {
     workerName,
@@ -410,6 +417,18 @@ export async function installApp<C>(
       throw new InstallationError(
         "APP_POLICY",
         "The build must bind its declared Basin bucket and catalog and leave BASIN_TOKEN to the installer.",
+      );
+    }
+  }
+  for (const [name, pipeline] of Object.entries(resources.pipelines ?? {})) {
+    const env = workers.find((worker) => !worker.helper)?.config.env;
+    if (
+      env?.[name]?.type !== "pipeline" ||
+      env[name]?.["streamId"] !== pipeline.streamId
+    ) {
+      throw new InstallationError(
+        "APP_POLICY",
+        `The build must bind its declared pipeline ${name}.`,
       );
     }
   }

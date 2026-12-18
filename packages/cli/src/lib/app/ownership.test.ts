@@ -36,7 +36,7 @@ describe("app resource records", () => {
     });
 
     await expect(readOwnedResources(db, "every-acme-todo")).resolves.toEqual([
-      { ...todoDb, versionId: null },
+      { ...todoDb, versionId: null, state: null },
     ]);
     await forgetOwnedResources(db, "every-acme-todo");
     await expect(readOwnedResources(db, "every-acme-todo")).resolves.toEqual([]);
@@ -56,8 +56,8 @@ describe("app resource records", () => {
     await recordUploadedVersion(db, "every-acme-todo", "version-2");
 
     await expect(readOwnedResources(db, "every-acme-todo")).resolves.toEqual([
-      { ...todoDb, versionId: null },
-      { ...worker, versionId: "version-2" },
+      { ...todoDb, versionId: null, state: null },
+      { ...worker, versionId: "version-2", state: null },
     ]);
   });
 

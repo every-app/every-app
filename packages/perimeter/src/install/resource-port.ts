@@ -49,6 +49,34 @@ export interface AiGatewaySettings {
   cacheTtl?: number;
 }
 
+export interface PipelineField {
+  name: string;
+  type: string;
+  required: boolean;
+}
+export interface PipelineStream {
+  id: string;
+  name: string;
+  fields: PipelineField[] | null;
+}
+export interface PipelineSinkSpec {
+  accountId: string;
+  bucket: string;
+  namespace: string;
+  table: string;
+  rowGroupBytes?: number;
+  rolling?: { intervalSeconds?: number; fileSizeBytes?: number };
+}
+export interface PipelineSink {
+  id: string;
+  name: string;
+  spec: Partial<PipelineSinkSpec>;
+}
+export interface PipelineSinkUpdate {
+  token?: string;
+  rolling?: { intervalSeconds?: number; fileSizeBytes?: number };
+}
+
 /** Account API operations. The CLI uses cf; the Worker uses Cloudflare REST. */
 export interface ResourceOperations<C> {
   Error: new (
@@ -115,4 +143,44 @@ export interface ResourceOperations<C> {
     name: string,
     value: string,
   ): Promise<string>;
+  pipelines?: PipelineOperations<C>;
+}
+
+export interface PipelineOperations<C> {
+  findPipelineStream(cf: C, name: string): Promise<PipelineStream | null>;
+  createPipelineStream(
+    cf: C,
+    name: string,
+    fields: PipelineField[],
+  ): Promise<PipelineStream>;
+  findPipelineSink(cf: C, name: string): Promise<PipelineSink | null>;
+  hasCatalogTable(
+    cf: C,
+    bucket: string,
+    namespace: string,
+    table: string,
+  ): Promise<boolean>;
+  createPipelineSink(
+    cf: C,
+    name: string,
+    spec: PipelineSinkSpec,
+    token: string,
+  ): Promise<PipelineSink>;
+  updatePipelineSink(
+    cf: C,
+    id: string,
+    update: PipelineSinkUpdate,
+  ): Promise<void>;
+  isPipelineOutdated(cf: C, id: string): Promise<boolean>;
+  updatePipelineTables(cf: C, id: string): Promise<void>;
+  findPipeline(cf: C, name: string): Promise<string | null>;
+  createPipeline(cf: C, name: string, sql: string): Promise<string>;
+  createSinkToken(
+    cf: C,
+    accountId: string,
+    bucket: string,
+    discard: (id: string) => Promise<void>,
+  ): Promise<{ id: string; value: string }>;
+  revokeSinkToken(cf: C, id: string): Promise<void>;
+  isSinkTokenNotReady(error: unknown): boolean;
 }
