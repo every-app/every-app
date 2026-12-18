@@ -66,6 +66,7 @@ const ALLOWED_BINDINGS = new Set([
   "secrets-store-secret",
   "analytics-engine-dataset",
   "artifacts",
+  "pipeline",
 ]);
 
 /**
@@ -334,6 +335,7 @@ function bindingProblems(
   const vectorizeIndexes = new Set(
     Object.values(resources.vectorize ?? {}).map((index) => index.name),
   );
+  const pipelines = resources.pipelines ?? {};
   // The manifest's buckets, when it declares any; otherwise any bucket
   // named after the app's Worker (one bound by hand in cloudflare.config.ts).
   const buckets = Object.values(resources.r2 ?? {}).map(
@@ -399,6 +401,17 @@ function bindingProblems(
           );
         }
         break;
+      case "pipeline": {
+        const pipeline = Object.hasOwn(pipelines, name)
+          ? pipelines[name]
+          : undefined;
+        if (!pipeline || binding["streamId"] !== pipeline.streamId) {
+          problems.push(
+            `${name} is Pipelines stream "${String(binding["streamId"])}", which isn't the one the deploy provisioned for a binding in resources.pipelines`,
+          );
+        }
+        break;
+      }
       // An index holds the vectors of whoever wrote them: only the app's own.
       case "vectorize":
         if (!vectorizeIndexes.has(String(binding["name"]))) {

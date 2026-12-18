@@ -124,7 +124,7 @@ The Worker was changed outside everyapp, and cf won't overwrite it unattended (`
 ### CF_SUBDOMAIN_MISSING
 The account has no workers.dev subdomain. Register one in the dashboard.
 ### CF_TIMEOUT
-A cf call ran past its time limit. Retryable.
+A cf call ran past its time limit, or Cloudflare still refused a new Pipelines sink token after 15 s. Retryable.
 ### CF_UNKNOWN
 cf failed for a reason not recognized. The message is cf's; `--verbose` shows its output.
 ### CF_VERSION_DIFFERS
@@ -377,6 +377,10 @@ The network dropped while `setup` waited for the owner link. The link still work
 The member is deactivated. `everyapp workspace reactivate <email>` first.
 ### PIPED_LINE_INVALID
 `configure` reads `NAME=value` lines on stdin, one per line. A bare value goes to `everyapp secret set NAME`.
+### PIPELINE_CONFIG_MISMATCH
+The pipeline in Cloudflare has another schema, table, row group size or file size than the manifest declares, or its sink is gone and its table stays. Change it back, or rename the binding and its table for a new pipeline.
+### PIPELINE_TOKEN_NOT_REVOKED
+A warning from `deploy`: the app is deployed, but the tokens of pipelines it no longer declares in `data.tokens` couldn't be revoked, so they may still be live. The deploy tries every token. The next deploy tries again, or revoke them in Cloudflare → Account API tokens.
 ### POSTGRES_URL_MISSING
 A Postgres app needs `POSTGRES_DATABASE_URL` in `.everyapp/secrets.env`.
 ### PREVIOUS_ID_UNKNOWN
@@ -470,7 +474,7 @@ A flag was given twice (exit 252).
 ### RESERVED_APP_ID
 `everyapp` is reserved. Pick another id.
 ### RESOURCES_KEPT
-`delete --purge` kept resources with the app's names that no deploy recorded creating.
+`delete --purge` kept resources: those with the app's names that no deploy recorded creating, and those of the app's own it can't delete yet. Cloudflare refuses some, such as a bucket that holds objects. EveryApp keeps others, such as a Pipelines stream another pipeline reads, or one whose readers it couldn't list.
 ### RESOURCE_NAME_CONFLICT
 Two bindings would share a resource name. Rename one in `everyapp.config.ts`.
 ### RESOURCE_NAME_MISSING

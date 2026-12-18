@@ -13,6 +13,7 @@ export {
   type EveryAppFeatureSettingEntry,
   type EveryAppManifest,
   type EveryAppPublicRoute,
+  type EveryAppPipeline,
   type EveryAppQueueConsumer,
   type EveryAppResources,
   type EveryAppSecretEntry,

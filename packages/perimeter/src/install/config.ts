@@ -220,6 +220,10 @@ function installResource(
     }
     return;
   }
+  if (binding.type === "pipeline") {
+    installPipeline(name, binding, target);
+    return;
+  }
   if (binding.type === "secrets-store-secret") {
     installStoreSecret(name, binding, target);
     return;
@@ -333,6 +337,23 @@ function installAiGateway(
     accountId: gateway.accountId,
     url: gateway.url,
   };
+}
+
+function installPipeline(
+  name: string,
+  binding: Binding,
+  target: InstallTarget,
+): void {
+  if (binding["streamId"] !== resourceSentinel(name)) return;
+  const pipeline = target.resources.pipelines?.[name];
+  if (!pipeline) {
+    throw new EveryAppError(
+      "INSTALL_INPUTS_MISSING",
+      `The build binds ${RESOURCE_LABELS["pipeline-stream"]} ${name}, which the deploy didn't provision`,
+      { fix: "declare it in everyapp.config.ts's resources.pipelines" },
+    );
+  }
+  binding["streamId"] = pipeline.streamId;
 }
 
 /**

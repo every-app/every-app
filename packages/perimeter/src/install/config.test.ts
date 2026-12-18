@@ -320,6 +320,91 @@ describe("installWorkerConfig", () => {
   });
 });
 
+describe("installWorkerConfig and Pipelines", () => {
+  const ACCOUNT = "0123456789abcdef0123456789abcd01";
+  const EVENTS = {
+    id: "events",
+    resources: {
+      r2: [{ name: "LAKE", catalog: {} }],
+      pipelines: [
+        {
+          name: "EVENTS",
+          bucket: "LAKE",
+          namespace: "app",
+          table: "events",
+          schema: [{ name: "event", type: "string" }],
+        },
+      ],
+    },
+    workers: [{ name: "ingest" }],
+  } as const;
+  const CATALOG = {
+    accountId: ACCOUNT,
+    bucket: "every-acme-events--lake",
+    warehouse: `${ACCOUNT}_every-acme-events--lake`,
+    catalogUri: `https://catalog.cloudflarestorage.com/${ACCOUNT}/every-acme-events--lake`,
+    sqlUrl: `https://api.sql.cloudflarestorage.com/api/v1/accounts/${ACCOUNT}/basin-sql/query/every-acme-events--lake`,
+  };
+  const EVENTS_TARGET: InstallTarget = {
+    ...TARGET,
+    workerName: "every-acme-events",
+    accountId: ACCOUNT,
+    resources: {
+      r2: { LAKE: { name: "every-acme-events--lake" } },
+      pipelines: {
+        EVENTS: { stream: "every_acme_events__events", streamId: "0f3a9c" },
+      },
+      catalog: CATALOG,
+    },
+    declared: EVENTS.resources as unknown as InstallTarget["declared"],
+    helperWorkers: ["every-acme-events--ingest"],
+  };
+  const events = () => {
+    const options = { manifest: EVENTS, ctx: { mode: "production" } } as const;
+    const { entrypoint: _app, ...app } = everyAppWorker({
+      ...options,
+      entrypoint: "./src/entry.worker.ts",
+    });
+    const { entrypoint: _ingest, ...ingest } = everyAppAuxiliaryWorker({
+      ...options,
+      worker: "ingest",
+      entrypoint: "./src/ingest.ts",
+    });
+    return {
+      app: structuredClone(app) as Record<string, any>,
+      ingest: structuredClone(ingest) as Record<string, any>,
+    };
+  };
+
+  it("binds the provisioned stream id and the catalog's addresses", () => {
+    const { app, ingest } = events();
+    for (const config of [app, ingest]) {
+      const env = installWorkerConfig(config, EVENTS_TARGET)["env"];
+      expect(env.EVENTS).toEqual({ type: "pipeline", streamId: "0f3a9c" });
+      expect(env.LAKE_CATALOG).toEqual({ type: "json", value: CATALOG });
+      expect(env.LAKE).toMatchObject({
+        type: "r2",
+        name: "every-acme-events--lake",
+      });
+    }
+  });
+
+  it("refuses a stream the build binds but the deploy didn't provision", () => {
+    const { app } = events();
+    expect(() =>
+      installWorkerConfig(structuredClone(app), {
+        ...EVENTS_TARGET,
+        resources: { ...EVENTS_TARGET.resources, pipelines: {} },
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        code: "INSTALL_INPUTS_MISSING",
+        message: expect.stringContaining("EVENTS"),
+      }),
+    );
+  });
+});
+
 describe("installWorkerConfig and AI Gateways", () => {
   const ACCOUNT = "0123456789abcdef0123456789abcd01";
   const NOTES = {

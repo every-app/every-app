@@ -15,6 +15,7 @@
 import {
   catalogBindingFor,
   catalogOf,
+  pipelineNamesFor,
   r2BindingsOf,
 } from "@every-app/sdk/cloudflare/sentinel";
 import { z } from "zod";
@@ -1347,6 +1348,72 @@ const SendEmailResourceSchemaStrict = SendEmailResourceSchema.extend({
     },
   );
 
+const PIPELINE_FIELD_TYPES = [
+  "string",
+  "int32",
+  "int64",
+  "float32",
+  "float64",
+  "bool",
+  "timestamp",
+  "json",
+  "binary",
+] as const;
+
+const IcebergNameSchema = z
+  .string()
+  .regex(
+    /^[a-z][a-z0-9_]{0,63}$/,
+    "Iceberg namespace and table names are lowercase letters, digits and underscores, starting with a letter, at most 64 characters",
+  );
+
+const PipelineResourceSchemaStrict = z
+  .object({
+    name: BindingNameSchema.max(
+      53,
+      "a pipeline's binding is at most 53 characters, so the pipeline named after the Worker fits Cloudflare's 128",
+    ),
+    bucket: BindingNameSchema,
+    namespace: IcebergNameSchema,
+    table: IcebergNameSchema,
+    schema: z
+      .array(
+        z
+          .object({
+            name: z
+              .string()
+              .regex(
+                /^[A-Za-z_][A-Za-z0-9_]*$/,
+                "a stream column's name is letters, digits and underscores, not starting with a digit",
+              ),
+            type: z.enum(PIPELINE_FIELD_TYPES),
+            required: z.boolean().optional(),
+          })
+          .strict(),
+      )
+      .min(1, "a pipeline's schema has at least one column"),
+    rolling: z
+      .object({
+        intervalSeconds: z
+          .number()
+          .int()
+          .min(
+            60,
+            "rolling.intervalSeconds is at least 60 (Cloudflare's minimum)",
+          )
+          .optional(),
+        fileSizeMb: z
+          .number()
+          .int()
+          .min(5, "rolling.fileSizeMb is at least 5 (Cloudflare's minimum)")
+          .optional(),
+      })
+      .strict()
+      .optional(),
+    rowGroupMb: z.number().int().positive().optional(),
+  })
+  .strict();
+
 /** Cloudflare resources the app's Workers bind, which the deploy provisions. */
 export const ResourcesSchemaStrict = z
   .object({
@@ -1477,6 +1544,7 @@ export const ResourcesSchemaStrict = z
       .optional(),
     /** Vectorize indexes, by binding, which every one of the app's Workers binds. */
     vectorize: z.array(VectorizeResourceSchemaStrict).optional(),
+    pipelines: z.array(PipelineResourceSchemaStrict).optional(),
     /** AI Gateways of the app's own, by binding ({@link aiGatewayIdFor}). */
     aiGateway: z
       .array(
@@ -1893,6 +1961,7 @@ export function validateManifestStrict(
   assertHelperWorkersAreDeclared(manifest);
   assertQueuesAreConsistent(manifest);
   assertDatabaseIsConsistent(manifest);
+  assertPipelinesAreConsistent(manifest);
   assertAiGatewayIdsFit(manifest);
   assertFeaturesAreConsistent(manifest, options.capabilities);
   return manifest;
@@ -2071,6 +2140,47 @@ function assertQueuesAreConsistent(manifest: EveryAppManifest): void {
   }
 }
 
+function assertPipelinesAreConsistent(manifest: EveryAppManifest): void {
+  const pipelines = manifest.resources?.pipelines ?? [];
+  if (pipelines.length === 0) return;
+  const catalog = catalogOf(manifest.resources?.r2);
+  const tables = new Map<string, string>();
+  const derived = new Map<string, string>();
+  for (const pipeline of pipelines) {
+    for (const name of Object.values(pipelineNamesFor("", pipeline.name))) {
+      const other = derived.get(name);
+      if (other) {
+        throw new ManifestError(
+          `Invalid everyapp.config: Pipelines ${other} and ${pipeline.name} would get the same Cloudflare name ${name.slice(2)}; rename one.`,
+        );
+      }
+      derived.set(name, pipeline.name);
+    }
+    if (pipeline.bucket !== catalog?.name) {
+      throw new ManifestError(
+        `Invalid everyapp.config: Pipeline ${pipeline.name} writes to bucket ${pipeline.bucket}, which isn't the r2 entry with a catalog; declare it as { name: "${pipeline.bucket}", catalog: {} } in resources.r2.`,
+      );
+    }
+    const columns = new Set<string>();
+    for (const { name } of pipeline.schema) {
+      if (columns.has(name)) {
+        throw new ManifestError(
+          `Invalid everyapp.config: Pipeline ${pipeline.name}'s schema has the column ${name} twice; give each column its own name.`,
+        );
+      }
+      columns.add(name);
+    }
+    const table = `${pipeline.namespace}.${pipeline.table}`;
+    const other = tables.get(table);
+    if (other) {
+      throw new ManifestError(
+        `Invalid everyapp.config: Pipelines ${other} and ${pipeline.name} both write to the table ${table}; give each its own table.`,
+      );
+    }
+    tables.set(table, pipeline.name);
+  }
+}
+
 /**
  * Postgres migrations and the database the code talks to agree, and each
  * binding name is used once among the app's storage bindings.
@@ -2103,6 +2213,7 @@ function assertDatabaseIsConsistent(manifest: EveryAppManifest): void {
     ...(manifest.resources?.secretsStore ?? []).map((s) => s.name),
     ...(manifest.resources?.analyticsEngine ?? []).map((a) => a.name),
     ...(manifest.resources?.artifacts ?? []).map((a) => a.name),
+    ...(manifest.resources?.pipelines ?? []).map((p) => p.name),
   ]) {
     if (names.has(name)) {
       throw new ManifestError(
@@ -2141,6 +2252,7 @@ export function bindingNamesOf(
     ...(manifest.resources?.secretsStore ?? []).map((s) => s.name),
     ...(manifest.resources?.analyticsEngine ?? []).map((a) => a.name),
     ...(manifest.resources?.artifacts ?? []).map((a) => a.name),
+    ...(manifest.resources?.pipelines ?? []).map((p) => p.name),
     ...(manifest.workers ?? []).flatMap((w) => (w.binding ? [w.binding] : [])),
     ...(manifest.database ? ["DATABASE_PROVIDER"] : []),
     "ASSETS",
@@ -2226,6 +2338,11 @@ export function manifestTierProblems(
   if (manifest.resources?.analyticsEngine?.length) {
     problems.push(
       "resources.analyticsEngine: Analytics Engine datasets aren't available to apps in a dispatch namespace (their names are account-wide and their writes bill the platform's account)",
+    );
+  }
+  if (manifest.resources?.pipelines?.length) {
+    problems.push(
+      "resources.pipelines: Pipelines aren't available to apps in a dispatch namespace (an account holds at most 20, and they write to the account's buckets)",
     );
   }
   if (manifest.resources?.artifacts?.length) {

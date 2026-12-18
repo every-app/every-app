@@ -4,6 +4,8 @@
  * out), and how it is said: to a person as a block of facts, to a script
  * as `data.plan`.
  */
+import { PIPELINES_PLACE } from "@/lib/app/pipelineCleanup";
+import type { PipelinePart } from "@every-app/perimeter/install";
 import chalk from "chalk";
 import { RESOURCE_LABELS } from "@/lib/app/ownership";
 import { formatFacts } from "@/lib/output/table";
@@ -88,13 +90,14 @@ export interface TeardownPlan {
   /** Apps' first, the Gateway's last (deleted last of all: it is the inventory's source). */
   d1: Array<{ name: string; id: string }>;
   kv: Array<{ title: string; id: string }>;
-  basinTokens?: Array<{ id: string; worker: string }>;
+  basinTokens?: Array<{ id: string; worker: string; pipeline?: string }>;
   r2: string[];
   hyperdrive: Array<{ name: string; id: string }>;
   /** Queues of the Gateway's names (or recorded as an app's). */
   queues: Array<{ name: string; id: string }>;
   /** The consumers that are our Workers, on any queue: detached before the Workers, which Cloudflare won't delete while they consume. */
   queueConsumers: Array<{ queueId: string; queueName: string; consumerId: string; script: string }>;
+  pipelines: Array<{ part: PipelinePart; name: string; id: string; worker: string; binding: string }>;
   /** Vectorize indexes, by name (an index has no other id). */
   vectorize: string[];
   /** AI Gateways, by id. */
@@ -120,6 +123,7 @@ export const KINDS = [
   ["queueConsumers", "queue consumer", "queue consumers"],
   ["workers", "Worker", "Workers"],
   ["certificates", "certificate pack", "certificate packs"],
+  ["pipelines", "Pipelines resource", "Pipelines resources"],
   ["d1", "D1 database", "D1 databases"],
   ["kv", "KV namespace", "KV namespaces"],
   ["basinTokens", "Basin token", "Basin tokens"],
@@ -141,6 +145,7 @@ export const PLACES: Readonly<Record<Kind, string>> = {
   queueConsumers: "Compute (Workers) → Queues → the queue's Settings",
   workers: "Compute (Workers) → Workers & Pages",
   certificates: "the zone → SSL/TLS → Edge Certificates",
+  pipelines: PIPELINES_PLACE,
   d1: "Storage & Databases → D1",
   kv: "Storage & Databases → KV",
   basinTokens: "Manage account → Account API tokens",
@@ -173,6 +178,7 @@ export function planCounts(plan: TeardownPlan): Record<Kind, number> {
     queueConsumers: plan.queueConsumers.length,
     workers: plan.workers.length,
     certificates: plan.certificates.length,
+    pipelines: plan.pipelines.length,
     d1: plan.d1.length,
     kv: plan.kv.length,
     basinTokens: plan.basinTokens?.length ?? 0,
@@ -201,6 +207,7 @@ export const describe = {
   queue: (name: string) => `${RESOURCE_LABELS.queue} "${name}"`,
   consumer: (script: string, queueName: string) => `consumer ${script} of Queue "${queueName}"`,
   vectorize: (name: string) => `${RESOURCE_LABELS.vectorize} "${name}"`,
+  pipeline: (part: PipelinePart, name: string) => `${RESOURCE_LABELS[part]} "${name}"`,
   aiGateway: (id: string) => `${RESOURCE_LABELS["ai-gateway"]} "${id}"`,
   secretsStore: (name: string) => `${RESOURCE_LABELS["secrets-store-secret"]} "${name}"`,
   application: (name: string) => `Access application "${name}"`,
@@ -232,6 +239,7 @@ function planItems(plan: TeardownPlan): Array<{ label: string; items: string[] }
       worker.domains.length > 0 ? `${worker.name} (${worker.domains.join(", ")})` : worker.name,
     ),
     certificates: plan.certificates.map((pack) => `${pack.packId} (${pack.hostname})`),
+    pipelines: plan.pipelines.map((resource) => resource.name),
     d1: plan.d1.map((database) => database.name),
     kv: plan.kv.map((namespace) => namespace.title),
     basinTokens: (plan.basinTokens ?? []).map(token => token.worker),
@@ -284,6 +292,7 @@ export function planData(plan: TeardownPlan): Record<string, unknown> {
     hyperdrive: plan.hyperdrive,
     queues: plan.queues,
     queueConsumers: plan.queueConsumers,
+    pipelines: plan.pipelines,
     vectorize: plan.vectorize,
     aiGateway: plan.aiGateway,
     secretsStore: plan.secretsStore,

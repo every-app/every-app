@@ -29,6 +29,7 @@ import {
   RESOURCE_LABELS,
   type OwnedResource,
 } from "./ownership";
+import { createPipelineProvisioner } from "./pipelines";
 import type {
   AiGateway,
   HyperdriveCaching,
@@ -826,14 +827,7 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
   async function provisionOne(
     options: ProvisionOptions & {
       owned: OwnedResource[];
-      kind:
-        | "d1"
-        | "r2"
-        | "kv"
-        | "queue"
-        | "vectorize"
-        | "ai-gateway"
-        | "secrets-store-secret";
+      kind: OwnedResource["kind"];
       binding: string;
       name: string;
       find: (name: string) => Promise<string | null>;
@@ -981,5 +975,26 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
     return created;
   }
 
-  return { claimAppWorker, provisionAppResources, ensureAppBuckets };
+  const pipelines = createPipelineProvisioner(operations, { provisionOne });
+
+  async function provisionPipelines(
+    options: ProvisionOptions & {
+      manifest: EveryAppCliManifest;
+      accountId: string;
+      catalog: NonNullable<InstallTarget["resources"]["catalog"]>;
+    },
+  ): Promise<InstallTarget["resources"]["pipelines"]> {
+    const owned = await readOwnedResources(
+      options.gatewayDb,
+      options.registration.workerName,
+    );
+    return pipelines.provisionPipelines({ ...options, owned });
+  }
+
+  return {
+    claimAppWorker,
+    provisionAppResources,
+    provisionPipelines,
+    ensureAppBuckets,
+  };
 }

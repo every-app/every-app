@@ -55,6 +55,7 @@
  * and whenever the app's version changes.
  */
 import { prepareBasinToken } from "@/lib/app/basin";
+import { revokeSinkTokens } from "@/lib/app/pipelineCleanup";
 import { enableCatalog } from "@/lib/cf/basin";
 import { installApp } from "@every-app/perimeter/install";
 import path from "node:path";
@@ -86,7 +87,7 @@ import {
   MISSING_CLOUDFLARE_CONFIG,
   readCloudflareConfig,
 } from "@/lib/app/cloudflareConfig";
-import type { InstallTarget } from "@every-app/perimeter/install";
+import type { InstallTarget, OwnedResource } from "@every-app/perimeter/install";
 import {
   APP_SECRETS_FILE,
   POSTGRES_URL_VARIABLE,
@@ -115,7 +116,7 @@ import type { CfRunner } from "@/lib/cf/runner";
 import { listWorkerSecrets } from "@/lib/cf/secrets";
 import { deleteWorkflowIfExists, getWorkflow } from "@/lib/cf/workflows";
 import { checkAppHost } from "@/lib/domains/preflight";
-import { afterMigration, EveryAppError, type Rollback } from "@/lib/errors";
+import { afterMigration, errorMessage, EveryAppError, type Rollback } from "@/lib/errors";
 import { directoryExists } from "@/lib/file-operations";
 import { connectToGateway } from "@/lib/gateway/connect";
 import { appAddressUpdateRequired, type InstallRecord } from "@/lib/gateway/install";
@@ -538,6 +539,7 @@ async function deploySteps(
     { workerName, appId: manifest.id, purpose: LeasePurpose.AppDeploy },
   );
   let basin: Awaited<ReturnType<typeof prepareBasinToken>>;
+  let undeclaredSinkTokens: OwnedResource[] = [];
   let uploadedApp = false;
   let versionId: string;
   let status: string;
@@ -642,6 +644,8 @@ async function deploySteps(
           // A prior upload may have gone live before its manifest was recorded.
           // Use the installer's ledger read even when neither manifest names Basin.
           const grants = owned.filter((row) => row.kind === "basin-token");
+          const declared = new Set((manifest.resources?.pipelines ?? []).map((pipeline) => pipeline.name));
+          undeclaredSinkTokens = owned.filter((row) => row.kind === "pipeline-token" && !declared.has(row.binding));
           if (resources.catalog || grants.some((row) => row.resourceId)) {
             basin = await prepareBasinToken(
               { cf, db: registry, workerName }, accountId, manifest, resources.catalog?.bucket, grants,
@@ -700,6 +704,14 @@ async function deploySteps(
     if (basin) {
       await lease.check();
       await basin.finish();
+    }
+    if (undeclaredSinkTokens.length > 0) {
+      const { failed, stopped } = await revokeSinkTokens(cf, registry, workerName, undeclaredSinkTokens, () =>
+        lease.check(),
+      );
+      warnUnrevokedSinkTokens(out, manifest.id, failed.filter((failure) => failure.live));
+      if (stopped) throw stopped.error;
+      await lease.check();
     }
     versionId = installed.versionId;
     next = installed.next;
@@ -1035,6 +1047,19 @@ async function warnIfNeedsSetup({
   });
   next.push({ command: setup.command.command, note: `asks for each; ${appId} opens once they are set` });
   return setup;
+}
+
+function warnUnrevokedSinkTokens(out: EventSink, appId: string, live: Array<{ id: string; error: unknown }>): void {
+  if (live.length === 0) return;
+  out.emit({
+    type: "warning",
+    code: "PIPELINE_TOKEN_NOT_REVOKED",
+    message: `${appId} is deployed, but ${live.length === 1 ? "a token of a pipeline it no longer declares" : `${live.length} tokens of pipelines it no longer declares`} couldn't be revoked, and may still be live\n${errorMessage(live[0]!.error)}`,
+    data: {
+      fix: "deploy again to revoke them, or revoke them in Cloudflare → Account API tokens",
+      tokens: live.map((revoke) => revoke.id),
+    },
+  });
 }
 
 /**
