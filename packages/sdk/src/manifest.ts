@@ -130,6 +130,33 @@ export interface EveryAppResources {
     readonly dataset?: string;
   }[];
   readonly artifacts?: readonly { readonly name: string }[];
+  readonly pipelines?: readonly EveryAppPipeline[];
+}
+
+export interface EveryAppPipeline {
+  readonly name: string;
+  readonly bucket: string;
+  readonly namespace: string;
+  readonly table: string;
+  readonly schema: readonly {
+    readonly name: string;
+    readonly type:
+      | "string"
+      | "int32"
+      | "int64"
+      | "float32"
+      | "float64"
+      | "bool"
+      | "timestamp"
+      | "json"
+      | "binary";
+    readonly required?: boolean;
+  }[];
+  readonly rolling?: {
+    readonly intervalSeconds?: number;
+    readonly fileSizeMb?: number;
+  };
+  readonly rowGroupMb?: number;
 }
 
 /**

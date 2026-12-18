@@ -16,6 +16,7 @@
  * it, no warning. Each kind goes out as a `teardown.found` step with its
  * count.
  */
+import { SinkTokenState } from "@every-app/perimeter/install";
 import { belongsToGateway, type GatewayNames } from "@every-app/perimeter/manifest";
 import { accessApplicationNames } from "@/lib/access/applications";
 import { findAccessApplications, type AccessScope } from "@/lib/access/plan";
@@ -38,6 +39,7 @@ import {
 import { listHyperdrive } from "@/lib/cf/hyperdrive";
 import { listQueues } from "@/lib/cf/queues";
 import { listAiGateways } from "@/lib/cf/aiGateway";
+import { DELETION_ORDER, isPipelinePart } from "@/lib/app/pipelineCleanup";
 import { listR2Buckets } from "@/lib/cf/r2";
 import { listSecretsStores, listStoreSecrets } from "@/lib/cf/secretsStore";
 import { listVectorizeIndexes } from "@/lib/cf/vectorize";
@@ -164,7 +166,13 @@ export async function inventoryAccount({
   const appRows = db ? await read("the Gateway's apps", [], () => listAppRows(db)) : [];
   const recorded = db ? await readAllRecordedResources(db) : [];
   const basinTokens = recorded.flatMap((r) =>
-    r.kind === "basin-token" && r.resourceId ? [{ id: r.resourceId, worker: r.workerName }] : [],
+    r.kind === "basin-token" && r.resourceId
+      ? [{ id: r.resourceId, worker: r.workerName }]
+      : r.kind === "pipeline-token" && r.resourceId
+        ? r.state === SinkTokenState.Revoking
+          ? [{ id: r.resourceId, worker: r.workerName }]
+          : [{ id: r.resourceId, worker: r.workerName, pipeline: r.binding }]
+        : [],
   );
   if (basinTokens.length) found("basinTokens", basinTokens.length, basinTokens.map((t) => t.id));
   const recordedNames = (kind: string) =>
@@ -258,6 +266,16 @@ export async function inventoryAccount({
     .filter((name) => ours("vectorize", name))
     .sort();
   found("vectorize", vectorize.length, vectorize);
+  const pipelines = recorded
+    .flatMap((resource) =>
+      isPipelinePart(resource.kind) && resource.resourceId
+        ? [{ part: resource.kind, name: resource.name, id: resource.resourceId, worker: resource.workerName, binding: resource.binding }]
+        : [],
+    )
+    .sort(
+      (a, b) => DELETION_ORDER.indexOf(a.part) - DELETION_ORDER.indexOf(b.part) || a.name.localeCompare(b.name),
+    );
+  found("pipelines", pipelines.length, pipelines.map((resource) => resource.name));
   // 7d. AI Gateways, by id (`<worker>-<binding>` on the default Gateway,
   // `every-app-gateway-<name>-…` on a named one: both every-*).
   const aiGateway = (await read("the AI Gateways", [], () => listAiGateways(cf, EVERY_APP_PREFIX)))
@@ -462,6 +480,7 @@ export async function inventoryAccount({
     hyperdrive,
     queues,
     queueConsumers,
+    pipelines,
     vectorize,
     aiGateway,
     secretsStore,

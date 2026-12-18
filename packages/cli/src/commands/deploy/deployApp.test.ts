@@ -1402,6 +1402,7 @@ describe("deploy of an app without helper Workers", () => {
             "kind": "d1",
             "name": "every-acme-todo",
             "resourceId": "<uuid>",
+            "state": null,
             "versionId": null,
           },
           {
@@ -1409,6 +1410,7 @@ describe("deploy of an app without helper Workers", () => {
             "kind": "kv",
             "name": "every-acme-todo",
             "resourceId": "<id>",
+            "state": null,
             "versionId": null,
           },
           {
@@ -1416,6 +1418,7 @@ describe("deploy of an app without helper Workers", () => {
             "kind": "worker",
             "name": "every-acme-todo",
             "resourceId": "every-acme-todo",
+            "state": null,
             "versionId": "<version>",
           },
         ],

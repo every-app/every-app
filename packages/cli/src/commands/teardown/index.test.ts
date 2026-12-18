@@ -17,6 +17,7 @@ import { applyGateway } from "@/lib/gateway/apply";
 import { readInstall, writeInstall } from "@/lib/gateway/install";
 import { readApp } from "@/lib/gateway/registry";
 import { openRelease, type GatewayRelease } from "@/lib/gateway/release";
+import { moveSinkToken, SinkTokenState } from "@every-app/perimeter/install";
 import { gatewayNames } from "@every-app/perimeter/manifest";
 import { ensureGatewayResources } from "@/lib/gateway/resources";
 import type { EveryAppCliManifest } from "@/lib/manifest";
@@ -1126,6 +1127,7 @@ describe("teardown review: what it must leave alone", () => {
       /^secrets-store secrets list/,
       /^queues list/,
       /^vectorize list/,
+      /^pipelines (list|sinks list|streams list)/,
       /^ai-gateway gateways list/,
       /^zero-trust organization get/,
       /^zero-trust access applications list/,
@@ -1242,6 +1244,40 @@ describe("teardown of one Gateway in an account that holds two", () => {
     expect(JSON.stringify(defaultPlan)).not.toMatch(/every-app-gateway-demo|every-demo--/);
   });
 
+  it("plans each Gateway's own Pipelines resources alone", async () => {
+    await twoGateways();
+    let id = 0;
+    const add = (map: Map<string, any>, name: string) => map.set(`p${(id += 1)}`, { id: `p${id}`, name });
+    const ledger = (name: string) => cfD1Database(account.cf, [...account.databases].find(([, entry]) => entry.name === name)![0]);
+    for (const [stream, gateway, worker] of [
+      ["every_acme_todo__events__2026", GATEWAY, TODO_WORKER],
+      ["every_demo__acme_todo__events__2026", DEMO.d1, "every-demo--acme-todo"],
+    ] as const) {
+      for (const [kind, map, name] of [
+        ["pipeline-stream", account.pipelineStreams, stream],
+        ["pipeline-sink", account.pipelineSinks, `${stream}__sink`],
+        ["pipeline", account.pipelines, `${stream}__pipeline`],
+      ] as const) {
+        add(map, name);
+        await recordOwnedResource(ledger(gateway), worker, { kind, binding: "EVENTS", name, resourceId: `p${id}` });
+      }
+    }
+    const planned = () => done()!["data"]["plan"].pipelines.map((resource: { name: string }) => resource.name);
+
+    await run({ gateway: "demo", dryRun: true });
+    expect(planned()).toEqual([
+      "every_demo__acme_todo__events__2026__pipeline",
+      "every_demo__acme_todo__events__2026__sink",
+      "every_demo__acme_todo__events__2026",
+    ]);
+    await run({ dryRun: true });
+    expect(planned()).toEqual([
+      "every_acme_todo__events__2026__pipeline",
+      "every_acme_todo__events__2026__sink",
+      "every_acme_todo__events__2026",
+    ]);
+  });
+
   it("tears down Gateway demo, confirmed by its Worker name, and leaves every resource of the default Gateway", async () => {
     await twoGateways();
     const before = held();
@@ -1322,5 +1358,240 @@ describe("teardown of one Gateway in an account that holds two", () => {
       for (const name of [...DEFAULT_SET[kind], ...DEMO_SET[kind]]) expect(after[kind], kind).not.toContain(name);
     }
     expect(after).toEqual({ workers: [], d1: [], kv: [], queues: [], aiGateway: [] });
+  });
+});
+
+describe("teardown and Pipelines", () => {
+  const STREAM = "every_acme_todo__events";
+  const BUCKET = `${TODO_WORKER}--lake`;
+  const AUTH_ERROR = {
+    exitCode: 1,
+    stderr: "\n┌ APIError\n│ [10000] Authentication error\n│ 403 Forbidden · HTTP /accounts/x/pipelines/v1\n└\n",
+  };
+
+  async function recordSinkToken(tokenId: string, ...states: SinkTokenState[]) {
+    for (const state of states) {
+      await moveSinkToken(db(), TODO_WORKER, { binding: "EVENTS", name: `${STREAM}__sink`, resourceId: tokenId }, state);
+    }
+  }
+
+  async function addPipelines() {
+    await db().run(
+      (
+        [
+          ["pipeline-stream", STREAM, "p1"],
+          ["pipeline-sink", `${STREAM}__sink`, "p2"],
+          ["pipeline", `${STREAM}__pipeline`, "p3"],
+        ] as const
+      ).map(([kind, name, id]) => ({
+        sql: "INSERT INTO _everyapp_app_resources (worker_name, kind, binding, name, resource_id, created_at) VALUES (?, ?, 'EVENTS', ?, ?, 0)",
+        params: [TODO_WORKER, kind, name, id],
+      })),
+    );
+    account.buckets.set(BUCKET, { objects: 0 });
+    let id = 0;
+    const add = (map: Map<string, any>, name: string, extra: Record<string, unknown> = {}) => {
+      const key = `p${(id += 1)}`;
+      map.set(key, { id: key, name, ...extra });
+    };
+    add(account.pipelineStreams, STREAM);
+    add(account.pipelineSinks, `${STREAM}__sink`, { config: { bucket: BUCKET } });
+    add(account.pipelines, `${STREAM}__pipeline`, { sql: `INSERT INTO ${STREAM}__sink SELECT * FROM ${STREAM}` });
+    add(account.pipelineStreams, "clickstream");
+    add(account.pipelineSinks, "clickstream_sink");
+    add(account.pipelines, "clickstream_pipeline", { sql: "INSERT INTO clickstream_sink SELECT * FROM clickstream" });
+    add(account.pipelineStreams, "every_minute");
+    add(account.pipelineStreams, "every__minute");
+    add(account.pipelineStreams, "every_acme_todo__2026");
+    add(account.pipelineStreams, "every_demo__acme_todo__sink");
+    add(account.pipelineSinks, "every_demo__acme_todo__sink__sink");
+    add(account.pipelineStreams, "every_demo__acme_todo__pipeline");
+    add(account.pipelines, "every_demo__acme_todo__pipeline__pipeline", {
+      sql: "INSERT INTO every_demo__acme_todo__sink__sink SELECT * FROM every_demo__acme_todo__pipeline",
+    });
+    account.cf.calls.length = 0;
+  }
+
+  it("deletes them, a pipeline before its sink and stream, before the bucket", async () => {
+    await populate();
+    await addPipelines();
+    await run({ confirm: ACCOUNT_ID });
+    expect([...account.pipelines.values()].map((pipeline) => pipeline.name)).toEqual([
+      "clickstream_pipeline",
+      "every_demo__acme_todo__pipeline__pipeline",
+    ]);
+    expect([...account.pipelineSinks.values()].map((sink) => sink.name)).toEqual([
+      "clickstream_sink",
+      "every_demo__acme_todo__sink__sink",
+    ]);
+    expect([...account.pipelineStreams.values()].map((stream) => stream.name)).toEqual([
+      "clickstream",
+      "every_minute",
+      "every__minute",
+      "every_acme_todo__2026",
+      "every_demo__acme_todo__sink",
+      "every_demo__acme_todo__pipeline",
+    ]);
+    expect(account.buckets.has(BUCKET)).toBe(false);
+    const order = writes().map((call) => call.args.filter((arg) => arg !== "--force").slice(0, 4).join(" "));
+    const at = (verb: string) => {
+      const index = order.indexOf(verb);
+      expect(index, verb).toBeGreaterThanOrEqual(0);
+      return index;
+    };
+    expect(at("pipelines delete p3")).toBeLessThan(at("pipelines streams delete p1"));
+    expect(at("pipelines streams delete p1")).toBeLessThan(order.findIndex((verb) => verb.startsWith("r2 buckets delete")));
+    expect([...account.databases.values()].map((database) => database.name)).not.toContain(GATEWAY);
+  });
+
+  it("revokes a sink's token, and leaves the bucket's catalog to Cloudflare", async () => {
+    await populate();
+    await addPipelines();
+    const tokenId = "a".repeat(32);
+    await recordSinkToken(tokenId, SinkTokenState.Pending, SinkTokenState.Active);
+    account.accountTokens.set(tokenId, { name: `EveryApp Pipelines ${BUCKET}`, value: "sink-token", policies: [] });
+    account.catalogs.set(BUCKET, { id: "catalog-1", status: "active" });
+    account.cf.calls.length = 0;
+    await run({ confirm: ACCOUNT_ID });
+    expect(account.accountTokens.has(tokenId)).toBe(false);
+    expect(writes().filter((call) => call.args[0] === "basin-catalog")).toEqual([]);
+    expect(account.buckets.has(BUCKET)).toBe(false);
+    expect([...account.databases.values()].map((database) => database.name)).not.toContain(GATEWAY);
+  });
+
+  it("keeps Pipelines resources no app recorded, a same-name replacement too", async () => {
+    await populate();
+    await addPipelines();
+    account.pipelineStreams.delete("p1");
+    account.pipelineSinks.delete("p2");
+    account.pipelines.delete("p3");
+    account.pipelineStreams.set("theirs", { id: "theirs", name: STREAM });
+    account.pipelineSinks.set("theirs-sink", { id: "theirs-sink", name: `${STREAM}__sink` });
+    account.pipelines.set("theirs-pipeline", {
+      id: "theirs-pipeline",
+      name: `${STREAM}__pipeline`,
+      sql: `INSERT INTO ${STREAM}__sink SELECT * FROM ${STREAM}`,
+    });
+    account.pipelineStreams.set("lookalike", { id: "lookalike", name: "every_acme_todo__clicks" });
+    await run({ confirm: ACCOUNT_ID });
+    const touched = writes().flatMap((call) => (call.args[0] === "pipelines" ? call.args : []));
+    expect(touched.filter((arg) => ["theirs", "theirs-sink", "theirs-pipeline", "lookalike"].includes(arg))).toEqual([]);
+    expect([...account.pipelineStreams.keys()]).toEqual(expect.arrayContaining(["theirs", "lookalike"]));
+    expect([...account.pipelineSinks.keys()]).toContain("theirs-sink");
+    expect([...account.pipelines.keys()]).toContain("theirs-pipeline");
+  });
+
+  it("keeps a stream a pipeline outside the plan reads", async () => {
+    await populate();
+    await addPipelines();
+    account.pipelineSinks.set("warehouse-sink", { id: "warehouse-sink", name: "warehouse_sink" });
+    account.pipelines.set("warehouse", { id: "warehouse", name: "warehouse_pipeline", sql: `INSERT INTO warehouse_sink SELECT * FROM ${STREAM}` });
+    await run({ confirm: ACCOUNT_ID });
+    expect([...account.pipelines.values()].map((pipeline) => pipeline.name)).toContain("warehouse_pipeline");
+    expect([...account.pipelineStreams.values()].map((stream) => stream.name)).toContain(STREAM);
+    expect([...account.pipelineSinks.values()].map((sink) => sink.name)).not.toContain(`${STREAM}__sink`);
+    expect(warnings("TEARDOWN_DELETE_FAILED")).toContainEqual(
+      expect.objectContaining({
+        message: expect.stringContaining("the pipeline warehouse_pipeline reads it"),
+        data: expect.objectContaining({
+          fix: `keep the Pipelines stream ${STREAM} until warehouse_pipeline no longer reads it, then delete it in the Cloudflare dashboard (Storage & Databases → Pipelines); deleting it first deletes that pipeline`,
+        }),
+      }),
+    );
+  });
+
+  it("keeps a stream when it can't tell which pipelines read it", async () => {
+    await populate();
+    await addPipelines();
+    account.cf.override((args) => args[0] === "pipelines" && args[1] === "get", {
+      exitCode: 1,
+      stderr: "\n┌ APIError\n│ [10001] Service unavailable\n│ 503 Service Unavailable · HTTP /accounts/x/pipelines/v1\n└\n",
+    });
+    await run({ confirm: ACCOUNT_ID });
+    expect([...account.pipelineStreams.values()].map((stream) => stream.name)).toContain(STREAM);
+    expect(warnings("TEARDOWN_DELETE_FAILED")).toContainEqual(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          described: expect.stringContaining(STREAM),
+          fix: "run this again once Cloudflare answers; don't delete the stream by hand, since deleting it deletes every pipeline that reads it",
+        }),
+      }),
+    );
+  });
+
+  it("keeps the Gateway's database after a Pipelines delete fails, and finishes on the next run", async () => {
+    await populate();
+    await addPipelines();
+    let unavailable = true;
+    account.cf.override((args) => unavailable && args[0] === "pipelines" && args[1] === "sinks" && args[2] === "delete", {
+      exitCode: 1,
+      stderr: "\n┌ APIError\n│ [10001] Service unavailable\n│ 503 Service Unavailable · HTTP /accounts/x/pipelines/v1\n└\n",
+    });
+    await run({ confirm: ACCOUNT_ID });
+    expect([...account.pipelineSinks.values()].map((sink) => sink.name)).toContain(`${STREAM}__sink`);
+    expect([...account.databases.values()].map((database) => database.name)).toContain(GATEWAY);
+
+    unavailable = false;
+    await run({ confirm: ACCOUNT_ID });
+    expect([...account.pipelineSinks.values()].map((sink) => sink.name)).not.toContain(`${STREAM}__sink`);
+    expect([...account.pipelineStreams.values()].map((stream) => stream.name)).not.toContain(STREAM);
+  });
+
+  const UNAVAILABLE = {
+    exitCode: 1,
+    stderr: "\n┌ APIError\n│ [10001] Service unavailable\n│ 503 Service Unavailable · HTTP /accounts/x/pipelines/v1\n└\n",
+  };
+
+  it("keeps the stream of a pipeline it couldn't delete, as that pipeline still reads it", async () => {
+    await populate();
+    await addPipelines();
+    account.cf.override((args) => args.slice(0, 3).join(" ") === "pipelines delete p3", UNAVAILABLE);
+    await run({ confirm: ACCOUNT_ID });
+    expect([...account.pipelines.values()].map((pipeline) => pipeline.name)).toContain(`${STREAM}__pipeline`);
+    expect([...account.pipelineStreams.values()].map((stream) => stream.name)).toContain(STREAM);
+    expect(warnings("TEARDOWN_DELETE_FAILED")).toContainEqual(
+      expect.objectContaining({ message: expect.stringContaining(`the pipeline ${STREAM}__pipeline reads it`) }),
+    );
+  });
+
+  it("keeps a sink's token while it keeps the sink, and revokes it on the run that deletes the sink", async () => {
+    await populate();
+    await addPipelines();
+    const tokenId = "a".repeat(32);
+    await recordSinkToken(tokenId, SinkTokenState.Pending, SinkTokenState.Active);
+    account.accountTokens.set(tokenId, { name: `EveryApp Pipelines ${BUCKET}`, value: "sink-token", policies: [] });
+    let unavailable = true;
+    account.cf.override((args) => unavailable && args.slice(0, 3).join(" ") === "pipelines sinks delete", UNAVAILABLE);
+    await run({ confirm: ACCOUNT_ID });
+    expect([...account.pipelineSinks.values()].map((sink) => sink.name)).toContain(`${STREAM}__sink`);
+    expect(account.accountTokens.has(tokenId)).toBe(true);
+    expect(account.buckets.has(BUCKET)).toBe(true);
+    expect([...account.databases.values()].map((database) => database.name)).toContain(GATEWAY);
+
+    unavailable = false;
+    await run({ confirm: ACCOUNT_ID });
+    expect([...account.pipelineSinks.values()].map((sink) => sink.name)).not.toContain(`${STREAM}__sink`);
+    expect(account.accountTokens.has(tokenId)).toBe(false);
+  });
+
+  it("revokes a token marked for revoking even while it keeps that pipeline's sink", async () => {
+    await populate();
+    await addPipelines();
+    const tokenId = "b".repeat(32);
+    await recordSinkToken(tokenId, SinkTokenState.Pending, SinkTokenState.Active, SinkTokenState.Revoking);
+    account.accountTokens.set(tokenId, { name: `EveryApp Pipelines ${BUCKET}`, value: "rejected-token", policies: [] });
+    account.cf.override((args) => args.slice(0, 3).join(" ") === "pipelines sinks delete", UNAVAILABLE);
+    await run({ confirm: ACCOUNT_ID });
+    expect([...account.pipelineSinks.values()].map((sink) => sink.name)).toContain(`${STREAM}__sink`);
+    expect(account.accountTokens.has(tokenId)).toBe(false);
+  });
+
+  it("deletes buckets without asking Pipelines when no app recorded one", async () => {
+    await populate();
+    account.cf.override(["pipelines"], AUTH_ERROR);
+    await run({ confirm: ACCOUNT_ID });
+    expect(account.buckets.has(`${TODO_WORKER}--media`)).toBe(false);
+    expect(warnings("TEARDOWN_READ_FAILED")).toEqual([]);
+    expect(account.cf.calls.filter((call) => call.args[0] === "pipelines")).toEqual([]);
   });
 });

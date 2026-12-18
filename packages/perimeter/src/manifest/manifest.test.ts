@@ -1,4 +1,5 @@
 import { CATALOG, withOAuthPresets } from "@every-app/sdk/internal";
+import { pipelineNamesFor } from "@every-app/sdk/cloudflare/sentinel";
 import { describe, it, expect, expectTypeOf } from "vitest";
 import {
   validateManifest,
@@ -21,6 +22,7 @@ import {
   MAX_QUEUE_NAME_LENGTH,
   vectorizeNameFor,
   MAX_VECTORIZE_NAME_LENGTH,
+  MAX_WORKER_NAME_LENGTH,
   isReservedAppId,
   manifestTierProblems,
   DISPATCH_INBOUND_PROBLEM,
@@ -2887,6 +2889,184 @@ describe("Basin resource declarations", () => {
   ])("rejects ambiguous or unsupported grants %j", (resources) => {
     expect(() => validateManifestStrict({ id: "notes", resources })).toThrow(
       ManifestError,
+    );
+  });
+});
+
+describe("Pipelines into the Basin catalog (resources.pipelines)", () => {
+  const events = {
+    id: "events",
+    resources: {
+      r2: ["FILES", { name: "LAKE", catalog: {} }],
+      pipelines: [
+        {
+          name: "EVENTS",
+          bucket: "LAKE",
+          namespace: "analytics",
+          table: "events",
+          schema: [
+            { name: "uuid", type: "string", required: true },
+            { name: "properties", type: "json" },
+          ],
+          rolling: { intervalSeconds: 60 },
+          rowGroupMb: 4,
+        },
+      ],
+    },
+  };
+  const withPipeline = (change: Record<string, unknown>) => ({
+    ...events,
+    resources: {
+      ...events.resources,
+      pipelines: [{ ...events.resources.pipelines[0], ...change }],
+    },
+  });
+
+  it("caps the binding so every name the deploy makes fits Cloudflare's 128 characters", () => {
+    const longest = "E".repeat(53);
+    expect(() =>
+      validateManifestStrict(withPipeline({ name: longest })),
+    ).not.toThrow();
+    expect(
+      `${"w".repeat(MAX_WORKER_NAME_LENGTH)}__${"e".repeat(53)}__pipeline`
+        .length,
+    ).toBeLessThanOrEqual(128);
+    expect(() =>
+      validateManifestStrict(withPipeline({ name: "E".repeat(54) })),
+    ).toThrow(/a pipeline's binding is at most 53 characters/);
+  });
+
+  it("names each pipeline part with only the letters, digits and underscores Cloudflare Pipelines takes", () => {
+    expect(pipelineNamesFor("every-acme-events", "EVENTS")).toEqual({
+      stream: "every_acme_events__events",
+      sink: "every_acme_events__events__sink",
+      pipeline: "every_acme_events__events__pipeline",
+    });
+  });
+
+  it("accepts a pipeline into the catalog bucket, beside a plain bucket", () => {
+    const manifest = validateManifestStrict(events);
+    expect([...bindingNamesOf(manifest)]).toEqual(
+      expect.arrayContaining(["FILES", "LAKE", "LAKE_CATALOG", "EVENTS"]),
+    );
+  });
+
+  it.each([
+    [
+      "a pipeline without a namespace (Cloudflare has no default)",
+      withPipeline({ namespace: undefined }),
+      /resources\.pipelines\.0\.namespace/,
+    ],
+    [
+      "a bucket that isn't declared",
+      withPipeline({ bucket: "LOGS" }),
+      /Pipeline EVENTS writes to bucket LOGS, which isn't the r2 entry with a catalog/,
+    ],
+    [
+      "a bucket without a catalog",
+      withPipeline({ bucket: "FILES" }),
+      /Pipeline EVENTS writes to bucket FILES, which isn't the r2 entry with a catalog/,
+    ],
+    [
+      "a pipeline when no bucket has a catalog",
+      {
+        ...events,
+        resources: { ...events.resources, r2: ["FILES", "LAKE"] },
+      },
+      /which isn't the r2 entry with a catalog/,
+    ],
+    [
+      "a rolling interval under 60 s",
+      withPipeline({ rolling: { intervalSeconds: 30 } }),
+      /resources\.pipelines\.0\.rolling\.intervalSeconds/,
+    ],
+    [
+      "a file size under 5 MB",
+      withPipeline({ rolling: { fileSizeMb: 1 } }),
+      /resources\.pipelines\.0\.rolling\.fileSizeMb/,
+    ],
+    [
+      "an unknown column type",
+      withPipeline({ schema: [{ name: "x", type: "decimal" }] }),
+      /resources\.pipelines\.0\.schema/,
+    ],
+    [
+      "an empty schema",
+      withPipeline({ schema: [] }),
+      /a pipeline's schema has at least one column/,
+    ],
+    [
+      "a table name Iceberg won't take",
+      withPipeline({ table: "Events-2" }),
+      /resources\.pipelines\.0\.table/,
+    ],
+    [
+      "a binding name taken by another resource",
+      {
+        ...events,
+        resources: { ...events.resources, kv: ["EVENTS"] },
+      },
+      /the binding EVENTS is declared twice in resources/,
+    ],
+  ])("refuses %s", (_case, manifest, problem) => {
+    expect(() => validateManifestStrict(manifest)).toThrow(problem);
+  });
+
+  it("refuses two pipelines into one table", () => {
+    const twice = {
+      ...events,
+      resources: {
+        ...events.resources,
+        pipelines: [
+          events.resources.pipelines[0],
+          { ...events.resources.pipelines[0], name: "MORE_EVENTS" },
+        ],
+      },
+    };
+    expect(() => validateManifestStrict(twice)).toThrow(
+      /Pipelines EVENTS and MORE_EVENTS both write to the table analytics\.events/,
+    );
+  });
+
+  it("refuses two pipelines whose Cloudflare names are the same", () => {
+    for (const [other, name] of [
+      ["events", "events"],
+      ["EVENTS__SINK", "events__sink"],
+    ] as const) {
+      expect(() =>
+        validateManifestStrict({
+          ...events,
+          resources: {
+            ...events.resources,
+            pipelines: [
+              events.resources.pipelines[0],
+              { ...events.resources.pipelines[0], name: other, table: "more" },
+            ],
+          },
+        }),
+      ).toThrow(
+        `Pipelines EVENTS and ${other} would get the same Cloudflare name ${name}; rename one.`,
+      );
+    }
+  });
+
+  it("refuses a schema that names a column twice", () => {
+    const schema = [
+      ...events.resources.pipelines[0].schema,
+      { name: "uuid", type: "int64" },
+    ];
+    expect(() => validateManifestStrict(withPipeline({ schema }))).toThrow(
+      /Pipeline EVENTS's schema has the column uuid twice/,
+    );
+  });
+
+  it("is refused on the dispatch tier", () => {
+    const manifest = validateManifestStrict(events);
+    expect(manifestTierProblems(manifest, "service_binding")).toEqual([]);
+    expect(manifestTierProblems(manifest, "dispatch")).toContainEqual(
+      expect.stringMatching(
+        /^resources\.pipelines: Pipelines aren't available to apps in a dispatch namespace/,
+      ),
     );
   });
 });

@@ -117,6 +117,7 @@ function setup(
     CLI: "everyapp",
     thisCommand: () => "",
     resources: {
+      provisionPipelines: async () => undefined,
       claimAppWorker: async (
         _options: unknown,
         helper?: { workerName: string },

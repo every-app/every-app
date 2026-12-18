@@ -354,3 +354,31 @@ const SecretsStoreSecretOutput = z.looseObject({
 });
 export type SecretsStoreSecret = z.infer<typeof SecretsStoreSecretOutput>;
 export const SecretsStoreSecretListOutput = z.array(SecretsStoreSecretOutput);
+
+export const PipelineOutput = z.looseObject({ id: z.string(), name: z.string(), outdated: z.boolean().nullish() });
+
+export const PipelineStreamOutput = z.looseObject({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  schema: z
+    .looseObject({
+      fields: z.array(z.looseObject({ name: z.string(), type: z.string(), required: z.boolean().nullish() })).nullish(),
+    })
+    .nullish(),
+});
+
+export const PipelineSinkOutput = z.looseObject({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  config: z
+    .looseObject({
+      bucket: z.string().nullish(),
+      namespace: z.string().nullish(),
+      table_name: z.string().nullish(),
+      rolling_policy: z
+        .looseObject({ interval_seconds: z.number().nullish(), file_size_bytes: z.number().nullish() })
+        .nullish(),
+    })
+    .nullish(),
+  format: z.looseObject({ row_group_bytes: z.number().nullish() }).nullish(),
+});

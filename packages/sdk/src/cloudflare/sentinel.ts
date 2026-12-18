@@ -82,6 +82,18 @@ export function catalogBindingFor(name: string): string {
   return name.toUpperCase() + "_CATALOG";
 }
 
+export function pipelineNamesFor(
+  workerName: string,
+  binding: string,
+): { stream: string; sink: string; pipeline: string } {
+  const base = `${workerName}__${binding}`.toLowerCase().replaceAll("-", "_");
+  return {
+    stream: base,
+    sink: `${base}__sink`,
+    pipeline: `${base}__pipeline`,
+  };
+}
+
 export type R2CatalogValue = {
   accountId: string;
   bucket: string;
@@ -96,6 +108,7 @@ interface SentinelManifest {
     d1?: readonly string[];
     kv?: readonly string[];
     r2?: readonly R2Entry[];
+    pipelines?: readonly { readonly name: string }[];
     hyperdrive?: readonly { readonly name: string }[];
     queues?: readonly { readonly name: string }[];
     vectorize?: readonly { readonly name: string }[];
@@ -138,6 +151,7 @@ export interface EveryAppDeployTarget {
     /** R2 buckets by binding, under the names the registry assigned. */
     r2?: Record<string, { name: string }>;
     catalog?: R2CatalogValue;
+    pipelines?: Record<string, { stream: string; streamId: string }>;
     /** Queues by binding: each one's name (which its bindings and triggers use) and id. */
     queues?: Record<string, { name: string; id: string }>;
     /** Vectorize indexes by binding, under the names the deploy provisioned. */
@@ -186,6 +200,14 @@ export function sentinelDeployTarget(
           { name: r2Sentinel(binding) },
         ]),
       ),
+      ...(resources?.pipelines?.length
+        ? {
+            pipelines: byBinding(
+              resources.pipelines.map((pipeline) => pipeline.name),
+              (stream) => ({ stream, streamId: stream }),
+            ),
+          }
+        : {}),
       ...(resources?.queues?.length
         ? {
             queues: byBinding(

@@ -33,6 +33,7 @@ export {
 export * from "./public-routes";
 export type * from "./resource-port";
 export * from "./resource-settings";
+export { PIPELINE_PARTS, type PipelinePart } from "./pipelines";
 export { createResourceProvisioner } from "./resources";
 export * from "./restore-points";
 export * from "./secrets";
