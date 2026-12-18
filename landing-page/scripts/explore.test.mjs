@@ -126,12 +126,14 @@ test("The homepage links to EveryApp’s source and credits OpenSEO’s stars se
   const source = html.match(
     /<a [^>]*href="https:\/\/github\.com\/every-app\/every-app"[^>]*>[\s\S]*?<\/a>/,
   )?.[0];
-  assert.ok(source?.includes("EveryApp is 100% open source"));
+  assert.ok(source?.includes('aria-label="EveryApp on GitHub"'));
+  assert.ok(html.includes("EveryApp is 100% open source"));
   assert.doesNotMatch(html, /try any app with sample data/i);
   const { openSeo } = JSON.parse(
     readFileSync("src/lib/openscribe-data.generated.json", "utf8"),
   ).repos;
-  const badge = html.match(
+  const intro = html.slice(html.indexOf("<h1>"), html.indexOf('id="apps"'));
+  const badge = intro.match(
     /<a [^>]*href="https:\/\/github\.com\/every-app\/open-seo"[^>]*>[\s\S]*?<\/a>/,
   )?.[0];
   assert.ok(badge, "Missing link to OpenSEO on GitHub");
@@ -140,7 +142,7 @@ test("The homepage links to EveryApp’s source and credits OpenSEO’s stars se
   const visible = badge.replace(/<[^>]+>/g, "").trim();
   assert.equal(visible, openSeo.label);
   assert.ok(badge.includes(`aria-label="${visible} GitHub stars for OpenSEO"`));
-  assert.match(html, /From the makers of[\s\S]+?alt="OpenSEO"/);
+  assert.match(intro, /From the team behind[\s\S]+?alt="OpenSEO"/);
 });
 
 function checkGatewaySetup(html) {
@@ -150,13 +152,25 @@ function checkGatewaySetup(html) {
   );
 }
 
-test("The homepage leads to Gateway setup, creating apps and sharing them", () => {
+test("The homepage leads with the demo and keeps setup, building and sharing within reach", () => {
   const html = readFileSync("dist/client/index.html", "utf8");
   const intro = html.slice(html.indexOf("<h1>"), html.indexOf('id="apps"'));
-  checkGatewaySetup(intro);
+  assert.match(
+    intro,
+    /<a class="solid" href="https:\/\/demo\.everyapp\.com\/">Try the demo/,
+  );
+  assert.match(
+    intro,
+    /class="outline-button"[^>]*href="\/docs\/quickstart"[^>]*>Set up EveryApp/,
+  );
+  assert.ok(intro.indexOf("Try the demo") < intro.indexOf("Set up EveryApp"));
+  assert.match(html, /class="solid gateway-link"[^>]*>Set up EveryApp/);
+  assert.match(intro, /class="intro-landscape" aria-hidden="true"/);
+  assert.doesNotMatch(intro, /View meeting notes|No sign-in/);
+  assert.doesNotMatch(html, /href="\/pricing"/);
   assert.equal(
     intro.match(/<p class="intro-lead">(.*?)<\/p>/)?.[1],
-    "All your apps in your own private cloud. Start with ours or build your own.",
+    "Run open source apps in your private cloud or build your own. Connect your agent once to use them all.",
   );
   const directory = html.slice(
     html.indexOf('id="apps"'),
@@ -180,7 +194,9 @@ test("The homepage leads to Gateway setup, creating apps and sharing them", () =
   const nav = html.match(
     /<nav [^>]*aria-label="Main navigation"[^>]*>[\s\S]*?<\/nav>/,
   )?.[0];
-  assert.ok(nav?.includes('<a href="/docs/create-an-app">Create an app</a>'));
+  assert.ok(nav?.includes('<a href="/explore">Apps</a>'));
+  assert.ok(nav?.includes('<a href="/#build">Build your own</a>'));
+  assert.ok(nav?.includes('<a href="/docs/how-it-works">How it works</a>'));
   assert.match(html, /<h2 [^>]*>For our fellow nerds<\/h2>/);
   assert.ok(html.includes('href="/docs/how-it-works"'));
   const diagram = html.match(/class="gateway-network".*?<\/button>/s)?.[0];
@@ -260,6 +276,18 @@ function directoryWorker(t, bindings) {
   t.after(() => mf.dispose());
   return mf;
 }
+
+test("Old pricing links go to the cost breakdown in the docs", async (t) => {
+  const mf = directoryWorker(t, {});
+  for (const path of ["/pricing", "/pricing/"]) {
+    const res = await mf.dispatchFetch(site + path, { redirect: "manual" });
+    assert.equal(res.status, 301);
+    assert.equal(
+      res.headers.get("location"),
+      site + "/docs/how-it-works#what-it-costs",
+    );
+  }
+});
 
 test("Sharing falls back to GitHub when reviewer access or alerts are missing", async (t) => {
   for (const bindings of [

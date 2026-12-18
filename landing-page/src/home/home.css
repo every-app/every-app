@@ -1,12 +1,13 @@
 /* Reserve the scrollbar's space so locking scroll for the dialog doesn't shift the page. */
 html:has(.ea-front) {
+  --header-height: 82px;
   scrollbar-gutter: stable;
+  scroll-padding-top: calc(var(--header-height) + 8px);
 }
 html:has(.home-dialog[open]) {
   overflow: hidden;
 }
 .ea-front {
-  --header-height: 82px;
   --third: calc((100% - 2px) / 3);
   --gutter: clamp(24px, 5.8vw, 112px);
   font: 410 16px/1.5 var(--body-font);
@@ -117,7 +118,7 @@ html:has(.home-dialog[open]) {
       .repo-stars span,
       .head-actions,
       .head-actions nav,
-      .site-head,
+      .site-head > .frame,
       .finder,
       .directory-heading,
       .share-invite,
@@ -166,6 +167,7 @@ html:has(.home-dialog[open]) {
       .text-link:hover,
       .source-links a:hover,
       .head-actions nav a:hover,
+      .head-github:hover,
       .footer-links .yc-credit:hover,
       .footer-links nav a:hover
     ) {
@@ -199,14 +201,31 @@ html:has(.home-dialog[open]) {
     height: 28px;
   }
   & .site-head {
+    position: sticky;
+    top: 0;
+    z-index: 20;
     height: var(--header-height);
-    justify-content: space-between;
+    background: var(--paper);
     border-bottom: 1px solid var(--line);
+  }
+  & .site-head > .frame {
+    height: 100%;
+    gap: clamp(20px, 4vw, 60px);
     position: relative;
-    z-index: 3;
   }
   & .head-actions {
-    gap: clamp(15px, 1.45vw, 23px);
+    flex: 1;
+    justify-content: flex-end;
+    gap: clamp(15px, 1.8vw, 26px);
+  }
+  & .head-github {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 44px;
+    font-size: 14px;
+    font-weight: 510;
   }
   & .theme-toggle {
     display: grid;
@@ -229,6 +248,7 @@ html:has(.home-dialog[open]) {
     display: block;
   }
   & .head-actions nav {
+    margin-right: auto;
     gap: clamp(20px, 2.35vw, 36px);
     font-size: 14px;
     font-weight: 470;
@@ -251,10 +271,9 @@ html:has(.home-dialog[open]) {
   }
   & .intro {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: 1.04fr 1fr;
     align-items: center;
-    justify-items: start;
-    gap: 16px 20px;
+    gap: 5%;
     padding: 64px 0 56px;
   }
   & h1 {
@@ -264,28 +283,50 @@ html:has(.home-dialog[open]) {
     text-wrap: balance;
   }
   & .intro h1 {
-    grid-column: 1 / -1;
-    font-size: clamp(64px, 5.8vw, 82px);
+    font-size: min(6.22vw, 84px);
     line-height: 1.025;
-    letter-spacing: -0.044em;
+    letter-spacing: -0.046em;
   }
   & .intro h1 span {
     display: block;
   }
   & .intro-lead {
-    grid-column: 1 / -1;
-    font-size: clamp(18px, 1.48vw, 21px);
+    font-size: clamp(17px, 1.48vw, 21px);
     line-height: 1.46;
-    max-width: 21em;
-    margin-top: 4px;
-    text-wrap: balance;
+    max-width: 26em;
+    margin: 20px 0 24px;
   }
-  & .intro .gateway-link {
-    margin-top: 6px;
-    grid-column: 1 / -1;
+  & .intro-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  & .intro-actions :is(.solid, .outline-button),
+  & .get-started .gateway-link {
     min-height: 48px;
     padding-inline: 20px;
     font-size: 16px;
+  }
+  & .intro-art {
+    width: 100%;
+    max-width: 580px;
+    justify-self: center;
+  }
+  & .intro-landscape {
+    aspect-ratio: 5 / 3;
+    background: url("/home/landscape.svg") center / contain no-repeat;
+  }
+  /* WebKit can keep an embedded SVG on the system theme after a site toggle. */
+  .dark & .intro-landscape {
+    background-image: url("/home/landscape.svg#dark");
+  }
+  & .get-started {
+    display: grid;
+    justify-items: center;
+    gap: 24px;
+    padding-block: clamp(45px, 5vw, 76px);
+    text-align: center;
+    border-top: 1px solid var(--line);
   }
   & .open-source {
     min-height: 44px;
@@ -310,17 +351,13 @@ html:has(.home-dialog[open]) {
     text-underline-offset: 4px;
   }
   & .maker-proof {
+    justify-content: flex-end;
+    margin: -6px 2% 0 0;
     gap: 0 9px;
     flex-wrap: wrap;
     font-size: 14px;
     color: var(--muted);
     letter-spacing: -0.01em;
-  }
-  & .open-source::before {
-    content: "";
-    height: 20px;
-    margin-right: 12px;
-    border-left: 1px solid var(--rule);
   }
   & .maker-links {
     gap: 11px;
@@ -910,7 +947,7 @@ html:has(.home-dialog[open]) {
 /* Shorten the shared masthead on smaller laptop screens. Only the homepage
    also trims the intro and two rows of cards. */
 @media (min-width: 901px) and (max-height: 960px) {
-  .ea-front {
+  html:has(.ea-front) {
     --trim: min(60px, (960px - 100svh) * 0.3);
     --header-height: calc(82px - var(--trim) * 0.3);
   }
@@ -919,7 +956,6 @@ html:has(.home-dialog[open]) {
     & .intro {
       padding-block: calc(64px - var(--trim) * 0.55)
         calc(56px - var(--trim) * 0.5);
-      row-gap: calc(16px - var(--trim) * 0.14);
     }
     & .app-card {
       min-height: calc(209px - var(--trim));
@@ -953,8 +989,10 @@ html:has(.home-dialog[open]) {
   }
 }
 @media (max-width: 900px) {
-  .ea-front {
+  html:has(.ea-front) {
     --header-height: 74px;
+  }
+  .ea-front {
     & .head-actions {
       gap: 12px;
     }
@@ -974,35 +1012,56 @@ html:has(.home-dialog[open]) {
     & .updates input {
       width: 195px;
     }
+    & .maker-proof {
+      font-size: 13px;
+      column-gap: 6px;
+    }
+    & .maker-links {
+      gap: 8px;
+    }
+    & .makers img {
+      width: 80px;
+    }
+    & .repo-stars span {
+      font-size: 13px;
+    }
     & .intro {
-      row-gap: 0;
-      padding: 40px 0 34px;
+      padding: 40px 0;
+      gap: 4%;
     }
-    & .intro h1 {
-      font-size: min(12.55vw, 64px);
-      margin-bottom: 12px;
+    & .intro-actions {
+      gap: 9px;
     }
-    & .intro-lead {
-      margin-top: 0;
-      font-size: 17px;
-    }
-    & .intro .gateway-link {
-      margin: 22px 0 18px;
-    }
-  }
-}
-@media (max-width: 700px) {
-  .ea-front {
-    & .intro {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    & .open-source::before {
-      display: none;
+    & .intro-actions :is(.solid, .outline-button) {
+      padding-inline: 14px;
+      font-size: 15px;
     }
   }
 }
 @media (max-width: 780px) {
   .ea-front {
+    & .intro {
+      display: block;
+    }
+    & .intro-landscape {
+      display: none;
+    }
+    & .intro h1 {
+      font-size: min(12.55vw, 64px);
+    }
+    & .intro-lead {
+      margin: 16px 0 20px;
+    }
+    & .head-github {
+      width: 44px;
+    }
+    & .head-github span {
+      display: none;
+    }
+    & .maker-proof {
+      justify-content: flex-start;
+      margin: 12px 0 0;
+    }
     & .menu-trigger {
       display: flex;
       order: 2;
@@ -1022,6 +1081,8 @@ html:has(.home-dialog[open]) {
       top: calc(100% - 1px);
       right: 0;
       min-width: 238px;
+      max-height: calc(100dvh - var(--header-height));
+      overflow-y: auto;
       padding: 7px 19px;
       background: var(--paper);
       border: 1px solid var(--line);
@@ -1078,9 +1139,11 @@ html:has(.home-dialog[open]) {
   }
 }
 @media (max-width: 640px) {
+  html:has(.ea-front) {
+    --header-height: 70px;
+  }
   .ea-front {
     --gutter: 22px;
-    --header-height: 70px;
     & .wordmark {
       gap: 6px;
     }
@@ -1095,26 +1158,16 @@ html:has(.home-dialog[open]) {
       gap: 7px;
     }
     & .head-actions {
-      gap: 0;
+      gap: 6px;
+    }
+    & .site-head > .frame {
+      gap: 8px;
     }
     & .intro h1 {
       line-height: 1.055;
     }
     & .open-source {
       gap: 7px;
-    }
-    & .maker-proof {
-      font-size: 13px;
-      column-gap: 6px;
-    }
-    & .maker-links {
-      gap: 8px;
-    }
-    & .makers img {
-      width: 80px;
-    }
-    & .repo-stars span {
-      font-size: 13px;
     }
     & .finder {
       width: 100%;
@@ -1209,9 +1262,11 @@ html:has(.home-dialog[open]) {
   }
 }
 @media (max-width: 370px) {
+  html:has(.ea-front) {
+    --header-height: 66px;
+  }
   .ea-front {
     --gutter: 16px;
-    --header-height: 66px;
     & .wordmark {
       font-size: 19px;
       gap: 4px;
@@ -1219,7 +1274,11 @@ html:has(.home-dialog[open]) {
     & .wordmark img {
       width: 15px;
     }
-    & .theme-toggle,
+    & .intro-actions :is(.solid, .outline-button) {
+      font-size: 14px;
+      padding-inline: 10px;
+    }
+    & .head-github,
     & .menu-trigger {
       width: 36px;
     }
@@ -1243,12 +1302,15 @@ html:has(.home-dialog[open]) {
     }
   }
 }
-@media (max-width: 316px) {
+@media (max-width: 350px) {
+  .ea-front .maker-proof {
+    font-size: 12px;
+  }
   .ea-front .maker-links {
     gap: 6px;
   }
   .ea-front .makers img {
-    width: 76px;
+    width: 72px;
   }
   .ea-front .repo-stars span {
     padding-inline: 5px;

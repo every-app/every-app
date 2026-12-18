@@ -277,6 +277,11 @@ async function sitemap(req: Request, env: Env) {
 export default {
   async fetch(req: Request, env: Settings) {
     const { pathname: path, origin } = new URL(req.url);
+    if (path === "/pricing" || path === "/pricing/")
+      return Response.redirect(
+        new URL("/docs/how-it-works#what-it-costs", origin),
+        301,
+      );
     if (path === "/sitemap.xml" && req.method === "GET")
       return sitemap(req, env);
     if (path === admin || path.startsWith(admin + "/")) {

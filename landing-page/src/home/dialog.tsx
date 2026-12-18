@@ -114,7 +114,7 @@ function Setup({ app }: { app?: HomeApp }) {
           EveryApp is free and open source. You’ll need a domain and hosting
           from $5 a month.{" "}
           {app?.starter?.cost ?? "Some apps use paid services."}{" "}
-          <a href="/pricing">See pricing</a>
+          <a href="/docs/how-it-works#what-it-costs">See all costs</a>
         </p>
       </div>
       <h3>Set up with your AI agent</h3>
@@ -212,7 +212,10 @@ export function HomeDialog({
           </button>
         )}
         <h2 id="ea-title" ref={title} tabIndex={-1}>
-          {screen === "setup" && "Set up your Gateway"}
+          {screen === "setup" &&
+            (app || (request.screen === "setup" && request.app)
+              ? "Set up your Gateway"
+              : "Set up EveryApp")}
           {screen === "app" && app?.item.name}
           {screen === "edit" && app && `Customize ${app.item.name}`}
           {request.screen === "build" && (request.title ?? "Describe your app")}

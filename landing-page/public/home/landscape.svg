@@ -1,0 +1,139 @@
+<svg id="dark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 300" fill="none">
+  <style>
+    svg {
+      --paper: #fbfbf9;
+      --ink: #313736;
+      --peak: #80a3a1;
+      --hills: #4f857d;
+      --valley: #3a6e65;
+    }
+    .night { display: none; }
+    svg:target .day { display: none; }
+    svg:target .night { display: inline; }
+    svg:target {
+      --paper: #080a0d;
+      --ink: #d1d8d8;
+      --peak: #5d8483;
+      --hills: #5c9f93;
+      --valley: #81bdac;
+    }
+  </style>
+  <defs>
+    <clipPath id="scene">
+      <path d="M15 252Q22 246 36 234L45 202Q70 16 259 16Q460 16 469 226L493 251L445 267L122 282Z"/>
+    </clipPath>
+    <pattern id="sun" width="1" height="4" patternUnits="userSpaceOnUse">
+      <rect width="1" height="2.3" fill="#da9a5e"/>
+    </pattern>
+    <clipPath id="disc">
+      <circle cx="306" cy="94" r="57"/>
+    </clipPath>
+    <!-- The EveryApp mark, centred on the base of the trunk. -->
+    <path id="fir" transform="translate(-512 -899)" d="M512 124C456.6 219 428.1 256.5 348.2 329.4C387.1 358.6 449 330.8 476.9 300.1C479.5 297.2 482.8 298.2 482.8 303.4C475.7 350.7 389.8 425.8 302.7 463.3C360 498.5 433.4 472.6 475.6 426.2C478.2 423.3 482.8 424.3 482.8 429.5C471.4 486 368.6 568.1 262.4 605C334.4 647 422.3 614.2 475.6 555.6C478.2 552.7 482.8 553.6 482.8 558.8C477.1 587 394.2 700.6 245.5 748C334.2 806.4 413.9 753.5 475.6 685.6C478.2 682.7 481.5 683.6 481.5 688.8L481.5 889.7C481.5 894.9 484.1 898.8 489.3 898.8L534.8 898.8C540 898.8 542.6 894.9 542.6 889.7L542.6 688.8C542.6 683.6 545.8 682.7 548.4 685.6C610.1 753.5 689.8 806.4 778.5 748C629.8 700.6 546.9 587 541.3 558.8C541.3 553.6 545.8 552.7 548.4 555.6C601.7 614.2 689.6 647 761.6 605C655.4 568.1 552.6 486 541.3 429.5C541.3 424.3 545.8 423.3 548.4 426.2C590.6 472.6 664 498.5 721.3 463.3C634.2 425.8 548.3 350.7 541.3 303.4C541.3 298.2 544.5 297.2 547.1 300.1C575 330.8 636.9 358.6 675.8 329.4C595.9 256.5 567.4 219 512 124Z"/>
+    <path id="peak" d="M0 160L57 160L97 143L121 145L191 95L212 98L232 81L266 110L275 109L318 140L375 116L500 156V310H0Z"/>
+    <g id="peak-lines">
+      <use href="#peak" y="0"/>
+      <use href="#peak" y="3.9"/>
+      <use href="#peak" y="7.8"/>
+      <use href="#peak" y="11.7"/>
+      <use href="#peak" y="15.6"/>
+      <use href="#peak" y="19.5"/>
+      <use href="#peak" y="23.4"/>
+      <use href="#peak" y="27.3"/>
+    </g>
+    <path id="far" d="M0 200Q84 171 119 183T252 166T390 148T500 160V310H0Z"/>
+    <g id="far-lines">
+      <use href="#far" y="0"/>
+      <use href="#far" y="3.5"/>
+      <use href="#far" y="7"/>
+      <use href="#far" y="10.5"/>
+      <use href="#far" y="14"/>
+      <use href="#far" y="17.5"/>
+      <use href="#far" y="21"/>
+      <use href="#far" y="24.5"/>
+    </g>
+    <path id="near" d="M0 165Q110 144 221 206T500 183V310H0Z"/>
+    <g id="near-lines">
+      <use href="#near" y="0"/>
+      <use href="#near" y="3.2"/>
+      <use href="#near" y="6.4"/>
+      <use href="#near" y="9.6"/>
+      <use href="#near" y="12.8"/>
+      <use href="#near" y="16"/>
+      <use href="#near" y="19.2"/>
+      <use href="#near" y="22.4"/>
+    </g>
+    <path id="valley" d="M0 254Q100 240 237 221T500 189V310H0Z"/>
+    <g id="valley-lines">
+      <use href="#valley" y="0"/>
+      <use href="#valley" y="2.8"/>
+      <use href="#valley" y="5.6"/>
+      <use href="#valley" y="8.4"/>
+      <use href="#valley" y="11.2"/>
+      <use href="#valley" y="14"/>
+      <use href="#valley" y="16.8"/>
+      <use href="#valley" y="19.6"/>
+    </g>
+  </defs>
+
+  <g clip-path="url(#scene)">
+    <g clip-path="url(#disc)" opacity=".795">
+      <rect x="245" y="36" width="120" height="32" fill="#da9a5e"/>
+      <rect x="245" y="68" width="120" height="84" fill="url(#sun)"/>
+    </g>
+    <path stroke="var(--ink)" stroke-width="1.4" d="M135 60q8-4 15 4q6-10 14-8M156 50q8-4 15 4q6-10 14-8M169 72q8-4 15 4q6-10 14-8"/>
+
+    <!-- Each contour repeats in rows of eight, closer together toward the foreground. -->
+    <use href="#peak" fill="var(--paper)"/>
+    <g stroke="var(--peak)" stroke-width="1.525">
+      <use href="#peak-lines" y="0"/>
+      <use href="#peak-lines" y="31.2"/>
+      <use href="#peak-lines" y="62.4"/>
+      <use href="#peak-lines" y="93.6"/>
+    </g>
+    <use href="#far" fill="var(--paper)"/>
+    <g stroke="var(--hills)" stroke-width="1.65">
+      <use href="#far-lines" y="0"/>
+      <use href="#far-lines" y="28"/>
+      <use href="#far-lines" y="56"/>
+      <use href="#far-lines" y="84"/>
+    </g>
+    <use href="#near" fill="var(--paper)"/>
+    <g stroke="var(--hills)" stroke-width="1.775">
+      <use href="#near-lines" y="0"/>
+      <use href="#near-lines" y="25.6"/>
+      <use href="#near-lines" y="51.2"/>
+      <use href="#near-lines" y="76.8"/>
+    </g>
+    <use href="#valley" fill="var(--paper)"/>
+    <g stroke="var(--valley)" stroke-width="1.9">
+      <use href="#valley-lines" y="0"/>
+      <use href="#valley-lines" y="22.4"/>
+      <use href="#valley-lines" y="44.8"/>
+      <use href="#valley-lines" y="67.2"/>
+    </g>
+  </g>
+
+  <!-- In daylight, leave more space between branches and draw the smaller trees last. -->
+  <g class="day" fill="var(--ink)" stroke="var(--paper)" stroke-width="8" stroke-linejoin="round">
+    <use href="#fir" transform="translate(77 267) scale(0.203)"/>
+    <use href="#fir" transform="translate(414 262) scale(0.221)"/>
+    <use href="#fir" transform="translate(31 254) scale(0.1)"/>
+    <use href="#fir" transform="translate(128 270) scale(0.132)"/>
+    <use href="#fir" transform="translate(357 265) scale(0.132)"/>
+    <use href="#fir" transform="translate(460 253) scale(0.1)"/>
+    <use href="#fir" transform="translate(161 273) scale(0.072)"/>
+    <use href="#fir" transform="translate(324 264) scale(0.072)"/>
+  </g>
+  <g class="night" fill="var(--ink)" stroke="var(--paper)" stroke-width="14" stroke-linejoin="round">
+    <use href="#fir" transform="translate(42 260) scale(0.113)"/>
+    <use href="#fir" transform="translate(77 267) scale(0.203)"/>
+    <use href="#fir" transform="translate(117 267) scale(0.143)"/>
+    <use href="#fir" transform="translate(143 271) scale(0.083)"/>
+    <use href="#fir" transform="translate(347 264) scale(0.081)"/>
+    <use href="#fir" transform="translate(380 261) scale(0.143)"/>
+    <use href="#fir" transform="translate(414 262) scale(0.221)"/>
+    <use href="#fir" transform="translate(450 255) scale(0.107)"/>
+    <use href="#fir" transform="translate(471 251) scale(0.065)"/>
+  </g>
+</svg>

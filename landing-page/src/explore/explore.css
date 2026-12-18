@@ -163,7 +163,7 @@
   & .xp-working,
   & [role="alert"] {
     position: sticky;
-    top: 12px;
+    top: calc(var(--header-height) + 12px);
     z-index: 1;
     padding: 13px 16px;
     margin: 16px 0;

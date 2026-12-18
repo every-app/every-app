@@ -268,7 +268,8 @@ function Detail({
             <p className="market-needs">
               {starter && !item.published ? (
                 <>
-                  {starter.cost} <a href="/pricing">See pricing</a>
+                  {starter.cost}{" "}
+                  <a href="/docs/how-it-works#what-it-costs">See all costs</a>
                 </>
               ) : (
                 <>What you’ll need · {item.needs}</>
