@@ -35,6 +35,7 @@ interface HyperdriveResource {
   readonly worker?: string;
   /** Whether Hyperdrive caches its reads (the deploy's concern; "off" by default). */
   readonly caching?: "off" | "default";
+  readonly originConnectionLimit?: number;
 }
 
 /**

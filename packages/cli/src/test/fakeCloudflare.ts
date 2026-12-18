@@ -128,6 +128,7 @@ interface FakeHyperdrive {
   password: string;
   /** As the API keeps it: absent until a body sets it (Cloudflare caches by default). */
   caching?: { disabled?: boolean };
+  origin_connection_limit?: number;
 }
 
 /** A Vectorize index as the API keeps it: its shape, fixed at creation. */
@@ -1894,12 +1895,16 @@ export class FakeCloudflare {
       name: config.name,
       origin: config.origin,
       caching: { disabled: config.caching?.disabled ?? false },
+      ...(config.origin_connection_limit !== undefined
+        ? { origin_connection_limit: config.origin_connection_limit }
+        : {}),
     });
     const body = () =>
       bodyJson<{
         name?: string;
         origin?: FakeHyperdrive["origin"] & { password: string };
         caching?: FakeHyperdrive["caching"];
+        origin_connection_limit?: number;
       }>(call);
     const action = call.args[1];
     if (action === "list") {
@@ -1926,6 +1931,9 @@ export class FakeCloudflare {
         origin,
         password,
         ...(request.caching ? { caching: request.caching } : {}),
+        ...(request.origin_connection_limit !== undefined
+          ? { origin_connection_limit: request.origin_connection_limit }
+          : {}),
       });
       return { stdout: JSON.stringify(listed(id, this.hyperdrive.get(id)!)) };
     }
@@ -1944,6 +1952,9 @@ export class FakeCloudflare {
         origin,
         password,
         ...(request?.caching ? { caching: request.caching } : {}),
+        ...(request?.origin_connection_limit !== undefined
+          ? { origin_connection_limit: request.origin_connection_limit }
+          : {}),
       });
       return { stdout: JSON.stringify(listed(id, this.hyperdrive.get(id)!)) };
     }

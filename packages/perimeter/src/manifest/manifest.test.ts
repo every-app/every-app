@@ -1499,6 +1499,17 @@ describe("Prisma migrations, Hyperdrive caching and R2 buckets", () => {
     expect(validateManifestStrict(cached)).toEqual(cached);
   });
 
+  it("accepts a Hyperdrive origin connection limit of 5", () => {
+    const limited = {
+      ...postiz,
+      resources: {
+        hyperdrive: [{ name: "HYPERDRIVE", originConnectionLimit: 5 }],
+      },
+    };
+    expect(validateManifestStrict(limited)).toEqual(limited);
+    expect(validateManifest(limited)).toEqual(limited);
+  });
+
   it.each([
     [
       "Prisma migrations without a dialect (D1)",
@@ -1532,6 +1543,24 @@ describe("Prisma migrations, Hyperdrive caching and R2 buckets", () => {
       "a caching choice Hyperdrive doesn't have",
       { resources: { hyperdrive: [{ name: "HYPERDRIVE", caching: "on" }] } },
       /resources\.hyperdrive\.0\.caching/,
+    ],
+    [
+      "a Hyperdrive origin connection limit below 5",
+      {
+        resources: {
+          hyperdrive: [{ name: "HYPERDRIVE", originConnectionLimit: 4 }],
+        },
+      },
+      /resources\.hyperdrive\.0\.originConnectionLimit/,
+    ],
+    [
+      "a fractional Hyperdrive origin connection limit",
+      {
+        resources: {
+          hyperdrive: [{ name: "HYPERDRIVE", originConnectionLimit: 7.5 }],
+        },
+      },
+      /resources\.hyperdrive\.0\.originConnectionLimit/,
     ],
     [
       "an R2 binding that isn't an identifier",
