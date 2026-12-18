@@ -7,6 +7,7 @@
  * the packer writes.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,10 +22,12 @@ import {
   type AppRelease,
 } from "@/lib/app/release";
 import { cfD1Database } from "@/lib/cf/d1";
+import type { CfCall, CfRunner } from "@/lib/cf/runner";
 import { applyGateway } from "@/lib/gateway/apply";
 import { openRelease, type GatewayRelease } from "@/lib/gateway/release";
 import { ensureGatewayResources } from "@/lib/gateway/resources";
 import type { EveryAppCliManifest } from "@/lib/manifest";
+import type { PostgresConnector } from "@/lib/migrations/drizzlePostgres";
 import { createNdjsonSink } from "@/lib/output/events";
 import { ACCOUNT_ID, FakeCloudflare } from "@/test/fakeCloudflare";
 import { fakeGithubReleases } from "@/test/fakeGithub";
@@ -146,6 +149,16 @@ function bundle(manifest: EveryAppCliManifest = TODO) {
   });
 }
 
+function repack(tarball: string, edit: (json: any) => unknown): string {
+  const staged = fs.mkdtempSync(path.join(home, "release-"));
+  execFileSync("tar", ["-xzf", tarball, "-C", staged]);
+  const file = path.join(staged, "release.json");
+  fs.writeFileSync(file, JSON.stringify(edit(JSON.parse(fs.readFileSync(file, "utf8")))));
+  const repacked = `${staged}.tar.gz`;
+  execFileSync("tar", ["-czf", repacked, "-C", staged, "."]);
+  return repacked;
+}
+
 async function open(tarball: string, options?: Parameters<typeof openAppRelease>[1]) {
   const release = await openAppRelease(tarball, options);
   opened.push(release);
@@ -153,10 +166,11 @@ async function open(tarball: string, options?: Parameters<typeof openAppRelease>
 }
 
 /** `everyapp install <source>` from a directory with no app in it. */
-function installRelease(release: AppRelease) {
+function installRelease(release: AppRelease, options: { postgres?: PostgresConnector } = {}) {
   return deployApp({
     cwd: elsewhere,
     release,
+    ...options,
     out: out(),
     createCf: () => account.cf,
     installDeps: async () => {
@@ -418,17 +432,14 @@ describe("everyapp install <release>", () => {
   it("tells the person installing that a release this everyapp refuses needs a new release", async () => {
     const { tarball } = await bundle();
     // An older everyapp's release, with a field this one refuses.
-    const staged = fs.mkdtempSync(path.join(os.tmpdir(), "stale-release-"));
-    execFileSync("tar", ["-xzf", tarball, "-C", staged]);
-    const file = path.join(staged, "release.json");
-    const json = JSON.parse(fs.readFileSync(file, "utf8"));
-    json.cliVersion = "0.3.0-rc.3";
-    json.manifest.capabilities = {
-      "google-workspace": { access: "write", scopes: ["gmail.readonly"], why: "Mail." },
-    };
-    fs.writeFileSync(file, JSON.stringify(json));
-    const stale = path.join(staged, "..", `${path.basename(staged)}.tar.gz`);
-    execFileSync("tar", ["-czf", stale, "-C", staged, "."]);
+    const stale = repack(tarball, (json) => ({
+      ...json,
+      cliVersion: "0.3.0-rc.3",
+      manifest: {
+        ...json.manifest,
+        capabilities: { "google-workspace": { access: "write", scopes: ["gmail.readonly"], why: "Mail." } },
+      },
+    }));
     const github = fakeGithubReleases({
       "acme/todo": [{ tag: "v1.4.0", assets: { "everyapp-release.tar.gz": stale } }],
     });
@@ -444,8 +455,6 @@ describe("everyapp install <release>", () => {
       fix: "the app needs a new release: ask the maintainers of https://github.com/acme/todo, or clone it and run pnpm everyapp deploy from its directory",
       data: { builtWith: "0.3.0-rc.3" },
     });
-    fs.rmSync(staged, { recursive: true, force: true });
-    fs.rmSync(stale, { force: true });
   });
 
   it("refuses a Gateway's release, and opening an app's as a Gateway's", async () => {
@@ -460,7 +469,311 @@ describe("everyapp install <release>", () => {
     });
   });
 
-  it("refuses a release whose database is Postgres before registering it", async () => {
+  it("installs a Postgres app's release: its drizzle migrations, and Hyperdrive, from the URL in this directory's secrets file", async () => {
+    const PASSWORD = "s3cret/pass";
+    const DATABASE_URL = `postgres://todo:${encodeURIComponent(PASSWORD)}@db.example.net:6432/todo`;
+    const POSTGRES_TODO: EveryAppCliManifest = {
+      id: "todo",
+      name: "Todos",
+      database: { provider: "postgres" },
+      resources: { hyperdrive: [{ name: "HYPERDRIVE" }] },
+      migrations: { engine: "drizzle", dialect: "postgresql", dir: "drizzle", config: "pg.config.ts" },
+    };
+    fs.writeFileSync(
+      path.join(appDir, "pg.config.ts"),
+      'export default { dialect: "postgresql", migrations: { table: "ea_log", schema: "ops" } };\n',
+    );
+    const { tarball } = await bundle(POSTGRES_TODO);
+    const release = await open(tarball);
+    expect(release.manifest.migrations).toEqual({
+      engine: "drizzle",
+      dialect: "postgresql",
+      dir: "migrations",
+      config: "pg.config.ts",
+    });
+    const sent: string[] = [];
+    const recorded: unknown[][] = [];
+    const postgres: PostgresConnector = async (url) => {
+      expect(url).toBe(DATABASE_URL);
+      return {
+        query: async (text, values) => {
+          sent.push(text);
+          if (values) recorded.push(values);
+          return { rows: [] };
+        },
+        end: async () => undefined,
+      };
+    };
+
+    await expect(installRelease(release, { postgres })).rejects.toMatchObject({
+      code: "POSTGRES_URL_MISSING",
+      fix: "set POSTGRES_DATABASE_URL in .everyapp/secrets.env in this directory",
+    });
+    expect(account.database("every-app-gateway").all("SELECT id FROM apps")).toEqual([]);
+
+    fs.mkdirSync(path.join(elsewhere, ".everyapp"), { recursive: true });
+    fs.writeFileSync(path.join(elsewhere, ".everyapp", "secrets.env"), `POSTGRES_DATABASE_URL=${DATABASE_URL}?host=other.example.net\n`);
+    await expect(installRelease(release, { postgres })).rejects.toMatchObject({ code: "DATABASE_URL_INVALID" });
+    expect(account.database("every-app-gateway").all("SELECT id FROM apps")).toEqual([]);
+    expect(sent).toEqual([]);
+
+    fs.writeFileSync(path.join(elsewhere, ".everyapp", "secrets.env"), `POSTGRES_DATABASE_URL=${DATABASE_URL}\n`);
+    const uploadsBefore = account.deploys.length;
+    let uploadsAtMigration = -1;
+    const result = await installRelease(release, {
+      postgres: async (url) => {
+        uploadsAtMigration = account.deploys.length;
+        return postgres(url);
+      },
+    });
+
+    expect(result).toMatchObject({ workerName: "every-acme-todo", live: true });
+    expect(uploadsAtMigration).toBe(uploadsBefore);
+    expect(sent).toContain("CREATE TABLE todos (id text PRIMARY KEY, title text);");
+    expect(release.release.drizzleMigrationsTable).toEqual({ schema: "ops", table: "ea_log" });
+    expect(sent.filter((text) => text.includes('"ops"."ea_log"'))).not.toEqual([]);
+    expect(sent.join("\n")).not.toContain("__drizzle_migrations");
+    const sql = fs.readFileSync(path.join(appDir, "drizzle", "0000_init.sql"), "utf8");
+    expect(recorded).toEqual([[createHash("sha256").update(sql).digest("hex"), 1000]]);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        step: "app.migrations",
+        status: "ok",
+        message: "Applied 0000_init to the app's Postgres database.",
+        data: { dialect: "postgresql", engine: "drizzle", applied: ["0000_init"] },
+      }),
+    );
+    expect(account.hyperdriveConfig("every-acme-todo--hyperdrive")).toMatchObject({
+      origin: { host: "db.example.net", port: 6432, database: "todo", user: "todo" },
+      password: PASSWORD,
+    });
+    const said = JSON.stringify(events);
+    for (const secret of [DATABASE_URL, PASSWORD, encodeURIComponent(PASSWORD)]) expect(said).not.toContain(secret);
+  });
+
+  it("packs exactly the Postgres migrations install applies: both refuse the same ones, install before anything changes", async () => {
+    const POSTGRES_TODO: EveryAppCliManifest = {
+      id: "todo",
+      name: "Todos",
+      database: { provider: "postgres" },
+      resources: { hyperdrive: [{ name: "HYPERDRIVE" }] },
+      migrations: { engine: "drizzle", dialect: "postgresql", dir: "drizzle" },
+    };
+    const journal = (dir: string, value: unknown) =>
+      fs.writeFileSync(path.join(dir, "meta", "_journal.json"), JSON.stringify(value));
+    const broken: Array<[string, string, (dir: string) => void]> = [
+      ["drizzle-kit's newer layout: <tag>/migration.sql, no journal", "RELEASE_MIGRATIONS_UNSUPPORTED", (dir) => {
+        fs.rmSync(path.join(dir, "meta"), { recursive: true });
+        fs.rmSync(path.join(dir, "0000_init.sql"));
+        fs.mkdirSync(path.join(dir, "20250101000000_init"));
+        fs.writeFileSync(path.join(dir, "20250101000000_init", "migration.sql"), "CREATE TABLE todos (id text);");
+      }],
+      ["a journal with no entries list", "RELEASE_INVALID", (dir) => journal(dir, {})],
+      ["a journal entry with no file", "RELEASE_INVALID", (dir) => journal(dir, { entries: [{ tag: "0001_gone", when: 2000 }] })],
+      ["a valid first entry, then one with no file", "RELEASE_INVALID", (dir) =>
+        journal(dir, { entries: [{ tag: "0000_init", when: 1000 }, { tag: "0001_gone", when: 2000 }] })],
+      ["a tag that is a path", "RELEASE_INVALID", (dir) => journal(dir, { entries: [{ tag: "../0000_init", when: 1000 }] })],
+    ];
+    const good = path.join(os.tmpdir(), `everyapp-good-drizzle-${process.pid}`);
+    fs.cpSync(path.join(appDir, "drizzle"), good, { recursive: true });
+    fs.writeFileSync(path.join(appDir, "drizzle.config.ts"), 'export default { dialect: "postgresql" };\n');
+    const { tarball } = await bundle(POSTGRES_TODO);
+    fs.mkdirSync(path.join(elsewhere, ".everyapp"), { recursive: true });
+    fs.writeFileSync(path.join(elsewhere, ".everyapp", "secrets.env"), "POSTGRES_DATABASE_URL=postgres://todo:pw@db.example.net:5432/todo\n");
+    const postgres: PostgresConnector = async () => {
+      throw new Error("install connected to the database");
+    };
+    try {
+      for (const [what, code, breakIt] of broken) {
+        fs.rmSync(path.join(appDir, "drizzle"), { recursive: true });
+        fs.cpSync(good, path.join(appDir, "drizzle"), { recursive: true });
+        breakIt(path.join(appDir, "drizzle"));
+        await expect(bundle(POSTGRES_TODO), what).rejects.toMatchObject({ code });
+
+        const release = await open(tarball);
+        breakIt(path.join(release.dir, "migrations"));
+        await expect(installRelease(release, { postgres }), what).rejects.toMatchObject({ code });
+        expect(account.database("every-app-gateway").all("SELECT id FROM apps"), what).toEqual([]);
+      }
+    } finally {
+      fs.rmSync(good, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses to pack a Postgres release whose drizzle config's out isn't the manifest's migrations.dir", async () => {
+    const postgres: EveryAppCliManifest = {
+      id: "todo",
+      name: "Todos",
+      database: { provider: "postgres" },
+      resources: { hyperdrive: [{ name: "HYPERDRIVE" }] },
+      migrations: { engine: "drizzle", dialect: "postgresql", dir: "drizzle" },
+    };
+    fs.writeFileSync(path.join(appDir, "drizzle.config.ts"), 'export default { dialect: "postgresql", out: "./migrations" };\n');
+    await expect(bundle(postgres)).rejects.toMatchObject({
+      code: "RELEASE_PACK_FAILED",
+      message: expect.stringMatching(
+        /^out in drizzle\.config\.ts is "\.\/migrations", but migrations\.dir in everyapp\.config\.ts is "drizzle"\n/,
+      ),
+    });
+
+    fs.writeFileSync(path.join(appDir, "unset.config.ts"), 'export default { dialect: "postgresql" };\n');
+    await expect(
+      bundle({
+        ...postgres,
+        migrations: { engine: "drizzle", dialect: "postgresql", dir: "./migrations", config: "unset.config.ts" },
+      }),
+    ).rejects.toMatchObject({
+      code: "RELEASE_PACK_FAILED",
+      message: expect.stringMatching(
+        /^out in unset\.config\.ts isn't set, so it is "drizzle", but migrations\.dir in everyapp\.config\.ts is "\.\/migrations"\n/,
+      ),
+    });
+
+    fs.writeFileSync(path.join(appDir, "same.config.ts"), 'export default { dialect: "postgresql", out: "./drizzle/" };\n');
+    await expect(
+      bundle({ ...postgres, migrations: { ...postgres.migrations!, config: "same.config.ts" } }),
+    ).resolves.toMatchObject({ tarball: expect.any(String) });
+  });
+
+  it("checks the drizzle config's out before the schema, so a release with both wrong names out", async () => {
+    const kit = path.join(appDir, "node_modules", "drizzle-kit");
+    fs.mkdirSync(kit, { recursive: true });
+    fs.writeFileSync(
+      path.join(kit, "package.json"),
+      JSON.stringify({ name: "drizzle-kit", version: "0.31.11", bin: { "drizzle-kit": "bin.cjs" } }),
+    );
+    fs.writeFileSync(
+      path.join(kit, "bin.cjs"),
+      [
+        'const fs = require("node:fs");',
+        'const path = require("node:path");',
+        'const config = process.argv[process.argv.indexOf("--config") + 1];',
+        'fs.writeFileSync(path.join(path.dirname(config), "migrations", "0001_drift.sql"), "ALTER TABLE todos ADD COLUMN done boolean;");',
+        "",
+      ].join("\n"),
+    );
+    fs.writeFileSync(path.join(appDir, "drizzle.config.ts"), 'export default { dialect: "postgresql", out: "./migrations" };\n');
+    const manifest: EveryAppCliManifest = {
+      id: "todo",
+      name: "Todos",
+      database: { provider: "postgres" },
+      resources: { hyperdrive: [{ name: "HYPERDRIVE" }] },
+      migrations: { engine: "drizzle", dialect: "postgresql", dir: "drizzle" },
+    };
+    await expect(bundle(manifest)).rejects.toMatchObject({
+      code: "RELEASE_PACK_FAILED",
+      message: expect.stringMatching(
+        /^out in drizzle\.config\.ts is "\.\/migrations", but migrations\.dir in everyapp\.config\.ts is "drizzle"\n/,
+      ),
+    });
+    expect(events.filter((event) => event["step"] === "app.schema")).toEqual([]);
+  });
+
+  it("reads the drizzle config the app's build writes", async () => {
+    const manifest: EveryAppCliManifest = {
+      id: "todo",
+      name: "Todos",
+      database: { provider: "postgres" },
+      resources: { hyperdrive: [{ name: "HYPERDRIVE" }] },
+      migrations: { engine: "drizzle", dialect: "postgresql", dir: "drizzle" },
+    };
+    account.apps.set(appDir, manifest);
+    const cf: CfRunner = {
+      run: (call: CfCall) => {
+        const args = typeof call.args === "function" ? [] : call.args;
+        if (args[0] === "build") {
+          fs.writeFileSync(path.join(appDir, "drizzle.config.ts"), 'export default { dialect: "postgresql", out: "./drizzle" };\n');
+        }
+        return account.cf.run(call);
+      },
+      start: (call) => account.cf.start(call),
+    };
+    const { tarball } = await bundleApp({
+      cwd: appDir,
+      manifest,
+      outFile: "everyapp-release.tar.gz",
+      out: out(),
+      createCf: () => cf,
+      installDeps: async () => undefined,
+    });
+
+    const release = await open(tarball);
+    expect(release.release.drizzleMigrationsTable).toEqual({ schema: "drizzle", table: "__drizzle_migrations" });
+  });
+
+  it("refuses to open a Postgres release whose manifest doesn't say where its migrations are", async () => {
+    fs.writeFileSync(path.join(appDir, "drizzle.config.ts"), 'export default { dialect: "postgresql" };\n');
+    const { tarball } = await bundle({
+      id: "todo",
+      name: "Todos",
+      database: { provider: "postgres" },
+      resources: { hyperdrive: [{ name: "HYPERDRIVE" }] },
+      migrations: { engine: "drizzle", dialect: "postgresql", dir: "drizzle" },
+    });
+    const dirless = repack(tarball, (json) => {
+      const { dir: _dir, ...migrations } = json.manifest.migrations;
+      return { ...json, manifest: { ...json.manifest, migrations } };
+    });
+    await expect(fetchAppRelease(dirless, { out: out() })).rejects.toMatchObject({
+      code: "RELEASE_INVALID",
+      message: expect.stringContaining("doesn't say where its Postgres migrations are; a release keeps them in migrations/"),
+    });
+  });
+
+  it("refuses to open a release with Postgres migrations whose manifest drops its migrations", async () => {
+    fs.writeFileSync(path.join(appDir, "drizzle.config.ts"), 'export default { dialect: "postgresql" };\n');
+    const { tarball } = await bundle({
+      id: "todo",
+      name: "Todos",
+      database: { provider: "postgres" },
+      resources: { hyperdrive: [{ name: "HYPERDRIVE" }] },
+      migrations: { engine: "drizzle", dialect: "postgresql", dir: "drizzle" },
+    });
+    const undeclared = repack(tarball, (json) => {
+      const { migrations: _migrations, ...manifest } = json.manifest;
+      return { ...json, manifest };
+    });
+    await expect(fetchAppRelease(undeclared, { out: out() })).rejects.toMatchObject({
+      code: "RELEASE_INVALID",
+      message: expect.stringContaining("records a Postgres migrations table, but its manifest doesn't say its migrations are drizzle on Postgres"),
+    });
+  });
+
+  it("refuses a Postgres release that doesn't name its migrations table when it opens it, and on install before anything changes", async () => {
+    fs.writeFileSync(path.join(appDir, "drizzle.config.ts"), 'export default { dialect: "postgresql" };\n');
+    const { tarball } = await bundle({
+      id: "todo",
+      name: "Todos",
+      database: { provider: "postgres" },
+      resources: { hyperdrive: [{ name: "HYPERDRIVE" }] },
+      migrations: { engine: "drizzle", dialect: "postgresql", dir: "drizzle" },
+    });
+    const stripped = repack(tarball, ({ drizzleMigrationsTable: _packed, ...json }) => json);
+    await expect(fetchAppRelease(stripped, { out: out() })).rejects.toMatchObject({
+      code: "RELEASE_INVALID",
+      message: expect.stringContaining("migrations.table and migrations.schema"),
+    });
+
+    const release = await open(tarball);
+    expect(release.release.drizzleMigrationsTable).toEqual({ schema: "drizzle", table: "__drizzle_migrations" });
+    const { drizzleMigrationsTable: _recorded, ...unnamed } = release.release;
+    fs.mkdirSync(path.join(elsewhere, ".everyapp"), { recursive: true });
+    fs.writeFileSync(path.join(elsewhere, ".everyapp", "secrets.env"), "POSTGRES_DATABASE_URL=postgres://todo:pw@db.example.net:5432/todo\n");
+
+    await expect(
+      installRelease({ ...release, release: unnamed }, {
+        postgres: async () => {
+          throw new Error("install connected to the database");
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: "RELEASE_INVALID",
+      message: expect.stringContaining("migrations.table and migrations.schema"),
+    });
+    expect(account.database("every-app-gateway").all("SELECT id FROM apps")).toEqual([]);
+  });
+
+  it("refuses a release whose migrations are Prisma's before registering it", async () => {
     const { tarball } = await bundle();
     const release = await open(tarball);
     await expect(
@@ -469,12 +782,12 @@ describe("everyapp install <release>", () => {
         manifest: {
           ...release.manifest,
           database: { provider: "postgres" },
-          migrations: { engine: "drizzle", dialect: "postgresql", dir: "migrations" },
+          migrations: { engine: "prisma", dialect: "postgresql", dir: "migrations" },
         } as EveryAppCliManifest,
       }),
     ).rejects.toMatchObject({
       code: "RELEASE_MIGRATIONS_UNSUPPORTED",
-      message: "todo can't deploy from a release: its Postgres migrations need the source",
+      message: "todo can't deploy from a release: its Prisma migrations need the source",
     });
     expect(account.database("every-app-gateway").all("SELECT id FROM apps")).toEqual([]);
   });

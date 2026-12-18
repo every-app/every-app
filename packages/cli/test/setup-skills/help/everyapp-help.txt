@@ -124,7 +124,7 @@ tenant-neutral Build Output, migrations and manifest, checked against its SHA-25
 again later to update the app. Its secrets come from .everyapp/secrets.env in this directory.
 
 A repository without a release is never built from its URL: clone it, then run
-pnpm install && everyapp deploy in it. Postgres migrations need the app's source, so their
+pnpm install && everyapp deploy in it. Prisma migrations need the app's source, so their
 releases are refused.
 
 No Gateway in any account the login sees? At a terminal it offers to install one at
