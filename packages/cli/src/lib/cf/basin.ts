@@ -136,7 +136,20 @@ export async function createBasinToken(
       args: (files) => ["accounts", "tokens", "create", "--body", `@${files["token.json"]!}`],
     });
     result = JSON.parse(run.stdout);
-  } catch {
+  } catch (error) {
+    // Cloudflare sends 9109 both for a missing permission ("Unauthorized to
+    // access requested resource") and for an expired or revoked login
+    // ("Invalid access token"): only the message tells them apart.
+    if (error instanceof CfError && error.apiCodes.includes(9109)) {
+      if (/Unauthorized to access requested resource/i.test(error.message)) {
+        throw new EveryAppError("CF_AUTH", `This Cloudflare login can't create account API tokens, so the deploy can't make “${name}”.`, {
+          fix: "deploy again with a Cloudflare API token that has Account API Tokens Write, R2 and Basin permissions",
+        });
+      }
+      throw new EveryAppError("CF_AUTH", `Cloudflare refused this login, so the deploy can't make “${name}”.`, {
+        fix: "log in again with `cf auth login`, or deploy with a Cloudflare API token that has Account API Tokens Write, R2 and Basin permissions",
+      });
+    }
     throw new EveryAppError("CF_AUTH", `Cloudflare did not return a Basin token for ${bucket}.`, {
       fix: `check Account API tokens for an unfinished “${name}” before retrying. Use a fresh Cloudflare CLI login with API Token Provisioning, R2 and Basin permissions`,
     });

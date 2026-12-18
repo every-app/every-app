@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { findPipelineSink, findPipelineStream, isPipelineOutdated } from "./basin";
+import { createBasinToken, findPipelineSink, findPipelineStream, isPipelineOutdated } from "./basin";
+import { EveryAppError } from "@/lib/errors";
 import { CfOutputError } from "./errors";
 import { FakeCf } from "./fakeCf";
 
@@ -31,5 +32,44 @@ describe("Cloudflare's Pipelines answers", () => {
     const answer = (body: object) => new FakeCf().on(["pipelines", "get"], { stdout: JSON.stringify(body) });
     await expect(isPipelineOutdated(answer({ id: "p", name: "n", outdated: true }), "p")).resolves.toBe(true);
     await expect(isPipelineOutdated(answer({ id: "p", name: "n" }), "p")).resolves.toBe(false);
+  });
+
+  it("says a login that can't create account API tokens is the reason, not an unfinished token", async () => {
+    const cf = new FakeCf().on(["accounts", "tokens", "create"], {
+      exitCode: 1,
+      stderr: "┌ APIError\n│ [9109] Unauthorized to access requested resource\n│ 403 Forbidden · HTTP /accounts/0123456789abcdef0123456789abcdef/tokens\n└\n",
+    });
+    const failure = await createBasinToken(cf, "0123456789abcdef0123456789abcdef", "every-acme-app--lake", async () => {}).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(EveryAppError);
+    const error = failure as EveryAppError;
+    expect(error.code).toBe("CF_AUTH");
+    expect(error.message).toBe("This Cloudflare login can't create account API tokens, so the deploy can't make “EveryApp Basin every-acme-app--lake”.");
+    expect(error.fix).toMatch(/Account API Tokens Write/);
+    expect(`${error.message} ${error.fix}`).not.toMatch(/unfinished/);
+  });
+
+  it("doesn't blame the login's permissions for a 9109 that says the token is invalid", async () => {
+    const cf = new FakeCf().on(["accounts", "tokens", "create"], {
+      exitCode: 1,
+      stderr: "┌ APIError\n│ [9109] Invalid access token\n│ 403 Forbidden · HTTP /accounts/0123456789abcdef0123456789abcdef/tokens\n└\n",
+    });
+    const failure = await createBasinToken(cf, "0123456789abcdef0123456789abcdef", "every-acme-app--lake", async () => {}).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(EveryAppError);
+    const error = failure as EveryAppError;
+    expect(error.code).toBe("CF_AUTH");
+    expect(error.message).toBe("Cloudflare refused this login, so the deploy can't make “EveryApp Basin every-acme-app--lake”.");
+    expect(error.fix).toMatch(/cf auth login/);
+    expect(`${error.message} ${error.fix}`).not.toMatch(/can't create account API tokens|unfinished/);
+  });
+
+  it("still asks to look for an unfinished token when Cloudflare fails for another reason", async () => {
+    const cf = new FakeCf().on(["accounts", "tokens", "create"], {
+      exitCode: 1,
+      stderr: "┌ APIError\n│ [10013] An unknown error has occurred\n│ 500 Internal Server Error\n└\n",
+    });
+    const failure = await createBasinToken(cf, "0123456789abcdef0123456789abcdef", "every-acme-app--lake", async () => {}).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(EveryAppError);
+    expect((failure as EveryAppError).message).toBe("Cloudflare did not return a Basin token for every-acme-app--lake.");
+    expect((failure as EveryAppError).fix).toMatch(/unfinished “EveryApp Basin every-acme-app--lake”/);
   });
 });
