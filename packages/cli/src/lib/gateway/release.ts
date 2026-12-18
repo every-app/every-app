@@ -295,18 +295,17 @@ function isBundlePath(value: unknown): boolean {
 }
 
 /**
- * Refuse a release whose Worker lists a module (or main module) by a path
- * that could leave its bundle directory: cf reads every listed module from
- * disk when it uploads, so `../../.ssh/id_ed25519` would go up with the
- * Worker's code.
+ * Check every Worker before packing or accepting a release, including on a dry run.
+ * cf reads modules from disk and can also read a local schema or override
+ * upload metadata (including bindings) through the Worker's unsafe field.
  */
-async function refuseModulesOutsideBundles(dir: string, tarball: string, kindName: string): Promise<void> {
+export async function checkReleaseWorkers(dir: string, tarball: string, kind: ReleaseKind): Promise<void> {
   for (const version of await buildOutputVersionsIn(dir)) {
-    await refuseModulesOutsideWorkers(path.join(dir, BUILD_OUTPUT_PARENT, version, "workers"), tarball, kindName);
+    await checkWorkerConfigs(path.join(dir, BUILD_OUTPUT_PARENT, version, "workers"), tarball, RELEASE_NAMES[kind].a);
   }
 }
 
-async function refuseModulesOutsideWorkers(workers: string, tarball: string, kindName: string): Promise<void> {
+async function checkWorkerConfigs(workers: string, tarball: string, kindName: string): Promise<void> {
   let names: string[];
   try {
     names = await fsp.readdir(workers);
@@ -323,6 +322,12 @@ async function refuseModulesOutsideWorkers(workers: string, tarball: string, kin
     } catch (error) {
       if (isNotFoundError(error)) continue;
       throw error;
+    }
+    if (config !== null && typeof config === "object" && Object.hasOwn(config, "unsafe")) {
+      throw new EveryAppError(
+        "RELEASE_INVALID",
+        `${tarball} isn't ${kindName}: its ${name} Worker sets unsafe.`,
+      );
     }
     const manifest = (
       config as {
@@ -368,7 +373,7 @@ export async function extractRelease<T extends z.infer<typeof BaseReleaseSchema>
   try {
     await extractTarGz(tarball, dir);
     await refuseLinksAndSpecialFiles(dir, tarball, names.a);
-    await refuseModulesOutsideBundles(dir, tarball, names.a);
+    await checkReleaseWorkers(dir, tarball, kind);
     const json: unknown = JSON.parse(
       await fsp.readFile(path.join(dir, "release.json"), "utf8"),
     );

@@ -34,6 +34,7 @@ import { isNotFoundError } from "@/lib/file-operations";
 import { CLI } from "@/lib/output/command";
 import {
   BaseReleaseSchema,
+  checkReleaseWorkers,
   extractRelease,
   hashReleaseTree,
   type ReleaseOrigin,
@@ -233,6 +234,8 @@ export async function packAppRelease({
       migrationsFrom !== null && fs.existsSync(migrationsFrom) && fs.statSync(migrationsFrom).isDirectory();
     if (hasMigrations) await copy(migrationsFrom, RELEASE_MIGRATIONS_DIR);
     await checkStagedFiles(stageDir);
+    // Copying follows links, so check the actual files the installer will see.
+    await checkReleaseWorkers(stageDir, outFile, "app");
 
     const packageJson = JSON.parse(
       await fsp.readFile(path.join(cwd, "package.json"), "utf8").catch(() => "{}"),

@@ -193,7 +193,7 @@ export function appPolicyProblems(
     problems.push(`its name is "${config.name}", not "${workerName}"`);
   }
   problems.push(
-    ...privacyProblems(config),
+    ...workerConfigProblems(config),
     ...queueTriggerProblems(config, inputs),
   );
 
@@ -243,7 +243,7 @@ export function helperPolicyProblems(
     problems.push(`its name is "${config.name}", not "${helperName}"`);
   }
   problems.push(
-    ...privacyProblems(config),
+    ...workerConfigProblems(config),
     ...queueTriggerProblems(config, inputs),
     ...bindingProblems(config.env ?? {}, inputs, (name, binding) =>
       isGatewayBinding(name, binding, inputs.gatewayWorker),
@@ -254,9 +254,11 @@ export function helperPolicyProblems(
   return problems;
 }
 
-/** Reached only through the gateway: no public URL, domain or route. */
-function privacyProblems(config: BuiltWorkerConfig): string[] {
+/** Restrictions shared by the app and every helper Worker. */
+function workerConfigProblems(config: BuiltWorkerConfig): string[] {
   const problems: string[] = [];
+  // cf can read local files or replace the bindings checked below through this field.
+  if (Object.hasOwn(config, "unsafe")) problems.push("it sets unsafe");
   if (config.workersDev !== false) problems.push("workersDev isn't false");
   if (config.previewUrls !== false) problems.push("previewUrls isn't false");
   if (config.domains?.length) {

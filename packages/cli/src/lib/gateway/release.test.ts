@@ -157,6 +157,18 @@ describe("openRelease", () => {
     });
   });
 
+  it("refuses the unsafe field even when its value is null", async () => {
+    repack((dir) => {
+      const file = path.join(dir, ".cloudflare/output/v1/workers/default/worker.config.json");
+      const config = JSON.parse(fs.readFileSync(file, "utf8"));
+      fs.writeFileSync(file, JSON.stringify({ ...config, unsafe: null }));
+    });
+    await expect(openRelease(tarball)).rejects.toMatchObject({
+      code: "RELEASE_INVALID",
+      message: expect.stringContaining("default Worker sets unsafe"),
+    });
+  });
+
   it("refuses a release whose Worker lists a module outside its bundle", async () => {
     repack((dir) => {
       const file = path.join(dir, ".cloudflare/output/v1/workers/default/worker.config.json");

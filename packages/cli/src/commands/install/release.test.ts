@@ -22,7 +22,7 @@ import {
 } from "@/lib/app/release";
 import { cfD1Database } from "@/lib/cf/d1";
 import { applyGateway } from "@/lib/gateway/apply";
-import { openRelease, type GatewayRelease } from "@/lib/gateway/release";
+import { hashReleaseTree, openRelease, type GatewayRelease } from "@/lib/gateway/release";
 import { ensureGatewayResources } from "@/lib/gateway/resources";
 import type { EveryAppCliManifest } from "@/lib/manifest";
 import { createNdjsonSink } from "@/lib/output/events";
@@ -172,6 +172,33 @@ const upload = (index = -1) =>
   account.deploys.filter((d) => d.workerName === "every-acme-todo").at(index)!;
 
 describe("everyapp release", () => {
+  it("refuses unsafe Worker config before packing the release", async () => {
+    account.editBuild = (worker) => {
+      worker["unsafe"] = { metadata: {} };
+    };
+    await expect(bundle()).rejects.toMatchObject({
+      code: "APP_POLICY",
+      message: expect.stringContaining("unsafe"),
+    });
+    expect(fs.existsSync(path.join(appDir, "everyapp-release.tar.gz"))).toBe(false);
+  });
+
+  it("checks the Worker files actually staged for packing, including linked directories", async () => {
+    await bundle();
+    const workers = path.join(appDir, ".cloudflare/output/v1/workers");
+    const linked = path.join(appDir, "linked");
+    fs.mkdirSync(linked);
+    fs.writeFileSync(path.join(linked, "worker.config.json"), JSON.stringify({ unsafe: {} }));
+    fs.symlinkSync(linked, path.join(workers, "linked"), "dir");
+
+    const outFile = path.join(appDir, "again.tar.gz");
+    await expect(packAppRelease({ cwd: appDir, manifest: TODO, outFile, cfVersion: "1.0.0" })).rejects.toMatchObject({
+      code: "RELEASE_INVALID",
+      message: expect.stringContaining("linked Worker sets unsafe"),
+    });
+    expect(fs.existsSync(outFile)).toBe(false);
+  });
+
   it("packs a release of the app's tenant-neutral build that the CLI and the hosted gateway both read", async () => {
     const result = await bundle();
     const tarball = path.join(appDir, "everyapp-release.tar.gz");
@@ -290,6 +317,29 @@ describe("everyapp release", () => {
 });
 
 describe("everyapp install <release>", () => {
+  it.each([
+    { version: "v1", directory: "default", unsafe: { capnp: { compiledSchema: "example.bin" } } },
+    { version: "v0", directory: `${BUILD_SENTINEL.workerName}--audit`, unsafe: { metadata: {} } },
+  ] as const)("refuses unsafe on $version Worker $directory even for an offline check", async ({ version, directory, unsafe }) => {
+    account.buildOutputVersion = version;
+    const { tarball } = await bundle({ ...TODO, workers: [{ name: "audit" }] });
+    execFileSync("tar", ["-xzf", tarball, "-C", elsewhere]);
+    const file = path.join(elsewhere, ".cloudflare/output", version, "workers", directory, "worker.config.json");
+    const config = JSON.parse(fs.readFileSync(file, "utf8"));
+    fs.writeFileSync(file, JSON.stringify({ ...config, unsafe }));
+    // The publisher controls the checksum too.
+    const manifest = path.join(elsewhere, "release.json");
+    const release = JSON.parse(fs.readFileSync(manifest, "utf8"));
+    fs.writeFileSync(manifest, JSON.stringify({ ...release, sha256: await hashReleaseTree(elsewhere) }));
+    execFileSync("tar", ["-czf", tarball, "-C", elsewhere, "."]);
+
+    // Both install and install --dry-run fetch and check the release first.
+    await expect(fetchAppRelease(tarball, { out: out() })).rejects.toMatchObject({
+      code: "RELEASE_INVALID",
+      message: expect.stringContaining(`${directory} Worker sets unsafe`),
+    });
+  });
+
   it("requires approval for tool access declared inside the fetched release", async () => {
     const apps = { openmail: { tools: { get_outreach_messages: "read" as const }, why: "Show replies." } };
     const { tarball } = await bundle({ ...TODO, apps });

@@ -718,6 +718,7 @@ describe("helper Workers", () => {
 
   it.each([
     ["a public helper", (c: any) => (c.workersDev = true), /workersDev/],
+    ["a helper with unsafe config", (c: any) => (c.unsafe = {}), /unsafe/],
     [
       "a helper that binds the app's Worker",
       (c: any) => (c.env.APP = { type: "worker", worker: "every-acme-todo" }),

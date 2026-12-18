@@ -424,7 +424,7 @@ The release's contents don't match its hash. Download it again.
 ### RELEASE_DOWNLOAD_FAILED
 Downloading the release failed. Retryable on timeouts and 5xx.
 ### RELEASE_INVALID
-The tarball isn't a release of the right kind (app vs Gateway), or its `release.json` is invalid.
+The tarball is the wrong kind of release (app vs Gateway), has invalid metadata, or contains files or Worker settings the CLI refuses. If a Worker sets `unsafe`, ask the publisher to rebuild without that field.
 ### RELEASE_LOCAL_STATE
 The release would include local state or secrets (`.dev.vars`, `.env*`, `*.pem`). Remove them.
 ### RELEASE_MIGRATIONS_UNSUPPORTED
