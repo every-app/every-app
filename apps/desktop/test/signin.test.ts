@@ -1,5 +1,5 @@
 import { isSignInEndpoint } from "../src/main/auth/url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthService } from "../src/main/auth/service";
 import { OAuthAuthProvider } from "../src/main/auth/providers";
 import { CLIENT_NAME, OAuthClient, OAuthError, type OAuthGrant } from "../src/main/auth/oauth";
@@ -213,6 +213,59 @@ describe("refresh and rotation", () => {
     await auth.signOut();
     expect(auth.state.expired).toBeUndefined();
     expect(auth.state.method).toBeUndefined();
+  });
+
+  /** A service whose refresh answers wait until `release()`: the window a sign-out or a new sign-in can land in. */
+  function heldRefreshes(store = tempStore().store) {
+    let gate: Promise<void> | undefined;
+    let open = () => {};
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const response = await fetch(input, init);
+      if (gate && new URLSearchParams(String(init?.body ?? "")).get("grant_type") === "refresh_token") await gate;
+      return response;
+    }) as typeof fetch;
+    const auth = new AuthService({ store, openBrowser: browser(), signInTimeoutMs: 5000, fetchImpl });
+    return {
+      store,
+      auth,
+      hold: () => (gate = new Promise<void>((resolve) => (open = resolve))),
+      release: () => {
+        gate = undefined;
+        open();
+      },
+    };
+  }
+
+  it("a refresh that ends after switching to an access token leaves the new sign-in alone", async () => {
+    const { store, auth, hold, release } = heldRefreshes();
+    await auth.signIn(fake.origin);
+    fake.tokenErrors.push({ status: 400, error: "invalid_grant" });
+    hold();
+    const refreshing = auth.freshAccessToken();
+    await vi.waitFor(() => expect(fake.requests.filter((r) => r.path === "/gw/token")).toHaveLength(2));
+    await auth.signInWithToken(fake.origin, fake.issueAccess());
+    expect(auth.state).toMatchObject({ status: "signedIn", method: "token" });
+    release();
+    expect(await refreshing).toBeUndefined();
+    expect(auth.state).toMatchObject({ status: "signedIn", method: "token" });
+    expect(auth.state.error).toBeUndefined();
+    expect(store.credentials).toMatchObject({ kind: "token" });
+  });
+
+  it("a refresh that ends after signing out doesn't store its grant again", async () => {
+    const { store, auth, hold, release } = heldRefreshes();
+    await auth.signIn(fake.origin);
+    hold();
+    const refreshing = auth.freshAccessToken();
+    await vi.waitFor(() => expect(fake.requests.filter((r) => r.path === "/gw/token")).toHaveLength(2));
+    // The server has rotated the grant; its answer is still on the way when the person signs out.
+    await auth.signOut();
+    release();
+    await refreshing;
+    expect(store.credentials).toBeUndefined();
+    store.load();
+    expect(store.credentials).toBeUndefined();
+    expect(auth.state.status).toBe("signedOut");
   });
 
   it("invalid_client on refresh forgets the client", async () => {

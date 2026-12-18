@@ -78,24 +78,31 @@ export class AuthService extends EventEmitter<{ change: [AuthSnapshot] }> {
 
   /** A fresh access token, refreshed if near expiry; undefined when signed out. */
   async accessToken(): Promise<string | undefined> {
+    const p = this.provider;
     try {
-      return await this.provider?.accessToken();
+      return await p?.accessToken();
     } catch (error) {
-      this.handleError(error);
+      this.handleProviderError(p, error);
       return undefined;
     }
   }
 
   /** Forces a refresh for an OAuth sign-in (the helper's token was refused). */
   async freshAccessToken(): Promise<string | undefined> {
+    const p = this.provider;
     try {
-      const p = this.provider;
       if (p instanceof OAuthAuthProvider) return await p.freshAccessToken();
       return await p?.accessToken();
     } catch (error) {
-      this.handleError(error);
+      this.handleProviderError(p, error);
       return undefined;
     }
+  }
+
+  /** An error from `p`: it speaks for the sign-in only while `p` is still the current one. A
+   * refresh that ends after a sign-out or another sign-in mustn't sign that one out. */
+  private handleProviderError(p: AuthProvider | undefined, error: unknown): void {
+    if (p === this.provider) this.handleError(error);
   }
 
   /** Who's signed in; also proves the token works. */
@@ -217,15 +224,18 @@ export class AuthService extends EventEmitter<{ change: [AuthSnapshot] }> {
       this.provider = new AccessTokenAuthProvider(credentials.appUrl, credentials.token);
     } else {
       const store = this.options.store;
-      this.provider = new OAuthAuthProvider(credentials.grant, this.oauth, {
+      const provider: OAuthAuthProvider = new OAuthAuthProvider(credentials.grant, this.oauth, {
         persist: (grant) => {
-          if (ephemeral) return;
+          // A refresh still out when the person signed out or signed in again must not write
+          // over what they chose: only the current sign-in's grant is stored.
+          if (ephemeral || this.provider !== provider) return;
           if (grant) store.setCredentials({ kind: "oauth", grant });
           else store.setCredentials(undefined);
         },
         forgetClient: (issuer) => store.forget(issuer),
         touchClient: (issuer) => touchClient(store, issuer),
       });
+      this.provider = provider;
     }
     this.client = new ApiClient(this.provider, this.options.fetchImpl, this.options.onApiOutcome);
     this.me = undefined;
