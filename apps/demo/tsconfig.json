@@ -1,0 +1,17 @@
+{
+  "include": ["src", "vite.config.ts", "tests/*.ts"],
+  "compilerOptions": {
+    "strict": true,
+    "jsx": "react-jsx",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["DOM", "DOM.Iterable", "ES2023"],
+    "target": "ES2023",
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "noUnusedParameters": true,
+    "types": ["vite/client", "node"],
+    "paths": { "@/*": ["../every-app-gateway/src/*"] }
+  }
+}

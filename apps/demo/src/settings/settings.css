@@ -1,0 +1,158 @@
+:root[data-finish="optic"]
+  .o-gw-settings-nav
+  [data-slot="sidebar-group-label"] {
+  color: var(--o-ink-2);
+}
+/* Keep the settings scope close to its title and clear of the top edge. */
+.o-gw-scope {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: var(--o-gutter);
+  color: var(--o-ink-2);
+  font-size: var(--o-t-xs);
+}
+.o-gw-scope + .o-page-head {
+  padding-top: 6px;
+}
+.o-gw-related-link {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  align-self: flex-end;
+  min-height: var(--o-h-md);
+  color: var(--o-accent-text);
+  font-weight: 500;
+}
+.o-gw-related-link:hover {
+  text-decoration: underline;
+}
+.demo-back-apps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  margin: -4px 0;
+  color: var(--o-ink-2);
+  font-size: var(--o-t-sm);
+  font-weight: 500;
+}
+.demo-back-apps:hover {
+  color: var(--o-ink);
+}
+@media (max-width: 480px) {
+  .o-gw-tabs .o-ws-nav a {
+    padding-inline: 9px;
+  }
+}
+@media (pointer: coarse) {
+  :root[data-finish="optic"]
+    :is([data-slot="sidebar-menu-button"], [data-sidebar="menu-button"]) {
+    height: 44px;
+  }
+  .demo-back-apps {
+    min-height: 44px;
+    margin: -6px 0;
+  }
+}
+.demo-choices {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.demo-choices legend {
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+.demo-choices label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+}
+.demo-choices input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--o-accent);
+  flex: none;
+}
+.demo-choices small {
+  display: block;
+  color: var(--o-ink-2);
+  font-size: var(--o-t-xs);
+}
+.demo-choices input:disabled + span {
+  color: var(--o-ink-2);
+}
+.demo-settings-info {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.demo-settings-info dt {
+  color: var(--o-ink-2);
+  font-size: var(--o-t-xs);
+}
+.demo-settings-info dd {
+  margin: 3px 0 0;
+}
+.demo-settings-muted {
+  color: var(--o-ink-2);
+}
+.demo-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.demo-settings-row > svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.demo-settings-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.demo-settings-note {
+  font-size: var(--o-t-sm);
+  color: var(--o-ink-2);
+  overflow-wrap: anywhere;
+}
+.demo-settings-error {
+  color: var(--o-bad);
+  overflow-wrap: anywhere;
+}
+.demo-settings-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* A drawer-sized canvas can still be wider than the Gateway's 600px phone
+   breakpoint. Wrap the filters before they squeeze out the title or view. */
+.demo-settings-page .o-ws-sec-head:has(.o-seg) {
+  flex-wrap: wrap;
+}
+.demo-settings-page .o-ws-sec-actions:has(.o-seg) {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+:root[data-theme="everyapp"] .demo-badge {
+  background: #e8effb;
+}
+.o-gw-settings-nav [aria-current] {
+  scroll-margin-block: 8px 28px;
+}
+@media (pointer: coarse) {
+  :root[data-finish="optic"] [data-slot="dropdown-menu-item"] {
+    min-height: 44px;
+  }
+}
+@media (min-width: 1240px) {
+  .demo-settings-page td:has(p.font-mono[title]) {
+    max-width: 212px;
+  }
+}

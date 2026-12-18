@@ -1,0 +1,196 @@
+.scribe-meeting {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
+.scribe-banner {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px var(--o-gutter);
+  color: var(--o-ink-2);
+  font-size: var(--o-t-xs);
+  background: var(--o-fill);
+  flex-wrap: wrap;
+  line-height: 18px;
+}
+.scribe-banner > svg {
+  flex: none;
+}
+.scribe-banner > span {
+  flex: 1;
+  min-width: 160px;
+}
+.scribe-home {
+  margin-top: -6px;
+  font-size: var(--o-t-xs);
+}
+.scribe-home > span {
+  flex: 1;
+  min-width: min(210px, 100%);
+  display: flex;
+  flex-wrap: nowrap;
+}
+.scribe-home svg {
+  flex: none;
+}
+.scribe-meeting .o-mtg-drawer {
+  margin-top: 24px;
+}
+.scribe-meeting .o-mtg .o-scroll {
+  padding-top: 8px;
+}
+.scribe-meeting .o-mtg-title {
+  overflow: hidden;
+}
+.scribe-meeting .o-mtg-bar {
+  max-width: 100%;
+}
+/* The Mac app's description assumes a public meeting URL exists. In the
+   demo the identifier is inert, including for assistive technology. */
+.o-share .o-share-sec:nth-child(2) .o-share-desc {
+  display: none;
+}
+.o-share .o-share-sec:nth-child(2) .o-share-label::after {
+  display: block;
+  content: "Demo only. Links are simulated and stay private.";
+  font-size: var(--o-t-xs);
+  color: var(--o-ink-2);
+  font-weight: 400;
+}
+.o-share .o-share-sec:first-child .o-share-label::after {
+  content: " · Demo";
+  color: var(--o-ink-2);
+}
+@media (pointer: coarse) {
+  .o-tpl-list .o-tpl-row {
+    min-height: 44px;
+  }
+  .o-cu-ev .o-cu-reveal {
+    opacity: 1;
+  }
+}
+@media (max-width: 767px) {
+  .scribe-banner {
+    padding: 10px var(--o-gutter);
+    column-gap: 10px;
+  }
+  .scribe-banner > span {
+    min-width: calc(100% - 32px);
+  }
+  .scribe-meeting .o-mtg-drawer {
+    position: absolute;
+    inset: 8px 12px 76px;
+    width: auto;
+    margin: 0;
+    z-index: 15;
+  }
+  .scribe-meeting .o-mtg-trail {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .scribe-meeting .o-mtg-trail .o-trail {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+  .scribe-meeting .o-mtg-chip {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .o-cu .o-cu-ev {
+    min-width: 0;
+  }
+  .o-cu .o-cu-name {
+    white-space: normal;
+  }
+  .o-cu .o-cu-guests {
+    display: none;
+  }
+  .o-mtg .o-mac-recbar {
+    max-width: calc(100vw - 24px);
+    gap: 4px;
+  }
+  .o-mtg .o-mac-recbar > .px-2 {
+    display: none;
+  }
+  .o-mtg .o-mac-recbar .o-bar-sep {
+    display: none;
+  }
+  .o-mac-meetings .o-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    justify-content: center;
+    padding-block: 8px;
+    min-height: 58px;
+  }
+  .o-mac-meetings .o-row .o-cell {
+    display: flex;
+    max-width: 100%;
+    justify-content: flex-start;
+    text-align: left;
+    min-height: 0;
+  }
+  .o-mac-meetings .o-row .o-mt-muted {
+    font-size: var(--o-t-xs);
+  }
+}
+@media (min-width: 768px) {
+  .scribe-home .o-btn {
+    display: none;
+  }
+}
+
+/* The Mac window is wider than a phone. Give its segmented controls
+   their own line here, including long custom dictation shortcuts. */
+@media (max-width: 560px) {
+  .demo-scribe-settings .o-mac-row > .o-ws-row-ctl {
+    margin-left: 0;
+  }
+  .demo-scribe-settings
+    .o-mac-row:has([role="radiogroup"], [role="status"].o-ws-row-desc) {
+    grid-template-columns: var(--o-lead-ic) minmax(0, 1fr);
+    align-items: center;
+  }
+  .demo-scribe-settings
+    .o-mac-row:has([role="radiogroup"], [role="status"].o-ws-row-desc)
+    > .o-ws-row-ctl {
+    grid-column: 2;
+  }
+  .demo-scribe-settings .o-mac-row .o-seg {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .demo-scribe-settings .o-mac-account-row .o-ws-row-desc {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .demo-scribe-settings .o-mac-selftest-rows {
+    padding-left: 0;
+    column-gap: 8px;
+  }
+  .demo-scribe-settings .o-mac-row .o-seg button {
+    min-height: 34px;
+  }
+}
+
+/* Only suppress hardware-specific wording when its demo explanation is present. */
+.demo-scribe-settings
+  .o-ws-sec-title:has(> .demo-mac-hint)
+  > p:not(.demo-mac-hint),
+.demo-scribe-settings
+  .o-ws-row-text:has(> .demo-mac-hint)
+  > .o-ws-row-desc:not(.demo-mac-hint) {
+  display: none;
+}
+.o-cu:has(.o-cu-text) .o-btn {
+  min-height: 32px;
+}
+@media (pointer: coarse) {
+  .o-cu:has(.o-cu-text) .o-btn {
+    min-height: 44px;
+  }
+}

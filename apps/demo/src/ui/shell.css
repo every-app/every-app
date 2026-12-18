@@ -1,0 +1,219 @@
+.demo-side-header[data-slot="sidebar-header"] {
+  gap: 0;
+  padding: 12px 8px 4px;
+}
+.demo-brand-line,
+.demo-mobile {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.demo-brand-line {
+  padding: 0 8px 12px;
+}
+.demo-brand-line .demo-badge {
+  margin-left: auto;
+}
+.demo-brand,
+.demo-brand > .o-brand,
+.demo-brand .o-gw-lockup {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+.demo-brand {
+  gap: 6px;
+  height: 24px;
+  color: var(--o-ink);
+}
+.demo-brand > svg {
+  color: var(--o-ink-3);
+  flex: none;
+}
+.demo-app-icon {
+  object-fit: contain;
+  flex: none;
+  vertical-align: middle;
+}
+.demo-wordmark img {
+  width: 86px;
+}
+.demo-badge {
+  font-size: var(--o-t-xs);
+  line-height: 18px;
+  padding: 1px 7px;
+  font-weight: 500;
+  border-radius: var(--o-r-sm);
+  color: var(--o-accent-text);
+  background: var(--o-accent-tint);
+}
+.demo-badge:hover {
+  box-shadow: 0 0 0 1px currentColor;
+}
+.demo-reset,
+.demo-back {
+  font-size: var(--o-t-sm);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--o-ink-2);
+  min-height: 32px;
+  border-radius: var(--o-r-ctl);
+  text-align: left;
+  padding: 0 8px;
+  font-weight: 500;
+}
+.demo-reset span {
+  margin-left: -3px;
+}
+.demo-back {
+  width: fit-content;
+  margin-top: -6px;
+  gap: 2px;
+  padding-left: 4px;
+  margin-bottom: 4px;
+}
+.demo-reset:hover,
+.demo-back:hover {
+  background: var(--o-hover);
+  color: var(--o-ink);
+}
+.demo-reset svg {
+  width: 16px;
+  height: 16px;
+  color: var(--o-ink-3);
+}
+.demo-reset {
+  gap: 8px;
+}
+.demo-mobile {
+  padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 6px;
+  background: var(--o-slab);
+  border-bottom: 1px solid var(--o-line-2);
+  flex: none;
+}
+.demo-mobile .demo-reset {
+  margin-left: auto;
+  gap: 4px;
+}
+.demo-mobile .demo-reset svg {
+  width: 14px;
+}
+.demo-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.demo-account {
+  display: flex;
+  flex-direction: column;
+  color: var(--o-ink-2);
+  padding: 12px 0;
+  border-block: 1px solid var(--o-line-2);
+}
+.demo-account b {
+  color: var(--o-ink);
+}
+.demo-account span {
+  overflow-wrap: anywhere;
+}
+.demo-recording {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+  font-size: var(--o-t-xs);
+  padding: 10px 12px;
+  white-space: nowrap;
+  color: var(--o-ink);
+  background: var(--o-bad-tint);
+  min-width: 0;
+}
+.demo-recording svg {
+  color: var(--o-bad);
+  flex: none;
+}
+.demo-recording b {
+  text-decoration: underline;
+  font-weight: 500;
+}
+.demo-side-header .o-mac-search {
+  margin-bottom: 4px;
+}
+.demo-side-header .o-mac-search + .o-btn {
+  margin-top: 4px;
+}
+.demo-side-header .demo-compose-button {
+  align-self: flex-start;
+  border-radius: var(--o-r-panel);
+  height: 40px;
+  padding-inline: 18px;
+}
+.demo-side-header .o-switcher-name {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 767px) {
+  .demo-side-header[data-slot="sidebar-header"] {
+    padding-top: max(12px, env(safe-area-inset-top, 0px));
+  }
+  .demo-brand-line {
+    gap: 10px;
+    padding-right: 0;
+  }
+  .demo-mobile .demo-brand {
+    height: 36px;
+  }
+  .demo-mobile .o-gw-lockup {
+    font-size: var(--o-t-md);
+  }
+  .demo-mobile .o-gw-lockup img,
+  .demo-mobile .demo-app-icon {
+    height: 18px;
+    width: 18px;
+  }
+  .demo-mobile .demo-badge {
+    font-size: var(--o-t-xs);
+  }
+  .demo-mobile {
+    gap: 6px;
+  }
+  .demo-mobile .demo-reset,
+  .demo-mobile .o-btn {
+    min-height: 36px;
+    flex: none;
+  }
+  [data-slot="sidebar-footer"] {
+    padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  }
+  .demo-body {
+    background: var(--o-canvas);
+  }
+}
+@media (max-width: 359px) {
+  .demo-mobile .demo-reset svg {
+    display: none;
+  }
+  .demo-mobile .demo-reset {
+    padding-inline: 4px;
+  }
+}
+/* Reserve the phone header on the first paint, before useSidebar resolves. */
+@media (min-width: 768px) {
+  .demo-mobile[data-expanded="true"] {
+    display: none;
+  }
+}
+.demo-brand-line button .o-gw-lockup {
+  font-size: var(--o-t-md);
+}
+@media (pointer: coarse) {
+  :root[data-finish="optic"] .demo-app-picker [role="menuitem"] {
+    min-height: 44px;
+  }
+}
+
+.demo-side-header .o-switcher[data-selected] {
+  background: var(--o-fill);
+}

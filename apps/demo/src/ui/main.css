@@ -1,0 +1,40 @@
+@import "../../../every-app-gateway/src/client/styles/app.css";
+@import "../../../desktop/ui/src/styles/optic/mac.css";
+@import "../../../desktop/ui/src/styles/optic/screens.css";
+@import "./shared.css";
+@import "./chart.css";
+@import "./shell.css";
+@import "./gateway.css";
+@import "./onboarding.css";
+@import "./intro.css";
+@import "../crm/crm.css";
+@import "../mail/mail.css";
+@import "../scribe/scribe.css";
+@import "../analytics/analytics.css";
+@import "../seo/seo.css";
+@import "../samples/samples.css";
+@import "../settings/settings.css";
+@source "../../../every-app-gateway/src/client/components/ui";
+@source "../../../every-app-gateway/src/client/components/SettingsLayout.tsx";
+@source "../../../every-app-gateway/src/client/components/SegmentedToggle.tsx";
+@source "../../../every-app-gateway/src/client/components/table";
+@source "../../../every-app-gateway/src/client/components/admin";
+@source "../../../every-app-gateway/src/client/components/form";
+@source "../../../every-app-gateway/src/client/components/ConnectionApps.tsx";
+@source "../../../every-app-gateway/src/client/components/ConnectedAccountSheet.tsx";
+@source "../../../every-app-gateway/src/client/components/ProviderIcon.tsx";
+@source "../../../every-app-gateway/src/client/components/RowActionsMenu.tsx";
+@source "../../../desktop/ui/src/screens";
+@source "../../../desktop/ui/src/components";
+@source "../";
+
+@theme inline {
+  --color-record: var(--record);
+  --color-me: var(--me);
+  --color-me-foreground: var(--me-foreground);
+}
+:root[data-finish="optic"] {
+  --record: var(--o-bad);
+  --me: var(--o-accent-tint);
+  --me-foreground: var(--o-ink);
+}

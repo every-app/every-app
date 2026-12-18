@@ -1,0 +1,129 @@
+/* Adapted from OpenSEO dashboard.css. See licenses/OpenSEO.txt. */
+.o-area-dashboard .o-dash-legend {
+  display: flex;
+  gap: 16px;
+  color: var(--o-ink-2);
+  font-size: var(--o-t-xs);
+}
+.o-area-dashboard .o-dash-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.o-area-dashboard .o-dash-chart {
+  position: relative;
+  flex: 1;
+  min-height: 160px;
+  margin-top: 8px;
+  border-radius: var(--o-r-xs);
+  outline: none;
+}
+.o-area-dashboard .o-dash-chart:focus-visible {
+  outline: 2px solid var(--o-focus);
+  outline-offset: 4px;
+}
+.o-area-dashboard .o-dash-plot {
+  position: absolute;
+  inset: 4px 0 24px;
+  border-bottom: 1px solid var(--o-line-2);
+  cursor: crosshair;
+}
+.o-area-dashboard .o-dash-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.o-area-dashboard .o-dash-xaxis {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  height: 24px;
+  color: var(--o-ink-3);
+  font-size: var(--o-t-xs);
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.o-area-dashboard .o-dash-hair {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--o-line-2);
+  transform: translateX(-0.5px);
+  pointer-events: none;
+}
+.o-area-dashboard .o-dash-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 2px var(--o-slab-solid);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.o-dash-tip {
+  width: 202px;
+}
+.o-dash-tip .o-dash-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  color: var(--o-ink-2);
+  font-size: var(--o-t-xs);
+  line-height: 20px;
+}
+.o-dash-tip .o-dash-tip-row b {
+  margin-left: auto;
+  color: var(--o-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.o-area-dashboard .o-dash-legend {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.o-area-dashboard .o-dash-plot {
+  touch-action: pan-y;
+}
+.demo-plot-axis {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.demo-plot-axis > span {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px dashed var(--o-line-2);
+}
+.demo-plot-axis > span:last-child {
+  border-color: transparent;
+}
+.demo-plot-axis > span > span {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--o-t-xs);
+  color: var(--o-ink-3);
+}
+.demo-axis-tick {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.demo-analytics-chart .o-dash-chart {
+  container-type: inline-size;
+}
+@container (max-width: 370px) {
+  .demo-analytics-chart .o-dash-xaxis > [data-quarter] {
+    display: none;
+  }
+}

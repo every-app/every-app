@@ -1,0 +1,113 @@
+.demo-builder .o-input {
+  max-width: 100%;
+  width: 210px;
+}
+.demo-builder .o-input.demo-pick {
+  width: 210px;
+}
+.demo-builder .demo-hint {
+  margin: 16px 0;
+}
+.demo-prompt {
+  background: var(--o-line);
+  padding: 16px;
+  margin: 8px 0 20px;
+  line-height: 23px;
+  border-radius: var(--o-r-ctl);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.demo-sample-list {
+  container-type: inline-size;
+}
+.demo-sample-feedback {
+  overflow-wrap: anywhere;
+}
+.demo-sample {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 0.85fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 16px var(--o-pad);
+}
+.demo-sample + .demo-sample {
+  border-top: 1px solid var(--o-line);
+}
+.demo-sample-name {
+  display: flex;
+  align-items: start;
+  flex-direction: column;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.demo-sample-name button {
+  text-align: left;
+}
+.demo-sample > .demo-pick {
+  max-width: 240px;
+}
+.demo-sample > .demo-actions {
+  justify-content: flex-end;
+}
+@container (max-width:780px) {
+  .demo-sample {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .demo-sample-name:first-child {
+    grid-column: 1/-1;
+  }
+  .demo-sample .demo-actions {
+    flex-direction: column;
+    align-items: end;
+  }
+}
+@container (max-width:420px) {
+  .demo-sample {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .demo-sample .demo-actions {
+    flex-direction: row;
+    align-items: center;
+    justify-content: start;
+  }
+  .demo-sample select.o-input.demo-pick {
+    width: 100%;
+    max-width: none;
+  }
+}
+@media (max-width: 767px) {
+  .demo-builder .o-ws-row:has([role="switch"]) {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .demo-builder .o-ws-row .o-input {
+    width: 100%;
+    max-width: 100%;
+  }
+  .demo-builder .o-ws-row .o-ws-row-ctl {
+    align-items: stretch;
+  }
+  .demo-builder .o-ws-row {
+    padding-block: 11px;
+    gap: 6px;
+  }
+}
+.demo-preview-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.demo-preview-title svg {
+  flex: none;
+}
+.demo-preview-sub {
+  padding-left: 32px;
+}
+.demo-builder .o-ws-sec-body .demo-tools .demo-hint {
+  flex: 1;
+  margin: 0;
+}
+.demo-builder .o-ws-sec-body .demo-tools {
+  padding-bottom: 12px;
+}

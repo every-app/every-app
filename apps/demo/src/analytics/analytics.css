@@ -1,0 +1,172 @@
+.demo-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--o-line);
+  border-bottom: 1px solid var(--o-line);
+}
+.demo-metrics > button {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--o-slab-solid);
+  text-align: left;
+  padding: 16px var(--o-pad);
+  font-variant-numeric: tabular-nums;
+}
+.demo-metrics > button:focus-visible {
+  outline-offset: -3px;
+}
+.demo-metrics > button > span:first-child {
+  color: var(--o-ink-2);
+  font-size: var(--o-t-xs);
+  font-weight: 500;
+}
+.demo-metrics > button > span + span {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.demo-metrics > button b {
+  font-size: var(--o-t-xl);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 32px;
+}
+.demo-metrics > button small {
+  font-size: var(--o-t-xs);
+  font-weight: 500;
+}
+.demo-metrics > button:hover {
+  background: color-mix(in srgb, var(--o-ink) 3%, var(--o-slab-solid));
+}
+.demo-metrics > button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--o-accent-line) 7%, var(--o-slab-solid));
+  box-shadow: inset 0 -2px var(--o-accent-line);
+}
+.demo-metrics > button[aria-pressed="true"] > span:first-child,
+.demo-compare[aria-pressed="true"] {
+  color: var(--o-accent-text);
+}
+.demo-analytics-chart .o-dash-chart {
+  min-height: clamp(210px, 27vh, 308px);
+  margin-left: 45px;
+}
+.demo-bars {
+  padding: 0 var(--o-pad) 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.demo-bars > div,
+.demo-bars > button {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) 64px 55px;
+  padding: 3px 0;
+  text-align: right;
+}
+.demo-bars > div {
+  font-size: var(--o-t-xs);
+  color: var(--o-ink-2);
+  font-weight: 500;
+  margin: 4px 0;
+}
+.demo-bars > * > :first-child {
+  text-align: left;
+}
+.demo-bars > button > :last-child {
+  color: var(--o-ink-2);
+}
+.demo-bar-key {
+  display: flex;
+  align-items: center;
+  position: relative;
+  padding: 6px 10px;
+  text-align: left;
+  border-radius: var(--o-r-xs);
+  overflow: clip;
+}
+.demo-bar-key > span {
+  z-index: 1;
+}
+.demo-bar-key > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--o-accent-tint);
+  border-radius: inherit;
+}
+.demo-bars > button:hover {
+  color: var(--o-accent-text);
+}
+.demo-bars > button:hover i {
+  background: color-mix(in srgb, var(--o-accent-line) 17%, transparent);
+}
+.demo-report {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: var(--o-pad);
+}
+.demo-report + .demo-report {
+  border-top: 1px solid var(--o-line);
+}
+.demo-report > .demo-item {
+  flex: 1;
+}
+.demo-funnel {
+  display: grid;
+  gap: 20px;
+  padding: 12px 0 20px;
+  font-variant-numeric: tabular-nums;
+}
+.demo-funnel li > div + div {
+  height: 18px;
+  border-radius: var(--o-r-xs);
+  background: var(--o-line);
+  margin-top: 8px;
+}
+.demo-funnel li > div > div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--o-bar);
+}
+.demo-funnel small {
+  display: block;
+  margin-top: 6px;
+}
+@media (max-width: 1023px) {
+  .demo-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .demo-metrics > button {
+    padding: 12px;
+    gap: 2px;
+  }
+  .demo-metrics > button b {
+    font-size: 20px;
+    line-height: 28px;
+  }
+  .demo-metrics > button > span + span {
+    gap: 6px;
+  }
+  .demo-analytics-chart .demo-tools {
+    gap: 4px;
+  }
+}
+@media (max-width: 460px) {
+  .demo-bars > div,
+  .demo-bars > button {
+    grid-template-columns: minmax(0, 1fr) 54px 48px;
+    gap: 6px;
+  }
+  .demo-bar-key {
+    padding-left: 6px;
+  }
+}
+.demo-bar-key > i {
+  box-shadow: inset 0 -3px var(--o-bar-on);
+}

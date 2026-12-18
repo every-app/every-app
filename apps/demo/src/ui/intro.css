@@ -1,0 +1,316 @@
+/* Keep the actual launcher recognizable while the introduction has focus. */
+:root[data-finish="optic"] [data-slot="dialog-overlay"]:has(~ .intro-page) {
+  backdrop-filter: blur(1px);
+}
+.o-dialog.intro-page {
+  padding: 0 28px;
+  gap: 0;
+  overflow: hidden;
+  height: 552px;
+  max-height: calc(100dvh - 48px);
+}
+.intro-page .o-ob-steps {
+  flex: none;
+  margin: -8px 0 12px;
+}
+[data-theme="everyapp-dark"] .intro-page .o-btn-primary {
+  --o-acc-hi: var(--o-accent);
+}
+.intro-page header,
+.intro-page footer,
+.intro-actions,
+.intro-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.intro-page header,
+.intro-page footer {
+  justify-content: space-between;
+  padding: 18px 0;
+}
+.intro-brand {
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  gap: 8px;
+}
+.intro-brand img {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+.intro-count {
+  font-size: 13px;
+  color: var(--o-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.intro-page .intro-setup {
+  color: var(--o-accent-text);
+  margin-left: -10px;
+}
+.intro-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px 10px 0;
+  margin: 0 -10px;
+}
+.intro-scroll > * {
+  flex: none;
+}
+.intro-page .o-dialog-title {
+  font-size: 32px;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+  font-weight: 620;
+  text-wrap: balance;
+}
+.intro-page .o-dialog-title:focus {
+  outline: none;
+}
+.intro-page .o-dialog-title img {
+  display: inline-block;
+  width: 1.25em;
+  margin-right: 0.4em;
+  vertical-align: 0.04em;
+}
+.intro-page .o-dialog-desc {
+  font-size: 16px;
+  line-height: 1.48;
+  margin: 14px 0 22px;
+  text-wrap: pretty;
+}
+.intro-section {
+  font-size: 17px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin-bottom: 12px;
+}
+.intro-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex-grow: 1;
+  align-content: center;
+  padding-block: 16px;
+  border-block: 1px solid var(--o-line);
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--o-ink-2);
+}
+.intro-options li {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  padding-right: 24px;
+  text-wrap: balance;
+}
+.intro-options li + li {
+  padding-inline: 24px 0;
+  border-left: 1px solid var(--o-line);
+}
+.intro-options svg {
+  color: var(--o-accent-text);
+}
+.intro-options strong {
+  display: block;
+  margin-block: 10px 4px;
+  color: var(--o-ink);
+  font-weight: 600;
+}
+.intro-options + .o-dialog-desc {
+  margin-block: 18px;
+}
+.intro-page .o-dialog-title + .intro-rows {
+  margin-top: 22px;
+}
+.intro-rows {
+  display: grid;
+  flex-grow: 1;
+  grid-auto-rows: 1fr;
+}
+.intro-row {
+  display: grid;
+  grid-template-columns: 28px 136px 1fr;
+  align-content: center;
+  align-items: center;
+  column-gap: 14px;
+  padding: 11px 0;
+  font-size: 15px;
+  line-height: 1.4;
+  border-top: 1px solid var(--o-line);
+}
+.intro-row strong {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.intro-row span {
+  text-wrap: pretty;
+}
+.intro-row span,
+.intro-row > svg {
+  color: var(--o-ink-2);
+}
+.intro-page footer {
+  border-top: 1px solid var(--o-line);
+}
+.intro-page .intro-skip {
+  margin-left: -10px;
+}
+.intro-actions {
+  margin-left: auto;
+}
+.intro-page .o-btn {
+  font-size: 14px;
+  min-height: 36px;
+}
+.intro-actions .o-btn-primary {
+  width: 146px;
+}
+@media (max-width: 639px) {
+  .o-dialog.intro-page {
+    padding-inline: 20px;
+    height: 652px;
+  }
+  .intro-page header,
+  .intro-page footer {
+    padding: 12px 0;
+  }
+  .intro-brand {
+    font-size: 18px;
+    gap: 6px;
+  }
+  .intro-brand img {
+    height: 24px;
+    width: 24px;
+  }
+  .intro-page .o-dialog-title {
+    font-size: clamp(24px, 6.5vw, 30px);
+  }
+  .intro-page .o-dialog-desc {
+    font-size: 15px;
+    line-height: 1.45;
+    margin: 10px 0 22px;
+  }
+  .intro-section {
+    margin-bottom: 9px;
+    font-size: 16px;
+  }
+  .intro-options {
+    font-size: 15px;
+  }
+  .intro-options li {
+    padding-right: 12px;
+  }
+  .intro-options li + li {
+    padding-left: 12px;
+  }
+  .intro-row {
+    grid-template-columns: 26px 1fr;
+    gap: 2px 12px;
+    padding: 10px 0;
+  }
+  .intro-row strong {
+    font-size: 15px;
+  }
+  .intro-row span {
+    font-size: 14px;
+    grid-column: 2;
+  }
+  .intro-row > :first-child {
+    grid-row: 1 / 3;
+  }
+  .intro-page .o-btn {
+    font-size: 13px;
+  }
+  .intro-actions {
+    gap: 2px;
+  }
+  .intro-actions .o-btn-primary {
+    width: 136px;
+  }
+}
+@media (max-width: 479px) {
+  .intro-page .o-ob-steps {
+    margin: -6px 0 0;
+  }
+  .intro-page .o-ob-steps button {
+    padding-block: 12px;
+  }
+}
+@media (max-width: 380px) {
+  .o-dialog.intro-page {
+    padding-inline: 16px;
+  }
+  .intro-options {
+    font-size: 14px;
+  }
+  .intro-row span {
+    font-size: 13px;
+  }
+}
+@media (max-height: 700px) {
+  .intro-page header,
+  .intro-page footer {
+    padding: 8px 0;
+  }
+  .intro-scroll {
+    padding-top: 6px;
+  }
+  .intro-page .o-dialog-desc {
+    margin-bottom: 16px;
+  }
+  .intro-row {
+    padding-block: 9px;
+  }
+}
+
+@media (max-width: 380px) and (max-height: 600px) {
+  .o-dialog.intro-page {
+    max-height: calc(100dvh - 24px);
+  }
+  .intro-options {
+    padding-block: 12px;
+  }
+  .intro-page .o-dialog-title + .intro-rows {
+    margin-top: 12px;
+  }
+  .o-dialog-title + .intro-rows .intro-row {
+    padding-block: 5px;
+  }
+}
+@media (max-width: 410px) {
+  .intro-page .intro-setup {
+    margin-left: -6px;
+    padding-inline: 6px;
+  }
+  .intro-page .intro-setup svg {
+    display: none;
+  }
+  .intro-page footer .o-btn {
+    padding-inline: 7px;
+  }
+  .intro-actions .o-btn-primary {
+    width: 108px;
+  }
+  .intro-setup + .intro-actions .o-btn-primary svg {
+    display: none;
+  }
+}
+@media (max-width: 350px) {
+  .o-dialog.intro-page {
+    padding-inline: 12px;
+    width: calc(100% - 20px);
+  }
+  .intro-page footer .o-btn {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+}

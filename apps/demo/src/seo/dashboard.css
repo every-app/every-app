@@ -1,0 +1,135 @@
+/* From OpenSEO dashboard.css. See licenses/OpenSEO.txt. */
+/* ═══════════════ Overview grid ═══════════════ */
+.o-area-dashboard .o-dash-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--o-gap);
+  align-items: stretch;
+}
+.o-area-dashboard .o-dash-grid > .o-wide,
+.o-area-dashboard .o-dash-grid > :last-child:nth-child(odd of :not(.o-wide)) {
+  grid-column: 1 / -1;
+}
+/* ═══════════════ Panels ═══════════════ */
+.o-area-dashboard .o-dash-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.o-area-dashboard .o-dash-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 56px;
+  padding: 12px var(--o-pad);
+}
+.o-area-dashboard .o-dash-head .o-panel-title {
+  white-space: nowrap;
+}
+.o-area-dashboard .o-dash-src {
+  display: grid;
+  place-items: center;
+  width: var(--o-lead-ic);
+  height: 16px;
+  flex: none;
+  /* The head's gap is 8; the lead gap makes the title start where the
+     message titles below it do. */
+  margin-right: calc(var(--o-lead-gap) - 8px);
+}
+.o-area-dashboard .o-dash-src svg {
+  width: 16px;
+  height: 16px;
+}
+.o-area-dashboard .o-dash-src .o-dash-src-ic {
+  color: var(--o-ink-3);
+  stroke-width: 1.7;
+}
+.o-area-dashboard .o-dash-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-left: 4px;
+  color: var(--o-ink-3);
+  font-size: var(--o-t-xs);
+  line-height: 16px;
+  white-space: nowrap;
+}
+.o-area-dashboard .o-dash-meta-strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--o-ink-2);
+}
+.o-area-dashboard .o-dash-head .o-grow {
+  flex: 1;
+}
+.o-area-dashboard .o-dash-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--o-pad) var(--o-pad);
+}
+/* ═══════════════ Headline numbers ═══════════════ */
+.o-area-dashboard .o-dash-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  margin: 0;
+}
+.o-area-dashboard .o-stat {
+  min-width: 0;
+}
+.o-area-dashboard .o-stat dt {
+  color: var(--o-ink-2);
+  font-size: var(--o-t-xs);
+  line-height: 16px;
+  white-space: nowrap;
+}
+.o-area-dashboard .o-stat dd {
+  margin: 0;
+}
+.o-area-dashboard .o-stat .o-v {
+  margin-top: 4px;
+  font-size: var(--o-t-xl);
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.o-area-dashboard .o-stat .o-v.o-nil {
+  color: var(--o-ink-3);
+}
+.o-area-dashboard .o-stat .o-d {
+  margin-top: 2px;
+  line-height: 16px;
+}
+.o-area-dashboard .o-dash-ghost-v {
+  margin-top: 13px;
+}
+.o-area-dashboard .o-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--o-t-xs);
+  line-height: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.o-area-dashboard .o-delta svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.2;
+}
+.o-area-dashboard .o-delta.o-up {
+  color: var(--o-good);
+}
+.o-area-dashboard .o-delta.o-down {
+  color: var(--o-bad);
+}
+.o-area-dashboard .o-delta.o-flat {
+  color: var(--o-ink-3);
+  font-weight: 400;
+}
