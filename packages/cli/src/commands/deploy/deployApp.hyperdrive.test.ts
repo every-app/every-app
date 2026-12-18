@@ -512,11 +512,15 @@ describe("deploy of an app on Postgres through Hyperdrive", () => {
       origin_connection_limit: 20,
     });
 
+    // Every deploy sends the origin (Cloudflare never returns the password);
+    // the limit goes only when it changed.
+    const origin = expect.objectContaining({ host: "db.example.net" });
     await deploy(limited(20));
     events = [];
     await deploy(limited(10));
     expect(hyperdriveCalls("edit").map((call) => JSON.parse(call.files["hyperdrive.json"]!))).toEqual([
-      { caching: { disabled: true }, origin_connection_limit: 10 },
+      { origin, caching: { disabled: true } },
+      { origin, caching: { disabled: true }, origin_connection_limit: 10 },
     ]);
     expect(events).toContainEqual(
       expect.objectContaining({
@@ -525,7 +529,10 @@ describe("deploy of an app on Postgres through Hyperdrive", () => {
     );
 
     await deploy();
-    expect(hyperdriveCalls("edit")).toHaveLength(1);
+    expect(JSON.parse(hyperdriveCalls("edit")[2]!.files["hyperdrive.json"]!)).toEqual({
+      origin,
+      caching: { disabled: true },
+    });
     expect(account.hyperdriveConfig(CONFIG)!.origin_connection_limit).toBe(10);
   });
 

@@ -17,7 +17,20 @@ async function provision(
   originConnectionLimit: number | undefined,
   ...responses: Response[]
 ) {
-  const sqlite = new DatabaseSync(":memory:");
+  return provisionIn(
+    new DatabaseSync(":memory:"),
+    { POSTGRES_DATABASE_URL: "postgres://app:secret@db.example.com:5432/seo" },
+    originConnectionLimit,
+    ...responses,
+  );
+}
+
+async function provisionIn(
+  sqlite: DatabaseSync,
+  secrets: Record<string, string>,
+  originConnectionLimit: number | undefined,
+  ...responses: Response[]
+) {
   const { fetch, requests } = mockFetch(...responses);
   const manifest = {
     id: "seo",
@@ -48,9 +61,7 @@ async function provision(
       }),
     },
     manifest,
-    secrets: {
-      POSTGRES_DATABASE_URL: "postgres://app:secret@db.example.com:5432/seo",
-    },
+    secrets,
     accountId: ACCOUNT_ID,
     sleep: noSleep,
   });
@@ -64,6 +75,19 @@ async function provision(
 }
 
 const LIST = [`GET ${API}/hyperdrive/configs?per_page=100&page=1`];
+const ORIGIN = {
+  scheme: "postgres",
+  host: "db.example.com",
+  port: 5432,
+  database: "seo",
+  user: "app",
+  password: "secret",
+};
+/** The edit every deploy sends a config it keeps: its origin, caching off. */
+const patch = (extra: Record<string, unknown> = {}) => [
+  `PATCH ${API}/hyperdrive/configs/hd-1`,
+  { origin: ORIGIN, caching: { disabled: true }, ...extra },
+];
 
 const listed = (originConnectionLimit: number, cachingDisabled = true) =>
   envelope([
@@ -91,14 +115,7 @@ describe("Hyperdrive origin connection limit", () => {
           `POST ${API}/hyperdrive/configs`,
           {
             name: `${WORKER}--hyperdrive`,
-            origin: {
-              scheme: "postgres",
-              host: "db.example.com",
-              port: 5432,
-              database: "seo",
-              user: "app",
-              password: "secret",
-            },
+            origin: ORIGIN,
             caching: { disabled: true },
             origin_connection_limit: 20,
           },
@@ -110,10 +127,7 @@ describe("Hyperdrive origin connection limit", () => {
   it("edits a config whose limit differs", async () => {
     expect(await provision(10, listed(20), envelope({ id: "hd-1" }))).toEqual([
       LIST,
-      [
-        `PATCH ${API}/hyperdrive/configs/hd-1`,
-        { caching: { disabled: true }, origin_connection_limit: 10 },
-      ],
+      patch({ origin_connection_limit: 10 }),
     ]);
   });
 
@@ -121,18 +135,40 @@ describe("Hyperdrive origin connection limit", () => {
     [10, 10],
     [undefined, 10],
   ])(
-    "for a limit of %s on a config at %s, only lists the configs",
+    "for a limit of %s on a config at %s, sends no limit",
     async (limit, current) => {
-      expect(await provision(limit, listed(current))).toEqual([LIST]);
+      expect(
+        await provision(limit, listed(current), envelope({ id: "hd-1" })),
+      ).toEqual([LIST, patch()]);
     },
   );
 
   it("keeps a limit set outside the manifest when it turns caching off", async () => {
     expect(
       await provision(undefined, listed(10, false), envelope({ id: "hd-1" })),
+    ).toEqual([LIST, patch()]);
+  });
+
+  it("edits the limit of a config it owns on a deploy without the origin", async () => {
+    const sqlite = new DatabaseSync(":memory:");
+    const secrets = {
+      POSTGRES_DATABASE_URL: "postgres://app:secret@db.example.com:5432/seo",
+    };
+    await provisionIn(
+      sqlite,
+      secrets,
+      20,
+      listed(20),
+      envelope({ id: "hd-1" }),
+    );
+    expect(
+      await provisionIn(sqlite, {}, 10, listed(20), envelope({ id: "hd-1" })),
     ).toEqual([
       LIST,
-      [`PATCH ${API}/hyperdrive/configs/hd-1`, { caching: { disabled: true } }],
+      [
+        `PATCH ${API}/hyperdrive/configs/hd-1`,
+        { caching: { disabled: true }, origin_connection_limit: 10 },
+      ],
     ]);
   });
 });
