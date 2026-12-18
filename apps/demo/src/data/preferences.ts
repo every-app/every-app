@@ -38,7 +38,7 @@ export function preferences() {
     },
     analytics: {
       sharing: false,
-      linkPath: "finch-and-fern",
+      linkPath: "openseo",
       trackQueryParams: false,
       trackHash: false,
       ignoreDoNotTrack: false,

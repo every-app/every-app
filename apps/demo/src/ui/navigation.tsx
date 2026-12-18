@@ -23,7 +23,7 @@ import {
   ListBulletsIcon,
   MagnifyingGlassIcon,
   NotePencilIcon,
-  PackageIcon,
+  NoteIcon,
   PaperPlaneTiltIcon,
   PlusIcon,
   SquaresFourIcon,
@@ -31,7 +31,7 @@ import {
   TagIcon,
   TrashIcon,
   TrendUpIcon,
-  TruckIcon,
+  LinkSimpleIcon,
   UsersIcon,
   WarningOctagonIcon,
   WaveformIcon,
@@ -206,7 +206,7 @@ export function Navigation({ route }: { route: Route }) {
             "Lists",
           )}
           {s.custom &&
-            group([["samples", s.custom.name, "samples"]], "Custom tools")}
+            group([["outreach", s.custom.name, "outreach"]], "Custom tools")}
         </>
       );
     case "mail":
@@ -316,13 +316,13 @@ export function Navigation({ route }: { route: Route }) {
           )}
         </>
       );
-    case "samples":
+    case "outreach":
       return (
         <>
           {group([
-            ["samples/queue", "Ready to pack", PackageIcon],
-            ["samples/sent", "Sent samples", TruckIcon],
-            ["samples/settings", "Customize", GearSixIcon],
+            ["outreach/queue", "Ready to pitch", NoteIcon],
+            ["outreach/prepared", "Prepared pitches", LinkSimpleIcon],
+            ["outreach/settings", "Customize", GearSixIcon],
           ])}
           {group(
             [

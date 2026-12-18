@@ -143,74 +143,50 @@ export function insights(now: number, days: number, page = "") {
 }
 export const siteIssues = [
   {
-    title: "Broken link to sample requests",
-    page: "/wholesale",
+    title: "Broken link to backlink checker",
+    page: "/tools",
     severity: "Error",
-    text: "The call to action points to /samples. Link directly to /wholesale/samples so cafés can request a tasting.",
+    text: "Update the legacy checker link to /backlink-checker.",
   },
   {
     title: "Missing meta description",
-    page: "/coffee/decaf",
+    page: "/seo-report",
     severity: "Warning",
-    text: "Describe the roast, the water process and the tasting notes in the search snippet.",
+    text: "Explain which audit results are included in a report.",
   },
   {
     title: "Two pages use the same title",
-    page: "/subscriptions",
+    page: "/pricing",
     severity: "Warning",
-    text: "Replace the generic shop title with “Fresh coffee subscriptions | Finch & Fern”.",
+    text: "Give the pricing page its own title.",
   },
   {
     title: "Missing image description",
-    page: "/brew-guides/pour-over",
+    page: "/open-source-seo",
     severity: "Notice",
-    text: "Add alternative text explaining where to pour the water in the second step.",
+    text: "Describe the self-hosting diagram.",
   },
   {
-    title: "No links to the tasting calendar",
-    page: "/visit",
+    title: "Link to the keyword generator",
+    page: "/library/link-building",
     severity: "Notice",
-    text: "Link to /tastings from the hours and location page.",
+    text: "Add a link to /keyword-generator in the research section.",
   },
 ];
 export function plan(term: string, page?: string) {
-  const wholesale = term.includes("wholesale") || term.includes("café");
-  const brew = /brew|pour over|ratio/.test(term);
-  const audience = wholesale
-    ? "A café owner comparing coffee partners."
-    : brew
-      ? "A home brewer trying to make a consistent cup."
-      : "A shopper deciding which coffee to try.";
-  const sections = wholesale
-    ? [
-        "Compare the cost per cup at 20, 30 and 50 pounds per week.",
-        "Explain ordering cutoffs and delivery windows.",
-        "Walk through a Riverbend and decaf tasting.",
-      ]
-    : brew
-      ? [
-          "List the equipment, coffee and water for one batch.",
-          "Give a step-by-step recipe and a ratio for larger batches.",
-          "Explain how to adjust a sour or bitter cup.",
-        ]
-      : [
-          "Lead with the decision someone searching for “" +
-            term +
-            "” is making.",
-          "Compare two options by flavor, price and preparation.",
-          "Answer a common question about storage or delivery.",
-        ];
   return [
     "Who it’s for",
-    audience,
+    "Site owners researching “" + term + "”.",
     "",
     "What to cover",
-    ...sections.map((s) => "• " + s),
+    "• Answer the search question in the opening paragraph.",
+    "• Walk through one domain using an example report.",
+    "• Show what to do with the results.",
     "",
     "Next step",
-    wholesale
-      ? "Invite readers to request a sample at /wholesale/samples."
-      : "Point readers to a matching roast or a visit to the tasting room.",
+    term.includes("backlink")
+      ? "Let readers try /backlink-checker."
+      : "Link to the relevant tool on /tools.",
     ...(page ? ["", "Page to update", page] : []),
   ].join("\n");
 }

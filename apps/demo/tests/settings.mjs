@@ -67,7 +67,7 @@ export async function settingsJourney({
   await press("Skip intro");
   const start = await read();
   await page.evaluate(() => {
-    const key = "everyapp-demo:v3";
+    const key = "everyapp-demo:openseo:v1";
     const old = JSON.parse(localStorage.getItem(key));
     delete old.pinDefaultsVersion;
     old.pinned = ["crm", "mail", "scribe"];
@@ -131,13 +131,13 @@ export async function settingsJourney({
   await menu("Workspace settings");
   await title("General");
   await press("Rename");
-  await field("Name", dialog).fill("Fern Coffee Lab");
+  await field("Name", dialog).fill("Search Lab");
   await finishModal("Save");
   await press("Turn on");
   await press("View reports");
   await see("The next report");
   await page.reload();
-  await visibleText("Fern Coffee Lab");
+  await visibleText("Search Lab");
   assert.equal((await store()).reports, true);
   await drawer();
   await link("Back to apps");
@@ -211,24 +211,24 @@ export async function settingsJourney({
   step("agent scope and revoke, device sign-out and simulated token lifecycle");
   await settings("Members");
   await press("Invite member");
-  await dialog.locator('[name="email"]').fill("sam@finchandfern.example");
+  await dialog.locator('[name="email"]').fill("sam@openseo.example");
   await press("Create invitation", dialog);
   await title("Invite link");
   await finishModal("Simulate joining");
-  await actions("sam@finchandfern.example", "Change role to admin");
+  await actions("sam@openseo.example", "Change role to admin");
   assert.equal((await store()).members[0].role, "admin");
   await choose("Filter members by role", "Admin");
   await visibleText("Sam");
-  await actions("sam@finchandfern.example", "Change role to member");
+  await actions("sam@openseo.example", "Change role to member");
   assert.equal((await store()).members[0].role, "member");
   await settings("Groups");
   await press("New group");
-  await field("Name", dialog).fill("Roasting");
+  await field("Name", dialog).fill("Editorial");
   await finishModal("Create group");
-  await actions("Roasting", "Manage members");
+  await actions("Editorial", "Manage members");
   await click(by("checkbox", /Sam/, dialog));
   await finishModal("Save");
-  await actions("Roasting", "Manage apps");
+  await actions("Editorial", "Manage apps");
   await click(by("checkbox", "OpenCRM", dialog));
   await finishModal("Save");
   assert.deepEqual((await store()).groups.at(-1).apps, ["crm"]);
@@ -242,20 +242,20 @@ export async function settingsJourney({
   );
   await settings("Installed apps");
   await press(/Manage access to OpenCRM$/);
-  await see("Access through Roasting");
+  await see("Access through Editorial");
   await finishModal("Save");
   await actions("OpenCRM", "Edit app");
-  await field("App name", dialog).fill("Wholesale CRM");
+  await field("App name", dialog).fill("Editorial CRM");
   await finishModal("Save changes");
-  await visibleText("Wholesale CRM");
+  await visibleText("Editorial CRM");
   await actions("PostHog", "Use from your agent");
   await visible(dialog.getByText(/How many visitors finished/));
   await finishModal("Done");
   await press("Add MCP server");
   await finishModal("Add server");
-  await actions("Coffee inventory", "Turn off");
+  await actions("Editorial calendar", "Turn off");
   assert.equal(
-    (await store()).mcp.find((m) => m.name === "Coffee inventory").enabled,
+    (await store()).mcp.find((m) => m.name === "Editorial calendar").enabled,
     false,
   );
   await actions("OpenAnalytics", "Delete app");
@@ -323,11 +323,11 @@ export async function settingsJourney({
   await click(page.getByText("Audit", { exact: true }));
   await title("Audit log");
   await choose("Type", "Renamed workspace");
-  await visibleText("Fern Coffee Lab");
+  await visibleText("Search Lab");
   await shot("audit");
   await drawer();
   await link("Back to apps");
-  await visible(by("link", "Open Wholesale CRM"));
+  await visible(by("link", "Open Editorial CRM"));
   if (phone) await nav.waitFor({ state: "hidden" });
   await reset();
   const clean = await read();

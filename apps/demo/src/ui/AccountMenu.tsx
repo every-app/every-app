@@ -34,7 +34,7 @@ export function AccountMenu({
   const { setOpenMobile } = useSidebar();
   const { app } = route;
   const settings =
-    app === "analytics" || app === "samples" || settingsPage(route.path)
+    app === "analytics" || app === "outreach" || settingsPage(route.path)
       ? null
       : app
         ? app === "seo"
@@ -179,8 +179,8 @@ export function AccountDialog({
             your behalf. Workspace controls access for your whole team.
           </p>
           <p>
-            To try building an app, open the sample tracker and describe how you
-            handle coffee requests.
+            To try building an app, open the outreach tracker and describe how
+            you follow up with editors.
           </p>
           <Btn
             onClick={() => {
@@ -188,7 +188,7 @@ export function AccountDialog({
               close();
             }}
           >
-            Try the sample tracker
+            Try the outreach tracker
           </Btn>
         </div>
       ) : (

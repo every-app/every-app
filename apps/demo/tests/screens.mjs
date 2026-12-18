@@ -25,10 +25,10 @@ async function installTracker(page) {
     await click(page, "Add to workspace");
   } else {
     await page.evaluate(() => {
-      location.hash = "/samples";
+      location.hash = "/outreach";
     });
   }
-  await page.waitForSelector(".demo-sample");
+  await page.waitForSelector(".demo-pitch");
 }
 export default [
   ...["welcome", "custom-app", "hosting", "agent-request"].map((name, index) =>
@@ -132,12 +132,12 @@ export default [
   view("members", "admin/users"),
   view("invite", "admin/users", (page) => click(page, "Invite member")),
   view("member-actions", "admin/users", (page) =>
-    click(page, "Actions for rae@finchandfern.example"),
+    click(page, "Actions for rae@openseo.example"),
   ),
   view("groups", "admin/groups"),
   view("new-group", "admin/groups", (page) => click(page, "New group")),
   view("group-members", "admin/groups", async (page) => {
-    await click(page, "Actions for Wholesale");
+    await click(page, "Actions for Backlink outreach");
     await page.getByRole("menuitem", { name: "Manage members" }).click();
   }),
   view("sign-in", "admin/sign-in"),
@@ -170,7 +170,7 @@ export default [
     async (page) => {
       await page
         .getByLabel("Sender name", { exact: true })
-        .fill("Ellis at Finch & Fern");
+        .fill("Ellis at OpenSEO");
       await page.getByRole("button", { name: "Save changes" }).waitFor();
     },
     "sender",
@@ -269,7 +269,7 @@ export default [
       await click(page, "Take notes");
       await page
         .getByLabel("Your notes", { exact: true })
-        .fill("Keep two sample bags aside for Mara.");
+        .fill("Prepare a link for Mara.");
     },
     "recording",
   ),
@@ -314,7 +314,7 @@ export default [
     "no-calendar",
   ),
   view("analytics", "analytics/overview"),
-  view("page-traffic", "analytics/overview?page=%2Fwholesale&days=7"),
+  view("page-traffic", "analytics/overview?page=%2Fbacklink-checker&days=7"),
   view("funnels", "analytics/funnels"),
   view("realtime", "analytics/realtime"),
   view("reports", "analytics/reports"),
@@ -322,49 +322,49 @@ export default [
   view("site-settings", "analytics/settings"),
   view("dashboard", "seo/dashboard"),
   view("research", "seo/keywords"),
-  view("keyword-sheet", "seo/keywords?kw=wholesale+coffee"),
+  view("keyword-sheet", "seo/keywords?kw=backlink+checker"),
   view("rankings", "seo/rank-tracking"),
   view("insights", "seo/insights"),
   view("opportunities", "seo/opportunities"),
-  view("brief", "seo/briefs?new=wholesale+coffee"),
+  view("brief", "seo/briefs?new=backlink+checker"),
   view("audit", "seo/audit"),
   view("domain", "seo/domain"),
   view("builder", "build"),
   view("app-preview", "build", (page) => click(page, "Build app")),
-  view("samples", "build", installTracker, "installed"),
+  view("outreach", "build", installTracker, "installed"),
   view(
-    "marked-sent",
+    "pitch-prepared",
     "build",
     async (page) => {
       await installTracker(page);
-      await click(page, "Mark sent");
-      await page.getByRole("button", { name: "View sent" }).waitFor();
+      await click(page, "Prepare pitch");
+      await page.getByRole("button", { name: "View pitches" }).waitFor();
     },
-    "marked-sent",
+    "pitch-prepared",
   ),
   view(
-    "sample-request",
+    "new-pitch",
     "build",
     async (page) => {
       await installTracker(page);
-      await click(page, "New request");
+      await click(page, "New pitch");
     },
     "request",
   ),
   view(
-    "deliveries",
+    "prepared-pitches",
     "build",
     async (page) => {
       await installTracker(page);
       const row = page
-        .locator(".demo-sample")
-        .filter({ hasText: "Larkspur Café" });
+        .locator(".demo-pitch")
+        .filter({ hasText: "Stack Weekly" });
       if (await row.count())
-        await row.getByRole("button", { name: "Mark sent" }).click();
+        await row.getByRole("button", { name: "Prepare pitch" }).click();
       await page.evaluate(() => {
-        location.hash = "/samples/sent";
+        location.hash = "/outreach/prepared";
       });
-      await page.waitForSelector(".demo-sample");
+      await page.waitForSelector(".demo-pitch");
     },
     "sent",
   ),

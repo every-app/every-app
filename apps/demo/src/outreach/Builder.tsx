@@ -1,6 +1,6 @@
 import { removeApp, audit } from "../settings/workspace";
 import { useState } from "react";
-import { ArrowLeftIcon, PackageIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, LinkSimpleIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Page } from "@/client/components/PageHeader";
 import { Btn, ConfirmAction, Panel, Switch } from "@/client/components/optic";
@@ -14,22 +14,22 @@ import {
   defaultRules,
   initialQueue,
   install,
-  roasts,
+  targetUrls,
   type Rules,
 } from "./workflow";
 
 function request(rules: Rules) {
-  const { name, roast, days, autoTask, autoDraft } = rules;
+  const { name, targetUrl, days, autoTask, autoDraft } = rules;
   const follow =
     "remind me to follow up in " + days + " " + (days === 1 ? "day" : "days");
   const draft = "write an email for me to review";
   const actions = [autoTask && follow, autoDraft && draft].filter(Boolean);
   return (
     "Build a tracker called " +
-    (name.trim() || "Sample desk") +
-    " for our coffee samples. Start with open wholesale deals in OpenCRM. Use " +
-    roast +
-    " as the default. When we mark a sample sent, add a note to the deal’s contact" +
+    (name.trim() || "Link tracker") +
+    " for our backlink outreach. Start with backlink prospects in OpenCRM. Use " +
+    targetUrl +
+    " as the default. When we prepare a pitch, add a note to the deal’s contact" +
     (actions.length ? ", " + actions.join(" and ") : "") +
     "."
   );
@@ -55,12 +55,12 @@ function RulesEditor({
           onChange={(e) => onChange({ name: e.target.value })}
         />
       </Row>
-      <Row label="Default sample">
+      <Row label="Default URL">
         <Pick
-          label="Default sample"
-          value={rules.roast}
-          items={roasts}
-          onChange={(roast) => onChange({ roast })}
+          label="Default URL"
+          value={rules.targetUrl}
+          items={targetUrls}
+          onChange={(targetUrl) => onChange({ targetUrl })}
         />
       </Row>
       <Row label="Add a follow-up in OpenCRM">
@@ -102,14 +102,14 @@ function Existing() {
     <Page title={s.custom!.name}>
       <Panel>
         <Item
-          title="Your sample tracker is ready"
-          description="Open it to start packing coffee or change the way your team follows up."
-          lead={<PackageIcon />}
-          onClick={() => go("samples")}
+          title="Your outreach tracker is ready"
+          description="Open it to prepare outreach or change the way your team follows up."
+          lead={<LinkSimpleIcon />}
+          onClick={() => go("outreach")}
         />
       </Panel>
       <div className="demo-actions">
-        <Btn onClick={() => go("samples/settings")}>Customize</Btn>
+        <Btn onClick={() => go("outreach/settings")}>Customize</Btn>
       </div>
     </Page>
   );
@@ -120,7 +120,7 @@ export function Builder({ editing = false }: { editing?: boolean }) {
   const [rules, setRules] = useState<Rules>(s.custom ?? defaultRules);
   const [preview, setPreview] = useState(false);
   const [remove, setRemove] = useState(false);
-  const queue = initialQueue(s, rules.roast);
+  const queue = initialQueue(s, rules.targetUrl);
   if (!editing && s.custom) return <Existing />;
   const name = rules.name.trim();
   const apply = () => {
@@ -128,10 +128,10 @@ export function Builder({ editing = false }: { editing?: boolean }) {
     const next = { ...rules, name };
     change((d) => {
       if (editing && d.custom)
-        Object.assign(d.custom, { ...next, samples: d.custom.samples });
+        Object.assign(d.custom, { ...next, pitches: d.custom.pitches });
       else install(d, next);
     });
-    go("samples", true);
+    go("outreach", true);
     if (editing) toast.success("Customization saved");
   };
   if (preview)
@@ -139,7 +139,7 @@ export function Builder({ editing = false }: { editing?: boolean }) {
       <Page
         key="preview"
         title="Preview your app"
-        description="This preview uses your current OpenCRM deals. Add it to the workspace to start marking samples sent."
+        description="This preview uses your current OpenCRM deals. Add it to the workspace to start preparing pitches."
         actions={
           <>
             <Btn icon={<ArrowLeftIcon />} onClick={() => setPreview(false)}>
@@ -154,13 +154,13 @@ export function Builder({ editing = false }: { editing?: boolean }) {
         <Section
           title={
             <span className="demo-preview-title">
-              <AppIcon id="samples" />
+              <AppIcon id="outreach" />
               <span>
                 {name} <span className="o-count">{queue.length}</span>
               </span>
             </span>
           }
-          description={<span className="demo-preview-sub">Ready to pack</span>}
+          description={<span className="demo-preview-sub">Ready to pitch</span>}
           flush
         >
           {queue.slice(0, 4).map((t) => {
@@ -171,22 +171,22 @@ export function Builder({ editing = false }: { editing?: boolean }) {
                 key={deal.id}
                 title={c.company}
                 description={c.name + " · " + deal.name}
-                meta={t.roast}
+                meta={t.targetUrl}
               />
             );
           })}
           {queue.length > 4 ? (
             <p className="demo-hint demo-pad">
-              And {queue.length - 4} more wholesale deals
+              And {queue.length - 4} more backlink prospects
             </p>
           ) : !queue.length ? (
             <p className="demo-hint demo-pad">
-              Your queue is empty. You can add requests from other deals once
+              Your queue is empty. You can add pitches from other deals once
               you’ve added the app.
             </p>
           ) : null}
         </Section>
-        <Section title="When you mark a sample sent" flush>
+        <Section title="When you prepare a pitch" flush>
           <Item
             lead={<AppIcon id="crm" />}
             title="OpenCRM"
@@ -217,8 +217,8 @@ export function Builder({ editing = false }: { editing?: boolean }) {
       title={editing ? "Customize " + s.custom?.name : "Build your own app"}
       description={
         editing
-          ? "Changes apply to new requests and future deliveries."
-          : "Ask an AI coding agent to track samples for the cafés trying your coffee."
+          ? "Changes apply to new pitches."
+          : "Ask an AI coding agent to track pitches and published backlinks."
       }
     >
       <div className="demo-pair demo-builder">
@@ -245,10 +245,10 @@ export function Builder({ editing = false }: { editing?: boolean }) {
           <div className="demo-tools">
             <span className="demo-hint">
               {editing
-                ? "Existing samples keep their original roasts."
+                ? "Existing pitches keep their original URLs."
                 : "You’ll preview the tracker before adding it."}
             </span>
-            <Btn variant="quiet" onClick={() => go(editing ? "samples" : "")}>
+            <Btn variant="quiet" onClick={() => go(editing ? "outreach" : "")}>
               Cancel
             </Btn>
           </div>
@@ -274,16 +274,16 @@ export function Builder({ editing = false }: { editing?: boolean }) {
               audit(
                 d.workspace,
                 "Removed app",
-                d.custom?.name ?? "Sample desk",
+                d.custom?.name ?? "Link tracker",
               );
-              removeApp(d, "samples");
+              removeApp(d, "outreach");
             });
             go("", true);
             toast("App removed");
           }}
         >
-          This will delete the sample queue and its delivery history. Your other
-          apps keep their records.
+          This will delete the pitch queue and its history. Your other apps keep
+          their records.
         </ConfirmAction>
       )}
     </Page>

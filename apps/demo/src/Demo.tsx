@@ -10,8 +10,8 @@ import { Scribe } from "./scribe/Scribe";
 import { CRM } from "./crm/CRM";
 import { Analytics } from "./analytics/Analytics";
 import { SEO } from "./seo/SEO";
-import { Builder } from "./samples/Builder";
-import { Samples } from "./samples/Samples";
+import { Builder } from "./outreach/Builder";
+import { Outreach } from "./outreach/Outreach";
 import { Mail } from "./mail/Mail";
 import { Intro } from "./ui/Intro";
 import { Shell } from "./ui/Shell";
@@ -79,8 +79,8 @@ function Screen({ route }: { route: Route }) {
       return <Analytics route={route} />;
     case "seo":
       return <SEO route={route} />;
-    case "samples":
-      return <Samples route={route} />;
+    case "outreach":
+      return <Outreach route={route} />;
     default:
       return route.page === "build" ? <Builder /> : <Gateway route={route} />;
   }

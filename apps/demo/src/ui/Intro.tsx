@@ -25,17 +25,17 @@ import { change } from "../store";
 import { QuickStartLink } from "./Onboarding";
 
 const taglines = {
-  analytics: "Dirt cheap web analytics for unlimited websites",
-  seo: "Get more traffic from Google, ChatGPT and Claude",
-  mail: "Send and manage email with agents",
-  crm: "Track outreach, follow-ups and deals",
-  scribe: "AI meeting notes & dictation that you own",
+  analytics: "See what brings visitors to openseo.so",
+  seo: "Check backlinks in self-hosted OpenSEO",
+  mail: "Reply to editors about links",
+  crm: "Track backlink outreach and follow-ups",
+  scribe: "Look up what we agreed in a meeting",
 };
 
 const steps = [
   {
     label: "Apps",
-    title: "Replace subscriptions with open-source apps",
+    title: "How we use EveryApp for OpenSEO",
     rows: standardApps.map((id) => ({
       icon: <AppIcon id={id} size={26} />,
       title: products[id].name,

@@ -70,13 +70,13 @@ export async function appSettingsJourney({
   await press("Verify installation");
   await see("Verified on the demo website");
   await press("Add domain");
-  await field("Domain", dialog).fill("shop.finchandfern.example");
+  await field("Domain", dialog).fill("shop.openseo.example");
   await confirm("Add domain");
   await toggle("Pause tracking");
   await page.reload();
   await see("Tracking paused");
   assert.equal((await stored()).crm.currency, "CAD");
-  await see("shop.finchandfern.example");
+  await see("shop.openseo.example");
   await goto("connections/accounts");
   await press("Actions for Google email and calendar");
   await click(by("menuitem", "Disconnect"));
@@ -88,8 +88,8 @@ export async function appSettingsJourney({
   );
 
   await openSettings("mail");
-  await field("Sender name").fill("Ellis at Finch & Fern");
-  await by("textbox", "Signature").fill("Ellis · Roasting team");
+  await field("Sender name").fill("Ellis at OpenSEO");
+  await by("textbox", "Signature").fill("Ellis · Editorial team");
   await toggle("Draft replies automatically");
   await field("Agent instructions").fill("Keep it short and friendly.");
   await press("Save changes");
@@ -97,9 +97,9 @@ export async function appSettingsJourney({
   await press("Continue draft");
   assert.equal(
     await field("Message", dialog).inputValue(),
-    "Hey Mara,\n\nThursday works for us.\n\nEllis · Roasting team",
+    "Hey Mara,\n\nYes, of course.\n\nEllis · Editorial team",
   );
-  await visible(dialog.getByText(/From Ellis at Finch/));
+  await visible(dialog.getByText(/From Ellis at OpenSEO/));
   await shot("auto-draft");
   await confirm("Save draft");
   await goto("mail/settings");
@@ -152,7 +152,7 @@ export async function appSettingsJourney({
 
   await goto("analytics/settings");
   await press("Rename");
-  await field("Site name", dialog).fill("Finch & Fern Roastery");
+  await field("Site name", dialog).fill("OpenSEO Demo");
   await confirm("Save");
   await toggle("Public dashboard");
   await press("Edit path");
@@ -165,7 +165,7 @@ export async function appSettingsJourney({
   await toggle("Track URL hash");
   await press("Blocking rules");
   await press("Add path");
-  await field("Path", dialog).fill("/wholesale");
+  await field("Path", dialog).fill("/backlink-checker");
   await confirm("Add path");
   await press("View installation");
   await press("Test tracking", dialog);
@@ -184,7 +184,7 @@ export async function appSettingsJourney({
   await press("Site menu");
   await click(by("menuitem", "Project settings"));
   await closed();
-  await see("Finch & Fern Roastery");
+  await see("OpenSEO Demo");
   await pick("Market", "Canada");
   await nav("Integrations");
   await press("Disconnect");
@@ -197,7 +197,7 @@ export async function appSettingsJourney({
   await press("Reconnect");
   assert.equal(await linked("search"), true);
   await toggle("Show this project in another dashboard");
-  await see("/embed/finch-and-fern/dashboard");
+  await see("/embed/openseo/dashboard");
   await nav("General");
   await press("Archive");
   await confirm("Archive");

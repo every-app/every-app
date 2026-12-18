@@ -39,17 +39,17 @@ const visitSeries = [
   { key: "views", label: "Pageviews", color: "var(--o-warn)" },
 ];
 const sites = [
-  ["cascadiaweekly.example", "A guide to Portland coffee", "/visit", 8],
-  ["cafesupply.example", "Coffee for an independent café", "/wholesale", 5],
+  ["bluehour.example", "Link building handbook", "/backlink-checker", 8],
+  ["sunhill.example", "Open-source tools for founders", "/open-source-seo", 5],
+  ["rosewalk.example", "Keyword research workshop", "/keyword-generator", 3],
+  ["searchnotes.example", "Free tools for SEOs", "/tools", 7],
+  ["webmanual.example", "SEO reporting basics", "/seo-report", 3],
   [
-    "thebrewshelf.example",
-    "Our favorite pour overs",
-    "/brew-guides/pour-over",
-    3,
+    "buildindex.example",
+    "Connect Search Console to an agent",
+    "/google-search-console-mcp",
+    4,
   ],
-  ["portlandcalendar.example", "Weekend tastings", "/tastings", 7],
-  ["kitchenclub.example", "The perfect cold brew", "/brew-guides/cold-brew", 3],
-  ["coffeeboard.example", "Water processed decaf", "/coffee/decaf", 4],
 ] as const;
 const panelLink = (label: string, path: string) => (
   <Btn size="sm" variant="quiet" onClick={() => go(path)}>
@@ -243,7 +243,7 @@ function LinkActivity() {
     <Section
       title="Backlinks"
       count={sites.reduce((n, site) => n + site[3], 0)}
-      description="Pages on other sites that link to Finch & Fern."
+      description="Pages on other sites that link to OpenSEO."
       flush
     >
       {sites.map(([site, title, target, count]) => (

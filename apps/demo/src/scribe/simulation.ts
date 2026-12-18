@@ -8,10 +8,10 @@ import { daysFrom, team, type DemoState, type Meeting } from "../data/model";
 import { guests, segments } from "../data/meetings";
 
 const calendar = [
-  { id: "roast", title: "Weekly roast plan", hour: 10, day: 0 },
-  { id: "mara", title: "Larkspur · sample delivery", hour: 14, day: 0 },
-  { id: "leo", title: "North Pier · bakery tasting", hour: 10, day: 1 },
-  { id: "nia", title: "Hearthline · retail check-in", hour: 11, day: 2 },
+  { id: "review", title: "Weekly traffic review", hour: 10, day: 0 },
+  { id: "mara", title: "Stack Weekly · publication check", hour: 14, day: 0 },
+  { id: "leo", title: "North Pier · keyword research", hour: 10, day: 1 },
+  { id: "nia", title: "Hearthline · toolkit review", hour: 11, day: 2 },
 ];
 export function upcoming(s: DemoState): CalendarEvent[] {
   return calendar.map(({ id, title, hour, day }) => {
@@ -30,64 +30,56 @@ export function upcoming(s: DemoState): CalendarEvent[] {
   });
 }
 
-const roast = {
+const review = {
   lines: [
-    "What needs to go into this week’s roast plan?",
-    "Riverbend first. We’ve got two new cafés asking for samples, and Blue Hour increased their standing order.",
-    "Let’s add one small batch on Monday. How much decaf do we have?",
-    "Enough for the week if we set aside two sample bags before packing wholesale orders.",
-    "Good. I’ll update the roast sheet. Can you put a recipe card in each box?",
-    "Yes, and I’ll label the two boxes for Larkspur and North Pier before lunch.",
-    "I’ll check in with both cafés after they taste.",
-    "Perfect. I’ll let the delivery team know the boxes are ready.",
+    "Which page gained the most visitors this week?",
+    "The backlink checker. Blue Hour linked to it in the handbook.",
+    "Can we see what people did next?",
+    "I saved a referral report in OpenAnalytics.",
+    "Let’s compare it with search traffic before we change the page.",
+    "I’ll bring the numbers to our next review.",
   ],
   summary:
-    "Add a small batch of Riverbend on Monday to cover new sample requests and Blue Hour’s larger order. Reserve two bags of decaf before packing the wholesale orders.",
-  action: "Update the roast sheet and check in after the tastings.",
+    "Blue Hour sent readers to the backlink checker. Compare those visits with organic search traffic.",
+  action: "Open the saved referral report and compare the two sources.",
 };
-const scripts: Record<string, typeof roast> = {
+const scripts: Record<string, typeof review> = {
   mara: {
     lines: [
-      "Is the original shop still the best place to send the samples?",
-      "Yes, the new place is still a building site. We’d like to taste before Tuesday’s shift.",
-      "I’ll send Riverbend and the decaf. We can include cards for both recipes.",
-      "Great. Could you include the price at thirty pounds a week too?",
-      "Yes. I’ll put the quote in the box and check back after the tasting.",
-      "Wednesday morning would be ideal.",
+      "What are readers trying to do when they open the article?",
+      "They want to know who links to their site. Most have never done a backlink check.",
+      "Then I’d send them to our backlink checker. They can start with their own domain.",
+      "That’s better than sending them to a list of tools. When can you send the URL?",
+      "I’ll reply with the exact link today. Is Tuesday still the publication date?",
+      "Yes. Give us until Wednesday morning to update the archive too.",
     ],
     summary:
-      "Deliver Riverbend, decaf, both recipes and a quote for 30 lb per week to the original café. Mara will taste before the Tuesday shift.",
-    action: "Follow up with Mara on Wednesday morning.",
+      "Mara is updating Tuesday’s roundup. Readers want to see which sites link to their own domain.",
+    action: "Send Mara the direct link and check the roundup on Wednesday.",
   },
   leo: {
     lines: [
-      "Which shot do you want to try first?",
-      "Let’s start with the sweeter one. We have the orange loaf ready.",
-      "Here’s Riverbend. The chocolate note should work with that glaze.",
-      "That’s the one. Could you send a recipe for a double?",
-      "I’ll send our dose and yield, plus a second recipe for milk drinks.",
-      "Perfect. I can train the morning team tomorrow.",
+      "Which phrase did you pick?",
+      "Open source SEO. It’s broad enough for a few interesting results.",
+      "I can send a screenshot of the keyword generator.",
+      "Please do. We’re publishing next week.",
     ],
-    summary:
-      "Leo preferred Riverbend with the bakery’s orange loaf. The morning crew will test two recipes.",
-    action: "Send Leo the espresso and milk drink recipes.",
+    summary: "Leo is comparing keyword tools for founders.",
+    action: "Send Leo a screenshot and the keyword generator link.",
   },
   nia: {
     lines: [
-      "Are both stores ready for the trial?",
-      "Yes. Let’s do twelve cases split between the two stores.",
-      "I suggest half Riverbend and half Meadow.",
-      "That sounds good. Could you send barcodes before Friday?",
-      "I’ll send the sheet today so you can get it into the register.",
-      "Thank you. We’ll count the bags at the end of week one.",
+      "What makes a useful entry?",
+      "A short description and a link to the source.",
+      "I’ll include the setup guide too.",
+      "Perfect, I’ll add that to the next digest.",
     ],
-    summary:
-      "Split twelve cases between the two markets, half Riverbend and half Meadow. Review remaining stock after the first week.",
-    action: "Send the barcode sheet to Nia before Friday.",
+    summary: "Nia is collecting tools that founders can run themselves.",
+    action: "Review the OpenSEO entry before Friday.",
   },
 };
 export function scriptFor(m: Meeting) {
-  return (m.eventId && scripts[m.eventId]) || roast;
+  return (m.eventId && scripts[m.eventId]) || review;
 }
 export function liveTranscript(m: Meeting, ms: number) {
   const { lines } = scriptFor(m);
@@ -114,7 +106,7 @@ export function writeNotes(
 ) {
   const heading =
     template.id === "sales"
-      ? "Customer needs"
+      ? "Editorial notes"
       : template.builtIn
         ? "Summary"
         : template.name;

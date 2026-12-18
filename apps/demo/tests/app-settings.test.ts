@@ -22,7 +22,7 @@ describe("Settings inside apps", () => {
     const a = seed(),
       b = seed();
     a.preferences.analytics.blockedPaths.push("/hidden");
-    a.preferences.crm.otherDomains.push("shop.coffee.example");
+    a.preferences.crm.otherDomains.push("docs.open.example");
     a.preferences.scribe.keyChoice = "fn";
     expect(b.preferences.analytics.blockedPaths).toEqual(["/staff"]);
     expect(b.preferences.crm.otherDomains).toEqual([]);
@@ -80,8 +80,8 @@ describe("Settings inside apps", () => {
   it("leaves a manual reply in Drafts while Gmail is unavailable or deleted", () => {
     const s = seed();
     const draft = newDraft({
-      to: "coffee@barista.example",
-      body: "The tasting is on.",
+      to: "editor@journal.example",
+      body: "The article is live.",
     });
     s.drafts.unshift(draft);
     const count = s.threads.length;
@@ -98,18 +98,18 @@ describe("Settings inside apps", () => {
   it("saves sender and signature with the message so history stays unchanged", () => {
     const s = seed();
     const draft = newDraft({
-      to: "coffee@barista.example",
+      to: "editor@journal.example",
       body: "We’re ready.",
     });
     s.drafts.unshift(draft);
-    s.preferences.mail.sender = "Finch & Fern";
-    s.signature = "The roasting team";
+    s.preferences.mail.sender = "OpenSEO";
+    s.signature = "The targetUrling team";
     sendDraft(s, draft.id);
     s.preferences.mail.sender = "Someone else";
     s.signature = "New signature";
     expect(s.threads[0].messages[0]).toMatchObject({
-      fromName: "Finch & Fern",
-      signature: "The roasting team",
+      fromName: "OpenSEO",
+      signature: "The targetUrling team",
       body: "We’re ready.",
     });
   });
@@ -120,21 +120,19 @@ describe("Settings inside apps", () => {
     expect(s.drafts).toHaveLength(count);
     s.preferences.mail.automatic = true;
     s.preferences.mail.instructions = "Brief and friendly";
-    s.signature = "Ellis · Coffee";
+    s.signature = "Ellis · OpenSEO";
     const id = incomingSample(s);
     const draft = s.drafts[0];
     expect(draft).toMatchObject({
       threadId: id,
       to: s.threads[0].address,
-      body: "Hey Mara,\n\nThursday works for us.\n\nEllis · Coffee",
+      body: "Hey Mara,\n\nYes, of course.\n\nEllis · OpenSEO",
     });
     expect(s.threads[0].messages).toHaveLength(1);
     sendDraft(s, draft.id);
     expect(s.threads[0].messages[1].signature).toBeUndefined();
     s.preferences.mail.useSignature = false;
     expect(signatureOf(s)).toBe("");
-    expect(suggestReply(s, s.threads[0])).toBe(
-      "Hey Mara,\n\nThursday works for us.",
-    );
+    expect(suggestReply(s, s.threads[0])).toBe("Hey Mara,\n\nYes, of course.");
   });
 });

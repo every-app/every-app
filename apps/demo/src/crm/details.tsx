@@ -48,7 +48,7 @@ export function StageField({ deal, edit }: { deal: Deal; edit: Edit }) {
         onKeyDown={(e) => e.stopPropagation()}
         onChange={(e) => {
           const stage = e.target.value as Stage;
-          if (stage === "Closed lost" || stage === "Unqualified") {
+          if (stage === "Declined" || stage === "Not a fit") {
             edit({ type: "loss", deal, stage });
             return;
           }
@@ -335,7 +335,7 @@ export function ContactSheet({ contact, edit, close }: Info) {
                 key={a.id}
                 title={a.name}
                 description={a.stage}
-                meta={money(a.value)}
+                meta={a.stage}
                 onClick={() => go("crm/deals/" + a.id)}
               />
             ))
@@ -361,11 +361,11 @@ export function DealSheet({
 }) {
   const s = useDemo();
   const c = contactFor(s, deal.contactId);
-  const sample = s.custom?.samples.find((a) => a.dealId === deal.id);
+  const pitch = s.custom?.pitches.find((a) => a.dealId === deal.id);
   return (
     <Detail
       title={deal.name}
-      description={c.company + " · " + money(deal.value)}
+      description={c.company + " · " + deal.stage}
       onClose={close}
       actions={
         <>
@@ -391,7 +391,7 @@ export function DealSheet({
             <StageField deal={deal} edit={edit} />
           </dd>
           <dt>Amount</dt>
-          <dd>{money(deal.value)}</dd>
+          <dd>{deal.value ? money(deal.value) : "—"}</dd>
           <dt>Close date</dt>
           <dd>{shortDate(deal.close)}</dd>
           <dt>Contact</dt>
@@ -411,34 +411,34 @@ export function DealSheet({
       <FollowUps contact={c} edit={edit} />
       {!s.custom &&
         !c.archived &&
-        c.list === "Wholesale" &&
+        c.list === "Backlink outreach" &&
         isOpen(deal.stage) && (
           <section>
-            <h3>Coffee samples</h3>
+            <h3>Backlink outreach</h3>
             <button className="demo-link" onClick={() => go("build")}>
-              Build a sample tracker from your wholesale deals
+              Build an outreach tracker from your backlink prospects
             </button>
           </section>
         )}
-      {s.custom && (sample?.sent || (!c.archived && isOpen(deal.stage))) && (
+      {s.custom && (pitch?.prepared || (!c.archived && isOpen(deal.stage))) && (
         <section>
           <h3>{s.custom.name}</h3>
-          {sample ? (
+          {pitch ? (
             <Item
-              title={sample.roast}
+              title={pitch.targetUrl}
               description={
-                sample.tasted
-                  ? "Tasted"
-                  : sample.sent
-                    ? "Sent " + shortDate(sample.sent)
-                    : "Ready to pack"
+                deal.stage === "Link live"
+                  ? "Link live"
+                  : pitch.prepared
+                    ? "Prepared " + shortDate(pitch.prepared)
+                    : "Ready to pitch"
               }
-              onClick={() => go(sample.sent ? "samples/sent" : "samples")}
+              onClick={() =>
+                go(pitch.prepared ? "outreach/prepared" : "outreach")
+              }
             />
           ) : (
-            <Btn onClick={() => go("samples?add=" + deal.id)}>
-              Add sample request
-            </Btn>
+            <Btn onClick={() => go("outreach?add=" + deal.id)}>Add pitch</Btn>
           )}
         </section>
       )}
@@ -487,7 +487,7 @@ export function CompanySheet({ contact, edit, close }: Info) {
               key={a.id}
               title={a.name}
               description={a.stage}
-              meta={money(a.value)}
+              meta={a.stage}
               onClick={() => go("crm/deals/" + a.id)}
             />
           ))}

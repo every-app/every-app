@@ -14,7 +14,7 @@ assert.ok(
   "Use a local or private demo preview",
 );
 const origin = base.origin;
-const welcomeTitle = "Replace subscriptions with open-source apps";
+const welcomeTitle = "How we use EveryApp for OpenSEO";
 const proof = process.env.DEMO_PROOF;
 const promptText = await readFile(
   new URL(
@@ -142,7 +142,9 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await page.waitForURL((u) => u.hash === "#/" + fragment);
   };
   const read = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem("everyapp-demo:v3")));
+    page.evaluate(() =>
+      JSON.parse(localStorage.getItem("everyapp-demo:openseo:v1")),
+    );
   const at = (fragment) =>
     page.waitForURL((url) => url.hash.startsWith("#/" + fragment));
   const goApp = async (name) => {
@@ -370,7 +372,7 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await page.keyboard.press("Escape");
     const first = await read();
     await page.evaluate(() => {
-      const key = "everyapp-demo:v3";
+      const key = "everyapp-demo:openseo:v1";
       const stored = JSON.parse(localStorage.getItem(key));
       delete stored.builderIntroSeen;
       stored.tourComplete = true;
@@ -441,8 +443,8 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await at("intro");
     await press("Skip intro");
     await click(by("link", "Open OpenMail"));
-    await press("Open Samples for our second café");
-    await see("Samples for our second café");
+    await press("Open Which link for our free SEO tools roundup?");
+    await see("Which link for our free SEO tools roundup?");
     assert.equal(
       (await read()).threads.find((t) => t.id === "mara").unread,
       false,
@@ -451,7 +453,7 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await press("Meeting notes");
     await visible(by("tab", "Notes"));
     await click(by("tab", "Transcript"));
-    await visible(page.getByText(/How close are you to opening/));
+    await visible(page.getByText(/What are readers trying to do/));
     await press("Share");
     await press("Create link");
     await press("Copy link");
@@ -459,16 +461,16 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await page.keyboard.press("Escape");
     await press("Mara Vale in OpenCRM");
     await visible(dialog);
-    await field("Note", dialog).fill("Follow up after opening day.");
+    await field("Note", dialog).fill("Follow up after publication.");
     await press("Add note", dialog);
-    await see("Follow up after opening day.");
+    await see("Follow up after publication.");
     await press("Follow-up", dialog);
-    await dialog.locator('[name="title"]').fill("Bring espresso recipes");
+    await dialog.locator('[name="title"]').fill("Check the live article");
     await press("Add follow-up", dialog);
-    await see("Bring espresso recipes");
-    await click(by("checkbox", "Bring espresso recipes"));
+    await see("Check the live article");
+    await click(by("checkbox", "Check the live article"));
     assert.ok(
-      (await read()).tasks.find((t) => t.title === "Bring espresso recipes")
+      (await read()).tasks.find((t) => t.title === "Check the live article")
         .done,
     );
     await dismiss();
@@ -478,27 +480,29 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await press("New contact");
     await dialog.locator('input[name="name"]').fill("Juno Flint");
     await dialog.locator('input[name="email"]').fill("juno@moonbird.example");
-    await dialog.locator('input[name="company"]').fill("Moonbird Kitchen");
-    await dialog.locator('select[name="list"]').selectOption("Wholesale");
+    await dialog.locator('input[name="company"]').fill("Moonbird Media");
+    await dialog
+      .locator('select[name="list"]')
+      .selectOption("Backlink outreach");
     await press("Create contact", dialog);
     await visible(dialog.getByText("Juno Flint", { exact: true }));
     await press("New deal", dialog);
-    await dialog.locator('input[name="name"]').fill("Catering launch");
+    await dialog.locator('input[name="name"]').fill("Founder newsletter");
     await dialog.locator('input[name="amount"]').fill("1250");
     await press("Create deal", dialog);
-    await see("Catering launch");
-    await field("Stage for Catering launch", dialog).selectOption(
-      "Contract sent",
+    await see("Founder newsletter");
+    await field("Stage for Founder newsletter", dialog).selectOption(
+      "In review",
     );
     await page.reload();
     await visible(dialog);
     assert.equal(
-      (await read()).deals.find((t) => t.name === "Catering launch").stage,
-      "Contract sent",
+      (await read()).deals.find((t) => t.name === "Founder newsletter").stage,
+      "In review",
     );
     await dismiss();
     await nav("Companies");
-    await see("Moonbird Kitchen");
+    await see("Moonbird Media");
     await nav("Contacts");
     await field("Search contacts").fill("Moonbird");
     await see("Juno Flint");
@@ -510,14 +514,11 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await press("Customize with AI");
     await press("Apply change", dialog);
     const firstTask = page.locator(".crm-next").first();
-    assert.match(
-      await firstTask.innerText(),
-      /Confirm the bakery tasting time/,
-    );
+    assert.match(await firstTask.innerText(), /Confirm Leo’s review date/);
     await nav(/^Follow-ups/);
-    await click(by("checkbox", "Confirm the bakery tasting time"));
+    await click(by("checkbox", "Confirm Leo’s review date"));
     await nav("Deals");
-    assert.match(await firstTask.innerText(), /Check room count with Owen/);
+    assert.match(await firstTask.innerText(), /Send Owen the workshop outline/);
     await click(firstTask);
     await visible(dialog.getByText("Edit follow-up", { exact: true }));
     await press("Cancel", dialog);
@@ -527,7 +528,7 @@ async function journey({ browser: engine, theme, width, height, name }) {
     step("custom CRM view, overdue order, task completion and restore");
 
     await goApp("OpenMail");
-    await press("Open Samples for our second café");
+    await press("Open Which link for our free SEO tools roundup?");
     // Searching from a thread switches to results after the first key.
     // The rest of the query must reach the same focused input.
     await field("Search mail").pressSequentially("from:mara is:starred", {
@@ -537,7 +538,7 @@ async function journey({ browser: engine, theme, width, height, name }) {
       await field("Search mail").inputValue(),
       "from:mara is:starred",
     );
-    await press("Open Samples for our second café");
+    await press("Open Which link for our free SEO tools roundup?");
     await press("Archive");
     const undo = button(
       "Undo",
@@ -551,30 +552,30 @@ async function journey({ browser: engine, theme, width, height, name }) {
       "solid",
     );
     await click(undo);
-    await press("Open Samples for our second café");
+    await press("Open Which link for our free SEO tools roundup?");
     await press("Draft with AI");
     const draft = field("Message", dialog);
     assert.match(await draft.inputValue(), /Hi Mara/);
-    await draft.fill("A pair of samples is ready for your tasting.");
+    await draft.fill("Here is the backlink checker for your article.");
     await press("Save draft", dialog);
     await press("Continue draft");
     assert.equal(
       await draft.inputValue(),
-      "A pair of samples is ready for your tasting.",
+      "Here is the backlink checker for your article.",
     );
     await press("Send", dialog);
     await at("mail/sent/mara");
-    await see("A pair of samples is ready for your tasting.");
+    await see("Here is the backlink checker for your article.");
     await press("Compose");
     await field("To", dialog).fill("juno@moonbird.example");
-    await field("Subject", dialog).fill("Tasting minutes");
+    await field("Subject", dialog).fill("Editorial notes");
     await press("Draft with AI", dialog);
     assert.match(await draft.inputValue(), /Juno/);
     await press("Save draft", dialog);
     await nav(/^Drafts/);
-    await visible(page.getByText("Tasting minutes", { exact: false }));
+    await visible(page.getByText("Editorial notes", { exact: false }));
     assert.ok(
-      (await read()).drafts.some((d) => d.subject === "Tasting minutes"),
+      (await read()).drafts.some((d) => d.subject === "Editorial notes"),
     );
     step(
       "mail search, archive, undo, reply, saved edits, simulated send and compose",
@@ -585,30 +586,32 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await click(button("Take notes").first());
     await visible(button("Stop"));
     const live = (await read()).meetings[0];
-    assert.equal(live.eventId, "roast");
+    assert.equal(live.eventId, "review");
     assert.equal(
       await page.evaluate((start) => new Date(start).getHours(), live.startsAt),
       10,
     );
     assert.ok(live.timerStartedAt);
-    await field("Your notes").fill("Save six bags for Juno.");
+    await field("Your notes").fill("Share the report with Juno.");
     await shot("simulated-call");
     await goApp("OpenCRM");
     await press(/Simulated recording/);
     await press("Stop");
     await visible(by("tab", "Notes"));
-    await visible(page.getByText("Save six bags for Juno.", { exact: false }));
+    await visible(
+      page.getByText("Share the report with Juno.", { exact: false }),
+    );
     await click(by("tab", "Transcript"));
-    await visible(page.getByText(/roast plan\?/));
+    await visible(page.getByText(/visitors this week\?/));
     await click(by("tab", "Notes"));
     await press("Edit");
     await field("Edit notes").fill(
-      "## Follow-up\nBring two extra bags to Moonbird.",
+      "## Follow-up\nSend the report to Moonbird.",
     );
     await press("Save");
     await page.reload();
     await visible(
-      page.getByText("Bring two extra bags to Moonbird.", { exact: false }),
+      page.getByText("Send the report to Moonbird.", { exact: false }),
     );
     const recorded = (await read()).meetings[0];
     assert.equal(recorded.status, "done");
@@ -622,8 +625,8 @@ async function journey({ browser: engine, theme, width, height, name }) {
     );
 
     await goto("scribe/search");
-    await field("Search meetings").fill("extra bags to Moonbird");
-    await visible(page.getByText(/extra bags to Moonbird/));
+    await field("Search meetings").fill("report to Moonbird");
+    await visible(page.getByText(/report to Moonbird/));
     await goto("connections");
     await press("Actions for Google Calendar");
     await click(by("menuitem", "Disconnect"));
@@ -640,10 +643,10 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await goto("scribe/home");
     await visible(button("Take notes"));
     await nav("Templates");
-    await visible(button("Sales call"));
+    await visible(button("Outreach call"));
     if (phone)
-      assert.ok((await button("Sales call").boundingBox()).height >= 44);
-    await press("Sales call");
+      assert.ok((await button("Outreach call").boundingBox()).height >= 44);
+    await press("Outreach call");
     await at("scribe/templates/sales");
     step(
       "search, simulated sharing without clipboard access and local calendar switch",
@@ -655,18 +658,16 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await press("Compare");
     await press("Filter");
     await field("Filter by", dialog).selectOption("page");
-    await field("Filter value", dialog).selectOption("/wholesale");
+    await field("Filter value", dialog).selectOption("/backlink-checker");
     await press("Apply filter", dialog);
     await see("Scroll depth");
     await press("Save report");
     await dialog
       .locator('input[name="name"]')
-      .fill("Wholesale from the last week");
+      .fill("Checker traffic last week");
     await press("Save report", dialog);
     await nav("Reports");
-    await click(
-      page.getByText("Wholesale from the last week", { exact: true }),
-    );
+    await click(page.getByText("Checker traffic last week", { exact: true }));
     await visible(button("Remove Page filter"));
     assert.equal(await field("Date range").inputValue(), "7");
     assert.equal(await button("Compare").getAttribute("aria-pressed"), "false");
@@ -676,11 +677,11 @@ async function journey({ browser: engine, theme, width, height, name }) {
     );
     await press(/See searches for/);
     await visible(by("heading", "GSC Insights"));
-    assert.equal(await field("Landing page").inputValue(), "/wholesale");
+    assert.equal(await field("Landing page").inputValue(), "/backlink-checker");
     await press("View traffic");
     await visible(button("Remove Source filter"));
     await nav("Funnels");
-    await field("Funnel").selectOption("Coffee subscriptions");
+    await field("Funnel").selectOption("Subscriptions");
     await see("Subscribers");
     step(
       "traffic metric, date range, filters, saved report, GSC handoff, return and funnel",
@@ -694,26 +695,26 @@ async function journey({ browser: engine, theme, width, height, name }) {
     assert.equal((await read()).seenAlerts.length, 3);
     await nav("Site settings");
     await press("Rename");
-    await dialog.locator('input[name="name"]').fill("Finch & Fern Roastery");
+    await dialog.locator('input[name="name"]').fill("OpenSEO Demo");
     await press("Save", dialog);
     await goApp("OpenSEO");
-    if (!phone) await see("Finch & Fern Roastery");
+    if (!phone) await see("OpenSEO Demo");
     await nav("Keyword Research");
-    await by("searchbox", "Keywords").fill("seasonal espresso blend");
+    await by("searchbox", "Keywords").fill("technical seo checklist");
     await press("Search");
-    await see("seasonal espresso blend");
+    await see("technical seo checklist");
     await press("Save");
     await press("Track");
     await nav("Rank Tracking");
-    await field("Filter keywords").fill("seasonal espresso blend");
+    await field("Filter keywords").fill("technical seo checklist");
     await click(
-      page.getByText("seasonal espresso blend", { exact: true }).first(),
+      page.getByText("technical seo checklist", { exact: true }).first(),
     );
     await visible(dialog);
     await press("Create brief", dialog);
-    await field("Title", dialog).fill("A seasonal espresso guide");
+    await field("Title", dialog).fill("A technical SEO guide");
     await press("Save brief", dialog);
-    await see("A seasonal espresso guide");
+    await see("A technical SEO guide");
     await nav("Opportunities");
     await click(button("Create brief").first());
     await press("Cancel", dialog);
@@ -726,56 +727,54 @@ async function journey({ browser: engine, theme, width, height, name }) {
 
     await goApp("All apps");
     await click(by("link", "Build your own"));
-    await field("App name").fill("Tasting room");
+    await field("App name").fill("Publisher tracker");
     await field("Follow up after").selectOption("5");
     await press("Build app");
     await press("Add to workspace");
-    await visible(by("heading", "Tasting room"));
-    const row = page
-      .locator(".demo-sample")
-      .filter({ hasText: "Larkspur Café" });
-    await press("Mark sent", row);
-    await see("Larkspur Café marked sent.");
-    await press("View sent");
+    await visible(by("heading", "Publisher tracker"));
+    const row = page.locator(".demo-pitch").filter({ hasText: "Stack Weekly" });
+    await press("Prepare pitch", row);
+    await see("Stack Weekly pitch ready.");
+    await press("View pitches");
     await visible(button("Review draft", row));
-    assert.equal(await button("View sent").count(), 0);
+    assert.equal(await button("View pitches").count(), 0);
     const workspace = await read();
-    const sample = workspace.custom.samples.find(
+    const pitch = workspace.custom.pitches.find(
       (t) => t.dealId === "deal-mara",
     );
-    const due = new Date(sample.sent + "T12:00:00Z");
+    const due = new Date(pitch.prepared + "T12:00:00Z");
     due.setUTCDate(due.getUTCDate() + 5);
     assert.equal(
-      workspace.tasks.find((t) => t.id === sample.taskId).due,
+      workspace.tasks.find((t) => t.id === pitch.taskId).due,
       due.toISOString().slice(0, 10),
     );
     assert.ok(
       workspace.contacts
         .find((c) => c.id === "mara")
-        .notes[0].body.includes("Riverbend"),
+        .notes[0].body.includes("openseo.so/backlink-checker"),
     );
     await press("Review draft", row);
     assert.equal(
       await field("To", dialog).inputValue(),
-      "mara@larkspur.example",
+      "mara@stackweekly.example",
     );
     await press("Save draft", dialog);
-    await goApp("Tasting room");
-    await nav("Sent samples");
-    await press(/^Awaiting feedback 1/);
-    await field("Feedback")
+    await goApp("Publisher tracker");
+    await nav("Prepared pitches");
+    await press(/^Awaiting link 1/);
+    await field("Publication")
       .locator('option[value="waiting"]:checked')
       .waitFor({ state: "attached" });
-    await press("Mark tasted", row);
-    await see("No samples awaiting feedback");
-    await press(/^Tasted 1/);
+    await press("Mark link live", row);
+    await see("No pending links");
+    await press(/^Link live 1/);
     await visible(row);
-    assert.equal(await field("Feedback").inputValue(), "tasted");
+    assert.equal(await field("Publication").inputValue(), "live");
     assert.equal(
-      (await read()).tasks.find((t) => t.id === sample.taskId).done,
+      (await read()).tasks.find((t) => t.id === pitch.taskId).done,
       true,
     );
-    await press("New request");
+    await press("New pitch");
     await visible(dialog);
     const dealField = field("OpenCRM deal", dialog);
     const dealId = await dealField.inputValue();
@@ -784,15 +783,20 @@ async function journey({ browser: engine, theme, width, height, name }) {
       await dealField.locator('option[value="deal-remy"]').count(),
       0,
     );
-    await field("Sample", dialog).selectOption("Cold brew blend");
+    await field("Target URL", dialog).selectOption(
+      "openseo.so/keyword-generator",
+    );
     await press("Add to queue", dialog);
-    await visible(button("Mark sent").first());
-    assert.equal((await read()).custom.samples[0].roast, "Cold brew blend");
-    assert.equal((await read()).custom.samples[0].dealId, dealId);
+    await visible(button("Prepare pitch").first());
+    assert.equal(
+      (await read()).custom.pitches[0].targetUrl,
+      "openseo.so/keyword-generator",
+    );
+    assert.equal((await read()).custom.pitches[0].dealId, dealId);
     await goApp("All apps");
-    await visible(by("link", "Open Tasting room"));
+    await visible(by("link", "Open Publisher tracker"));
     step(
-      "custom tracker, sent sample, five-day task, draft, tasting and pinned sixth app",
+      "custom tracker, pitch, five-day task, draft, live link and pinned sixth app",
     );
     // Tabs on this origin share one browser-local workspace. A reset from
     // either tab clears the other tab's old record and dialog.
@@ -823,7 +827,7 @@ async function journey({ browser: engine, theme, width, height, name }) {
     if (name === "desktop") {
       await page.evaluate(() =>
         localStorage.setItem(
-          "everyapp-demo:v3",
+          "everyapp-demo:openseo:v1",
           '{"session":"broken","contacts":[],"keywords":[]}',
         ),
       );
@@ -843,8 +847,8 @@ async function journey({ browser: engine, theme, width, height, name }) {
       await visible(page.getByText(/browser can’t save changes/));
       await page.keyboard.press("Escape");
       await click(by("link", "Open OpenMail"));
-      await press("Open Samples for our second café");
-      await see("Samples for our second café");
+      await press("Open Which link for our free SEO tools roundup?");
+      await see("Which link for our free SEO tools roundup?");
       await reset();
       step(
         "incomplete storage recovery and in-memory mode with storage denied",

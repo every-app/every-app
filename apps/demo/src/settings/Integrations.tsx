@@ -258,20 +258,20 @@ export function Providers() {
               autoFocus
               className="o-input"
               maxLength={44}
-              defaultValue="Roastery inventory"
+              defaultValue="Editorial calendar"
               required
             />
           </Field>
           <Field label="Authorization URL">
             <input
-              value="https://inventory.example/authorize"
+              value="https://calendar.example/authorize"
               readOnly
               className="o-input"
             />
           </Field>
           <Field label="Token URL">
             <input
-              value="https://inventory.example/token"
+              value="https://calendar.example/token"
               readOnly
               className="o-input"
             />
@@ -342,7 +342,7 @@ export function Providers() {
             {selected.oauth && (
               <div>
                 <dt>Demo redirect address</dt>
-                <dd>finchandfern.example/connect/{selected.id}/callback</dd>
+                <dd>openseo.example/connect/{selected.id}/callback</dd>
               </div>
             )}
             <div>
@@ -441,7 +441,7 @@ function subscriptionRow(s: Subscription, created: number): EventSubscription {
     enabled: s.enabled,
     sink: email ? "email" : "webhook",
     events: [s.event],
-    url: email ? null : "https://inventory.finchandfern.example/events",
+    url: email ? null : "https://calendar.openseo.example/events",
     recipients: email ? "admins" : null,
     builtin: s.id === "caps" ? "cap_alerts" : null,
     description: null,
@@ -592,7 +592,7 @@ export function Events() {
             >
               <option value="Email">Email owners and admins</option>
               <option value="Webhook">
-                Webhook to inventory.finchandfern.example
+                Webhook to calendar.openseo.example
               </option>
             </select>
           </Field>

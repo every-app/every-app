@@ -138,9 +138,9 @@ function Workspace({ edit }: { edit: Edit }) {
         )}
         <Row
           label="Custom tools"
-          description="Build a tool for sending and following up on coffee samples."
+          description="Build a tool for tracking outreach and published links."
         >
-          <Btn onClick={() => go(s.custom ? "samples/settings" : "build")}>
+          <Btn onClick={() => go(s.custom ? "outreach/settings" : "build")}>
             {s.custom ? "Customize" : "Build with AI"}
           </Btn>
         </Row>
@@ -386,7 +386,7 @@ function Tracking() {
       <Section title="Traffic sources">
         <Row
           label="Referral traffic"
-          description="See which visits led to wholesale inquiries."
+          description="See which visits led to outreach replies."
         >
           <Btn onClick={() => go("analytics/overview")}>Open analytics</Btn>
         </Row>
@@ -412,7 +412,7 @@ function Tracking() {
             <input
               name="domain"
               className="o-input"
-              placeholder="shop.finchandfern.example"
+              placeholder="docs.openseo.example"
               autoFocus
               autoComplete="off"
               required

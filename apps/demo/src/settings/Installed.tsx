@@ -118,7 +118,7 @@ export function Installed() {
               <Btn onClick={() => go("directory")}>App directory</Btn>
               <Btn
                 variant="primary"
-                onClick={() => go(s.custom ? "samples/settings" : "build")}
+                onClick={() => go(s.custom ? "outreach/settings" : "build")}
               >
                 {s.custom ? "Customize " + s.custom.name : "Build your own"}
               </Btn>
@@ -129,7 +129,7 @@ export function Installed() {
       {dialog?.type === "mcp" && (
         <FormDialog
           title="Add an MCP server"
-          description="Try giving your agents access to a fictional coffee inventory. The demo never connects to a server."
+          description="Try giving your agents access to a fictional editorial calendar. The demo never connects to a server."
           save="Add server"
           onClose={close}
           onSave={(data) => {
@@ -160,7 +160,7 @@ export function Installed() {
           <Field label="URL">
             <input
               className="o-input"
-              value="https://inventory.example/mcp"
+              value="https://calendar.example/mcp"
               readOnly
             />
           </Field>
@@ -168,7 +168,7 @@ export function Installed() {
             <input
               className="o-input"
               name="name"
-              defaultValue="Coffee inventory"
+              defaultValue="Editorial calendar"
               maxLength={48}
               required
             />
@@ -211,13 +211,10 @@ export function Installed() {
         >
           {app.status === "active" && !disconnected && (
             <div className="demo-stack">
-              <b>
-                {example?.question ??
-                  "How many tasting packs can we send this week?"}
-              </b>
+              <b>{example?.question ?? "Which guides are due this week?"}</b>
               <p>
                 {example?.answer ??
-                  "There are 24 packs ready at the roastery. Six are reserved, leaving 18 available for cafés."}
+                  "The backlink guide is due Tuesday and the keyword tutorial is due Friday."}
               </p>
             </div>
           )}
@@ -302,7 +299,7 @@ export function Installed() {
             change((d) => {
               const settings = preferences(d.workspace, app);
               if (!settings) return;
-              if (app.id === "samples" && d.custom) d.custom.name = name;
+              if (app.id === "outreach" && d.custom) d.custom.name = name;
               else settings.name = name;
               settings.description = description;
               settings.everyone = data.has("everyone");
@@ -372,8 +369,8 @@ export function Installed() {
         >
           {mcp
             ? "Your agents will lose access to this demo server."
-            : app.id === "samples"
-              ? "This deletes the sample queue and delivery history. Other apps keep their records."
+            : app.id === "outreach"
+              ? "This deletes the pitch queue and history. Other apps keep their records."
               : "This removes the app for everyone in the demo. You can reinstall it with its saved data from the app directory."}
         </ConfirmAction>
       )}

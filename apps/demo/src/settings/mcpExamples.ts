@@ -39,14 +39,13 @@ const examples = [
     description: "Research companies and contacts before a sales call.",
     scopes: ["research:read", "research:write"],
     hoursAgo: 1,
-    question: "What’s new at Larkspur Café?",
-    answer:
-      "Mara Vale is opening a second location on Alder Street in Portland.",
+    question: "What’s new at Stack Weekly?",
+    answer: "Mara Vale is updating the free SEO tools roundup for Tuesday.",
   },
   {
     id: "elevenlabs",
     name: "ElevenLabs",
-    description: "Manage narration for brewing guides.",
+    description: "Manage narration for product guides.",
     scopes: [
       "voices:list",
       "voices:preview",
@@ -58,33 +57,33 @@ const examples = [
       "projects:view",
     ],
     hoursAgo: 14 * 24,
-    question: "Which brewing guides have a voiceover?",
+    question: "Which product guides have a voiceover?",
     answer:
-      "The espresso and pour-over guides have narration. The cold brew guide still needs a recording.",
+      "The audit and keyword guides have narration. The backlink checker still needs a recording.",
   },
   {
     id: "posthog",
     name: "PostHog",
-    description: "Check how visitors use the wholesale inquiry form.",
+    description: "Check how visitors use the signup form.",
     scopes: posthogResources.flatMap((resource) =>
       ["list", "view", "create", "edit", "delete", "export"].map(
         (action) => resource + ":" + action,
       ),
     ),
     hoursAgo: 24,
-    question: "How many visitors finished the wholesale form last week?",
+    question: "How many visitors finished the signup form last week?",
     answer:
-      "Of 48 visitors who started the form, 32 submitted it. Most drop-offs happened at the delivery address.",
+      "Of 48 visitors who started the form, 32 submitted it. Most drop-offs happened at the workspace name.",
   },
   {
     id: "stripe",
     name: "Stripe",
-    description: "Look up payments and invoices for wholesale orders.",
+    description: "Look up payments and invoices for subscriptions.",
     scopes: ["invoices:view"],
     hoursAgo: 28,
-    question: "Has North Pier Bakery paid its last invoice?",
+    question: "Has North Pier Tech paid its last invoice?",
     answer:
-      "Yes. The $420 invoice for its latest coffee order was paid on Tuesday.",
+      "Yes. The $420 invoice for its annual subscription was paid on Tuesday.",
   },
 ];
 

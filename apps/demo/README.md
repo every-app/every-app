@@ -1,6 +1,6 @@
 # EveryApp Demo
 
-This is a standalone browser simulation of Finch & Fern Coffee, a fictional roaster. Open the root URL for the introduction, or skip straight to any app. Use the app name to switch apps. The Demo badge opens appearance settings and lets you replay the introduction. Reset demo restores the original workspace in all tabs on the same origin.
+This standalone demo shows how the OpenSEO team uses EveryApp. The site is openseo.so. The contacts, outreach, meetings, links, traffic and rankings are fictional. No production data is loaded. Open the root URL for the introduction, or skip straight to any app. Use the app name to switch apps. The Demo badge opens appearance settings and lets you replay the introduction. Reset demo restores the original workspace in all tabs on the same origin.
 
 The [replay link](http://127.0.0.1:4821/#/intro) always opens the introduction without resetting the workspace. The four-step introduction covers the starter apps, customizing an existing app or building a new one, hosting and team access, and connecting a coding agent through MCP. A modal sits over the Gateway. Next, Back and the four progress bars move between topics. Open Gateway, Skip intro or Escape dismiss it. Setup instructions are available on the last step and in the Gateway.
 
@@ -27,12 +27,14 @@ Both servers listen on loopback. Vite exits if the chosen port is already occupi
 
 ## Explore
 
-- **OpenMail** — Open Mara’s email about the second café. Review her earlier messages, jump to the meeting notes or her contact, and edit a suggested reply. Send only adds a message to the demo mailbox.
-- **OpenScribe** — Take notes on an upcoming call. Follow the sample transcript while typing, then stop to see an editable summary. Search meetings, group notes in folders or change templates.
-- **OpenCRM** — Add a follow-up, update a deal and try **Customize with AI** in Deals. Preview the next task under each open deal and optionally put overdue follow-ups first. Complete a task to see the order change.
-- **OpenAnalytics** — Filter traffic to the wholesale page, change the date range and save a report. Follow the link to the searches behind those visits.
-- **OpenSEO** — Research a phrase, track its rank, review opportunities or save a content brief. Both reporting apps use the same fictional site and traffic data.
-- **Build your own** — Choose a roast, follow-up interval and draft preference. Preview the sample queue from open wholesale deals and add the tracker to the workspace. Marking a sample sent updates the contact in OpenCRM and can schedule a follow-up and prepare a draft in OpenMail. Marking it tasted completes that follow-up.
+Start with the question in Mara’s email. Should her roundup link to the homepage or to a tool?
+
+- **OpenMail** — Open “Which link for our free SEO tools roundup?” and review the suggested reply. Follow the meeting and contact links. Sending only adds a message to the demo mailbox.
+- **OpenScribe** — Check the notes from Stack Weekly. Mara’s readers want to see who links to their site. The roundup goes live Tuesday. Try taking notes in the next traffic review and editing the simulated summary.
+- **OpenCRM** — Find Mara on the Backlink outreach list. Check the stage of her roundup, add a follow-up or try **Customize with AI** to put overdue tasks first.
+- **OpenAnalytics** — Open the Blue Hour referrals report to see how an existing link brings people to the backlink checker. Filter traffic by page or channel and follow the link to search data.
+- **OpenSEO** — Explore the self-hosted app with openseo.so as its project. Review the Blue Hour link, track “backlink checker” or draft a brief. OpenSEO and OpenAnalytics use the same example data.
+- **Build your own** — Choose the page to pitch and a reminder interval. Preview the Link tracker, add it to the workspace and prepare a pitch for Stack Weekly. Review the matching draft and CRM task. Mark the link live to update the deal and complete the follow-up.
 
 ## Explore settings
 
@@ -48,7 +50,7 @@ The launcher shows **All apps**, **App directory** and **Pinned**. Choose **Sett
 
 The launcher and app shell use Gateway and Optic components. OpenScribe renders the Mac app’s React screens with browser data. The demo uses OpenMail’s search parser, OpenAnalytics reporting patterns and OpenSEO dashboard components and charts. Open **Demo → Software licenses** for the upstream notices. The Every App license comes from the repository root. The files in `licenses/` preserve the separate MIT notices from OpenAnalytics, OpenCRM and OpenSEO and the Apache 2.0 terms from OpenMail. The demo includes the parser’s Cloudflare copyright and marks its adaptation. The product views cover selected workflows. AI suggestions, app changes, search data, calls, sharing and integrations are deterministic simulations.
 
-All changes live under `everyapp-demo:v3` in browser storage. If storage is unavailable, the current tab keeps its state until reload. Use fictional details only. The static build loads scripts, fonts and images locally and blocks network connections and form submissions through a content security policy. The preview disables microphone, camera, screen capture and location access. There is no backend or live service client.
+Changes live under `everyapp-demo:openseo:v1` in browser storage. The previous coffee workspace stays in its own key. The OpenSEO demo starts fresh and never imports or clears that workspace. If storage is unavailable, the current tab keeps its state until reload. Use fictional details only. The static build loads scripts, fonts and images locally and blocks network connections and form submissions through a content security policy. The preview disables microphone, camera, screen capture and location access. There is no backend or live service client.
 
 Settings show one fictional owner’s view. Provider setup, invitation links and access tokens use browser-only previews. No working credentials are created. Caps, role changes and audit entries illustrate configuration and do not control a live service. Mac permissions, startup, dictation, downloads and system shortcuts are simulated. Traffic and rankings are fixed examples. Removing a mailbox, site or project hides its sample data until restored.
 

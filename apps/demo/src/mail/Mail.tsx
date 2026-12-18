@@ -253,7 +253,7 @@ function MailList({
                     "is:unread",
                     "is:starred",
                     "in:sent",
-                    "label:Wholesale",
+                    "label:Outreach",
                     "from:mara",
                   ].map((q) => (
                     <DropdownMenuItem
@@ -487,14 +487,14 @@ function ThreadView({
                 </button>
               </>
             )}
-            {s.custom?.samples.some((sample) =>
+            {s.custom?.pitches.some((pitch) =>
               s.deals.some(
-                (d) => d.id === sample.dealId && d.contactId === contact.id,
+                (d) => d.id === pitch.dealId && d.contactId === contact.id,
               ),
             ) && (
               <>
                 <span aria-hidden>·</span>
-                <button className="demo-link" onClick={() => go("samples")}>
+                <button className="demo-link" onClick={() => go("outreach")}>
                   {s.custom.name}
                 </button>
               </>

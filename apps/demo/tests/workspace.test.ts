@@ -28,14 +28,14 @@ import {
   defaultRules,
   initialQueue,
   install,
-  markSent,
-  markTasted,
-  sampleQueues,
-} from "../src/samples/workflow";
+  preparePitch,
+  markLinkLive,
+  pitchQueues,
+} from "../src/outreach/workflow";
 const now = new Date(2026, 5, 17, 14, 30).getTime();
 const fresh = () => seed(now);
 const first = (s: DemoState) =>
-  s.custom!.samples.find((t) => t.dealId === "deal-mara")!;
+  s.custom!.pitches.find((t) => t.dealId === "deal-mara")!;
 
 describe("One fictional workspace", () => {
   it("starts with five apps, made-up addresses and no orphan records", () => {
@@ -64,7 +64,7 @@ describe("One fictional workspace", () => {
   it("resets every app with a new session and independent objects", () => {
     const s = fresh();
     install(s, defaultRules);
-    markSent(s, "deal-mara", now);
+    preparePitch(s, "deal-mara", now);
     s.templates[0].name = "Changed";
     s.folders[0].name = "Changed";
     s.contacts[0].notes.length = 0;
@@ -73,7 +73,7 @@ describe("One fictional workspace", () => {
     expect(next.session).not.toBe(s.session);
     expect(next.custom).toBeUndefined();
     expect(next.templates[0].name).toBe("General meeting");
-    expect(next.folders[0].name).toBe("Wholesale calls");
+    expect(next.folders[0].name).toBe("Editorial calls");
     expect(next.contacts[0].notes).toHaveLength(1);
     expect(next.keywords.length).toBeGreaterThan(20);
     expect(next.drafts).toHaveLength(2);
@@ -92,7 +92,7 @@ describe("OpenCRM", () => {
     const s = fresh(),
       deal = s.deals[0];
     const before = dealStats(s.deals);
-    deal.stage = "Closed won";
+    deal.stage = "Link live";
     const after = dealStats(s.deals);
     expect(after.booked).toBe(before.booked + deal.value);
     expect(after.pipeline).toBe(before.pipeline - deal.value);
@@ -121,18 +121,18 @@ describe("OpenMail", () => {
     const s = fresh();
     const found = searchThreads(
       s.threads,
-      "from:mara is:unread label:Wholesale",
+      "from:mara is:unread label:Outreach",
     );
     expect(found.map((t) => t.id)).toEqual(["mara"]);
-    expect(searchThreads(s.threads, "subject:samples")[0].id).toBe("mara");
+    expect(searchThreads(s.threads, "subject:roundup")[0].id).toBe("mara");
     expect(searchThreads(s.threads, "grindermissing")).toHaveLength(0);
-    expect(searchThreads(s.threads, "old tasting schedule")).toHaveLength(0);
+    expect(searchThreads(s.threads, "old article outline")).toHaveLength(0);
   });
   it("moves a draft to Sent locally, keeping a reply in its original thread", () => {
     const s = fresh();
     const draft = newDraft({
       to: s.contacts[0].email,
-      subject: "Sample box",
+      subject: "Directory submission",
       body: "Try these.",
     });
     s.drafts.unshift(draft);
@@ -174,7 +174,7 @@ describe("OpenScribe", () => {
     const m = meeting("demo", "Test call", now, s.contacts[0]);
     m.eventId = "mara";
     m.jottings = {
-      markdown: "Bring the plum blend",
+      markdown: "Share the direct link",
       updatedAt: new Date(now).toISOString(),
     };
     expect(liveTranscript(m, 1000).partial.me.length).toBeGreaterThan(0);
@@ -182,80 +182,100 @@ describe("OpenScribe", () => {
     finish(m, s.templates[1], now + 60000);
     s.meetings.unshift(m);
     expect(m.status).toBe("done");
-    expect(m.notes?.markdown).toContain("Bring the plum blend");
-    expect(searchMeetings([m], "building site")[0].field).toBe("transcript");
+    expect(m.notes?.markdown).toContain("Share the direct link");
+    expect(searchMeetings([m], "list of tools")[0].field).toBe("transcript");
     expect(upcoming(s).find((e) => e.id === "mara")?.meetingId).toBe("demo");
   });
 });
 describe("Custom app", () => {
-  it("previews only open wholesale deals and pins the new tool once", () => {
+  it("previews only open backlink opportunities and pins the new tool once", () => {
     const s = fresh();
-    const preview = initialQueue(s, defaultRules.roast);
+    const preview = initialQueue(s, defaultRules.targetUrl);
     expect(preview.some((t) => t.dealId === "deal-remy")).toBe(false);
     expect(preview.some((t) => t.dealId === "deal-nia")).toBe(false);
     install(s, defaultRules);
     install(s, defaultRules);
-    expect(s.custom?.samples).toEqual(preview);
-    expect(s.pinned.filter((id) => id === "samples")).toHaveLength(1);
+    expect(s.custom?.pitches).toEqual(preview);
+    expect(s.pinned.filter((id) => id === "outreach")).toHaveLength(1);
   });
-  it("pauses packing for inactive deals without losing requests or sent history", () => {
+  it("pauses outreach for inactive deals without losing requests or pitch history", () => {
     const s = fresh();
     install(s, defaultRules);
     const mara = first(s);
     const deal = s.deals.find((d) => d.id === mara.dealId)!;
     const stage = deal.stage;
     const contact = contactFor(s, deal.contactId);
-    expect(sampleQueues(s).available.map((d) => d.id)).not.toContain(
+    expect(pitchQueues(s).available.map((d) => d.id)).not.toContain(
       "deal-remy",
     );
-    deal.stage = "Closed lost";
-    expect(sampleQueues(s).queue).not.toContain(mara);
-    markSent(s, deal.id, now);
-    expect(mara.sent).toBeUndefined();
+    deal.stage = "Declined";
+    expect(pitchQueues(s).queue).not.toContain(mara);
+    preparePitch(s, deal.id, now);
+    expect(mara.prepared).toBeUndefined();
     deal.stage = stage;
     contact.archived = true;
-    expect(sampleQueues(s).queue).not.toContain(mara);
-    markSent(s, deal.id, now);
-    expect(mara.sent).toBeUndefined();
+    expect(pitchQueues(s).queue).not.toContain(mara);
+    preparePitch(s, deal.id, now);
+    expect(mara.prepared).toBeUndefined();
     contact.archived = false;
-    expect(sampleQueues(s).queue).toContain(mara);
-    markSent(s, deal.id, now);
-    deal.stage = "Closed won";
-    expect(sampleQueues(s).waiting).toEqual([mara]);
-    markTasted(s, deal.id, now);
-    expect(sampleQueues(s).waiting).toEqual([]);
-    expect(sampleQueues(s).tasted).toEqual([mara]);
+    expect(pitchQueues(s).queue).toContain(mara);
+    preparePitch(s, deal.id, now);
+    expect(pitchQueues(s).waiting).toEqual([mara]);
+    deal.stage = "Link live";
+    expect(pitchQueues(s).waiting).toEqual([]);
+    expect(pitchQueues(s).live).toEqual([mara]);
   });
-  it("marks sent once, writes a contact note, drafts the email and schedules the chosen date", () => {
+  it("prepares a pitch once, writes a contact note, drafts the email and schedules the chosen date", () => {
     const s = fresh();
     install(s, { ...defaultRules, days: 5 });
-    markSent(s, "deal-mara", now);
-    markSent(s, "deal-mara", now);
-    const sample = first(s);
-    expect(sample.sent).toBe(day(0, now));
+    preparePitch(s, "deal-mara", now);
+    preparePitch(s, "deal-mara", now);
+    const pitch = first(s);
+    expect(pitch.prepared).toBe(day(0, now));
     expect(s.drafts).toHaveLength(3);
     expect(s.drafts[0]).toMatchObject({
-      id: sample.draftId,
+      id: pitch.draftId,
       to: s.contacts[0].email,
     });
-    expect(s.drafts[0].body).toContain(sample.roast);
-    expect(s.contacts[0].notes[0].body).toContain(sample.roast);
-    expect(s.tasks.find((t) => t.sampleFor === "deal-mara")?.done).toBe(true);
+    expect(s.drafts[0].body).toContain(pitch.targetUrl);
+    expect(s.contacts[0].notes[0].body).toContain(pitch.targetUrl);
+    expect(s.tasks.find((t) => t.pitchFor === "deal-mara")?.done).toBe(true);
     expect(pending(s, "mara")).toMatchObject({
-      id: sample.taskId,
+      id: pitch.taskId,
       due: day(5, now),
     });
-    markTasted(s, "deal-mara", now);
-    expect(sample.tasted).toBe(true);
+    markLinkLive(s, "deal-mara", now);
+    expect(s.deals.find((d) => d.id === pitch.dealId)?.stage).toBe("Link live");
+    expect(pitchQueues(s).live).toEqual([pitch]);
     expect(pending(s, "mara")).toBeUndefined();
   });
-  it("respects both opt-outs", () => {
+  it("completes only the matching prep task when drafts and follow-ups are off", () => {
     const s = fresh(),
       before = s.tasks.length;
     install(s, { ...defaultRules, autoTask: false, autoDraft: false });
-    markSent(s, "deal-mara", now);
+    preparePitch(s, "deal-mara", now);
     expect(s.tasks).toHaveLength(before);
+    expect(s.tasks.find((t) => t.pitchFor === "deal-mara")?.done).toBe(true);
+    expect(s.tasks.find((t) => t.pitchFor === "deal-lina")?.done).toBe(false);
     expect(s.drafts).toHaveLength(2);
-    expect(first(s).sent).toBeTruthy();
+    expect(first(s).prepared).toBeTruthy();
   });
+});
+
+it("uses the chosen link across a pitch, the matching editor’s draft and follow-up", () => {
+  const s = fresh();
+  install(s, defaultRules);
+  const pitch = first(s);
+  pitch.targetUrl = "openseo.so/keyword-generator";
+  preparePitch(s, pitch.dealId, now);
+  const editor = s.threads.find((t) => t.id === "mara")!;
+  expect(editor.address).toBe("mara@stackweekly.example");
+  expect(
+    s.meetings.find((m) => m.contactId === editor.contactId)?.notes?.markdown,
+  ).toContain("Wednesday");
+  const draft = s.drafts.find((d) => d.id === pitch.draftId)!;
+  expect(draft.to).toBe(editor.address);
+  expect(draft.body).toContain("https://openseo.so/keyword-generator");
+  expect(pending(s, "mara")?.title).toContain(pitch.targetUrl);
+  expect(s.threads.find((t) => t.id === "mara")?.messages).toHaveLength(4);
 });

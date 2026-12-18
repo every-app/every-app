@@ -175,7 +175,7 @@ function Templates({ id }: { id?: string }) {
 function newMeeting(s: ReturnType<typeof useDemo>, e?: CalendarEvent) {
   const m = meeting(
     uid(),
-    e?.title ?? "Roastery check-in",
+    e?.title ?? "OpenSEO team check-in",
     e ? Date.parse(e.start) : Date.now(),
     s.contacts.find((c) => c.id === e?.id),
   );

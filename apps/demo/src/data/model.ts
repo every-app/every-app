@@ -2,57 +2,56 @@ import type { Preferences } from "./preferences";
 import type { Workspace } from "../settings/workspace";
 import type { Folder, MeetingDetail, Template } from "@every-app/desktop-ui";
 
-export const company = "Finch & Fern Coffee";
-export const domain = "finchandfern.example";
-export const owner = { name: "Ellis Reed", email: "ellis@" + domain };
+export const company = "OpenSEO";
+export const domain = "openseo.so";
+export const mailDomain = "openseo.example";
+export const owner = { name: "Ellis Reed", email: "ellis@" + mailDomain };
 export const team = [
   owner,
-  { name: "Rae Park", email: "rae@" + domain },
-  { name: "Theo Bell", email: "theo@" + domain },
+  { name: "Rae Park", email: "rae@" + mailDomain },
+  { name: "Theo Bell", email: "theo@" + mailDomain },
 ];
 export const products = {
   analytics: {
     name: "OpenAnalytics",
     icon: "analytics",
-    description:
-      "See where visitors come from and which pages bring in new business.",
+    description: "See which sites and searches send visitors to openseo.so.",
     home: "overview",
   },
   crm: {
     name: "OpenCRM",
     icon: "crm",
-    description: "Keep track of contacts, companies, deals and follow-ups.",
+    description: "Track backlink outreach, editors and follow-ups.",
     home: "contacts",
   },
   mail: {
     name: "OpenMail",
     icon: "openmail",
-    description: "Manage your inbox and review replies drafted with AI.",
+    description: "Read outreach replies and draft a response to an editor.",
     home: "inbox",
   },
   scribe: {
     name: "OpenScribe",
     icon: "scribe",
-    description:
-      "Record meetings on your Mac and search the notes and transcripts.",
+    description: "Find meeting notes, transcripts and next steps.",
     home: "home",
   },
   seo: {
     name: "OpenSEO",
     icon: "openseo",
     description:
-      "Find keywords, track rankings and spot opportunities to grow.",
+      "Track rankings and backlinks for openseo.so in this self-hosted example.",
     home: "dashboard",
   },
-  samples: {
-    name: "Sample desk",
-    icon: "samples",
-    description: "Track coffee samples from the first request to the tasting.",
+  outreach: {
+    name: "Link tracker",
+    icon: "outreach",
+    description: "Track outreach from a first pitch to a published link.",
     home: "queue",
   },
 } as const;
 export type AppId = keyof typeof products;
-export const standardApps: Exclude<AppId, "samples">[] = [
+export const standardApps: Exclude<AppId, "outreach">[] = [
   "analytics",
   "seo",
   "mail",
@@ -61,13 +60,13 @@ export const standardApps: Exclude<AppId, "samples">[] = [
 ];
 export const defaultPins = () => standardApps.slice(0, 3);
 export const stages = [
-  "Demo booked",
-  "Qualified to buy",
-  "Decision maker in",
-  "Contract sent",
-  "Closed won",
-  "Closed lost",
-  "Unqualified",
+  "Prospect",
+  "Pitch sent",
+  "Editor replied",
+  "In review",
+  "Link live",
+  "Declined",
+  "Not a fit",
 ] as const;
 export type Stage = (typeof stages)[number];
 export function isOpen(stage: Stage) {
@@ -102,7 +101,7 @@ export type Task = {
   title: string;
   due: string;
   done: boolean;
-  sampleFor?: string;
+  pitchFor?: string;
 };
 export type MailFolder = "inbox" | "archive" | "trash" | "spam" | "sent";
 export type Message = {
@@ -171,21 +170,20 @@ export type Brief = {
   body: string;
   updated: number;
 };
-export type Sample = {
+export type Pitch = {
   dealId: string;
-  roast: string;
-  sent?: string;
-  tasted?: boolean;
+  targetUrl: string;
+  prepared?: string;
   taskId?: string;
   draftId?: string;
 };
 export type CustomTool = {
   name: string;
   days: number;
-  roast: string;
+  targetUrl: string;
   autoTask: boolean;
   autoDraft: boolean;
-  samples: Sample[];
+  pitches: Pitch[];
 };
 export type DemoState = {
   session: string;
@@ -228,12 +226,14 @@ export function appInfo(s: DemoState, id: AppId) {
     ...data,
     id,
     name:
-      id === "samples" && s.custom ? s.custom.name : (prefs?.name ?? data.name),
+      id === "outreach" && s.custom
+        ? s.custom.name
+        : (prefs?.name ?? data.name),
     description: prefs?.description ?? data.description,
   };
 }
 export function apps(s: DemoState) {
-  const ids: AppId[] = s.custom ? [...standardApps, "samples"] : standardApps;
+  const ids: AppId[] = s.custom ? [...standardApps, "outreach"] : standardApps;
   return ids
     .filter((id) => !s.workspace.apps[id]?.removed)
     .map((id) => appInfo(s, id))

@@ -294,21 +294,21 @@ export function SiteSettings() {
             </Row>
             <Row
               label="Sample visit"
-              description="/wholesale?source=roaster#tasting"
+              description="/backlink-checker?source=roundup#results"
             >
               <Btn
                 onClick={() => {
                   const blocked = p.blockedPaths.some((path) =>
                     path.endsWith("*")
-                      ? "/wholesale".startsWith(path.slice(0, -1))
-                      : path === "/wholesale",
+                      ? "/backlink-checker".startsWith(path.slice(0, -1))
+                      : path === "/backlink-checker",
                   );
                   toast(
                     blocked
                       ? "Sample visit blocked by a path rule"
-                      : "Sample page view · /wholesale" +
-                          (p.trackQueryParams ? "?source=roaster" : "") +
-                          (p.trackHash ? "#tasting" : ""),
+                      : "Sample page view · /backlink-checker" +
+                          (p.trackQueryParams ? "?source=roundup" : "") +
+                          (p.trackHash ? "#results" : ""),
                   );
                 }}
               >

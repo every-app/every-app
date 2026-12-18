@@ -5,7 +5,13 @@ import type { AppWithAccessCount } from "@/types/app";
 import type { UserAccessToken } from "@/types/user-token";
 import type { AdminUser } from "@/types/admin-user";
 import type { AdminGroup } from "@/types/group";
-import { apps, appInfo, domain, owner, type DemoState } from "../data/model";
+import {
+  apps,
+  appInfo,
+  mailDomain,
+  owner,
+  type DemoState,
+} from "../data/model";
 import { accessList, dayMs, type Group, type Member } from "./workspace";
 
 // Only view models cross into Gateway components. The source of truth is the
@@ -13,7 +19,7 @@ import { accessList, dayMs, type Group, type Member } from "./workspace";
 export function appRows(s: DemoState): AppWithAccessCount[] {
   const createdAt = new Date(s.created - 60 * dayMs);
   const common = {
-    organizationId: "finch",
+    organizationId: "openseo",
     scope: "org",
     manifest: null,
     workerName: null,
@@ -33,7 +39,7 @@ export function appRows(s: DemoState): AppWithAccessCount[] {
     appId: id,
     name,
     description,
-    hostname: id + "." + domain,
+    hostname: id + "." + mailDomain,
     tier: "service_binding",
     status: "active",
     everyone: s.workspace.apps[id]?.everyone !== false,
@@ -46,7 +52,8 @@ export function appRows(s: DemoState): AppWithAccessCount[] {
       id: server.id,
       appId: server.id,
       name: server.name,
-      description: server.description ?? "Sample inventory and stock levels",
+      description:
+        server.description ?? "Editorial deadlines and article status",
       hostname: null,
       tier: "provider",
       status: server.enabled ? "active" : "disabled",
@@ -67,7 +74,7 @@ export function tokenRows(s: DemoState): UserAccessToken[] {
     id: t.id,
     userId: "ellis",
     userEmail: owner.email,
-    organizationId: "finch",
+    organizationId: "openseo",
     name: t.name,
     appId: t.app === "all" ? null : t.app,
     appSlug: t.app === "all" ? null : t.app,

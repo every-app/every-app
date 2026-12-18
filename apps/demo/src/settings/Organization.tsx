@@ -246,7 +246,7 @@ export function Members() {
             const email = field(data, "email").toLowerCase();
             if (!/^[^@\s]+@[^@\s]+\.example$/.test(email))
               return setError(
-                "Use a made-up address like sam@finchandfern.example.",
+                "Use a made-up address like sam@openseo.example.",
               );
             if (w.members.some((m) => m.email === email))
               return setError(
@@ -285,7 +285,7 @@ export function Members() {
               type="email"
               name="email"
               autoComplete="off"
-              placeholder="sam@finchandfern.example"
+              placeholder="sam@openseo.example"
               maxLength={90}
               autoFocus
               required
@@ -333,7 +333,7 @@ export function Members() {
             </>
           }
         >
-          <code>finchandfern.example/invite/demo</code>
+          <code>openseo.example/invite/demo</code>
         </GlassDialog>
       )}
       {member && dialog?.type === "reset" && (
@@ -347,7 +347,7 @@ export function Members() {
           onClose={close}
           actions={<Btn onClick={close}>Done</Btn>}
         >
-          <code>finchandfern.example/reset/demo</code>
+          <code>openseo.example/reset/demo</code>
         </GlassDialog>
       )}
     </SettingsTab>
@@ -558,7 +558,7 @@ export function SignIn() {
             <div>
               <dt>Demo redirect address</dt>
               <dd>
-                finchandfern.example/sign-in/
+                openseo.example/sign-in/
                 {selected.toLowerCase().replaceAll(" ", "-")}
               </dd>
             </div>

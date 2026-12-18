@@ -6,7 +6,7 @@ import { defaultPins, type DemoState } from "./data/model";
 import { seed } from "./data/seed";
 import { go } from "./nav";
 
-export const storageKey = "everyapp-demo:v3";
+export const storageKey = "everyapp-demo:openseo:v1";
 let memoryOnly = false;
 const listeners = new Set<() => void>();
 function read() {
@@ -38,7 +38,7 @@ function read() {
           s.reports,
           s.seenAlerts,
         ].every(Array.isArray) &&
-        (!s.custom || Array.isArray(s.custom.samples))
+        (!s.custom || Array.isArray(s.custom.pitches))
       ) {
         // Upgrade an existing demo in place, including its calendar preference.
         // Show the builder introduction once without discarding previous edits.

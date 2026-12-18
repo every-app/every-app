@@ -238,17 +238,12 @@ function Realtime() {
 function Funnels({ route }: { route: Route }) {
   const s = useDemo();
   const days = readDays(route);
-  const [funnel, setFunnel] = useState("Wholesale samples");
-  const wholesale = funnel === "Wholesale samples";
-  const page = wholesale ? "/wholesale" : "/subscriptions";
-  const labels = wholesale
-    ? [
-        "View wholesale page",
-        "Explore coffee samples",
-        "Start sample request",
-        "Request samples",
-      ]
-    : ["View subscriptions", "Choose a roast", "Start checkout", "Subscribe"];
+  const [funnel, setFunnel] = useState("Backlink checks");
+  const backlinks = funnel === "Backlink checks";
+  const page = backlinks ? "/backlink-checker" : "/pricing";
+  const labels = backlinks
+    ? ["View backlink checker", "Enter a domain", "Run check", "View backlinks"]
+    : ["View pricing", "Choose a plan", "Start checkout", "Subscribe"];
   const { rows, current } = useMemo(
     () => reportData(s.created, days, { page }),
     [s.created, days, page],
@@ -267,7 +262,7 @@ function Funnels({ route }: { route: Route }) {
         <Pick
           label="Funnel"
           value={funnel}
-          items={["Wholesale samples", "Coffee subscriptions"]}
+          items={["Backlink checks", "Subscriptions"]}
           onChange={setFunnel}
         />
         <span className="demo-hint">
@@ -278,7 +273,7 @@ function Funnels({ route }: { route: Route }) {
         items={[
           { label: "Visitors", value: count(counts[0]) },
           {
-            label: wholesale ? "Requests" : "Subscribers",
+            label: backlinks ? "Results" : "Subscribers",
             value: count(counts[3]),
           },
           {

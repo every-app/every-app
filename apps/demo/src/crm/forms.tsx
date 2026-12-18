@@ -326,7 +326,7 @@ export function EditorDialog({
           notes: field(data, "notes"),
           updated: Date.now(),
         };
-        if (["Closed lost", "Unqualified"].includes(next.stage) && !next.notes)
+        if (["Declined", "Not a fit"].includes(next.stage) && !next.notes)
           return setError("Add a reason in Notes.");
         change((d) => {
           if (deal) Object.assign(d.deals.find((a) => a.id === deal.id)!, next);

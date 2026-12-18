@@ -182,7 +182,7 @@ export function MailboxSettings() {
                 ? "Save changes to try your settings."
                 : !mailboxReady(s)
                   ? "Reconnect Gmail below to try a sample."
-                  : "Mara from Larkspur Café asks for a staff tasting."
+                  : "Mara from Stack Weekly asks for a screenshot."
             }
           >
             <Btn
@@ -212,7 +212,7 @@ export function MailboxSettings() {
           <Row label="Next or previous conversation">J or K</Row>
           <Row
             label="Search"
-            description="Try from:mara, subject:samples, label:Wholesale or is:unread."
+            description="Try from:mara, subject:roundup, label:Outreach or is:unread."
           >
             <Btn onClick={() => go("mail/inbox?q=is%3Aunread")}>
               View unread

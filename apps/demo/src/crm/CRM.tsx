@@ -10,7 +10,7 @@ import {
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { CRMSettings } from "./Settings";
-import { displayMoney } from "../data/preferences";
+
 import type { Column } from "../ui/shared";
 import { Page } from "@/client/components/PageHeader";
 import { Btn, Panel, Seg, SectionMessage } from "@/client/components/optic";
@@ -388,15 +388,11 @@ function Companies({ route, edit }: Props) {
                     },
                     {
                       id: "value",
-                      header: "Pipeline",
-                      cell: (c) =>
-                        displayMoney(
-                          dealStats(c.deals).pipeline,
-                          s.preferences.crm.currency,
-                        ),
+                      header: "Live links",
+                      cell: (c) => dealStats(c.deals).won.length,
                       width: "108px",
                       align: "end",
-                      by: (c) => dealStats(c.deals).pipeline,
+                      by: (c) => dealStats(c.deals).won.length,
                     },
                   ] satisfies Column<(typeof list)[number]>[])
                 : []),
@@ -441,7 +437,7 @@ function Deals({ route, edit }: Props) {
       matches(q, d.name, c.name, c.company, d.stage)
     );
   });
-  const { live, booked, pipeline } = dealStats(deals);
+  const { live, won } = dealStats(deals);
   const person = (d: Deal) => contactFor(s, d.contactId);
   return (
     <Page
@@ -476,13 +472,13 @@ function Deals({ route, edit }: Props) {
       <Stats
         items={[
           {
-            label: "Pipeline",
-            value: displayMoney(pipeline, s.preferences.crm.currency),
+            label: "Editors replied",
+            value: live.filter((d) => d.stage === "Editor replied").length,
           },
           { label: "Open deals", value: live.length },
           {
-            label: "Closed won",
-            value: displayMoney(booked, s.preferences.crm.currency),
+            label: "Live links",
+            value: won.length,
           },
           {
             label: "Due this week",
@@ -554,7 +550,7 @@ function Deals({ route, edit }: Props) {
                 {
                   id: "amount",
                   header: "Amount",
-                  cell: (d) => money(d.value),
+                  cell: (d) => (d.value ? money(d.value) : "—"),
                   width: "108px",
                   align: "end",
                   by: (d) => d.value,
@@ -585,7 +581,7 @@ function Deals({ route, edit }: Props) {
       )}
       {!s.custom && (
         <button className="demo-link self-start" onClick={() => go("build")}>
-          Build a coffee sample tracker from these deals
+          Build an outreach tracker from these deals
         </button>
       )}
     </Page>
@@ -651,7 +647,7 @@ function Tasks({ route, edit }: Props) {
 function Overview({ route, edit }: Props) {
   const s = useDemo();
   const scope = route.query.get("scope") ?? "All deals";
-  const { live, won, booked, pipeline } = dealStats(
+  const { live, won } = dealStats(
     activeDeals(s).filter(
       (d) =>
         scope === "All deals" ||
@@ -677,15 +673,18 @@ function Overview({ route, edit }: Props) {
         <Stats
           items={[
             {
-              label: "Pipeline",
-              value: displayMoney(pipeline, s.preferences.crm.currency),
+              label: "Editors replied",
+              value: live.filter((d) => d.stage === "Editor replied").length,
             },
             { label: "Open deals", value: live.length },
             {
-              label: "Closed won",
-              value: displayMoney(booked, s.preferences.crm.currency),
+              label: "Live links",
+              value: won.length,
             },
-            { label: "Deals won", value: won.length },
+            {
+              label: "In review",
+              value: live.filter((d) => d.stage === "In review").length,
+            },
           ]}
         />
       )}
@@ -744,7 +743,7 @@ function Overview({ route, edit }: Props) {
                   description={
                     contactFor(s, d.contactId).company + " · " + d.stage
                   }
-                  meta={money(d.value) + " · " + shortDate(d.close)}
+                  meta={d.stage + " · " + shortDate(d.close)}
                   onClick={() => go("crm/deals/" + d.id)}
                 />
               ))
@@ -818,7 +817,7 @@ function QuickSearch({ route }: { route: Route }) {
               title={d.name}
               lead={<BuildingsIcon />}
               description={d.stage}
-              meta={money(d.value)}
+              meta={d.stage}
               onClick={() => go("crm/deals/" + d.id)}
             />
           ))}

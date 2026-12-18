@@ -4,13 +4,19 @@ import {
   EnvelopeSimpleIcon,
   GearSixIcon,
   PlusIcon,
-  TruckIcon,
+  PaperPlaneTiltIcon,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Page } from "@/client/components/PageHeader";
 import { Btn, Panel, Seg } from "@/client/components/optic";
 import { contactFor } from "../crm/records";
-import { dueLabel, matches, shortDate, type Sample } from "../data/model";
+import {
+  dueLabel,
+  isOpen,
+  matches,
+  shortDate,
+  type Pitch,
+} from "../data/model";
 import { go, type Route } from "../nav";
 import { change, useDemo } from "../store";
 import {
@@ -23,33 +29,39 @@ import {
   Stats,
 } from "../ui/shared";
 import { Builder } from "./Builder";
-import { markSent, markTasted, roasts, sampleQueues } from "./workflow";
+import {
+  preparePitch,
+  markLinkLive,
+  targetUrls,
+  pitchQueues,
+} from "./workflow";
 
-function SampleRow({
-  sample,
-  onSent,
+function PitchRow({
+  pitch,
+  onPrepared,
 }: {
-  sample: Sample;
-  onSent: (company: string) => void;
+  pitch: Pitch;
+  onPrepared: (company: string) => void;
 }) {
   const s = useDemo();
-  const deal = s.deals.find((d) => d.id === sample.dealId)!;
+  const deal = s.deals.find((d) => d.id === pitch.dealId)!;
   const contact = contactFor(s, deal.contactId);
-  const task = s.tasks.find((t) => t.id === sample.taskId);
-  const draft = s.drafts.find((d) => d.id === sample.draftId);
+  const task = s.tasks.find((t) => t.id === pitch.taskId);
+  const draft = s.drafts.find((d) => d.id === pitch.draftId);
   const description = contact.name + " · " + deal.name;
-  const status = sample.tasted
-    ? "Tasted"
-    : sample.sent
-      ? "Sent " + shortDate(sample.sent)
+  const live = deal.stage === "Link live";
+  const status = live
+    ? "Link live"
+    : pitch.prepared
+      ? "Prepared " + shortDate(pitch.prepared)
       : contact.city;
-  const send = () => {
-    change((d) => markSent(d, deal.id));
-    onSent(contact.company);
+  const prepare = () => {
+    change((d) => preparePitch(d, deal.id));
+    onPrepared(contact.company);
   };
   return (
-    <div className="demo-sample">
-      <div className="demo-sample-name">
+    <div className="demo-pitch">
+      <div className="demo-pitch-name">
         <button
           className="demo-link"
           onClick={() => go("crm/deals/" + deal.id)}
@@ -58,12 +70,10 @@ function SampleRow({
         </button>
         <span className="demo-hint">{description}</span>
       </div>
-      {sample.sent ? (
-        <div className="demo-sample-name">
-          <span>{sample.roast}</span>
-          <span className={sample.tasted ? "demo-good" : "demo-hint"}>
-            {status}
-          </span>
+      {pitch.prepared ? (
+        <div className="demo-pitch-name">
+          <span>{pitch.targetUrl}</span>
+          <span className={live ? "demo-good" : "demo-hint"}>{status}</span>
           {task && !task.done && (
             <button
               className="demo-link"
@@ -75,13 +85,13 @@ function SampleRow({
         </div>
       ) : (
         <Pick
-          label={"Roast for " + contact.company}
-          items={roasts}
-          value={sample.roast}
-          onChange={(roast) =>
+          label={"URL for " + contact.company}
+          items={targetUrls}
+          value={pitch.targetUrl}
+          onChange={(targetUrl) =>
             change((d) => {
-              d.custom!.samples.find((m) => m.dealId === deal.id)!.roast =
-                roast;
+              d.custom!.pitches.find((m) => m.dealId === deal.id)!.targetUrl =
+                targetUrl;
             })
           }
         />
@@ -96,21 +106,23 @@ function SampleRow({
             Review draft
           </Btn>
         )}
-        {!sample.sent ? (
-          <Btn icon={<TruckIcon />} onClick={send}>
-            Mark sent
+        {!pitch.prepared ? (
+          <Btn icon={<PaperPlaneTiltIcon />} onClick={prepare}>
+            Prepare pitch
           </Btn>
         ) : (
-          !sample.tasted && (
+          !live &&
+          isOpen(deal.stage) &&
+          !contact.archived && (
             <Btn
               icon={<CheckIcon />}
               size="sm"
               onClick={() => {
-                change((d) => markTasted(d, deal.id));
-                toast.success("Tasting recorded in OpenCRM");
+                change((d) => markLinkLive(d, deal.id));
+                toast.success("Link marked live in OpenCRM");
               }}
             >
-              Mark tasted
+              Mark link live
             </Btn>
           )
         )}
@@ -121,51 +133,57 @@ function SampleRow({
 function Queue({ route }: { route: Route }) {
   const s = useDemo();
   const tool = s.custom!;
-  const sent = route.page === "sent";
+  const prepared = route.page === "prepared";
   const [search, setSearch] = useState("");
-  const [lastSent, setLastSent] = useState("");
+  const [lastPrepared, setLastPrepared] = useState("");
   const {
     queue,
-    sent: deliveries,
+    prepared: preparedPitches,
     waiting,
-    tasted,
+    live,
     available: options,
-  } = sampleQueues(s);
+  } = pitchQueues(s);
   const status = route.query.get("status");
-  const filter = status === "waiting" || status === "tasted" ? status : "all";
+  const filter = status === "waiting" || status === "live" ? status : "all";
   const history =
-    filter === "tasted" ? tasted : filter === "waiting" ? waiting : deliveries;
+    filter === "live" ? live : filter === "waiting" ? waiting : preparedPitches;
   const add = route.query.get("add");
   const [selected, setSelected] = useState("");
   const dealId =
     options.find((o) => o.id === selected || (!selected && o.id === add))?.id ??
     options[0]?.id;
-  const [roast, setRoast] = useState(tool.roast);
+  const [targetUrl, setTargetUrl] = useState(tool.targetUrl);
   const close = () => {
     setSelected("");
-    setRoast(tool.roast);
+    setTargetUrl(tool.targetUrl);
     route.setQuery({ add: undefined });
   };
-  const shown = (sent ? history : queue).filter((t) => {
+  const shown = (prepared ? history : queue).filter((t) => {
     const deal = s.deals.find((d) => d.id === t.dealId)!;
     const contact = contactFor(s, deal.contactId);
-    return matches(search, contact.name, contact.company, t.roast, deal.name);
+    return matches(
+      search,
+      contact.name,
+      contact.company,
+      t.targetUrl,
+      deal.name,
+    );
   });
   const open = () => route.setQuery({ add: "new" });
   function show(path: string) {
     setSearch("");
-    go("samples/" + path);
+    go("outreach/" + path);
   }
   return (
     <Page
-      title={sent ? "Sent samples" : tool.name}
+      title={prepared ? "Prepared pitches" : tool.name}
       actions={
         <>
-          <Btn icon={<GearSixIcon />} onClick={() => go("samples/settings")}>
+          <Btn icon={<GearSixIcon />} onClick={() => go("outreach/settings")}>
             Customize
           </Btn>
           <Btn variant="primary" icon={<PlusIcon />} onClick={open}>
-            New request
+            New pitch
           </Btn>
         </>
       }
@@ -173,40 +191,40 @@ function Queue({ route }: { route: Route }) {
       <Stats
         items={[
           {
-            label: "Ready to pack",
+            label: "Ready to pitch",
             value: queue.length,
             onClick: () => show("queue"),
           },
           {
-            label: "Awaiting feedback",
+            label: "Awaiting link",
             value: waiting.length,
-            onClick: () => show("sent?status=waiting"),
+            onClick: () => show("prepared?status=waiting"),
           },
           {
-            label: "Tasted",
-            value: tasted.length,
-            onClick: () => show("sent?status=tasted"),
+            label: "Link live",
+            value: live.length,
+            onClick: () => show("prepared?status=live"),
           },
         ]}
       />
       <div className="demo-tools">
         <Seg
-          label="Sample status"
-          value={sent ? "sent" : "queue"}
+          label="Pitch status"
+          value={prepared ? "prepared" : "queue"}
           options={[
-            { value: "queue", label: "Ready to pack" },
-            { value: "sent", label: "Sent samples" },
+            { value: "queue", label: "Ready to pitch" },
+            { value: "prepared", label: "Prepared pitches" },
           ]}
           onChange={show}
         />
-        {sent && (
+        {prepared && (
           <Pick
-            label="Feedback"
+            label="Publication"
             value={filter}
             items={[
-              { value: "all", label: "All sent samples" },
-              { value: "waiting", label: "Awaiting feedback" },
-              { value: "tasted", label: "Tasted" },
+              { value: "all", label: "All pitches" },
+              { value: "waiting", label: "Awaiting link" },
+              { value: "live", label: "Link live" },
             ]}
             onChange={(v) =>
               route.setQuery({ status: v === "all" ? undefined : v })
@@ -215,22 +233,22 @@ function Queue({ route }: { route: Route }) {
         )}
         <Search
           keys
-          label="Search samples"
+          label="Search pitches"
           value={search}
           onChange={setSearch}
         />
       </div>
-      {!sent && (
-        <p className="demo-hint demo-sample-feedback" role="status">
-          {lastSent ? (
+      {!prepared && (
+        <p className="demo-hint demo-pitch-feedback" role="status">
+          {lastPrepared ? (
             <>
-              <b>{lastSent} marked sent.</b> We added a contact note
+              <b>{lastPrepared} pitch ready.</b> We added a contact note
             </>
           ) : (
-            "Marking a sample sent adds a contact note"
+            "Preparing a pitch adds a contact note"
           )}
           {tool.autoTask
-            ? (lastSent
+            ? (lastPrepared
                 ? " and scheduled a follow-up in "
                 : " and schedules a follow-up in ") +
               tool.days +
@@ -239,71 +257,71 @@ function Queue({ route }: { route: Route }) {
             : ""}{" "}
           in OpenCRM.
           {tool.autoDraft
-            ? lastSent
+            ? lastPrepared
               ? " A draft is ready in OpenMail."
               : " You’ll also get a draft in OpenMail."
             : ""}{" "}
-          {lastSent ? (
-            <button className="demo-link" onClick={() => show("sent")}>
-              View sent
+          {lastPrepared ? (
+            <button className="demo-link" onClick={() => show("prepared")}>
+              View pitches
             </button>
           ) : (
             "Nothing leaves this demo."
           )}
         </p>
       )}
-      <Panel className="demo-clip demo-sample-list">
+      <Panel className="demo-clip demo-pitch-list">
         {shown.map((t) => (
-          <SampleRow key={t.dealId} sample={t} onSent={setLastSent} />
+          <PitchRow key={t.dealId} pitch={t} onPrepared={setLastPrepared} />
         ))}
         {!shown.length &&
           (search ? (
             <Empty
-              title="No matching samples"
+              title="No matching pitches"
               reset={() => setSearch("")}
               action="Clear search"
             />
-          ) : sent && filter !== "all" ? (
+          ) : prepared && filter !== "all" ? (
             <Empty
               title={
                 filter === "waiting"
-                  ? "No samples awaiting feedback"
-                  : "No tastings recorded yet"
+                  ? "No pending links"
+                  : "No links verified yet"
               }
-              reset={() => show("sent")}
-              action="Show all sent samples"
+              reset={() => show("prepared")}
+              action="Show all pitches"
             />
-          ) : sent ? (
+          ) : prepared ? (
             <Empty
-              title="No samples sent yet"
-              body="Mark a sample sent when it leaves the roastery."
-              reset={() => go("samples")}
+              title="No pitches prepared yet"
+              body="Choose a target URL and prepare a pitch."
+              reset={() => go("outreach")}
               action="View queue"
             />
           ) : (
             <Empty
-              title="All packed"
-              body="You can add another request from your deals."
-              action="New request"
+              title="All pitches prepared"
+              body="You can add another pitch from your deals."
+              action="New pitch"
               reset={open}
             />
           ))}
       </Panel>
       {add && (
         <FormDialog
-          title="New sample request"
+          title="New pitch"
           save="Add to queue"
           disabled={!dealId}
           onClose={close}
           onSave={() => {
             if (!dealId) return;
             change((d) => {
-              d.custom!.samples.unshift({ dealId, roast });
+              d.custom!.pitches.unshift({ dealId, targetUrl });
             });
             setSearch("");
             close();
-            go("samples", true);
-            toast.success("Added to packing queue");
+            go("outreach", true);
+            toast.success("Added to pitch queue");
           }}
         >
           {options.length ? (
@@ -319,19 +337,19 @@ function Queue({ route }: { route: Route }) {
                   onChange={setSelected}
                 />
               </Field>
-              <Field label="Sample">
+              <Field label="Target URL">
                 <Pick
-                  label="Sample"
-                  value={roast}
-                  items={roasts}
-                  onChange={setRoast}
+                  label="Target URL"
+                  value={targetUrl}
+                  items={targetUrls}
+                  onChange={setTargetUrl}
                 />
               </Field>
             </>
           ) : (
             <Item
-              title="Every open deal has a sample"
-              description="Add a deal in OpenCRM to start another request."
+              title="Every open deal has a pitch"
+              description="Add a deal in OpenCRM to start another pitch."
               onClick={() => go("crm/deals")}
             />
           )}
@@ -340,7 +358,7 @@ function Queue({ route }: { route: Route }) {
     </Page>
   );
 }
-export function Samples({ route }: { route: Route }) {
+export function Outreach({ route }: { route: Route }) {
   const s = useDemo();
   if (!s.custom) return <Builder />;
   if (route.page === "settings") return <Builder editing />;

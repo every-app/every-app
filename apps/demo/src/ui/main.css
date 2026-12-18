@@ -12,7 +12,7 @@
 @import "../scribe/scribe.css";
 @import "../analytics/analytics.css";
 @import "../seo/seo.css";
-@import "../samples/samples.css";
+@import "../outreach/outreach.css";
 @import "../settings/settings.css";
 @source "../../../every-app-gateway/src/client/components/ui";
 @source "../../../every-app-gateway/src/client/components/SettingsLayout.tsx";

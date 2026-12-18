@@ -1,4 +1,4 @@
-import { PackageIcon } from "@phosphor-icons/react";
+import { LinkSimpleIcon } from "@phosphor-icons/react";
 import { products, type AppId } from "../data/model";
 
 export function AppIcon({ id, size = 20 }: { id: AppId; size?: number }) {
@@ -21,9 +21,9 @@ export function AppIcon({ id, size = 20 }: { id: AppId; size?: number }) {
         <path d="M6 20a18 18 0 0 0 36 0M24 38v7m-9 0h18M19 10h.1m5 0h.1m5 0h.1" />
       </svg>
     );
-  if (id === "samples")
+  if (id === "outreach")
     return (
-      <PackageIcon
+      <LinkSimpleIcon
         className="demo-app-icon demo-link"
         weight="duotone"
         size={size}

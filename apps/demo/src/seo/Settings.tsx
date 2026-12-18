@@ -81,7 +81,7 @@ function Integrations() {
           onChange={(embed) => setPreferences("seo", { embed })}
         />
         {p.embed && (
-          <Row label="Link" description="/embed/finch-and-fern/dashboard">
+          <Row label="Link" description="/embed/openseo/dashboard">
             <Btn onClick={() => go("seo/dashboard")}>View dashboard</Btn>
           </Row>
         )}

@@ -165,11 +165,11 @@ function KeywordMetrics({ word }: { word: Keyword }) {
 const otherSites = [
   "pineandpost.example",
   "littlecreek.example",
-  "thebrewshelf.example",
-  "papermillcoffee.example",
-  "fielddayroasters.example",
+  "searchnotes.example",
+  "domainwatch.example",
+  "ranktools.example",
   "copperleaf.example",
-  "cafesupply.example",
+  "buildindex.example",
 ];
 function OverviewPanel({ word }: { word: Keyword }) {
   const s = useDemo();
@@ -644,7 +644,7 @@ export function KeywordList({ route }: { route: Route }) {
               className="o-input"
               name="terms"
               rows={6}
-              placeholder="coffee beans for hotels"
+              placeholder="open source keyword tracker"
             />
           </Field>
         </FormDialog>

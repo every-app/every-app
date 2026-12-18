@@ -199,7 +199,7 @@ function SideActions({ app, route }: { app: AppId | null; route: Route }) {
         )}
       </>
     );
-  if (app === "samples") return null;
+  if (app === "outreach") return null;
   return <Workspace app={app} route={route} />;
 }
 

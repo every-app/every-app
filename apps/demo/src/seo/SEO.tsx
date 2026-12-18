@@ -151,7 +151,7 @@ function BriefDialog({
   const [keyword, setKeyword] = useState(term);
   const [body, setBody] = useState(brief?.body ?? plan(term, word?.page));
   const [title, setTitle] = useState(
-    brief?.title ?? term[0].toUpperCase() + term.slice(1) + " for Finch & Fern",
+    brief?.title ?? term[0].toUpperCase() + term.slice(1) + " for OpenSEO",
   );
   return (
     <FormDialog
@@ -210,7 +210,7 @@ function BriefDialog({
           onClick={() => {
             const key = uniqueQuery(keyword);
             setBody(plan(key, s.keywords.find((k) => k.term === key)?.page));
-            setTitle(key[0].toUpperCase() + key.slice(1) + " for Finch & Fern");
+            setTitle(key[0].toUpperCase() + key.slice(1) + " for OpenSEO");
           }}
         >
           Regenerate for keyword

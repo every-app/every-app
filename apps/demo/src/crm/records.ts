@@ -39,7 +39,7 @@ export function followUp(s: DemoState, contactId: string, task: Task) {
 }
 export function dealStats(deals: Deal[]) {
   const live = deals.filter((d) => isOpen(d.stage)),
-    won = deals.filter((d) => d.stage === "Closed won");
+    won = deals.filter((d) => d.stage === "Link live");
   const sum = (list: Deal[]) => list.reduce((total, d) => total + d.value, 0);
   return {
     live,

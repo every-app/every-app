@@ -44,7 +44,7 @@ const brief: Record<AppId | "build", string> = {
   analytics: "See where visitors come from.",
   seo: "Research and track keywords.",
   mail: "Read mail and draft replies.",
-  samples: "Track sample deliveries.",
+  outreach: "Track backlink outreach.",
   build: "Build a custom app with AI.",
 };
 function Tile({ id }: { id: AppId | "build" }) {
@@ -130,7 +130,7 @@ function Library() {
   const list = apps(s);
   const shown = list.filter((a) => matches(q, a.name, a.description));
   const build =
-    !s.custom && matches(q, "Build your own custom app AI sample tracker");
+    !s.custom && matches(q, "Build your own custom app AI outreach tracker");
   return (
     <Page
       title="All apps"
@@ -297,8 +297,8 @@ function Directory() {
           icon={PlusIcon}
           title="Build your own"
           actions={
-            <Btn onClick={() => go(s.custom ? "samples" : "build")}>
-              {s.custom ? "Open " + s.custom.name : "Try the sample tracker"}
+            <Btn onClick={() => go(s.custom ? "outreach" : "build")}>
+              {s.custom ? "Open " + s.custom.name : "Try the outreach tracker"}
             </Btn>
           }
         >

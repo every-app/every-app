@@ -124,8 +124,8 @@ export function workspace(now: number, calendar = true): Workspace {
     groups: [
       {
         id: "sales",
-        name: "Wholesale",
-        description: "Café accounts, tastings and follow-ups",
+        name: "Backlink outreach",
+        description: "Editors, backlink prospects and follow-ups",
         members: ["ellis", "rae"],
         apps: ["crm", "mail", "scribe"],
         created: now - 60 * dayMs,
@@ -277,7 +277,7 @@ export function workspace(now: number, calendar = true): Workspace {
         actor: "Rae Park",
         at: now - 3 * hour,
         action: "Updated group",
-        subject: "Wholesale",
+        subject: "Backlink outreach",
       },
       {
         id: "a2",
@@ -398,9 +398,9 @@ export function removeMember(w: Workspace, id: string) {
 }
 export function removeApp(s: DemoState, id: AppId) {
   const w = s.workspace;
-  if (id === "samples") {
+  if (id === "outreach") {
     delete s.custom;
-    delete w.apps.samples;
+    delete w.apps.outreach;
   } else appSettings(w, id).removed = true;
   s.pinned = s.pinned.filter((a) => a !== id);
   for (const g of w.groups) g.apps = g.apps.filter((a) => a !== id);

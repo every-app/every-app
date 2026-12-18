@@ -138,20 +138,20 @@ export function incomingSample(s: DemoState) {
     address: contact.email,
     contactId: contact.id,
     sender: contact.name,
-    subject: "A tasting for the baristas",
+    subject: "Screenshot for the roundup",
     folder: "inbox",
-    label: "Wholesale",
+    label: "Outreach",
     starred: false,
     unread: true,
     messages: [
       {
         fromMe: false,
         at: now,
-        body: "Could you bring the two sample roasts to the café on Thursday for a staff tasting? We have six baristas on shift.\n\nMara",
+        body: "Can we include a picture of the backlink report in Tuesday’s roundup?\n\nMara",
       },
     ],
     suggestion:
-      "Thursday works for us. I’ll bring enough Riverbend and decaf for all six baristas to try both. Would 10 in the morning work for your team?",
+      "Yes, of course. Please credit OpenSEO and link to https://openseo.so/backlink-checker below the image.",
   };
   s.threads.unshift(thread);
   contact.last = now;

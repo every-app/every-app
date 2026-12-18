@@ -60,14 +60,14 @@ export function Compose({ route, id }: { route: Route; id: string }) {
     const first = s.contacts
       .find((c) => c.email === draft.to)
       ?.name.split(" ")[0];
-    const topic = draft.subject.trim() || "your coffee order";
+    const topic = draft.subject.trim() || "your article";
     const text = thread
       ? suggestReply(s, thread)
       : "Hi" +
         (first ? " " + first : "") +
         ",\n\nI’m following up about " +
         topic +
-        ". Would you like to taste Riverbend and our decaf side by side? I can bring a pair of samples and recipe cards this week.\n\n" +
+        ". Would a screenshot of the tool or a direct link help your readers?\n\n" +
         signatureOf(s);
     if (draft.body.trim()) setSuggestion(text);
     else {

@@ -171,9 +171,9 @@ describe("Local owner settings", () => {
   it("shares app edits, hides removed apps, and preserves their records", () => {
     const s = seed(now);
     const count = s.contacts.length;
-    appSettings(s.workspace, "crm").name = "Wholesale";
-    expect(appInfo(s, "crm").name).toBe("Wholesale");
-    expect(appRows(s).find((row) => row.id === "crm")?.name).toBe("Wholesale");
+    appSettings(s.workspace, "crm").name = "Outreach";
+    expect(appInfo(s, "crm").name).toBe("Outreach");
+    expect(appRows(s).find((row) => row.id === "crm")?.name).toBe("Outreach");
     removeApp(s, "crm");
     expect(apps(s).some((a) => a.id === "crm")).toBe(false);
     expect(s.pinned).not.toContain("crm");

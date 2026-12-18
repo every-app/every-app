@@ -13,14 +13,14 @@ export const facets = Object.keys(dimensions) as TrafficDimension[];
 export const referrers = [
   ["Google", "Organic search", "None"],
   ["Direct", "Direct", "None"],
-  ["The Daily Grind", "Email", "Friday newsletter"],
-  ["Instagram", "Social", "Winter menu"],
+  ["Search Notes", "Email", "Friday newsletter"],
+  ["LinkedIn", "Social", "Free tools"],
   ["Bing", "Organic search", "None"],
-  ["Café Supply Guide", "Referral", "Café partners"],
-  ["Google Ads", "Paid search", "Wholesale samples"],
+  ["bluehour.example", "Referral", "Link building handbook"],
+  ["Google Ads", "Paid search", "Backlink checker"],
   ["DuckDuckGo", "Organic search", "None"],
-  ["Finch & Fern", "Email", "Roaster’s picks"],
-  ["Pinterest", "Social", "Brew guides"],
+  ["OpenSEO", "Email", "Product updates"],
+  ["Reddit", "Social", "SEO guides"],
 ] as const;
 const countries = [
   "United States",
@@ -95,14 +95,17 @@ export function visitors(date: string) {
       4,
       3,
     ]);
-    const page = pick(
-      sitePages,
-      channel === "Email"
-        ? [5, 8, 20, 24, 11, 8, 2, 9, 5, 5, 2, 1]
-        : channel === "Paid search"
-          ? [4, 55, 2, 3, 2, 1, 1, 1, 1, 1, 28, 1]
-          : [22, 17, 11, 9, 7, 9, 6, 5, 4, 4, 3, 3],
-    );
+    const page =
+      source === "bluehour.example"
+        ? "/backlink-checker"
+        : pick(
+            sitePages,
+            channel === "Email"
+              ? [5, 8, 20, 24, 11, 8, 2, 9, 5, 5, 2, 1]
+              : channel === "Paid search"
+                ? [4, 55, 2, 3, 2, 1, 1, 1, 1, 1, 28, 1]
+                : [22, 17, 11, 9, 7, 9, 6, 5, 4, 4, 3, 3],
+          );
     const country = pick(countries, [73, 9, 5, 4, 3, 3, 2, 1]);
     const device = pick(devices, [55, 41, 4]);
     const visits = random() > 0.88 ? 2 : 1;
