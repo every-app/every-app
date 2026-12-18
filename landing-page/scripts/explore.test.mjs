@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 // Run after the production build. The worker and its SQLite storage run locally.
-// All network traffic, including GitHub and the identity issuer, stays in this test.
-import { SignJWT, generateKeyPair, exportJWK } from "jose";
+// All network traffic, including GitHub and Slack, stays in this test.
+import { readBody } from "../src/explore/body.ts";
+import { SignJWT } from "jose";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -10,18 +11,33 @@ const { Miniflare, convertV4MiniflareOptions } = require(
   require.resolve("miniflare", { paths: [require.resolve("wrangler")] }),
 );
 const site = "https://everyapp.com";
-const { privateKey, publicKey } = await generateKeyPair("RS256");
-const issuer = "https://test-team.cloudflareaccess.com";
-const jwk = { ...(await exportJWK(publicKey)), kid: "test-id", alg: "RS256" };
-const sign = (aud = "review", exp = "10m") =>
-  new SignJWT({ type: "app", email: "review@example.test" })
-    .setProtectedHeader({ alg: "RS256", kid: jwk.kid })
+const reviewKey =
+  crypto.randomUUID().replaceAll("-", "") +
+  crypto.randomUUID().replaceAll("-", "");
+async function staff(
+  mf,
+  command,
+  {
+    key = reviewKey,
+    audience = site + "/api/explore/reviews",
+    expiry = "30s",
+    issuer = "https://explore-reviews.everyapp.team",
+  } = {},
+) {
+  const body = await new SignJWT({ command })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject("reviewer-1")
     .setIssuer(issuer)
-    .setSubject("admin")
-    .setAudience(aud)
-    .setExpirationTime(exp)
-    .sign(privateKey);
-const jwt = await sign();
+    .setAudience(audience)
+    .setIssuedAt()
+    .setExpirationTime(expiry)
+    .sign(new TextEncoder().encode(key));
+  return mf.dispatchFetch(site + "/api/explore/reviews", {
+    method: "POST",
+    headers: { "content-type": "application/jwt" },
+    body,
+  });
+}
 const notifications = [];
 let slackDown = false;
 let asset = "sha256:" + "6".repeat(64);
@@ -33,8 +49,6 @@ const file = (text) => ({
 });
 async function remote(request) {
   const { hostname, pathname } = new URL(request.url);
-  if (request.url === issuer + "/cdn-cgi/access/certs")
-    return Response.json({ keys: [jwk] });
   if (hostname === "hooks.slack.com") {
     notifications.push(await request.json());
     return slackDown
@@ -252,8 +266,8 @@ test("The homepage shows a custom dashboard and an open source alternative", () 
 });
 
 const settings = {
-  EXPLORE_ACCESS_TEAM: "test-team",
-  EXPLORE_ACCESS_AUD: "review",
+  EXPLORE_REVIEW_KEY: reviewKey,
+  EXPLORE_SUBMISSIONS: "open",
   EXPLORE_SLACK_WEBHOOK: "https://hooks.slack.com/services/test/local/only",
 };
 
@@ -289,13 +303,12 @@ test("Old pricing links go to the cost breakdown in the docs", async (t) => {
   }
 });
 
-test("Sharing falls back to GitHub when reviewer access or alerts are missing", async (t) => {
+test("Sharing falls back to GitHub until staff review is configured and sharing is enabled", async (t) => {
   for (const bindings of [
     {},
-    { ...settings, EXPLORE_ACCESS_AUD: "" },
-    { ...settings, EXPLORE_ACCESS_TEAM: "" },
-    { ...settings, EXPLORE_SLACK_WEBHOOK: "" },
-    { ...settings, EXPLORE_SLACK_WEBHOOK: "invalid" },
+    { ...settings, EXPLORE_REVIEW_KEY: "invalid" },
+    { ...settings, EXPLORE_SUBMISSIONS: "" },
+    { ...settings, EXPLORE_SLACK_WEBHOOK: "https://example.org/invalid" },
   ]) {
     const mf = directoryWorker(t, bindings);
     const get = (path) => mf.dispatchFetch(site + path);
@@ -319,12 +332,67 @@ test("Sharing falls back to GitHub when reviewer access or alerts are missing", 
   }
 });
 
+test("Explore bounds both declared and streamed bytes before parsing", async () => {
+  const read = (length) => {
+    const body = new ReadableStream({
+      start(controller) {
+        for (const text of ["a", "é"])
+          controller.enqueue(new TextEncoder().encode(text));
+        controller.close();
+      },
+    });
+    return readBody(
+      { headers: new Headers({ "content-length": length }), body },
+      3,
+    );
+  };
+  for (const length of ["invalid", "-1", "3.0", "3e0", "0", "4", "2"])
+    assert.equal(await read(length), null, length);
+  assert.equal(await read("3"), "aé");
+});
+
+test("Staff can check the queue before launch and use it without Slack", async (t) => {
+  const mf = directoryWorker(t, { EXPLORE_REVIEW_KEY: reviewKey });
+  const response = await staff(mf, { action: "queue" });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  const paused = await response.json();
+  assert.equal(paused.accepting, false);
+  assert.deepEqual(paused.submissions, []);
+  assert.deepEqual(
+    paused.published.map((row) => row.item),
+    await (await mf.dispatchFetch(site + "/api/explore/public")).json(),
+  );
+  const open = directoryWorker(t, {
+    EXPLORE_REVIEW_KEY: reviewKey,
+    EXPLORE_SUBMISSIONS: "open",
+  });
+  const result = await open.dispatchFetch(site + "/api/explore/listing", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: site },
+    body: JSON.stringify({
+      action: "submit",
+      name: "Tasks",
+      repo: "people/tasks",
+      kind: "apps",
+      category: "Projects",
+      needs: "None",
+      version: "v1",
+      description: "A project tracker.",
+    }),
+  });
+  assert.equal(result.status, 200);
+  const q = await (await staff(open, { action: "queue" })).json();
+  assert.equal(q.notifications, false);
+  assert.equal(q.delayed, 0);
+  assert.equal(q.submissions.length, 1);
+});
+
 test("Explore public directory and private publishing", async (t) => {
   const mf = directoryWorker(t, settings);
-  const get = (path, token = "") =>
+  const get = (path) =>
     mf.dispatchFetch(site + path, {
       redirect: "manual",
-      headers: { "Cf-Access-Jwt-Assertion": token },
     });
   for (const [path, needle] of [
     ["/explore", "OpenCRM"],
@@ -344,40 +412,31 @@ test("Explore public directory and private publishing", async (t) => {
     assert.ok(text.includes(needle), path + " " + text.slice(0, 120));
     checkSiteLayout(text, path);
   }
-  const admin = "/explore/admin",
-    inbox = admin + "/queue";
-  const post = (
-    body,
-    path = "/api/explore/listing",
-    token = "",
-    origin = site,
-  ) =>
+  const inbox = "/api/explore/reviews";
+  const post = (body, path = "/api/explore/listing", origin = site) =>
     mf.dispatchFetch(site + path, {
       method: "POST",
       headers: {
         "content-type": "application/json",
         origin,
-        "Cf-Access-Jwt-Assertion": token,
         "x-explore-reviewer": "ignored",
       },
       body: JSON.stringify(body),
     });
-  const queue = async () => (await get(inbox, jwt)).json();
+  const queue = async () => (await staff(mf, { action: "queue" })).json();
   const catalog = async () => (await get("/api/explore/public")).json();
   const status = async (receipt) =>
     (await post({ receipt }, "/api/explore/status")).json();
   const decide = (row, action, note = "", reviewed = true) =>
-    post(
-      {
-        ...row.item,
-        revision: row.revision,
-        action,
-        reviewed: reviewed || undefined,
-        note,
-      },
-      inbox,
-      jwt,
-    );
+    staff(mf, {
+      repo: row.item.repo,
+      kind: row.item.kind,
+      folder: row.item.folder,
+      revision: row.revision,
+      action,
+      reviewed: reviewed || undefined,
+      note,
+    });
   const accepted = async (response) => {
     const data = await response.json();
     assert.equal(response.status, 200, JSON.stringify(data));
@@ -466,20 +525,17 @@ test("Explore public directory and private publishing", async (t) => {
     .map((item) => item.repo);
   assert.ok(community.includes("matthewdonsemail-lab/log-everyapp"));
   assert.deepEqual(await communityLinks(), community);
-  assert.equal((await get(admin)).status, 403);
-  assert.equal((await get(inbox, await sign("wrong"))).status, 403);
-  assert.equal((await get(inbox, await sign("review", "-2m"))).status, 403);
-  assert.equal((await post({ action: "approve" }, inbox)).status, 403);
-  assert.equal(
-    (await post({}, inbox, jwt, "https://unrelated.test")).status,
-    403,
-  );
-  const page = await get(admin, jwt);
-  assert.equal(page.status, 200);
-  const html = await page.text();
-  assert.match(html, /Review listings/);
-  checkSiteLayout(html, admin);
-  assert.ok(!html.includes("analytics.everyapp.team/script.js"));
+  assert.equal((await get("/explore/admin")).status, 404);
+  assert.equal((await get(inbox)).status, 403);
+  assert.equal((await post({ action: "queue" }, inbox)).status, 403);
+  for (const bad of [
+    { key: "f".repeat(64) },
+    { audience: "other" },
+    { issuer: "other" },
+    { expiry: "-2m" },
+  ]) {
+    assert.equal((await staff(mf, { action: "queue" }, bad)).status, 403);
+  }
   assert.ok(
     !(await (await get("/explore/status")).text()).includes(
       "analytics.everyapp.team/script.js",
@@ -501,7 +557,7 @@ test("Explore public directory and private publishing", async (t) => {
       "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA",
   };
   assert.equal(
-    (await post(data, undefined, "", "https://example.org")).status,
+    (await post(data, undefined, "https://example.org")).status,
     403,
   );
   const { receipt } = await accepted(await post(data));
@@ -520,12 +576,15 @@ test("Explore public directory and private publishing", async (t) => {
   assert.equal((await post(data)).status, 400);
   const image = "/images/" + pending.item.image;
   assert.equal((await get("/api/explore" + image)).status, 404);
-  assert.equal((await get(admin + image)).status, 403);
-  assert.equal((await get(admin + image, jwt)).status, 200);
+  assert.equal((await get("/explore/admin" + image)).status, 404);
+  assert.equal(
+    (await staff(mf, { action: "image", id: pending.item.image })).status,
+    200,
+  );
   for (let n = 0; n < 40 && !notifications.length; n++)
     await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(notifications.length, 1);
-  assert.match(notifications[0].text, /explore\/admin#/);
+  assert.match(notifications[0].text, /explore-reviews\.everyapp\.team\/#/);
   for (const value of [receipt, data.contact, data.description, data.repo])
     assert.ok(!JSON.stringify(notifications).includes(value));
   assert.equal((await decide(pending, "approve", "", false)).status, 400);
@@ -534,6 +593,7 @@ test("Explore public directory and private publishing", async (t) => {
   assert.deepEqual(await catalog(), original);
   asset = pending.review.digest;
   await accepted(await decide(pending, "approve"));
+  assert.equal((await queue()).submissions[0].reviewedBy, "reviewer-1");
   assert.equal((await decide(pending, "reject", "late")).status, 400);
   assert.equal((await status(receipt)).status, "listed");
   const live = await catalog();

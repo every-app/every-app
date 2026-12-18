@@ -60,12 +60,6 @@ export type Entry = {
   reviewedAt?: number;
 };
 export type Published = { item: Listing; revision: string };
-export type Queue = {
-  submissions: Entry[];
-  published: Published[];
-  notifications: boolean;
-  delayed: number;
-};
 // SEO Party skills are community contributions hosted in our organization.
 const seo = "every-app/seo-party-skills";
 export function byEveryApp(item: Listing) {

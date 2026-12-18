@@ -1,7 +1,6 @@
-/* Submission, status and review share the directory's chrome and illustrations. */
+/* Submission and status share the directory's chrome and illustrations. */
 .ea-front .xp {
-  & .xp-form:not(.xp-import),
-  & .xp-admin {
+  & .xp-form:not(.xp-import) {
     max-width: 780px;
     margin-inline: auto;
   }
@@ -38,14 +37,11 @@
   & aside p + h2 {
     margin-top: 30px;
   }
-  & :is(.xp-actions, .xp-row, .xp-tabs) {
+  & :is(.xp-actions, .xp-tabs) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 12px 18px;
-  }
-  & .xp-row {
-    justify-content: space-between;
   }
   & .xp-actions,
   & label,
@@ -60,16 +56,6 @@
     grid-template-columns: clamp(58px, 8vw, 100px) minmax(0, 1fr);
     align-items: center;
     gap: 16px;
-  }
-  & .xp-review .xp-identity {
-    margin-top: 16px;
-  }
-  & .xp-admin .xp-box {
-    border-top: none;
-    margin-top: 0;
-  }
-  & .xp-admin .xp-box + .xp-box {
-    padding-top: 0;
   }
   & .xp-tabs {
     gap: 26px;
@@ -179,46 +165,6 @@
     padding: 14px;
     border-left: 2px solid var(--accent-mark);
     background: var(--soft);
-  }
-  & .xp-admin h1 {
-    margin: 10px 0;
-    font-size: clamp(36px, 4vw, 52px);
-  }
-  & .xp-admin .xp-tabs {
-    margin-top: 24px;
-    gap: clamp(10px, 3vw, 26px);
-  }
-  & .xp-admin .xp-tabs button {
-    font-size: 15px;
-  }
-  & .xp-admin :is(a, p, h3) svg {
-    display: inline;
-    vertical-align: middle;
-  }
-  & .xp-review section {
-    margin: 22px 0;
-    padding: 16px 18px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--surface);
-  }
-  & .xp-review section h3:first-child {
-    margin-top: 0;
-  }
-  & .xp-review label:not(.xp-feedback) {
-    display: flex;
-    gap: 10px;
-    margin: 14px 0;
-    align-items: baseline;
-    font-weight: 450;
-  }
-  & .xp-review input {
-    appearance: auto;
-    accent-color: var(--ink);
-  }
-  & .xp-review li {
-    list-style: disc;
-    margin: 6px 0 0 20px;
   }
   @media (max-width: 760px) {
     & .xp-form .xp-actions > .solid {

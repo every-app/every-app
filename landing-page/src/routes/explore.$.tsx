@@ -10,7 +10,6 @@ const titles: Record<string, string> = {
   skills: "Explore skills",
   submit: "Share your work",
   status: "Submission status",
-  admin: "Review submissions",
 };
 
 export const Route = createFileRoute("/explore/$")({
@@ -31,8 +30,7 @@ export const Route = createFileRoute("/explore/$")({
       description:
         d?.selected?.description ??
         "Explore open source apps from EveryApp and the community. Find an app for your team or a skill for your AI assistant.",
-      noindex:
-        d?.path === "admin" || d?.path === "status" || d?.path === "submit",
+      noindex: d?.path === "status" || d?.path === "submit",
     }),
   component: () => <ExplorePage {...Route.useLoaderData()} />,
 });

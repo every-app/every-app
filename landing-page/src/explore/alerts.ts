@@ -31,7 +31,7 @@ export async function deliver(storage: DurableObjectStorage, webhook?: string) {
           text:
             "New EveryApp " +
             type +
-            " submission · <https://everyapp.com/explore/admin#" +
+            " submission · <https://explore-reviews.everyapp.team/#" +
             id.slice(6) +
             "|Review in Explore>",
           unfurl_links: false,

@@ -39,13 +39,7 @@ export function Emblem({ item }: { item: Listing }) {
   );
 }
 
-export function Summary({
-  item,
-  privateImage = false,
-}: {
-  item: Listing;
-  privateImage?: boolean;
-}) {
+export function Summary({ item }: { item: Listing }) {
   return (
     <>
       <div className="xp-identity">
@@ -65,9 +59,7 @@ export function Summary({
           src={
             item.image.startsWith("data:image/webp;")
               ? item.image
-              : (privateImage
-                  ? "/explore/admin/images/"
-                  : "/api/explore/images/") + item.image
+              : "/api/explore/images/" + item.image
           }
         />
       )}

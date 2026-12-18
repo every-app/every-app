@@ -65,7 +65,7 @@ function RootComponent() {
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   const path = useLocation({ select: (location) => location.pathname });
-  const privatePage = /^\/explore\/(submit|status|admin)(?:\/|$)/.test(path);
+  const privatePage = /^\/explore\/(submit|status)(?:\/|$)/.test(path);
   return (
     <html lang="en" suppressHydrationWarning>
       <head>

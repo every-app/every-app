@@ -3,7 +3,7 @@ import { PublicLayout } from "@/home/layout";
 import type { Listing } from "./catalog";
 import { Browse } from "./browse";
 import { Publishing } from "./publish";
-import { Admin } from "./admin";
+
 import "./explore.css";
 
 type Props = {
@@ -30,9 +30,7 @@ export function ExplorePage({ items, selected, path, canSubmit }: Props) {
         <a className="market-back" href="/explore">
           <ArrowLeft size={16} /> Back to Explore
         </a>
-        {path === "admin" ? (
-          <Admin />
-        ) : path === "submit" && !canSubmit ? (
+        {path === "submit" && !canSubmit ? (
           <div className="xp-form">
             <h1>Share an app</h1>
             <p className="market-lead">

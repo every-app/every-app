@@ -1,20 +1,25 @@
 export type ExploreSettings = {
-  EXPLORE_ACCESS_TEAM?: string;
-  EXPLORE_ACCESS_AUD?: string;
+  EXPLORE_REVIEW_KEY?: string;
+  EXPLORE_SUBMISSIONS?: string;
   EXPLORE_SLACK_WEBHOOK?: string;
   EXPLORE_GITHUB_TOKEN?: string;
 };
 
-export const teamName = /^[a-z0-9-]+$/;
 export const slackWebhook =
   /^https:\/\/hooks\.slack\.com\/services\/[a-zA-Z0-9_/-]+$/;
 
-// Never collect submissions unless reviewers can sign in and get alerts.
-// Public GitHub reads also work without a token at lower rate limits.
+// Connect and test the staff app before opening the public form.
+export function reviewKey(env: ExploreSettings) {
+  const key = env.EXPLORE_REVIEW_KEY;
+  return key && /^[a-f0-9]{64}$/.test(key) ? key : undefined;
+}
 export function submissionsEnabled(env: ExploreSettings) {
+  // Manual review is supported. A broken alert configuration must not
+  // silently switch a team that expects notifications to manual review.
   return Boolean(
-    teamName.test(env.EXPLORE_ACCESS_TEAM ?? "") &&
-    env.EXPLORE_ACCESS_AUD?.trim() &&
-    slackWebhook.test(env.EXPLORE_SLACK_WEBHOOK ?? ""),
+    reviewKey(env) &&
+    env.EXPLORE_SUBMISSIONS === "open" &&
+    (env.EXPLORE_SLACK_WEBHOOK === undefined ||
+      slackWebhook.test(env.EXPLORE_SLACK_WEBHOOK)),
   );
 }
