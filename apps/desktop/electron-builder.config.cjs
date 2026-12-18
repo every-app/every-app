@@ -55,6 +55,12 @@ module.exports = {
   // changes it (src/main/identity.ts). The bundle and menus still show productName.
   extraMetadata: { productName: storageName },
   asar: true,
+  // Transcription on this Mac (src/main/localModels): transcribe.cpp's package, its native library
+  // and koffi load from real files next to the asar (dlopen can't read inside one), and the
+  // engine's process imports them from there. Both Mac architectures' libraries ship in each app
+  // (about 15 MB together); afterPack checks this one's is there. Not yet tried in a signed and
+  // notarized build: see apps/desktop/README.md, "Transcription on this Mac".
+  asarUnpack: ["node_modules/transcribe-cpp/**", "node_modules/@transcribe-cpp/**", "node_modules/koffi/**", "node_modules/@koromix/**"],
   extraFiles: helper ? [{ from: helper, to: `MacOS/${helperName}` }] : [],
   // The fake helper (a script) needs its source beside the wrapper; harmless otherwise.
   extraResources: dev && env.EVERYAPP_DESKTOP_FAKE_HELPER === "1" ? [{ from: "scripts/fake-helper.mjs", to: "fake-helper.mjs" }] : [],
@@ -111,6 +117,15 @@ module.exports = {
   // usage strings so only the mic and audio capture appear. Runs before signing.
   afterPack: async (context) => {
     if (context.electronPlatformName !== "darwin") return;
+    // The speech engine's native library for this architecture, outside the asar. pnpm installs
+    // only the build machine's own: `pnpm install --os=darwin --cpu=arm64 --cpu=x64` adds the other.
+    const arch = require("electron-builder").Arch[context.arch];
+    const resources = join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, "Contents", "Resources");
+    const engine = join(resources, "app.asar.unpacked", "node_modules", "@transcribe-cpp", arch === "arm64" ? "darwin-arm64-metal" : "darwin-x64-cpu", "libtranscribe.dylib");
+    const koffi = join(resources, "app.asar.unpacked", "node_modules", "@koromix", `koffi-darwin-${arch}`);
+    for (const path of [engine, koffi]) {
+      if (!existsSync(path)) throw new Error(`The ${arch} app has no ${path.slice(resources.length + 1)}: run \`pnpm install --os=darwin --cpu=arm64 --cpu=x64\` at the repo root, then build again.`);
+    }
     const plist = join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`, "Contents", "Info.plist");
     for (const key of UNUSED_USAGE_KEYS) {
       try {

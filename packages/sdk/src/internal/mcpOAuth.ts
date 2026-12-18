@@ -36,6 +36,7 @@
  *     authorization server metadata at the MCP URL's origin.
  */
 import type { OAuthClientInjection } from "./capabilities.js";
+import { MAX_OAUTH_SCOPES, scopeList, type SpecProblem } from "./oauthSpec.js";
 import { publicHostProblem } from "./providerRegistry.js";
 import { parseProviderSpec, describeSpecProblems } from "./providerSpec.js";
 import {
@@ -151,9 +152,9 @@ export interface McpOAuthDiscovery {
   tokenEndpoint: string;
   registrationEndpoint?: string;
   revocationEndpoint?: string;
-  /** The scopes to ask for: the challenge's `scope`, else the resource's `scopes_supported`, else none. */
+  /** All scopes advertised by the MCP server unless the operator limits them. */
   scopes: string[];
-  /** The resource's `scopes_supported`, every one a token may carry. */
+  /** The entire advertised catalogue, independent of the selected grant. */
   supportedScopes?: string[];
   /** `token_endpoint_auth_methods_supported`, `["client_secret_basic"]` when the server says nothing (RFC 8414's default). */
   tokenEndpointAuthMethods: string[];
@@ -165,7 +166,7 @@ export interface McpOAuthDiscovery {
 
 export type McpOAuthDiscoveryResult =
   | { ok: true; discovery: McpOAuthDiscovery }
-  | { ok: false; problem: string };
+  | { ok: false; problem: string; supportedScopes?: string[] };
 
 /** Why `url` can't be fetched by discovery, or null when it can. */
 export function mcpOAuthUrlProblem(
@@ -347,25 +348,9 @@ function metadataUrls(issuer: URL): string[] {
   ];
 }
 
-function scopeList(value: string | readonly string[] | undefined): string[] {
-  const raw =
-    typeof value === "string" ? value.split(/\s+/) : [...(value ?? [])];
-  const out: string[] = [];
-  for (const scope of raw) {
-    // What a provider spec's scope list takes: printable, no space or comma, bounded.
-    if (
-      !scope ||
-      scope.length > 200 ||
-      /[\s,]/.test(scope) ||
-      /[\p{Cc}\p{Cf}]/u.test(scope) ||
-      out.includes(scope)
-    ) {
-      continue;
-    }
-    out.push(scope);
-    if (out.length === 40) break;
-  }
-  return out;
+/** The CLI and Admin form accept the same comma- or space-separated list. */
+export function parseMcpScopes(text: string): string[] {
+  return text.trim().split(/[ ,]+/).filter(Boolean);
 }
 
 async function authorizationServer(
@@ -444,8 +429,10 @@ export async function discoverMcpOAuth(input: {
   fetch: McpOAuthFetch;
   /** The 401's `resource_metadata` ({@link parseWwwAuthenticate}). */
   resourceMetadataUrl?: string | null;
-  /** The 401's `scope`, asked for ahead of `scopes_supported`. */
+  /** The 401's `scope`, included alongside `scopes_supported`. */
   scope?: string | null;
+  /** Exact list for registration and consent, overriding discovery defaults. */
+  scopes?: readonly string[];
 }): Promise<McpOAuthDiscoveryResult> {
   const urlProblem = mcpOAuthUrlProblem(input.url);
   if (urlProblem) return { ok: false, problem: urlProblem };
@@ -497,7 +484,9 @@ export async function discoverMcpOAuth(input: {
     }
     issuer = servers[0]!;
     resource = said;
-    supported = stringList(resourceMetadata["scopes_supported"]);
+    // The fetch already bounds the catalogue to 64 KiB. The grant size
+    // limit belongs to the selection below, never to the catalogue.
+    supported = [...new Set(stringList(resourceMetadata["scopes_supported"]))];
   } else {
     // The 2025-03-26 spec: the authorization server is at the MCP origin.
     issuer = mcpUrl.origin;
@@ -544,7 +533,44 @@ export async function discoverMcpOAuth(input: {
   const authMethods = stringList(
     metadata["token_endpoint_auth_methods_supported"],
   );
-  const scopes = input.scope ? scopeList(input.scope) : scopeList(supported);
+  // A 401 can name only the scopes needed for the initial handshake.
+  // Include the full resource catalogue so later tools can also run.
+  const available = new Set(supported);
+  for (const scope of input.scope?.split(/ +/) ?? []) {
+    if (scope) available.add(scope);
+  }
+  const scopes = input.scopes ?? [...available];
+  const refuseScopes = (problem: string) => ({
+    ok: false as const,
+    problem,
+    supportedScopes: [...available],
+  });
+  if (input.scopes && scopes.length > MAX_OAUTH_SCOPES) {
+    return refuseScopes(
+      `There are ${scopes.length} OAuth scopes. Choose up to ${MAX_OAUTH_SCOPES} for this app`,
+    );
+  }
+  const problems: SpecProblem[] = [];
+  scopeList(
+    scopes,
+    "scopes",
+    problems,
+    input.scopes ? MAX_OAUTH_SCOPES : Infinity,
+  );
+  if ((input.scopes && !scopes.length) || problems.length) {
+    return refuseScopes(
+      "Enter distinct OAuth scopes of 1 to 200 printable characters each, without spaces or commas",
+    );
+  }
+  if (
+    input.scopes &&
+    supported.length &&
+    scopes.some((scope) => !available.has(scope))
+  ) {
+    return refuseScopes(
+      "Choose OAuth scopes advertised by this server, using their exact spelling",
+    );
+  }
   return {
     ok: true,
     discovery: {
@@ -554,10 +580,8 @@ export async function discoverMcpOAuth(input: {
       tokenEndpoint: token.url!,
       ...(registration.url ? { registrationEndpoint: registration.url } : {}),
       ...(revocation.url ? { revocationEndpoint: revocation.url } : {}),
-      scopes,
-      ...(scopeList(supported).length > 0
-        ? { supportedScopes: scopeList(supported) }
-        : {}),
+      scopes: [...scopes],
+      ...(supported.length ? { supportedScopes: supported } : {}),
       tokenEndpointAuthMethods:
         authMethods.length > 0 ? authMethods : ["client_secret_basic"],
       resourceMetadata: resourceMetadata !== null,
@@ -794,8 +818,7 @@ function hostAndOrigin(
  * else), the discovered endpoints, the client in `<APPID>_MCP_CLIENT_ID`
  * (and `_SECRET` for a confidential client), PKCE, the `resource` and
  * `issuer`. The scopes the connect asks for are the app's (its manifest's
- * entry, from discovery); the ones the server says it supports are
- * tolerated on a token.
+ * entry, from discovery). Only those selected scopes are tolerated.
  */
 export function mcpOAuthProviderSpec(input: {
   appId: string;
@@ -807,13 +830,10 @@ export function mcpOAuthProviderSpec(input: {
   const where = hostAndOrigin(input.url);
   if (!where.ok) return where;
   const id = remoteMcpProviderId(input.appId);
-  // Bounded as a spec's scope list is (40).
-  const tolerated = [
-    ...new Set([
-      ...input.discovery.scopes,
-      ...(input.discovery.supportedScopes ?? []),
-    ]),
-  ].slice(0, 40);
+  // Never turn unselected catalogue entries into exceptions to the
+  // token refresh check. A changed selection also changes the spec, so
+  // re-adding cannot reuse a client registered for different scopes.
+  const tolerated = input.discovery.scopes;
   const spec: Record<string, unknown> = {
     id,
     name: specName(input.name || input.appId, " MCP server"),

@@ -208,6 +208,7 @@ type VisibilityScope = {
  */
 function reachableApps(scope: VisibilityScope): SQL[] {
   const own = and(
+    eq(apps.scope, "org"),
     eq(apps.organizationId, scope.organizationId),
     accessToApp(scope.userId, scope.organizationId),
   )!;

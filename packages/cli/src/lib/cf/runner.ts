@@ -34,6 +34,7 @@ import { createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { trackChild } from "@/lib/interrupt";
+import type { WorkerReaders } from "./workerReaders";
 import {
   PROCESS_GROUPS,
   spawnLongRunning,
@@ -124,6 +125,8 @@ export interface CfRunner {
 export interface CfRunnerOptions {
   /** Passed to every call as CLOUDFLARE_ACCOUNT_ID. */
   accountId?: string;
+  /** Short-lived readers for the current status report only. */
+  readers?: WorkerReaders;
   /** Overrides how `cf` is found (tests point it at a fake script). */
   resolveBinary?: (projectRoot?: string) => Promise<CfBinary>;
   /** Quiet period after a complete JSON result before a `--local` call is stopped. */
@@ -180,6 +183,10 @@ export function createCfRunner(options: CfRunnerOptions = {}): CfRunner {
         const env = await childEnv(call.plane, call.mode, call.env);
         if (call.plane === "project" && runsPackageManager(args)) {
           await assertToolchainNode(cwd, env);
+        }
+        if (options.readers && !options.resolveBinary && !process.env["EVERYAPP_CF_BINARY"]) {
+          const read = await options.readers.run(call, binary, args, cwd, env, call.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+          if (read) return read;
         }
         return await spawnCf({
           binary,

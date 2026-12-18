@@ -11,8 +11,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cfD1Database } from "@/lib/cf/d1";
-import { EveryAppError } from "@/lib/errors";
 import { applyGateway } from "@/lib/gateway/apply";
+import { readInstall, writeInstall } from "@/lib/gateway/install";
 import { openRelease, type GatewayRelease } from "@/lib/gateway/release";
 import { ensureGatewayResources } from "@/lib/gateway/resources";
 import type { EveryAppCliManifest } from "@/lib/manifest";
@@ -154,9 +154,14 @@ describe("deploy with previousIds", () => {
     });
     // The grant followed the row.
     expect(gateway().all("SELECT app_row_id FROM user_app_access")).toEqual([{ app_row_id: talk!["id"] }]);
-    // Both hostnames are the gateway's, and the old one redirects page loads now.
-    expect(account.customDomains.get("scribe.example.com")).toBe("every-app-gateway");
-    expect(account.customDomains.get("talk.example.com")).toBe("every-app-gateway");
+    // Both hostnames reach the gateway as every name below it does, through
+    // its wildcard: neither got an address of its own. The old one
+    // redirects page loads now.
+    expect(account.gatewayDomains()).toEqual(["example.com"]);
+    expect([...account.routes]).toEqual([["*.example.com/*", "every-app-gateway"]]);
+    expect(account.dnsRecords.map((record) => record.name).sort()).toEqual(["*.example.com", "example.com"]);
+    await expect(worker.fetch("https://scribe.example.com/")).resolves.toMatchObject({ status: 200 });
+    await expect(worker.fetch("https://talk.example.com/")).resolves.toMatchObject({ status: 200 });
     expect(previousIds()).toEqual([
       expect.objectContaining({ app_slug: "talk", app_row_id: talk!["id"], hostname: "talk.example.com", retired_at: null }),
     ]);
@@ -218,8 +223,9 @@ describe("deploy with previousIds", () => {
     await deploy({ ...SCRIBE, previousIds: undefined });
 
     expect(previousIds()[0]!["retired_at"]).not.toBeNull();
-    expect(account.customDomains.has("talk.example.com")).toBe(false);
-    expect(account.customDomains.get("scribe.example.com")).toBe("every-app-gateway");
+    // Nothing to unpublish: the Gateway's one address is as it was.
+    expect(account.gatewayDomains()).toEqual(["example.com"]);
+    expect([...account.routes]).toEqual([["*.example.com/*", "every-app-gateway"]]);
     // Still the app's Worker, so it stays bound.
     expect(account.gatewayBindings()).toEqual(["every-acme-talk"]);
 
@@ -230,7 +236,8 @@ describe("deploy with previousIds", () => {
     // Listing it again serves it again.
     await deploy(SCRIBE);
     expect(previousIds()[0]!["retired_at"]).toBeNull();
-    expect(account.customDomains.get("talk.example.com")).toBe("every-app-gateway");
+    expect(account.gatewayDomains()).toEqual(["example.com"]);
+    await expect(worker.fetch("https://talk.example.com/")).resolves.toMatchObject({ status: 200 });
   });
 
   it("installs under the new id when the Gateway never had a previous one: previousIds is history", async () => {
@@ -278,89 +285,62 @@ describe("deploy with previousIds", () => {
     ]);
   });
 
-  describe("when the live Gateway's release can't be had again", () => {
-    const unavailable = () =>
-      new EveryAppError("GATEWAY_RELEASE_UNAVAILABLE", "The live Gateway 0.3.0 can't be fetched again: test\nUpdate the Gateway first.", {
-        rerun: "everyapp update",
-        rerunNote: "then run this again",
-        data: { live: "0.3.0", origin: { kind: "checkout" }, why: "test" },
-      });
-    const noRelease = {
-      ...seams,
-      openRelease: async () => {
-        throw unavailable();
-      },
-      source: async () => {
-        throw unavailable();
-      },
+  it("stops before renaming, retiring or restoring a previous address on an old Gateway", async () => {
+    await deploy(TALK);
+    const db = cfD1Database(account.cf, [...account.databases].find(([, db]) => db.name === "every-app-gateway")![0]);
+    const install = (await readInstall(db))!;
+    const legacy = async (hosts: string[]) => {
+      account.publishAsBeforeWildcard("example.com", hosts);
+      await writeInstall(db, { ...install, appWildcard: false, liveDomains: ["example.com", ...hosts] });
     };
+    await legacy(["talk.example.com"]);
+    const before = appRows();
+    const uploads = account.deploys.length;
+    const blocked = { code: "GATEWAY_UPDATE_REQUIRED" };
+    await expect(deploy(SCRIBE, { yes: true })).rejects.toMatchObject(blocked);
+    expect(appRows()).toEqual(before);
+    expect(previousIds()).toEqual([]);
 
-    it("refuses the rename before it asks or writes anything", async () => {
-      await deploy(TALK);
-      const before = appRows();
-      const uploads = account.deploys.length;
-      const confirm = vi.fn(async () => true);
-
-      const error = await errorOf(deploy(SCRIBE, { interactive: true, confirm, reconcile: noRelease }));
-
-      expect(error).toMatchObject({ code: "GATEWAY_RELEASE_UNAVAILABLE", rerun: "everyapp update" });
-      expect(error.message).toContain("Nothing was renamed or deployed");
-      expect(confirm).not.toHaveBeenCalled();
-      expect(appRows()).toEqual(before);
-      expect(previousIds()).toEqual([]);
-      expect(account.deploys.length).toBe(uploads);
-
-      // Once it can be had (after `everyapp update`), the same deploy renames.
-      await deploy(SCRIBE, { yes: true });
-      expect(appRows()[0]).toMatchObject({ app_slug: "scribe", hostname: "scribe.example.com" });
-    });
-
-    it("says how to finish a rename an earlier everyapp wrote and couldn't publish", async () => {
-      await deploy(TALK);
-      // What an everyapp before this check left: the registry renamed, the new hostname unpublished.
-      const [talk] = gateway().all("SELECT id, organization_id FROM apps");
-      gateway().sqlite.prepare("UPDATE apps SET app_slug = 'scribe', hostname = 'scribe.example.com'").run();
-      gateway()
-        .sqlite.prepare(
-          "INSERT INTO app_previous_ids (organization_id, app_slug, app_row_id, hostname, renamed_at) VALUES (?, 'talk', ?, 'talk.example.com', 1)",
-        )
-        .run(String(talk!["organization_id"]), String(talk!["id"]));
-      const uploads = account.deploys.length;
-
-      const error = (await errorOf(deploy(SCRIBE, { reconcile: noRelease }))) as EveryAppError;
-
-      expect(error).toMatchObject({ code: "GATEWAY_RELEASE_UNAVAILABLE", rerun: "everyapp update" });
-      expect(error.message).toContain("https://scribe.example.com isn't published yet");
-      expect(error.message).toContain("https://talk.example.com still serves it");
-      expect(error.data).toMatchObject({
-        live: "0.3.0",
-        rename: { appId: "scribe", hostname: "scribe.example.com", previousHostnames: ["talk.example.com"] },
-      });
-      // Before the build and the upload, not after them.
-      expect(account.deploys.length).toBe(uploads);
-
-      // `everyapp update`, then the deploy again: published, and moved.
-      await deploy(SCRIBE);
-      expect(account.customDomains.get("scribe.example.com")).toBe("every-app-gateway");
-      expect(previousIds()[0]!["moved_at"]).not.toBeNull();
-    });
+    // A rename started with an old CLI and left unpublished.
+    const [talk] = gateway().all("SELECT id, organization_id FROM apps");
+    gateway().sqlite.prepare("UPDATE apps SET app_slug = 'scribe', hostname = 'scribe.example.com'").run();
+    gateway().sqlite.prepare(
+      "INSERT INTO app_previous_ids (organization_id, app_slug, app_row_id, hostname, renamed_at) VALUES (?, 'talk', ?, 'talk.example.com', 1)",
+    ).run(String(talk!["organization_id"]), String(talk!["id"]));
+    await expect(deploy(SCRIBE)).rejects.toMatchObject(blocked);
+    await legacy(["talk.example.com", "scribe.example.com"]);
+    await expect(deploy({ ...SCRIBE, previousIds: [] })).rejects.toMatchObject(blocked);
+    expect(previousIds()[0]!["retired_at"]).toBeNull();
+    gateway().sqlite.prepare("UPDATE app_previous_ids SET retired_at = 1").run();
+    await expect(deploy(SCRIBE)).rejects.toMatchObject(blocked);
+    expect(previousIds()[0]!["retired_at"]).toBe(1);
+    expect(account.deploys).toHaveLength(uploads);
   });
 
-  it("refuses the rename before writing it when a DNS record already answers the new hostname", async () => {
+  it("refuses the rename before writing it when the new hostname has a DNS record of its own", async () => {
     await deploy(TALK);
     const before = appRows();
     account.dnsRecords.push({ zoneId: "zone-1", name: "scribe.example.com", type: "A", content: "192.0.2.1" });
 
-    const error = await errorOf(deploy(SCRIBE, { yes: true }));
+    // The wildcard doesn't answer a name with a record, and everyapp never
+    // deletes one, even on a retry.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const error = await errorOf(deploy(SCRIBE, { yes: true }));
+      expect(error.code).toBe("DNS_NAME_TAKEN");
+      expect(error.message).toContain("scribe.example.com has a DNS record of its own (A 192.0.2.1)");
+      expect(error.rerun).toBeUndefined();
+      expect(appRows()).toEqual(before);
+      expect(previousIds()).toEqual([]);
+    }
 
-    expect(error.code).toBe("DNS_RECORD_CONFLICT");
-    expect(appRows()).toEqual(before);
-    expect(previousIds()).toEqual([]);
-
-    // --force-dns publishes over it, as for any new hostname.
-    await deploy(SCRIBE, { yes: true, forceDns: true });
-    expect(appRows()[0]).toMatchObject({ app_slug: "scribe" });
-    expect(account.customDomains.get("scribe.example.com")).toBe("every-app-gateway");
+    // The record gone, the same deploy renames.
+    account.dnsRecords.splice(
+      account.dnsRecords.findIndex((record) => record.name === "scribe.example.com"),
+      1,
+    );
+    await deploy(SCRIBE, { yes: true });
+    expect(appRows()[0]).toMatchObject({ app_slug: "scribe", hostname: "scribe.example.com" });
+    expect(account.gatewayDomains()).toEqual(["example.com"]);
   });
 
   it("refuses what isn't the rename of one app, before anything changes", async () => {

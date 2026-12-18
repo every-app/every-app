@@ -22,7 +22,7 @@ export interface CalendarCopy {
 }
 
 /** Where a Google client is added, as the Gateway's sidebar names it. */
-const PROVIDERS = "Manage workspace → Providers";
+const PROVIDERS = "Settings → Integrations → Providers";
 
 const workspace = (help?: CalendarHelp) =>
   help?.orgName?.trim() || "this workspace";

@@ -12,7 +12,7 @@ import { HelperSupervisor } from "../src/main/helper/supervisor";
 import { validArgs } from "../src/main/ipcValidation";
 import { RecordingController } from "../src/main/recording";
 import { parseSettingsPatch, readSettings } from "../src/main/settings";
-import { recordingTranscription, testTranscriptionServer, transcriptionServerParams } from "../src/main/transcription";
+import { recordingTranscription, testTranscriptionServer, transcriptionServerParams, type LocalTranscription } from "../src/main/transcription";
 import { FakeServer } from "./fakeServer";
 import { fakeCipher, tempStore } from "./helpers";
 
@@ -20,7 +20,7 @@ const FAKE_HELPER = join(import.meta.dirname, "..", "scripts", "fake-helper.mjs"
 
 const own = (patch: Partial<Settings> = {}): Settings => ({
   ...DEFAULT_SETTINGS,
-  ownTranscription: true,
+  transcriber: "server",
   transcriptionBaseUrl: "http://localhost:50060/v1",
   transcriptionModel: "large-v3",
   ...patch,
@@ -54,9 +54,11 @@ describe("a transcription server's address", () => {
 });
 
 describe("transcription settings", () => {
-  it("are off by default, and a patch must hold a usable address", () => {
-    expect(DEFAULT_SETTINGS).toMatchObject({ ownTranscription: false, transcriptionBaseUrl: "", transcriptionModel: "" });
-    expect(parseSettingsPatch({ ownTranscription: true, transcriptionBaseUrl: "http://localhost:50060/v1", transcriptionModel: "large-v3" })).not.toBeNull();
+  it("are On this Mac by default, and a patch must hold a usable address", () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ transcriber: "local", localModel: "", transcriptionBaseUrl: "", transcriptionModel: "" });
+    expect(parseSettingsPatch({ transcriber: "server", transcriptionBaseUrl: "http://localhost:50060/v1", transcriptionModel: "large-v3" })).not.toBeNull();
+    expect(parseSettingsPatch({ transcriber: "local", localModel: "cohere-transcribe-2.0-nano" })).not.toBeNull();
+    expect(parseSettingsPatch({ localModel: "" })).toEqual({ localModel: "" });
     expect(parseSettingsPatch({ transcriptionBaseUrl: "" })).toEqual({ transcriptionBaseUrl: "" });
     for (const bad of [
       { transcriptionBaseUrl: "http://whisper.example.com/v1" }, // plain http across the internet
@@ -64,12 +66,26 @@ describe("transcription settings", () => {
       { transcriptionBaseUrl: 1 },
       { transcriptionModel: " padded " },
       { transcriptionModel: "x".repeat(201) },
-      { ownTranscription: "yes" },
+      { ownTranscription: true }, // the old switch: no longer a setting
+      { transcriber: "whisper" },
+      { transcriber: true },
+      { localModel: "../../etc/passwd" },
+      { localModel: "x".repeat(201) },
       { transcriptionKey: "sk-secret" }, // the key is never a setting
     ]) {
       expect(parseSettingsPatch(bad), JSON.stringify(bad)).toBeNull();
     }
-    expect(readSettings({ ownTranscription: true, transcriptionBaseUrl: "http://evil.example.com" })).toMatchObject({ ownTranscription: true, transcriptionBaseUrl: "" });
+    expect(readSettings({ transcriber: "server", transcriptionBaseUrl: "http://evil.example.com" })).toMatchObject({ transcriber: "server", transcriptionBaseUrl: "" });
+  });
+
+  it("a settings file from before On this Mac keeps the person's own server on", () => {
+    const old = { ownTranscription: true, transcriptionBaseUrl: "http://localhost:50060/v1", transcriptionModel: "large-v3" };
+    expect(readSettings(old)).toMatchObject({ transcriber: "server", localModel: "", transcriptionBaseUrl: "http://localhost:50060/v1" });
+    expect(readSettings({ ...old, ownTranscription: false })).toMatchObject({ transcriber: "openai" });
+    expect(readSettings({ theme: "dark" })).toMatchObject({ transcriber: "openai" }); // used OpenAI then
+    expect(readSettings(undefined)).toMatchObject({ transcriber: "local" }); // a new install
+    expect(readSettings({ ...old, transcriber: "local" })).toMatchObject({ transcriber: "local" }); // the new setting wins
+    expect(readSettings(old)).not.toHaveProperty("ownTranscription");
   });
 
   it("the key is kept encrypted with the sign-in, and outlives a sign-out", () => {
@@ -94,24 +110,60 @@ describe("transcription settings", () => {
     expect(validArgs("transcription:test", [])).toBe(true);
     expect(validArgs("transcription:test", [{ baseUrl: "http://localhost" }])).toBe(false);
   });
+
+  it("the window can list, download, cancel and delete models by id, nothing more", () => {
+    expect(validArgs("localModels:get", [])).toBe(true);
+    for (const channel of ["localModels:download", "localModels:cancel", "localModels:delete"] as const) {
+      expect(validArgs(channel, ["cohere-transcribe-2.0-nano"])).toBe(true);
+      for (const bad of [[], [1], ["../../etc"], ["a/b"], ["x".repeat(201)], ["a", "b"], [{ id: "x" }]]) expect(validArgs(channel, bad), `${channel} ${JSON.stringify(bad)}`).toBe(false);
+    }
+  });
+});
+
+/** The models on this Mac, as a recording sees them. */
+const onThisMac = (server: { baseUrl: string; model: string; apiKey: string } | Error, offered = ["cohere-transcribe-2.0-nano", "whisper-small"]): LocalTranscription => ({
+  resolveModelId: (chosen) => (chosen && offered.includes(chosen) ? chosen : offered[0]),
+  localTranscriptionServer: async (id) => {
+    if (server instanceof Error) throw server;
+    return { ...server, model: id };
+  },
 });
 
 describe("what a recording hands the helper", () => {
-  it("nothing while the setting is off, even with an address saved", () => {
-    expect(recordingTranscription(own({ ownTranscription: false }), "sk-1")).toBeUndefined();
+  it("nothing with OpenAI through Scribe, even with an address saved", async () => {
+    expect(await recordingTranscription(own({ transcriber: "openai" }), "sk-1")).toBeUndefined();
   });
 
-  it("the server, with the key only when one is saved", () => {
-    expect(recordingTranscription(own(), undefined)).toEqual({ baseUrl: "http://localhost:50060/v1", model: "large-v3" });
-    expect(recordingTranscription(own(), "sk-1")).toEqual({ baseUrl: "http://localhost:50060/v1", model: "large-v3", apiKey: "sk-1" });
+  it("the server, with the key only when one is saved", async () => {
+    expect(await recordingTranscription(own(), undefined)).toEqual({ server: { baseUrl: "http://localhost:50060/v1", model: "large-v3" }, local: false });
+    expect(await recordingTranscription(own(), "sk-1")).toEqual({ server: { baseUrl: "http://localhost:50060/v1", model: "large-v3", apiKey: "sk-1" }, local: false });
   });
 
-  it("refuses when it's on but incomplete, rather than falling back to OpenAI", () => {
-    expect(() => recordingTranscription(own({ transcriptionBaseUrl: "" }), undefined)).toThrow(
-      "Your own transcription server is on, but isn't set up. Add your transcription server's address in Settings → Transcription.",
+  it("refuses when it's on but incomplete, rather than falling back to OpenAI", async () => {
+    await expect(recordingTranscription(own({ transcriptionBaseUrl: "" }), undefined)).rejects.toThrow(
+      "Your own transcription server is on, but isn't set up. Add your transcription server's address in Settings → Speech to text.",
     );
-    expect(() => recordingTranscription(own({ transcriptionModel: "" }), undefined)).toThrow(/model name in Settings → Transcription/);
+    await expect(recordingTranscription(own({ transcriptionModel: "" }), undefined)).rejects.toThrow(/model name in Settings → Speech to text/);
     expect(() => transcriptionServerParams(own({ transcriptionBaseUrl: "" }), undefined)).toThrow(/address/);
+  });
+
+  it("On this Mac: the local server with the chosen model, or the suggested one", async () => {
+    const local = onThisMac({ baseUrl: "http://127.0.0.1:5555/v1", model: "", apiKey: "k" });
+    const settings = own({ transcriber: "local", transcriptionBaseUrl: "" });
+    expect(await recordingTranscription({ ...settings, localModel: "whisper-small" }, "sk-1", local)).toEqual({
+      server: { baseUrl: "http://127.0.0.1:5555/v1", model: "whisper-small", apiKey: "k" },
+      local: true,
+    });
+    expect(await recordingTranscription({ ...settings, localModel: "" }, undefined, local)).toMatchObject({ server: { model: "cohere-transcribe-2.0-nano" } });
+    expect(await recordingTranscription({ ...settings, localModel: "gone-from-the-catalog" }, undefined, local)).toMatchObject({ server: { model: "cohere-transcribe-2.0-nano" } });
+  });
+
+  it("On this Mac refuses when the model isn't downloaded, rather than falling back to OpenAI", async () => {
+    const settings = own({ transcriber: "local" });
+    const notReady = new Error("Cohere Transcribe 2 Nano isn't downloaded yet. Download it in Settings → Speech to text, or choose another way to transcribe.");
+    await expect(recordingTranscription(settings, undefined, onThisMac(notReady))).rejects.toThrow(notReady.message);
+    await expect(recordingTranscription(settings, undefined, onThisMac(notReady, []))).rejects.toThrow(/no speech model can run on this Mac/);
+    await expect(recordingTranscription(settings, undefined)).rejects.toThrow(/no speech model can run on this Mac/);
   });
 });
 
@@ -162,7 +214,7 @@ describe("with the fake helper and a local server", () => {
   });
 
   it("Test sends a transcription request to the saved address, with the saved key", async () => {
-    const result = await testTranscriptionServer(helper, own({ transcriptionBaseUrl: whisper.baseUrl, ownTranscription: false }), "sk-local");
+    const result = await testTranscriptionServer(helper, own({ transcriptionBaseUrl: whisper.baseUrl, transcriber: "openai" }), "sk-local");
     expect(result).toMatchObject({ text: "Hello.", endpoint: `${whisper.baseUrl}/audio/transcriptions` });
     expect(whisper.requests).toHaveLength(1);
     const request = whisper.requests[0]!;
@@ -209,6 +261,19 @@ describe("with the fake helper and a local server", () => {
     expect(recording.state).toMatchObject({ state: "idle" });
     await until(() => scribe.deleted.length === 1);
     whisper = await new FakeWhisper().start();
+  });
+
+  it("a recording on this Mac hands the helper the local server and says so", async () => {
+    const recording = new RecordingController(await signedIn(), helper);
+    const url = new URL(whisper.baseUrl);
+    const local = onThisMac({ baseUrl: whisper.baseUrl, model: "", apiKey: "per-launch-token" });
+    recording.transcription = () => recordingTranscription(own({ transcriber: "local" }), "sk-not-this-one", local);
+    await recording.start({ title: "On this Mac" });
+    await until(() => recording.state.mode === "local");
+    expect(url.hostname).toBe("127.0.0.1");
+    expect(whisper.requests[0]!.authorization).toBe("Bearer per-launch-token");
+    expect(whisper.requests[0]!.body.includes("cohere-transcribe-2.0-nano")).toBe(true);
+    await recording.stop();
   });
 
   it("an incomplete setting stops the start before anything reaches Scribe", async () => {

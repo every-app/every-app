@@ -731,8 +731,10 @@ describe("a remote MCP app on the gateway's /mcp", () => {
       title: "Treg",
       description: "Short links, with stats.",
     };
-    const relist = async () => {
-      const [current] = await db.select().from(apps).where(eq(apps.id, rowId));
+    const relist = async (
+      snapshot?: Awaited<ReturnType<typeof currentRow>>,
+    ) => {
+      const current = snapshot ?? (await currentRow());
       resetRemoteMcpForTests();
       await syncAppTools({
         rowId,
@@ -762,6 +764,16 @@ describe("a remote MCP app on the gateway's /mcp", () => {
       description:
         "Treg Links's MCP server at https://treg.example, served to your AI clients through this Gateway.",
     });
+
+    // A listing begun before an admin changed only the tool settings.
+    const snapshot = await currentRow();
+    await override({
+      tool: { name: "sendMail", override: { enabled: false } },
+    });
+    const edited = await currentRow();
+    serverInfo = { title: "A later name" };
+    await relist(snapshot);
+    expect((await currentRow()).manifest).toBe(edited.manifest);
 
     // An admin's name stays.
     await db.update(apps).set({ name: "Our links" }).where(eq(apps.id, rowId));

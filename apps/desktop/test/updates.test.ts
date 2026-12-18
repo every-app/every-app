@@ -8,7 +8,7 @@ import type { UpdateSnapshot } from "@shared/ipc";
 class FakeUpdater extends EventEmitter implements Updater {
   autoDownload = false;
   autoInstallOnAppQuit = false;
-  requestHeaders: Record<string, string> | null = null;
+  headersForFeed = (): Record<string, string> => ({});
   checks = 0;
   installs = 0;
   headersSeen: (Record<string, string> | null)[] = [];
@@ -18,7 +18,7 @@ class FakeUpdater extends EventEmitter implements Updater {
   }
   async checkForUpdates(): Promise<unknown> {
     this.checks++;
-    this.headersSeen.push(this.requestHeaders);
+    this.headersSeen.push(this.headersForFeed());
     this.emit("checking-for-update");
     const next = this.next;
     if (next instanceof Error) throw next;
@@ -50,6 +50,7 @@ function make(opts: Partial<{ signedIn: boolean; online: boolean; recording: boo
     isRecording: () => o.recording,
     setInterval: (fn, ms) => intervals.push({ fn, ms }),
   });
+  updater.headersForFeed = () => c.headersFor(o.feedUrl, {});
   const ready: string[] = [];
   const offers: string[] = [];
   const states: UpdateSnapshot["state"][] = [];
@@ -95,7 +96,20 @@ describe("update controller", () => {
   it("sends no credentials to a feed on another host", async () => {
     const { c, updater } = make({ feedUrl: "https://bucket.r2.dev/talk" });
     await c.check(false);
-    expect(updater.headersSeen[0]).toBeNull();
+    expect(updater.headersSeen[0]).toEqual({});
+  });
+
+  it("checks the destination of each download and redirect on a private feed", async () => {
+    const { c, o } = make();
+    await c.check(false);
+    const same = c.headersFor(`${o.feedUrl}/update.zip`, { Range: "bytes=0-9" });
+    expect(same).toEqual({ Authorization: "Bearer tok", Range: "bytes=0-9" });
+    for (const url of ["https://files.example.com/update.zip", "https://talk.example.com:8443/update.zip", "http://talk.example.com/update.zip"]) {
+      expect(c.headersFor(url, { ...same, authorization: "inherited" })).toEqual({ Range: "bytes=0-9" });
+    }
+    o.token = undefined;
+    await c.check(true);
+    expect(c.headersFor(o.feedUrl, same)).toEqual({ Range: "bytes=0-9" });
   });
 
   it("downloads, reports progress, and announces ready once per version", async () => {

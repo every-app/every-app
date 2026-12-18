@@ -60,14 +60,17 @@ export function CopyButton({
   className?: string;
 }) {
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const copying = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const run = async () => {
-    if (state === "busy") return;
+    if (copying.current) return;
+    copying.current = true;
     clearTimeout(timer.current);
     // Text already in hand copies without a spinner.
-    const building = typeof value === "string" ? null : value();
+    const building =
+      typeof value === "string" ? null : Promise.resolve().then(value);
     if (building) setState("busy");
     try {
       if (building) await writeClipboard(building);
@@ -84,6 +87,8 @@ export function CopyButton({
       setState("idle");
       toast.error(buildFailed ? loadFailed : "Couldn't copy to the clipboard");
       return;
+    } finally {
+      copying.current = false;
     }
     toast.success(successMessage);
     setState("done");

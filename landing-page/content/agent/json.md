@@ -7,7 +7,7 @@ Every command takes `--json`. With it, stdout is one JSON event per line, nothin
 
 ## The stream
 
-- Each line is `{ "v": 1, "ts": "<ISO time>", "type": "<type>", … }`. Nothing else is written to stdout: child processes (pnpm, builds, git) write to a log under `$TMPDIR/everyapp/`, and a failure names that log.
+- Each line is `{ "v": 1, "ts": "<ISO time>", "type": "<type>", … }`. Nothing else is written to stdout: child processes (pnpm, builds, git) write to a log in a private directory under `$TMPDIR`, and a failure names that log.
 - `--json` is read before the arguments are parsed, so an unknown command or flag is an `error` event too.
 - `--help` and `--version` print text, not events.
 - Under Bun or Node older than 22.18 the run is one `error`, `UNSUPPORTED_RUNTIME`.
@@ -45,7 +45,6 @@ On `error` and `action_required` events, `data` may carry:
 - `fix`: a remedy in words. Do it; there is no command.
 - `rerun`: the exact command to run next, `--json` kept when this run had it. Run it as it is; never rebuild it. `rerunNote` says when ("once it's done", "in a terminal").
 - `authorize: true`: `rerun` adds a flag that takes something over. Show the error to the person and ask before running it. Never add these flags on your own:
-  - `--force-dns` for `DNS_RECORD_CONFLICT`, `DNS_UNREADABLE` and `CAA_BLOCKS_ISSUANCE`;
   - `--allow-delete-durable-object-data` for `DURABLE_OBJECT_REMOVED`;
   - `--allow-delete-workflows` for `WORKFLOW_REMOVED`;
   - `--enable-email-routing` for `EMAIL_ROUTING_DISABLED`;

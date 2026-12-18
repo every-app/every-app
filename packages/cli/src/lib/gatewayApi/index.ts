@@ -3,7 +3,7 @@
  * Gateway's own `/mcp` (`everyapp_workspace_*`, `everyapp_ai_*`,
  * `everyapp_my_*`, …), which run through the Gateway's real services, with
  * the person's own credential (ADR-0003, "What the CLI writes"). Every
- * `workspace`, `events` and `ai` command but `ai gateway` is a thin client
+ * `mcp`, `workspace`, `events` and `ai` command but `ai gateway` is a thin client
  * of one tool, and `everyapp call <tool> [json]` reaches any of them, an
  * app's tools included, so the UI, the CLI and MCP do the same things by
  * construction.
@@ -13,7 +13,7 @@
  * finds (`--gateway <name>` picks among several there).
  *
  * The credential: EVERYAPP_TOKEN (a personal access token, `epat_…`, made
- * under Manage workspace → Tokens; read-only or bound to one app as made),
+ * under Settings → Access tokens; read-only or bound to one app as made),
  * else the sign-in `everyapp login --gateway` stored, else that sign-in now
  * (the browser opens at the Gateway's consent page; under --json the link
  * is in a progress event and the run waits). The sign-in is the Gateway's
@@ -134,7 +134,7 @@ async function resolveGateway(options: GatewayApiOptions, store: LinkedDevStore)
   const fromEnv = env["EVERYAPP_GATEWAY_URL"]?.trim();
   if (!named && fromEnv) return gatewayOrigin(fromEnv);
   if (!named) {
-    const signedIn = [...new Set(store.list().filter((entry) => entry.appId === MCP_ENTRY).map((entry) => entry.gateway))];
+    const signedIn = signedInGateways(store);
     if (signedIn.length === 1) return signedIn[0]!;
     if (signedIn.length > 1) {
       throw new EveryAppError(
@@ -223,6 +223,11 @@ export async function signInToGateway(
   store.put(entry);
   options.out.emit({ type: "step", step: SIGNIN_STEP, status: "ok", message: `Signed in to ${gateway}.`, data: { gateway } });
   return entry;
+}
+
+/** The Gateways this machine keeps a sign-in to. */
+export function signedInGateways(store: LinkedDevStore = openLinkedDevStore(gatewaySessionsPath())): string[] {
+  return [...new Set(store.list().filter((entry) => entry.appId === MCP_ENTRY).map((entry) => entry.gateway))];
 }
 
 /** Revoke the stored sign-in at the Gateway (best effort) and forget it; null when there was none. */
@@ -342,7 +347,7 @@ async function rpc(
       {
         fix:
           credential.kind === "token"
-            ? "make a new personal access token under Manage workspace → Tokens, or unset EVERYAPP_TOKEN to sign in in the browser"
+            ? "make a new personal access token under Settings → Access tokens, or unset EVERYAPP_TOKEN to sign in in the browser"
             : `sign in again: ${CLI} login --gateway ${gateway}`,
         data: { gateway, status: response.status },
       },
@@ -472,6 +477,7 @@ export function toolAnswer(gateway: string, name: string, result: JsonObject): J
   if (result["isError"] === true) {
     const match = /^([A-Z][A-Z0-9_]+): ([\s\S]*)$/.exec(text);
     throw new EveryAppError("GATEWAY_TOOL_ERROR", match ? match[2]! : text || `${name} failed`, {
+      retryable: name === "everyapp_mcp_add" && match?.[1] === "REMOTE_MCP_PROBE_FAILED",
       data: { gateway, tool: name, code: match ? match[1]! : null },
     });
   }

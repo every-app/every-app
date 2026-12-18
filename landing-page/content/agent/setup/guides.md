@@ -66,12 +66,12 @@ asks for the client id and secret at hidden prompts and sets them. Hand
 that command to the person; unattended (`--json`) it sets nothing and its
 `next` is `pnpm everyapp secret set <ID>_CLIENT_ID <ID>_CLIENT_SECRET`, or
 pass the values with `--from-env` (an owner or admin may paste them in
-Manage workspace → Providers instead). Only a person can make the OAuth app at the provider
+Settings → Integrations → Providers instead). Only a person can make the OAuth app at the provider
 and approve a consent. After the client is set, each member connects their
 own account once, from inside an app that lists the provider, for the
 scopes every app in the organization names in its `everyapp.config.ts`.
 Each other app then asks the member to allow it, on the Gateway's own page
-(Your connections → Accounts in the sidebar lists the connections with the
+(Settings → Linked accounts in the sidebar lists the connections with the
 apps allowed, and disconnects them). Google, Microsoft 365 and Slack below are
 the same: their files set the client and the scopes to allow on it.
 
@@ -144,10 +144,10 @@ its `everyapp.config.ts` lists under `secrets`) from the app's directory,
 or from anywhere with `--app <id>` (against the manifest its last deploy
 stored; `setup.command` carries the flag when it sets one), either way
 after its first deploy. Every `cf …` in these files is the CLI's pinned
-`cf` (1.0.0-beta.30, which `pnpm install` puts under `packages/cli`, not
+`cf` (1.0.0, which `pnpm install` puts under `packages/cli`, not
 on PATH): from the `every-app` folder, run it as `pnpm --filter everyapp
 exec cf …` (the root's bare `pnpm exec cf` finds none). A bare `cf` only
-when `cf --version` answers `1.0.0-beta.30` (a global install); never
+when `cf --version` answers `1.0.0` (a global install); never
 install one.
 
 **Deep references.** A command's flags and exit codes:
@@ -293,10 +293,10 @@ or a file they save, not through you.
    **Workers & Pages** → `every-app-gateway` → **Observability** (**Logs**
    on older accounts) → **Live** streams now; the stored Workers Logs are
    on the same page (the Gateway deploys with them on). Which tab name an
-   account shows wasn't checked in a browser here (unverified). `cf`
-   1.0.0-beta.14 has no Worker tail; `npx wrangler tail every-app-gateway`
-   streams the same after wrangler's own login. Each file says which log
-   lines to look for.
+   account shows wasn't checked in a browser here (unverified). In the
+   terminal, `cf observability tail --worker every-app-gateway` streams
+   the same, one JSON line per event (Ctrl-C stops it; not run against a
+   live account here). Each file says which log lines to look for.
 
 **Resume.** Every step can be run again: `secret set` replaces, the
 provider's console shows what exists, `everyapp setup` and `everyapp access

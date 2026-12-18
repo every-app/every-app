@@ -21,7 +21,7 @@ export function connectCalendar(): void {
 export function openCalendarSetup(): void {
   void bridge["calendar:openSetup"]().then(
     (opened) => {
-      if (!opened) notify("Open your Every App Gateway and go to Manage workspace → Providers.", "info");
+      if (!opened) notify("Open your Every App Gateway and go to Settings → Integrations → Providers.", "info");
     },
     (e: unknown) => notify(`Couldn't open your browser. ${cleanError(e)}`, "error"),
   );

@@ -72,6 +72,7 @@ async function dryRunGateway(tarball: string): Promise<string> {
       },
       gatewayHost: "apps.example.com",
       appBaseDomain: "apps.example.com",
+      wildcardZone: "example.com",
       appWorkers: ["every-acme-todo", "every-chef"],
       appHosts: ["todo.apps.example.com", "chef-globex.apps.example.com"],
     });

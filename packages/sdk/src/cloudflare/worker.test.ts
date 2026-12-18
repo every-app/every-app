@@ -1713,10 +1713,13 @@ describe("R2 buckets (resources.r2)", () => {
   it("binds each bucket's placeholder on the app's Worker and every helper", () => {
     const { app, api } = build("production");
     for (const env of [app.env, api.env] as Record<string, unknown>[]) {
-      expect(env["R2"]).toEqual({ type: "r2", name: resourceSentinel("R2") });
+      expect(env["R2"]).toEqual({
+        type: "r2",
+        name: "every-hosted--sentinel",
+      });
       expect(env["MEDIA_FILES"]).toEqual({
         type: "r2",
-        name: resourceSentinel("MEDIA_FILES"),
+        name: "every-hosted--sentinel--media-files",
       });
     }
   });

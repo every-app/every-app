@@ -40,7 +40,8 @@ const CREATE_INSTALL_TABLE = `CREATE TABLE IF NOT EXISTS _everyapp_install (
   jwt_public_key TEXT,
   deployment_mode TEXT,
   release_origin TEXT,
-  release_git_sha TEXT
+  release_git_sha TEXT,
+  app_wildcard TEXT
 )`;
 
 /**
@@ -51,18 +52,33 @@ const CREATE_INSTALL_TABLE = `CREATE TABLE IF NOT EXISTS _everyapp_install (
  * check (its job is to bring an outdated Gateway up to date), and the table
  * is the CLI's own, not a migration's.
  */
-const ADDED_COLUMNS = ["release_origin", "release_git_sha"] as const;
+const ADDED_COLUMNS = {
+  release_schema: "INTEGER",
+  release_committed_at: "INTEGER",
+  source_tree_sha256: "TEXT",
+  jwt_public_key: "TEXT",
+  deployment_mode: "TEXT",
+  release_origin: "TEXT",
+  release_git_sha: "TEXT",
+  app_wildcard: "TEXT",
+} as const;
 
 export interface InstallRecord {
   accountId: string;
   zoneId: string;
   zoneName: string;
   gatewayHost: string;
-  /**
-   * Apps live one label below it, each a Workers Custom Domain on the
-   * gateway Worker; the gateway host for now.
-   */
+  /** Apps live one label below it; the gateway host for now. */
   appBaseDomain: string;
+  /**
+   * Whether the apps share one address: the wildcard record `*.<base>` and
+   * the Gateway Worker's wildcard route (lib/domains/wildcard.ts). False
+   * on a Gateway installed before that, until an explicit update moves
+   * it: each of its apps still has a Custom Domain, listed in `liveDomains`.
+   */
+  appWildcard: boolean;
+  /** Staged but unconfirmed move. Only "1" in app_wildcard enables app installs. */
+  wildcardMigration?: string;
   oauthKvId: string;
   releaseVersion: string;
   releaseSha256: string;
@@ -84,6 +100,7 @@ export interface InstallRecord {
   /** The commit the live release was built from, as its release.json says; null before it was recorded. */
   releaseGitSha: string | null;
   liveVersionId: string | null;
+  /** The Gateway Worker's Custom Domains: its own host, and nothing else once `appWildcard`. */
   liveDomains: string[];
   liveAppWorkers: string[];
   updatedAt: number;
@@ -100,6 +117,21 @@ export interface InstallRecord {
    * write without one keeps the one recorded. Null before the first upload.
    */
   deploymentMode: DeploymentMode | null;
+}
+
+/** A stopped first upload has no publication yet. Setup can still finish it. */
+export function needsAppAddressUpdate(install: InstallRecord): boolean {
+  return !install.appWildcard && (install.liveDomains.length > 0 || install.liveAppWorkers.length > 0);
+}
+
+export function appAddressUpdateRequired(install: InstallRecord): EveryAppError {
+  return new EveryAppError(
+    "GATEWAY_UPDATE_REQUIRED",
+    `Update ${install.gatewayHost} before changing app addresses\nThis one-time update gives new apps a shared address. Existing apps keep their URLs. Then retry your command.`,
+    {
+      rerun: `${CLI} update --gateway https://${install.gatewayHost}`,
+    },
+  );
 }
 
 function list(value: unknown): string[] {
@@ -140,24 +172,29 @@ export async function readInstall(
   ]);
   const row = rows[0];
   if (!row) return null;
+  const liveDomains = list(row["live_domains"]);
+  const pending = /^moving:([0-9a-f]{32})$/.exec(String(row["app_wildcard"]));
   return {
     accountId: String(row["account_id"]),
     zoneId: String(row["zone_id"]),
     zoneName: String(row["zone_name"]),
     gatewayHost: String(row["gateway_host"]),
     appBaseDomain: String(row["app_base_domain"]),
+    // An older CLI can publish individual domains again without clearing this column.
+    appWildcard: row["app_wildcard"] === "1" && liveDomains.every((host) => host === row["gateway_host"]),
+    ...(pending ? { wildcardMigration: pending[1]! } : {}),
     oauthKvId: String(row["oauth_kv_id"]),
     releaseVersion: String(row["release_version"]),
     releaseSha256: String(row["release_sha256"]),
     releaseOrder: {
-      schema: Number(row["release_schema"]),
-      committedAt: Number(row["release_committed_at"]),
+      schema: Number(row["release_schema"] ?? 1),
+      committedAt: Number(row["release_committed_at"] ?? row["release_built_at"] ?? row["updated_at"]),
     },
     sourceTreeSha256: textOrNull(row["source_tree_sha256"]),
     releaseOrigin: parseReleaseOrigin(row["release_origin"]),
     releaseGitSha: textOrNull(row["release_git_sha"]),
     liveVersionId: textOrNull(row["live_version_id"]),
-    liveDomains: list(row["live_domains"]),
+    liveDomains,
     liveAppWorkers: list(row["live_app_workers"]),
     updatedAt: Number(row["updated_at"]),
     updatedBy: textOrNull(row["updated_by"]),
@@ -191,26 +228,30 @@ export async function writeInstall(
     record.deploymentMode,
     record.releaseOrigin ? JSON.stringify(record.releaseOrigin) : null,
     record.releaseGitSha,
+    record.appWildcard ? "1" : record.wildcardMigration ? `moving:${record.wildcardMigration}` : null,
   ];
   const [, columns = []] = await db.run([
     { sql: CREATE_INSTALL_TABLE },
     { sql: "PRAGMA table_info(_everyapp_install)" },
   ]);
   const have = new Set(columns.map((column) => String(column["name"])));
-  const missing = ADDED_COLUMNS.filter((column) => !have.has(column));
+  const missing = Object.entries(ADDED_COLUMNS).filter(([column]) => !have.has(column));
   if (missing.length > 0) {
     await db.run(
-      missing.map((column) => ({ sql: `ALTER TABLE _everyapp_install ADD COLUMN ${column} TEXT` })),
+      missing.map(([column, type]) => ({ sql: `ALTER TABLE _everyapp_install ADD COLUMN ${column} ${type}` })),
     );
   }
+  // A retired column was NOT NULL. SQLite checks that constraint even
+  // on an upsert. Leave its existing value untouched on update.
+  const legacy = have.has("deploy_kv_id");
   await db.run([
     {
       sql: `INSERT INTO _everyapp_install (id, account_id, zone_id, zone_name, gateway_host,
   app_base_domain, oauth_kv_id, release_version, release_sha256, release_schema,
   release_committed_at, source_tree_sha256, live_version_id, live_domains,
   live_app_workers, updated_at, updated_by, jwt_public_key, deployment_mode,
-  release_origin, release_git_sha)
-VALUES ('install', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
+  release_origin, release_git_sha, app_wildcard${legacy ? ", deploy_kv_id" : ""})
+VALUES ('install', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21${legacy ? ", ''" : ""})
 ON CONFLICT(id) DO UPDATE SET account_id = excluded.account_id,
   zone_id = excluded.zone_id, zone_name = excluded.zone_name,
   gateway_host = excluded.gateway_host, app_base_domain = excluded.app_base_domain,
@@ -223,7 +264,8 @@ ON CONFLICT(id) DO UPDATE SET account_id = excluded.account_id,
   updated_by = excluded.updated_by,
   jwt_public_key = COALESCE(excluded.jwt_public_key, _everyapp_install.jwt_public_key),
   deployment_mode = COALESCE(excluded.deployment_mode, _everyapp_install.deployment_mode),
-  release_origin = excluded.release_origin, release_git_sha = excluded.release_git_sha`,
+  release_origin = excluded.release_origin, release_git_sha = excluded.release_git_sha,
+  app_wildcard = excluded.app_wildcard`,
       params: values,
     },
   ]);

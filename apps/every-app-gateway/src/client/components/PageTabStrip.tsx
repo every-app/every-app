@@ -18,7 +18,7 @@ interface PageTab<Value extends string> {
 const TAB_FADE = "2rem";
 
 /**
- * The tabs under a page's title (Manage workspace, Your connections): Optic's
+ * The tabs under a page's title: Optic's
  * section nav, links in a recessed well with a glass lozenge under the open
  * one. They scroll sideways on a phone instead of being cut off: the open tab
  * is scrolled into view, and each edge fades while there are tabs past it.

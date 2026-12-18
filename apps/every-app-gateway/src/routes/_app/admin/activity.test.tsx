@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Manage workspace → Activity rendered for real (React in a DOM) with the
+ * Settings → Activity log rendered for real (React in a DOM) with the
  * server functions mocked: the tool calls are the default view, `?view=
  * audit` opens the audit log, whose rows show who (a member by name, an
  * AI app, the CLI's operator, an app, the Gateway), what (the type in

@@ -33,7 +33,7 @@ Only machine endpoints that check their own credentials:
 - On the Gateway's host: `/mcp`, `/mcp/*`, `/oauth/token`, `/oauth/register`, `/.well-known/*` (OAuth discovery), `/health`, `/linked-dev/*` (linked dev), `/access-evaluation/*` (Access's own membership call), `/oauth-clients/*` (remote MCP servers' OAuth reads the Gateway's client document) and `/api/auth/callback/apple`.
 - On an app's host: its manifest's `public` routes, and its bearer routes (`public` entries with `bearer: true`) with `/.well-known/oauth-protected-resource` (`PROTECTED_RESOURCE_METADATA_PATH`; [native](/docs/agent/native)). An app host serves no MCP.
 
-Access allows 25 paths per host; extra public routes stay behind Access (`ACCESS_TOO_MANY_PUBLIC_ROUTES`). Everything else, `/oauth/authorize` and the consent pages included, stays behind Access.
+Access allows 25 paths per host; extra public routes stay behind Access (`ACCESS_TOO_MANY_PUBLIC_ROUTES`). Access matches paths exactly: `/webhooks/stripe/` is not `/webhooks/stripe`, so list both if your callers send the slash. Everything else, `/oauth/authorize` and the consent pages included, stays behind Access.
 
 ## What the Gateway does with Access's assertion
 
@@ -51,7 +51,7 @@ It verifies `Cf-Access-Jwt-Assertion` (or the `CF_Authorization` cookie) against
 
 An existing password account links to Access on its owner's first Access sign-in. After the owner has, `everyapp secret set EMAIL_PASSWORD_SIGN_IN` (`false`) turns passwords off. Behind Access a browser can only be signed in as the email Access asserts, so invite people by the address they sign in to Access with.
 
-To remove someone, deactivate them in Manage workspace → Users (or `everyapp workspace deactivate`): it signs them out everywhere and revokes their tokens and AI connections.
+To remove someone, deactivate them in Settings → Members (or `everyapp workspace deactivate`): it signs them out everywhere and revokes their tokens and AI connections.
 
 ## MCP and API clients
 

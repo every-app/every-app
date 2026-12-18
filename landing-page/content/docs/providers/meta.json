@@ -68,6 +68,8 @@
     "vercel",
     "cloudflare",
     "posthog",
+    "umami",
+    "plausible",
     "mixpanel",
     "segment",
     "supabase",

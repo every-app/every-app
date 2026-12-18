@@ -8,7 +8,7 @@ import {
   removeConnectionApp,
 } from "@/serverFunctions/connections";
 
-/** A connection as Your connections → Accounts and Manage workspace → Providers list it. */
+/** A connection as Settings → Linked accounts and Settings → Integrations → Member accounts list it. */
 interface Removable {
   id: string;
   providerName: string;

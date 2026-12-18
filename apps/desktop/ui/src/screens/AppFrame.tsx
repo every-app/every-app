@@ -1,16 +1,5 @@
 import { cn } from "cn";
-import {
-  AlertTriangle,
-  ArrowUpCircle,
-  Folder as FolderIcon,
-  House,
-  LayoutTemplate,
-  PenLine,
-  Plus,
-  Search,
-  Settings,
-  Users,
-} from "lucide-react";
+import { ArrowCircleUpIcon, FolderIcon, GearSixIcon, HouseIcon, LayoutIcon, MagnifyingGlassIcon, MicrophoneIcon, NotePencilIcon, PlusIcon, UsersIcon, WarningIcon } from "@phosphor-icons/react";
 import type { ComponentType, ReactNode } from "react";
 import { Button } from "../components/ui/button";
 import {
@@ -25,7 +14,11 @@ import { RecorderBar, type RecorderBarProps } from "./recording";
 
 /** Width the macOS traffic lights take in a hiddenInset title bar. */
 const TRAFFIC_LIGHTS = 78;
-export const TITLE_BAR_HEIGHT = 52;
+/**
+ * The title bar strip on top of the canvas. The canvas starts 8px below the window's top, so the
+ * strip's buttons share the traffic lights' centre line.
+ */
+export const TITLE_BAR_HEIGHT = 36;
 
 /** The recording this Mac is making, for the bar at the bottom of the window. */
 export interface FrameRecorder
@@ -70,6 +63,8 @@ export interface SidebarProps {
    * section shows its name as a heading; with Scribe alone, none does.
    */
   moreSections?: ReactNode;
+  /** Show the Dictation row (its page: history and setup). */
+  dictation?: boolean;
 }
 
 function same(a: NavTarget | null, b: NavTarget): boolean {
@@ -77,17 +72,14 @@ function same(a: NavTarget | null, b: NavTarget): boolean {
   return a.to !== "folder" || (b.to === "folder" && a.id === b.id);
 }
 
-/** One row of the sidebar. Every row has this shape, so icons and labels share two edges. */
+/**
+ * One row of the sidebar: Optic's sidebar row (the shared sidebar's `sidebar-menu-button`, which
+ * optic.css refinishes), so the current page is a flat fill with its icon in the accent.
+ */
 const ROW =
-  "no-drag flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
-const ROW_IDLE =
-  "text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground";
-const ROW_ACTIVE = "bg-sidebar-accent font-medium text-sidebar-foreground";
-/** A row's leading icon: 15px wide, so every label starts at the same place. */
-const ROW_ICON = "size-[15px] shrink-0";
-/** A quiet heading over a group of rows, on the icons' edge. */
-const GROUP_HEADING =
-  "flex h-7 items-center truncate px-2 text-[11px] font-medium text-sidebar-foreground/50";
+  "no-drag flex h-8 w-full min-w-0 items-center gap-2 px-2 text-left outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-(--o-focus)";
+/** A row's leading icon: 16px wide, so every label starts at the same place. */
+const ROW_ICON = "size-4 shrink-0";
 
 /** A page in the sidebar. A feature's section is a list of these. */
 export function SidebarItem({
@@ -108,19 +100,28 @@ export function SidebarItem({
     <li>
       <button
         type="button"
+        data-slot="sidebar-menu-button"
+        data-active={active ? "" : undefined}
         aria-current={active ? "page" : undefined}
         onClick={() => onNavigate(target)}
-        className={cn(ROW, active ? ROW_ACTIVE : ROW_IDLE)}
+        className={ROW}
       >
-        <Icon
-          className={cn(
-            ROW_ICON,
-            active ? "text-sidebar-foreground" : "text-sidebar-foreground/55",
-          )}
-        />
+        <Icon className={ROW_ICON} />
         <span className="truncate">{label}</span>
       </button>
     </li>
+  );
+}
+
+/** A quiet heading over a group of rows, on the icons' edge (Optic's sidebar group label). */
+function GroupHeading({ children }: { children: ReactNode }) {
+  return (
+    <h3
+      data-slot="sidebar-group-label"
+      className="flex items-center truncate px-2"
+    >
+      {children}
+    </h3>
   );
 }
 
@@ -137,8 +138,8 @@ function FolderGroup({
   if (folders.length === 0) return null;
   return (
     <div role="group" aria-label={label}>
-      <h3 className={GROUP_HEADING}>{label}</h3>
-      <ul className="flex flex-col gap-px">
+      <GroupHeading>{label}</GroupHeading>
+      <ul className="flex flex-col">
         {folders.map((folder) => (
           <SidebarItem
             key={folder.id}
@@ -168,32 +169,26 @@ function NewFolder({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        className={cn(
-          ROW,
-          "text-sidebar-foreground/50 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground data-popup-open:bg-sidebar-accent/60 data-popup-open:text-sidebar-foreground",
-        )}
+        data-slot="sidebar-menu-button"
+        className={cn(ROW, "o-mac-row-quiet")}
       >
-        <Plus className={ROW_ICON} />
+        <PlusIcon className={ROW_ICON} />
         <span className="truncate">New folder</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-52">
+      <DropdownMenuContent align="start" className="min-w-56">
         <DropdownMenuItem
-          className="flex-col items-start gap-0"
+          className="o-mac-menu-two-line"
           onClick={() => onNewFolder("private")}
         >
-          <span className="text-[13px]">Private folder</span>
-          <span className="text-[12px] text-muted-foreground">
-            Only you see it
-          </span>
+          <span>Private folder</span>
+          <span className="o-hint">Only you see it</span>
         </DropdownMenuItem>
         <DropdownMenuItem
-          className="flex-col items-start gap-0"
+          className="o-mac-menu-two-line"
           onClick={() => onNewFolder("team")}
         >
-          <span className="text-[13px]">Team folder</span>
-          <span className="text-[12px] text-muted-foreground">
-            Everyone in {orgName} sees it
-          </span>
+          <span>Team folder</span>
+          <span className="o-hint">Everyone in {orgName} sees it</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -205,15 +200,16 @@ function Folders(props: SidebarProps) {
   const { folders } = props;
   const all = folders.status === "ready" ? folders.data : [];
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       {folders.status === "loading" && (
-        <ul aria-busy className="flex flex-col gap-px">
-          {[0, 1].map((i) => (
-            <li key={i} className="flex h-7 items-center gap-2 px-2">
-              <Skeleton className="size-[15px] rounded bg-sidebar-accent" />
-              <Skeleton
-                className="h-3 bg-sidebar-accent"
-                style={{ width: `${55 - i * 15}%` }}
+        // Two ghost rows in the rows' own shape, and New folder's place kept below them.
+        <ul aria-busy className="flex flex-col">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="flex h-8 items-center gap-2 px-2">
+              <span className="o-ghost size-4 shrink-0" />
+              <span
+                className="o-ghost"
+                style={{ width: i === 2 ? "38%" : `${58 - i * 14}%` }}
               />
             </li>
           ))}
@@ -250,12 +246,8 @@ export function SidebarSection({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={label} className="flex flex-col gap-4">
-      {titled && (
-        <h2 className="-mb-3 flex h-7 items-center truncate px-2 text-[11px] font-semibold uppercase tracking-wide text-sidebar-foreground/45">
-          {label}
-        </h2>
-      )}
+    <section aria-label={label} className="flex flex-col gap-2">
+      {titled && <h2 className="o-mac-feature">{label}</h2>}
       {children}
     </section>
   );
@@ -281,40 +273,22 @@ function AccountRow({
       aria-current={active ? "page" : undefined}
       title="Settings"
       onClick={onOpen}
-      className={cn(
-        ROW,
-        "group/account",
-        account && "h-10",
-        active ? ROW_ACTIVE : ROW_IDLE,
-      )}
+      data-slot="sidebar-menu-button"
+      data-active={active ? "" : undefined}
+      className={cn(ROW, account && "o-mac-account")}
     >
       {account ? (
         <>
-          {/* As wide as a row's icon, with the avatar centred on it: the name starts where
-              every other label does. */}
-          <span className="flex w-[15px] shrink-0 justify-center">
-            <Avatar name={account.name} className="size-5 text-[9px]" />
+          <Avatar name={account.name} className="o-mac-account-tile" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{account.name}</span>
+            <span className="o-mac-account-org">{account.orgName}</span>
           </span>
-          <span className="min-w-0 flex-1 leading-tight">
-            <span className="block truncate text-sidebar-foreground">
-              {account.name}
-            </span>
-            <span className="block truncate text-[11px] font-normal text-sidebar-foreground/50">
-              {account.orgName}
-            </span>
-          </span>
-          <Settings
-            className={cn(
-              ROW_ICON,
-              active
-                ? "text-sidebar-foreground"
-                : "text-sidebar-foreground/45 group-hover/account:text-sidebar-foreground",
-            )}
-          />
+          <GearSixIcon className={ROW_ICON} />
         </>
       ) : (
         <>
-          <Settings className={cn(ROW_ICON, "text-sidebar-foreground/55")} />
+          <GearSixIcon className={ROW_ICON} />
           <span className="truncate">Settings</span>
         </>
       )}
@@ -325,36 +299,26 @@ function AccountRow({
 export function Sidebar(props: SidebarProps) {
   const { current, onNavigate } = props;
   return (
-    <aside
-      aria-label="Sidebar"
-      className="flex h-full w-[232px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar backdrop-blur-xl backdrop-saturate-150"
-    >
-      <div
-        className="drag-region flex shrink-0 items-center justify-end pr-2"
-        style={{ height: TITLE_BAR_HEIGHT, paddingLeft: TRAFFIC_LIGHTS }}
-      />
+    <aside aria-label="Sidebar" className="o-mac-sidebar">
+      {/* The traffic lights sit here; the strip moves the window. */}
+      <div className="drag-region o-mac-lights" />
       {props.onSearch && (
-        <div className="px-2.5 pb-3">
+        <div className="o-mac-side-pad">
           <button
             type="button"
             data-slot="sidebar-search"
             onClick={props.onSearch}
-            className={cn(
-              ROW,
-              "bg-sidebar-accent/70 text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground/70",
-            )}
+            className="o-mac-search no-drag"
           >
-            <Search className={ROW_ICON} />
+            <MagnifyingGlassIcon aria-hidden />
             <span className="flex-1 truncate">Search</span>
-            <kbd className="font-sans text-[11px] text-sidebar-foreground/40">
-              ⌘K
-            </kbd>
+            <kbd className="o-kbd">⌘K</kbd>
           </button>
         </div>
       )}
       <nav
         aria-label="Main navigation"
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2.5 pb-3"
+        className="o-mac-side-pad flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-3"
       >
         {/* One section per feature of the app. Scribe (meeting notes) is the first; a new feature
             passes its own SidebarSection as `moreSections`, and then every section is headed. */}
@@ -364,34 +328,44 @@ export function Sidebar(props: SidebarProps) {
         >
           {/* By how often they're opened: the notes you made, the notes others shared, then the
               templates you set up once. */}
-          <ul className="flex flex-col gap-px">
+          <ul className="flex flex-col">
             <SidebarItem
-              icon={House}
+              icon={HouseIcon}
               label="Home"
               target={{ to: "home" }}
               current={current}
               onNavigate={onNavigate}
             />
             <SidebarItem
-              icon={Users}
+              icon={UsersIcon}
               label="Shared with me"
               target={{ to: "shared" }}
               current={current}
               onNavigate={onNavigate}
             />
             <SidebarItem
-              icon={LayoutTemplate}
+              icon={LayoutIcon}
               label="Templates"
               target={{ to: "templates" }}
               current={current}
               onNavigate={onNavigate}
             />
+            {/* Dictation's history and setup: voice typing into any app (DictationScreen). */}
+            {props.dictation && (
+              <SidebarItem
+                icon={MicrophoneIcon}
+                label="Dictation"
+                target={{ to: "dictation" }}
+                current={current}
+                onNavigate={onNavigate}
+              />
+            )}
           </ul>
           <Folders {...props} />
         </SidebarSection>
         {props.moreSections}
       </nav>
-      <div className="border-t border-sidebar-border px-2.5 py-2">
+      <div data-slot="sidebar-footer" className="o-mac-side-foot">
         {props.update && <UpdatePill {...props.update} />}
         <AccountRow
           account={props.account}
@@ -416,23 +390,17 @@ export function Avatar({
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-[10px] font-semibold text-foreground/70",
-        className,
-      )}
-    >
+    <span aria-hidden className={cn("o-mac-avatar", className)}>
       {initials}
     </span>
   );
 }
 
 /**
- * The window: a translucent sidebar on the left, and a content pane with a
- * draggable title bar strip on top. `titleBar` renders inside that strip,
- * right of any traffic lights. While this Mac records, the recorder bar sits at the bottom of the
- * pane on every page; the recording meeting's own page draws it itself (`recorder.here`).
+ * The window: the sidebar on Optic's ground, and the page on a canvas inset from it (as in
+ * OpenSEO), with a draggable title bar strip on top. `titleBar` renders inside that strip. While
+ * this Mac records, the recorder bar floats at the bottom of the canvas on every page; the
+ * recording meeting's own page draws it itself (`recorder.here`).
  */
 export function AppFrame({
   sidebar,
@@ -451,14 +419,9 @@ export function AppFrame({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "flex h-full w-full overflow-hidden bg-window text-foreground",
-        className,
-      )}
-    >
+    <div className={cn("o-mac-window", className)}>
       <Sidebar {...sidebar} />
-      <main className="relative flex min-w-0 flex-1 flex-col bg-background">
+      <main className="o-mac-canvas">
         <TitleBar>
           {titleBar}
           {/* Top right of every page, except while recording (one recording at a time). */}
@@ -472,22 +435,16 @@ export function AppFrame({
         {banner}
         {children}
         {recorder && !recorder.here && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-5 flex flex-col items-center gap-2 px-4">
+          <div className="o-mac-float">
             {recorder.status && (
-              <p
-                role="status"
-                className="animate-in fade-in-0 pointer-events-auto flex items-center gap-1.5 rounded-full bg-background/85 px-3 py-1 text-[12px] text-muted-foreground backdrop-blur"
-              >
-                <span className="record-pulse size-1.5 rounded-full bg-foreground/40" />
+              <p role="status" className="o-mac-float-note">
+                <span className="record-pulse o-mac-wait-dot" />
                 {recorder.status}
               </p>
             )}
             {recorder.warning && (
-              <p
-                role="status"
-                className="animate-in fade-in-0 pointer-events-auto flex items-center gap-1.5 rounded-full bg-background/85 px-3 py-1 text-[12px] text-muted-foreground backdrop-blur"
-              >
-                <AlertTriangle className="size-3.5 shrink-0 text-warning" />
+              <p role="status" className="o-mac-float-note">
+                <WarningIcon className="o-mac-warn-ic" />
                 {recorder.warning}
               </p>
             )}
@@ -521,9 +478,9 @@ function NewNoteButton({
       onClick={onClick}
       disabled={!!disabledReason}
       title={disabledReason ?? "New note (⌘N)"}
-      className="ml-auto gap-1.5"
+      className="ml-auto"
     >
-      <PenLine className="text-foreground/60" />
+      <NotePencilIcon />
       New note
     </Button>
   );
@@ -542,7 +499,7 @@ export function TitleBar({
   return (
     <div
       className={cn(
-        "drag-region flex shrink-0 items-center gap-2 px-4 [&_a]:no-drag [&_button]:no-drag [&_input]:no-drag",
+        "drag-region o-mac-titlebar [&_a]:no-drag [&_button]:no-drag [&_input]:no-drag",
         className,
       )}
       style={{
@@ -571,20 +528,18 @@ export function UpdatePill({
   restarting,
 }: UpdatePillProps) {
   return (
-    <div
-      role="status"
-      aria-label="Update"
-      className="no-drag animate-in fade-in-0 mb-2 flex items-center gap-2 rounded-lg border border-sidebar-border bg-background/60 py-1 pl-2.5 pr-1 text-[12px]"
-    >
-      <ArrowUpCircle className="size-3.5 shrink-0 text-foreground/50" />
-      <span className="min-w-0 flex-1 truncate text-sidebar-foreground/80">
-        {kind === "afterStop" ? "Restart to update" : "Update ready"}
-        <span className="text-sidebar-foreground/45"> · {version}</span>
+    <div role="status" aria-label="Update" className="no-drag o-mac-update">
+      <ArrowCircleUpIcon aria-hidden className="o-mac-update-ic" />
+      {/* The version on a line of its own, so the sidebar never cuts it. */}
+      <span className="o-mac-update-text">
+        <span className="truncate">
+          {kind === "afterStop" ? "Restart to update" : "Update ready"}
+        </span>
+        <span className="o-mac-update-version">Version {version}</span>
       </span>
       <Button
         size="xs"
         variant="ghost"
-        className="h-6 shrink-0 px-2 text-[12px]"
         onClick={onRestart}
         pending={restarting}
       >

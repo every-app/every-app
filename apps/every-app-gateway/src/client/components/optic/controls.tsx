@@ -190,9 +190,9 @@ export function Seg<T extends string | number>({
         const next = enabled[(index + step + enabled.length) % enabled.length];
         if (!next) return;
         onChange(next.value);
-        box.current
-          ?.querySelector<HTMLButtonElement>(`[data-value="${next.value}"]`)
-          ?.focus();
+        event.currentTarget
+          .querySelectorAll<HTMLButtonElement>(":scope > button")
+          [options.indexOf(next)]?.focus();
       }}
     >
       <span ref={lz} className="o-lz o-thick o-cast" aria-hidden />

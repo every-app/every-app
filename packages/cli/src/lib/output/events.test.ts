@@ -62,12 +62,12 @@ describe("createNdjsonSink", () => {
     const { sink, events } = ndjson();
     const unchecked = {
       type: "warning",
-      code: "CUSTOM_DOMAIN_OWNER_UNCHECKED",
-      message: "If another Worker already serves todo.example.com, it will be replaced by this deployment.",
+      code: "APP_DNS_UNCHECKED",
+      message: "Could not check todo.example.com.",
     } as const;
     sink.emit({ ...unchecked, step: "app.domain" });
     sink.emit({ ...unchecked, step: "gateway.domains" });
-    sink.emit({ type: "warning", code: "CUSTOM_DOMAIN_OWNER_UNCHECKED", message: "Another host." });
+    sink.emit({ type: "warning", code: "APP_DNS_UNCHECKED", message: "Another host." });
     sink.emit({ type: "done" });
     expect(events()).toEqual([
       expect.objectContaining({ step: "app.domain" }),
@@ -628,7 +628,7 @@ describe("createHumanSink", () => {
       "EveryApp is in early development, so expect some rough edges: https://everyapp.com/docs/early-adopters",
       "Installing the Gateway at apps.example.com (0.4.0)",
       "✓ Database created · 2 migrations",
-      "✓ Uploaded · 6.1s",
+      "✓ Gateway published · 6.1s",
       "✓ Owner account created for ben@example.com",
       "",
       "Gateway  https://apps.example.com",
@@ -700,10 +700,10 @@ describe("createHumanSink", () => {
       sink.emit({ type: "done" });
       return lines();
     };
-    expect(end({ url: "https://todo.example.com", reason: "certificate" })).toEqual([
+    expect(end({ url: "https://todo.example.com", reason: "first-visit" })).toEqual([
       "",
       "URL     https://todo.example.com",
-      "Status  Goes live on its first visit, once its certificate comes (a few minutes)",
+      "Status  Goes live on its first visit",
     ]);
     expect(end({ url: "https://todo.example.com", reason: "outside-base" })).toEqual([
       "",
@@ -915,8 +915,7 @@ describe("createHumanSink", () => {
       sink.emit({
         type: "progress",
         step: "app.live",
-        message:
-          "Waiting for a certificate: todo.apps.example.com (15s so far)...",
+        message: "Waiting for todo to go live",
       });
       sink.emit({
         type: "step",
@@ -929,7 +928,7 @@ describe("createHumanSink", () => {
     emitAll(quiet.sink);
     expect(quiet.lines()).toEqual([
       "Waiting for another deploy of todo to finish: laptop:42...",
-      "Waiting for a certificate: todo.apps.example.com (15s so far)...",
+      "Waiting for todo to go live",
     ]);
 
     const verbose = human({ verbose: true });
@@ -937,24 +936,70 @@ describe("createHumanSink", () => {
     expect(verbose.lines()).toEqual([
       "Created KV namespace every-acme-todo.",
       "Waiting for another deploy of todo to finish: laptop:42...",
-      "Waiting for a certificate: todo.apps.example.com (15s so far)...",
+      "Waiting for todo to go live",
       "Using the Gateway 0.4.0 built from this checkout before (3f9c1a2e0b4d).",
     ]);
   });
 
-  it("shows a stale DNS cache as a note, not counted among the run's warnings", () => {
-    const { sink, lines, problems } = human();
+  it("shows every warning with !, counted in the run's last line: none is a note", () => {
+    let now = 0;
+    const { sink, lines, problems } = human({ now: () => now });
     sink.emit({ type: "step", step: "app.deploy", status: "ok", data: { appId: "todo", gatewayHost: "apps.example.com" } });
     sink.emit({
       type: "warning",
-      code: "LOCAL_DNS_STALE",
+      code: "ACCESS_IN_FRONT",
       step: "app.live",
-      message: "todo is live at https://todo.apps.example.com, but this computer doesn't see it yet.",
+      message: "Cloudflare Access answers before the Gateway.",
     });
+    sink.emit({
+      type: "warning",
+      code: "CERT_PENDING",
+      step: "gateway.tls",
+      message: "*.apps.example.com doesn't answer over HTTPS after 10m 00s",
+    });
+    now = 12_000;
     sink.emit({ type: "done" });
 
-    expect(problems()).toEqual(["i todo is live at https://todo.apps.example.com, but this computer doesn't see it yet."]);
-    expect(lines().join("\n")).not.toContain("warning");
+    expect(problems()).toEqual([
+      "! Cloudflare Access answers before the Gateway.",
+      "! *.apps.example.com doesn't answer over HTTPS after 10m 00s",
+    ]);
+    expect(lines().at(-1)).toBe("Done in 12s with 2 warnings");
+  });
+
+  it("ticks a deploy that waited to go live, and one that didn't only says where it is", () => {
+    const end = (data: Record<string, unknown>) => {
+      const { sink, lines } = human();
+      sink.emit({
+        type: "step",
+        step: "app.live",
+        status: "ok",
+        data: { hostname: "todo.apps.example.com", url: "https://todo.apps.example.com", ...data },
+      });
+      sink.emit({ type: "done" });
+      return lines();
+    };
+    expect(end({ waited: true })).toEqual(["✓ Live", "", "Live  https://todo.apps.example.com"]);
+    expect(end({})).toEqual(["", "Live  https://todo.apps.example.com"]);
+    // Nothing waits for a certificate any more: no such line.
+    expect(end({ waited: true }).join("\n")).not.toMatch(/certificate/i);
+  });
+
+  it("says once that a Gateway's apps moved to one shared address", () => {
+    const { sink, lines } = human();
+    const wildcard = (status: "start" | "ok" | "skip") =>
+      sink.emit({
+        type: "step",
+        step: "gateway.wildcard",
+        status,
+        message: "The apps share *.apps.example.com.",
+        data: { wildcard: "*.apps.example.com" },
+      });
+    wildcard("start");
+    wildcard("skip");
+    expect(lines()).toEqual([]);
+    wildcard("ok");
+    expect(lines()).toEqual(["✓ Apps now share one address, *.apps.example.com"]);
   });
 
   it("puts problems on stderr: a headline, its detail, then what to do", () => {
@@ -967,13 +1012,13 @@ describe("createHumanSink", () => {
     });
     sink.emit({
       type: "error",
-      code: "DNS_RECORD_CONFLICT",
+      code: "WORKFLOW_REMOVED",
       message:
-        "todo.apps.example.com already points somewhere else\ntodo.apps.example.com (A 203.0.113.7).",
+        "A workflow was removed\nIts instances will be deleted.",
       retryable: false,
       data: {
-        fix: "delete the record in Cloudflare (example.com → DNS)",
-        rerun: "pnpm everyapp deploy --force-dns",
+        fix: "restore the workflow before deploying",
+        rerun: "pnpm everyapp deploy --allow-delete-workflows",
         authorize: true,
       },
     });
@@ -982,10 +1027,10 @@ describe("createHumanSink", () => {
     expect(problems()).toEqual([
       "! No certificate yet.",
       "  It usually comes within five minutes.",
-      "✗ todo.apps.example.com already points somewhere else",
-      "  todo.apps.example.com (A 203.0.113.7).",
-      "  Fix: delete the record in Cloudflare (example.com → DNS)",
-      "  To go ahead anyway: pnpm everyapp deploy --force-dns",
+      "✗ A workflow was removed",
+      "  Its instances will be deleted.",
+      "  Fix: restore the workflow before deploying",
+      "  To go ahead anyway: pnpm everyapp deploy --allow-delete-workflows",
     ]);
     expect(sink.exitCode).toBe(1);
   });
@@ -1199,6 +1244,50 @@ describe("createHumanSink", () => {
     sink.emit({ type: "step", step: "gateway.release", status: "ok", data: { release: "0.2.1", cached: false } });
     sink.emit({ type: "step", step: "gateway.release", status: "ok", data: { release: "0.2.1", cached: true } });
     expect(lines()).toEqual(["✓ Downloaded Gateway 0.2.1", "✓ Built from this checkout"]);
+  });
+
+  it("clears the automatic Access wait before the next upload and times that upload separately", () => {
+    vi.useFakeTimers({ now: 0 });
+    try {
+      const { sink, stdout } = human({ terminal: true, columns: () => 32 });
+      const frame = () => stdout().split("\r\x1b[2K").at(-1)!;
+      sink.emit({ type: "step", step: "gateway.address", status: "start", message: "Checking app addresses" });
+      sink.emit({ type: "progress", step: "gateway.tls", message: "Retrying Access check" });
+      vi.advanceTimersByTime(53_040);
+      expect(frame()).toContain("Retrying Access check · 53s");
+      sink.emit({ type: "step", step: "gateway.restore", status: "start", message: "Restoring access rules" });
+      expect(frame()).toContain("Restoring access rules");
+      sink.emit({ type: "step", step: "gateway.restore", status: "ok" });
+      sink.emit({ type: "step", step: "gateway.address", status: "ok" });
+      sink.emit({ type: "step", step: "gateway.publish", status: "start", message: "Uploading (2 of 2)" });
+      vi.advanceTimersByTime(45_040);
+      expect(frame()).toContain("Uploading (2 of 2) · 45s");
+      sink.emit({ type: "done" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reminds a pipe of the current job even across short steps, and stops on failure", () => {
+    vi.useFakeTimers({ now: 0 });
+    try {
+      const { sink, lines, stdout } = human();
+      sink.emit({ type: "step", step: "status.check", status: "start", message: "Checking the Gateway" });
+      for (let i = 0; i < 6; i++) {
+        sink.emit({ type: "step", step: "child", status: "start", message: "Checking apps" });
+        vi.advanceTimersByTime(10_000);
+        sink.emit({ type: "step", step: "child", status: "ok" });
+      }
+      expect(lines()).toEqual(["Checking apps", "Checking apps"]);
+      sink.emit({ type: "error", code: "FAILED", message: "Failed", retryable: false });
+      const last = stdout();
+      sink.emit({ type: "progress", step: "status.apps", message: "Checking apps · 2/3" });
+      vi.advanceTimersByTime(31_000);
+      expect(stdout()).toBe(last);
+      expect(sink.exitCode).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("piped, says a long step still runs every 30 seconds", () => {

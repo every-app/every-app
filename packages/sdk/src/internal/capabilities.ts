@@ -818,7 +818,7 @@ export function capabilityIdsOf(lookup: CapabilityLookup): string[] {
 /**
  * The settings `capability` needs on a request, read from the Gateway's
  * settings (or `.dev.vars`): the headers to set and the query parameters
- * to add, or null while any setting its `auth` names is unset or blank.
+ * to add, or null without a usable host or any setting its `auth` needs.
  * Values are trimmed. A Basic key without a username is `login:password`
  * to encode, or taken as already encoded when it holds no colon.
  */
@@ -832,6 +832,11 @@ export function authorizationFor(
   for (const name of capabilitySettings(capability)) {
     declared[name] = settings[name];
   }
+  if (
+    capability.mode === "api_key" &&
+    !apiKeyHosts(capability, declared).length
+  )
+    return null;
   return authorizationOf(capability.auth, declared);
 }
 

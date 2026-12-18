@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  MAX_OAUTH_SCOPES,
   REMOTE_MCP_CREDENTIAL_KINDS,
   REMOTE_MCP_RISK_DEFAULTS,
   TOOL_RISKS,
@@ -30,7 +31,7 @@ const toolOverrideSchema = z
   })
   .strict();
 
-/** Adding a remote MCP server by URL (Admin → Apps → Add MCP server). */
+/** Adding a remote MCP server by URL (Settings → Installed apps → Add MCP server). */
 export const addRemoteMcpAppSchema = z.object({
   url: z.string().trim().min(1, "Give the server's URL").max(2048),
   /** The app id (the CLI's `--name`); derived from the URL's host when absent. */
@@ -39,7 +40,7 @@ export const addRemoteMcpAppSchema = z.object({
   name: optionalText(255),
   description: optionalText(1000),
   /**
-   * The credential: none; a static kind (`bearer`, `header`, `query`,
+   * The credential: auto (look up a provider or ask the server), none; a static kind (`bearer`, `header`, `query`,
    * `basic`), which becomes the app's own API-key provider row whose
    * value the operator sets in a terminal (never here); `oauth`, a
    * discovered row and a client registered with the server (or pasted:
@@ -48,7 +49,7 @@ export const addRemoteMcpAppSchema = z.object({
    */
   auth: z
     .object({
-      kind: z.enum([...REMOTE_MCP_CREDENTIAL_KINDS, "provider"]),
+      kind: z.enum([...REMOTE_MCP_CREDENTIAL_KINDS, "provider", "auto"]),
       /** `header`: the header's name. */
       header: optionalText(100),
       /** `bearer`: another scheme; `header`: text before the value. */
@@ -57,6 +58,12 @@ export const addRemoteMcpAppSchema = z.object({
       param: optionalText(100),
       /** `provider`: its id. */
       provider: optionalText(40),
+      /** `oauth`: the exact scopes to register and request. */
+      scopes: z
+        .array(z.string().min(1).max(200))
+        .min(1)
+        .max(MAX_OAUTH_SCOPES)
+        .optional(),
       /** `oauth`, when the server can't register a client: the pasted client id. */
       clientId: optionalText(512),
       /** And its secret, sealed on the Gateway (a public client has none). */
@@ -64,6 +71,8 @@ export const addRemoteMcpAppSchema = z.object({
     })
     // A field it doesn't know (a value where a name went) is refused, not dropped.
     .strict(),
+  /** Allow an unauthenticated add even when the probe asks for a credential. */
+  force: z.boolean().optional(),
   risk: z.enum(REMOTE_MCP_RISK_DEFAULTS).optional(),
 });
 

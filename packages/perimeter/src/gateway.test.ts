@@ -1917,6 +1917,44 @@ describe("server-function guard", () => {
     return { res, fetcher };
   }
 
+  it("guards both server-function paths for a stored app with a custom base", async () => {
+    const app = {
+      ...TODO,
+      manifest: validateManifest({
+        ...TODO.manifest,
+        serverFnBase: "/app/_serverFn/",
+        serverFnGuard: false,
+      }),
+    };
+    for (const path of ["/app/_serverFn", "/app/%5FserverFn/call", SERVER_FN]) {
+      const { res, fetcher } = await call(path, {}, { app });
+      expect(res.status).toBe(403);
+      await expect(res.json()).resolves.toMatchObject({
+        error: "server_fn_denied",
+      });
+      expect(fetcher).not.toHaveBeenCalled();
+    }
+    const { res, fetcher } = await call(
+      "/app/_serverFn/call",
+      { "sec-fetch-site": "same-origin", "x-tsr-serverfn": "true" },
+      { app, method: "POST" },
+    );
+    expect(res.status).toBe(200);
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("keeps adjacent routes and unrelated stored settings outside the guard", async () => {
+    for (const serverFnBase of ["/app/_serverFn", "/", true, { version: 2 }]) {
+      const app = {
+        ...TODO,
+        manifest: validateManifest({ ...TODO.manifest, serverFnBase }),
+      };
+      const { res, fetcher } = await call("/app/_serverFnInfo", {}, { app });
+      expect(res.status).toBe(200);
+      expect(fetcher).toHaveBeenCalledOnce();
+    }
+  });
+
   it("rejects a GET mutation reached by navigation (link or redirect)", async () => {
     const { res, fetcher } = await call(
       `${SERVER_FN}?createServerFn&payload=%7B%7D`,

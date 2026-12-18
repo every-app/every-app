@@ -487,6 +487,42 @@ describe("catalog sync", () => {
     );
   });
 
+  it("bounds catalog work and drains the queue after the deadline", async () => {
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started = 0;
+    const queue: SyncableApp[] = [];
+    for (let i = 0; i < 7; i++) {
+      const appSlug = `notes${i}`;
+      const rowId = await deployLive(appSlug, { id: appSlug, name: appSlug });
+      const [row] = await db.select().from(apps).where(eq(apps.id, rowId));
+      queue.push({
+        ...syncable(),
+        rowId,
+        appSlug,
+        hostname: row!.hostname!,
+        workerName: row!.workerName!,
+        versionId: row!.versionId,
+      });
+      hoisted.env[`APP__${row!.workerName}`] = {
+        fetch: async () => {
+          started++;
+          await released;
+          return new Response(null, { status: 404 });
+        },
+      };
+    }
+    const statuses = await syncCatalogsWithin(queue, 100, "consent");
+    const initial = started;
+    release();
+    await Promise.all(hoisted.waitUntil.mock.calls.map(([task]) => task));
+    expect(initial).toBe(4);
+    expect(started).toBe(queue.length);
+    expect(statuses.size).toBe(0);
+  });
+
   it("skips an app another request claimed moments ago", async () => {
     expect(claimCatalogSync(appRowId)).toBe(true);
     const statuses = await syncCatalogsWithin([syncable()], 250, "first_use");

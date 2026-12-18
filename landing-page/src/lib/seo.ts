@@ -1,10 +1,9 @@
 const DEFAULT_SITE_URL = "https://everyapp.com";
 
-// The image a shared link shows when the page has no title card. Both are
-// drawn by scripts/generate-social-cards.js after the build.
+// Pages without a dedicated card share the static homepage image.
 const OG_IMAGE_PATH = "/og/home.png";
-// What the home card says, so a screen reader hears the same words a sighted reader sees.
-const OG_IMAGE_ALT = "EveryApp. Make every app open source.";
+const OG_IMAGE_ALT =
+  "EveryApp. Every app your agents need. 100% open source on GitHub. everyapp.com.";
 
 export const SITE_URL = (
   process.env.SITE_URL ??

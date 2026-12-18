@@ -123,9 +123,18 @@ function AppsPage() {
     setRemoving(true);
     void removeMcpApp({ data: { id: app.id } })
       .then(
-        async () => {
+        async ({ cleanup }) => {
           await refetchAppLists();
-          toast.success(MCP_APP_COPY.menu.removed(app.name));
+          toast.success(
+            MCP_APP_COPY.menu.removed(app.name),
+            cleanup?.state === "operator"
+              ? {
+                  description: MCP_APP_COPY.remove.operator(cleanup.provider),
+                  duration: 15000,
+                  closeButton: true,
+                }
+              : undefined,
+          );
           setDeletingApp(null);
         },
         (error: unknown) =>

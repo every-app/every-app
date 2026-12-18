@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * Manage workspace → Events rendered for real (React in a DOM) with the
+ * Settings → Integrations → Event subscriptions rendered for real (React in a DOM) with the
  * server functions mocked: a create that generated a signing secret shows
  * it once, in its own dialog, and after Done it is nowhere on the page;
  * Remove on the built-in Cap alerts row asks to turn it off, and on a

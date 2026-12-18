@@ -62,6 +62,8 @@ const PUBLIC_ERROR_CODES = [
   "REMOTE_MCP_INVALID",
   "REMOTE_MCP_URL_REFUSED",
   "REMOTE_MCP_EXISTS",
+  "REMOTE_MCP_NEEDS_CREDENTIAL",
+  "REMOTE_MCP_PROBE_FAILED",
   "REMOTE_MCP_PROVIDER_HOST",
   // Adding an MCP server with OAuth (McpAppService): discovery failed, or
   // no client could be registered and none was pasted.

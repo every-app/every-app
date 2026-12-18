@@ -546,26 +546,38 @@ async function serveListen(
   const refresh = view.refresh;
   if (!refresh) throw new Error("subscriptions/listen needs view.refresh");
   const caller = streamHolder(view);
-  if ((held.get(caller) ?? 0) >= LISTEN_STREAMS_PER_CALLER) {
-    return Response.json({
+  const full = () =>
+    Response.json({
       jsonrpc: "2.0",
       id,
       error: { code: -32603, message: "Subscription limit reached" },
     });
-  }
+  if ((held.get(caller) ?? 0) >= LISTEN_STREAMS_PER_CALLER) return full();
   // Reserved before anything is awaited: a burst of opens counts too.
   held.set(caller, (held.get(caller) ?? 0) + 1);
+  let free: (() => void) | null = null;
   const release = () => {
+    free?.();
     const count = (held.get(caller) ?? 1) - 1;
     if (count > 0) held.set(caller, count);
     else held.delete(caller);
   };
   const pollMs = deps.listenPollMs ?? LISTEN_POLL_MS;
-  const maxMs = listenMaxMsFor(view, deps);
+  const until = Math.min(
+    Date.now() + listenMaxMsFor(view, deps),
+    view.listenUntil ?? Infinity,
+  );
   const meta = { [SUBSCRIPTION_ID_KEY]: id };
   const encoder = new TextEncoder();
   let last: string;
   try {
+    if (wanted && deps.reserveListen) {
+      free = await deps.reserveListen(caller, LISTEN_STREAMS_PER_CALLER, until);
+      if (!free) {
+        release();
+        return full();
+      }
+    }
     last = await toolListHash(view, hostOf(deps));
   } catch (error) {
     release();
@@ -607,9 +619,6 @@ async function serveListen(
         end();
         return;
       }
-      const opened = Date.now();
-      // The hold, cut short by the credential's own expiry.
-      const until = Math.min(opened + maxMs, view.listenUntil ?? Infinity);
       let failures = 0;
       const tick = async () => {
         if (closed) return;

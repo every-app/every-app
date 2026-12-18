@@ -48,6 +48,7 @@ type ResourceKind =
   | "vectorize"
   | "ai-gateway"
   | "secrets-store-secret"
+  | "basin-token"
   | "r2"
   | "artifacts"
   | "email-route";
@@ -62,6 +63,7 @@ export const RESOURCE_LABELS: Readonly<Record<ResourceKind, string>> = {
   vectorize: "Vectorize index",
   "ai-gateway": "AI Gateway",
   "secrets-store-secret": "Secrets Store secret",
+  "basin-token": "Basin token",
   r2: "R2 bucket",
   artifacts: "Artifacts namespace",
   "email-route": "Email Routing route for",

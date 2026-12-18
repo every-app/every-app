@@ -6,6 +6,10 @@ import {
   RESOURCE_SEPARATOR,
   type Resources,
 } from "@every-app/perimeter/manifest";
+import {
+  BUILD_SENTINEL,
+  resourceSentinel,
+} from "@every-app/sdk/cloudflare/sentinel";
 import type { InstallTarget } from "./config";
 import { InstallationError } from "./error";
 type Binding = Record<string, unknown> & { type?: string };
@@ -494,8 +498,12 @@ function bindingProblems(
       }
       case "r2": {
         const bucket = String(binding["name"] ?? "");
+        const olderPlaceholder =
+          workerName === BUILD_SENTINEL.workerName &&
+          Object.hasOwn(resources.r2 ?? {}, name) &&
+          bucket === resourceSentinel(name);
         if (buckets.length > 0) {
-          if (!buckets.includes(bucket)) {
+          if (!buckets.includes(bucket) && !olderPlaceholder) {
             problems.push(
               `${name} is bucket "${bucket}", which isn't one of the app's buckets in resources.r2 (${buckets.join(", ")})`,
             );

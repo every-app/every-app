@@ -134,6 +134,13 @@ function RootDocument({ children }: { children: React.ReactNode }) {
           content="width=device-width, initial-scale=1, viewport-fit=cover"
         />
         <meta name="robots" content="noindex, nofollow" />
+        {/* Opt out of automatic link and intent detection on mobile browsers
+            (such as Chrome on iOS underlining displayed email addresses). */}
+        <meta
+          name="format-detection"
+          content="telephone=no, date=no, email=no, address=no"
+        />
+        <meta name="chrome" content="nointentdetection" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta
           name="apple-mobile-web-app-status-bar-style"

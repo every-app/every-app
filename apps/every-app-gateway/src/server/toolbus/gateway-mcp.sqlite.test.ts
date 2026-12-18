@@ -606,39 +606,47 @@ describe("the gateway /mcp and a provider app an admin could turn on", () => {
       "is off and its key is set",
     );
     expect(await listApps(admin)).not.toContainEqual(OFFERED);
-
-    // The owner's token bound to one app.
-    const bound = caller({}, { appRowId: todoRowId });
-    expect(await instructions(bound)).toContain("Apps: todo (Todos).");
-    expect(await instructions(bound)).not.toContain(
-      "is off and its key is set",
-    );
-    expect(await listApps(bound)).not.toContainEqual(OFFERED);
-
-    // The owner's connection that chose todo alone.
-    const connectionId = `mcpc_${"c".repeat(32)}`;
-    await db.insert(mcpConnections).values({
-      id: connectionId,
-      userId: ownerId,
-      organizationId,
-      clientId: "client-1",
-      clientName: "Claude",
-      redirectUri: "https://claude.ai/callback",
-      redirectHost: "claude.ai",
-      appScope: "selected",
-      access: "write",
-      createdAt: new Date(),
-    });
-    await db
-      .insert(mcpConnectionApps)
-      .values({ connectionId, appRowId: todoRowId });
-    const selected = caller({}, { connectionId });
-    expect(await instructions(selected)).toContain("Apps: todo (Todos).");
-    expect(await instructions(selected)).not.toContain(
-      "is off and its key is set",
-    );
-    expect(await listApps(selected)).not.toContainEqual(OFFERED);
   });
+
+  it.each([false, true])(
+    "hides workspace suggestions from selected apps (enabled %s)",
+    async (enabled) => {
+      hoisted.env["DATAFORSEO_API_KEY"] = "fixture";
+      if (enabled) await turnOn();
+
+      // The owner's token bound to one app.
+      const bound = caller({}, { appRowId: todoRowId });
+      expect(await instructions(bound)).toContain("Apps: todo (Todos).");
+      expect(await instructions(bound)).not.toContain(
+        "is off and its key is set",
+      );
+      expect(await listApps(bound)).not.toContainEqual(OFFERED);
+
+      // The owner's connection that chose todo alone.
+      const connectionId = `mcpc_${"c".repeat(32)}`;
+      await db.insert(mcpConnections).values({
+        id: connectionId,
+        userId: ownerId,
+        organizationId,
+        clientId: "client-1",
+        clientName: "Claude",
+        redirectUri: "https://claude.ai/callback",
+        redirectHost: "claude.ai",
+        appScope: "selected",
+        access: "write",
+        createdAt: new Date(),
+      });
+      await db
+        .insert(mcpConnectionApps)
+        .values({ connectionId, appRowId: todoRowId });
+      const selected = caller({}, { connectionId });
+      expect(await instructions(selected)).toContain("Apps: todo (Todos).");
+      expect(await instructions(selected)).not.toContain(
+        "is off and its key is set",
+      );
+      expect(await listApps(selected)).not.toContainEqual(OFFERED);
+    },
+  );
 
   it("doesn't offer it while a deployed app lists the provider's capability: the key is that app's", async () => {
     hoisted.env["DATAFORSEO_API_KEY"] = "api-login@example.com:s3cret";

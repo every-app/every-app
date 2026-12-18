@@ -32,6 +32,7 @@ function app(overrides: Partial<UserAccessApp> = {}): UserAccessApp {
   return {
     id: "row-seo",
     organizationId: "org-acme",
+    scope: "org",
     appId: "seo",
     name: "OpenSEO",
     description: "Keyword research.",
@@ -147,16 +148,28 @@ it("mounts no script when nothing opens", () => {
   expect(scripts()).toHaveLength(0);
 });
 
-it("replaces the script when the person switches organization, so nothing prefetched as the old one is committed", () => {
+it("never prefetches a shared hostname, even in its owning organization", () => {
+  render([app({ scope: "shared" })]);
+  expect(scripts()).toHaveLength(0);
+  expect(warmed()).toEqual([]);
+});
+
+it("drops the previous organization's hosts until the new library arrives", () => {
   render([app()]);
   const before = scripts()[0];
   library.organizationId = "org-other";
-  act(() => root.render(<AppLaunchPrefetch site="apps.example.com" />));
-  const after = scripts();
-  expect(after).toHaveLength(1);
-  expect(after[0]).not.toBe(before);
-  expect(before?.isConnected).toBe(false);
-  library.organizationId = "org-acme";
+  try {
+    act(() => root.render(<AppLaunchPrefetch site="apps.example.com" />));
+    expect(scripts()).toHaveLength(0);
+    expect(before?.isConnected).toBe(false);
+    render([
+      app({ organizationId: "org-other", hostname: "other.apps.example.com" }),
+    ]);
+    expect(scripts()).toHaveLength(1);
+    expect(scripts()[0]?.textContent).toContain("other.apps.example.com");
+  } finally {
+    library.organizationId = "org-acme";
+  }
 });
 
 it("lists no app on another site", () => {

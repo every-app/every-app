@@ -105,15 +105,7 @@ SIGINT, the capability manifests the built CLI refused on 2026-10-24 (#543),
 test resolves the workspace packages from source, so only this one sees what
 the tsup bundle does differently. Locally, from the checkout's root,
 `pnpm test:built-cli` builds both and runs it (about a minute; the new app's
-`pnpm install` needs the network). The security review is not a workflow:
-`pnpm security-review` (`scripts/security-review.mjs`, the `security-review`
-skill in `.claude/skills/`) runs Anthropic's security review for Claude Code
-locally over the branch's diff, against `docs/security.md`, before a
-pull request that touches the perimeter, identity, Cloudflare Access, OAuth,
-tokens or secrets; it is advisory (the diff enters the
-prompt, so a stranger's branch gets a person's read first), and
-`packages/cli/src/lib/securityReview.test.ts` pins its exit codes, what the
-diff carries and the flags Claude Code gets, with a fake `claude` on PATH.
+`pnpm install` needs the network).
 
 > **Honest status:** the legacy gateway control plane (iframe embed,
 > `/api/session-token`, postMessage/expo machinery, `app_url`/`dev_url`

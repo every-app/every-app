@@ -27,5 +27,9 @@ export async function createUpdater(context: UpdaterContext): Promise<UpdateCont
   const { autoUpdater } = await electronUpdater();
   const log = context.log ?? (() => {});
   autoUpdater.logger = { info: (m: unknown) => log(`updater: ${String(m)}`), warn: (m: unknown) => log(`updater warn: ${String(m)}`), error: (m: unknown) => log(`updater error: ${String(m)}`), debug: () => {} };
-  return new UpdateController({ ...context, feedUrl, updater: autoUpdater as unknown as Updater });
+  const controller = new UpdateController({ ...context, feedUrl, updater: autoUpdater as unknown as Updater });
+  autoUpdater.netSession.webRequest.onBeforeSendHeaders((details, done) => {
+    done({ requestHeaders: controller.headersFor(details.url, details.requestHeaders) });
+  });
+  return controller;
 }

@@ -262,13 +262,31 @@ async function register(
     gatewayName: input.gatewayName ?? null,
     previousAppIds,
   });
-  const owner = async (
-    column: typeof apps.hostname | typeof apps.workerName,
-    value: string,
-  ) => {
-    const [row] = await db.select().from(apps).where(eq(column, value));
-    return row ? toAppRow(row) : null;
+  // Renaming (even retiring an old id) preserves the global hostname reservation.
+  const hostOwner = async () => {
+    const fields = {
+      organizationId: apps.organizationId,
+      appSlug: apps.appSlug,
+      hostname: apps.hostname,
+      workerName: apps.workerName,
+    };
+    const [row] = await db
+      .select(fields)
+      .from(apps)
+      .where(eq(apps.hostname, names.hostname))
+      .unionAll(
+        db
+          .select({ ...fields, hostname: appPreviousIds.hostname })
+          .from(appPreviousIds)
+          .innerJoin(apps, eq(apps.id, appPreviousIds.appRowId))
+          .where(eq(appPreviousIds.hostname, names.hostname)),
+      );
+    return row ?? null;
   };
+  const [workerOwner] = await db
+    .select()
+    .from(apps)
+    .where(eq(apps.workerName, names.workerName));
   const plan = planRegistration({
     organizationId,
     isInstallOrganization,
@@ -282,8 +300,8 @@ async function register(
     gatewayName: input.gatewayName ?? null,
     orgKey,
     existingApp,
-    hostnameOwner: domain ? await owner(apps.hostname, names.hostname) : null,
-    workerNameOwner: await owner(apps.workerName, names.workerName),
+    hostnameOwner: domain ? await hostOwner() : null,
+    workerNameOwner: workerOwner ? toAppRow(workerOwner) : null,
     previousAppIds,
     previousIdOwner: previousIdOwner
       ? { ...previousIdOwner, renamedAt: 0, movedAt: null, retiredAt: null }

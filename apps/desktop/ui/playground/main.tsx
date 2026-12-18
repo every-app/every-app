@@ -18,7 +18,10 @@ function params() {
   const p = new URLSearchParams(window.location.search);
   return {
     scene: p.get("scene") ?? scenes[0]!.id,
-    theme: (p.get("theme") === "dark" ? "dark" : "light") as Theme,
+    // No theme in the address follows the system, so the design-pass scripts' themes apply.
+    theme: (p.get("theme") === "dark" || (!p.has("theme") && matchMedia("(prefers-color-scheme: dark)").matches)
+      ? "dark"
+      : "light") as Theme,
     bare: p.has("bare"),
     size: Number(p.get("size") ?? 0),
   };

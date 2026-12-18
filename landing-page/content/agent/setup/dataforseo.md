@@ -207,8 +207,8 @@ value is set.
    setup gate the app doesn't open in that state, so expect the second);
    present means the value is wrong (Verify 2 says which way). The
    Gateway's log tells them apart too (4).
-4. Logs, if that helps: `cf` has no Worker tail (`cf workers --help` lists
-   none). In the Cloudflare dashboard, the setup rules' path:
+4. Logs, if that helps: `cf observability tail --worker every-app-gateway`
+   streams them in the terminal, one JSON line each. In the Cloudflare dashboard, the setup rules' path:
    **Workers & Pages** → `every-app-gateway` → **Observability** (**Logs** on older accounts) → **Live**
    for a stream, or the stored Workers Logs on the same page. Each call that reached
    DataForSEO is one JSON line with `evt: "integration.proxy.call"`,

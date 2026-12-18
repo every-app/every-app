@@ -18,6 +18,7 @@ import type {
 } from "@every-app/toolbus";
 import { resolveDeploymentMode } from "@/server/deployment-mode";
 import { announceToolCall, toolCallIsEvent } from "@/server/events/tool-events";
+import { RateLimitCounterRepository } from "@/server/repositories/RateLimitCounterRepository";
 import { McpToolCallRepository } from "@/server/repositories/McpToolCallRepository";
 import {
   appFetcherFor,
@@ -96,6 +97,14 @@ export function toolBusHttp(): Promise<ToolBusHttpHandler> {
   toolBus ??= import("@every-app/toolbus").then(
     ({ createArgumentsDigester, createToolBusHttp }) =>
       createToolBusHttp({
+        async reserveListen(holder, limit, until) {
+          const release = await RateLimitCounterRepository.reserveListen(
+            holder,
+            limit,
+            until,
+          );
+          return release ? () => waitUntil(release()) : null;
+        },
         get signing() {
           return {
             privateKeyPem: env.JWT_PRIVATE_KEY,

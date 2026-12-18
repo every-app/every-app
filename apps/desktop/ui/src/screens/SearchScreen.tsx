@@ -1,6 +1,7 @@
 import { cn } from "cn";
-import { Search, WifiOff, X } from "lucide-react";
+import { MagnifyingGlassIcon, WifiSlashIcon, XIcon } from "@phosphor-icons/react";
 import { useRef, type KeyboardEvent } from "react";
+import { Panel, PanelHead } from "../components/optic/Panel";
 import { Button } from "../components/ui/button";
 import { dayLabel, timeOfDay } from "../lib/dates";
 import { snippetParts } from "../lib/highlight";
@@ -8,8 +9,8 @@ import type { Loadable, SearchField, SearchResult } from "../types";
 import {
   EmptyState,
   ErrorState,
-  LoadingRows,
   ScreenBody,
+  ScreenTitle,
   ownerLabel,
 } from "./parts";
 
@@ -54,10 +55,7 @@ export function Highlighted({
     <span className={className}>
       {snippetParts(text, ranges).map((part, i) =>
         part.match ? (
-          <mark
-            key={i}
-            className="rounded-[3px] bg-warning/35 px-px text-foreground dark:bg-warning/30"
-          >
+          <mark key={i} className="o-sr-mark">
             {part.text}
           </mark>
         ) : (
@@ -93,63 +91,85 @@ export function SearchScreen(props: SearchScreenProps) {
   const listRef = useRef<HTMLUListElement>(null);
   const { query, results } = props;
   return (
-    <ScreenBody className="gap-6">
-      <div className="sticky top-0 z-10 -mx-2 bg-background/95 px-2 pb-2 pt-4 backdrop-blur">
-        <label className="flex h-11 items-center gap-2.5 rounded-xl border border-border bg-card px-3.5 shadow-xs focus-within:border-ring/50 focus-within:ring-3 focus-within:ring-ring/15">
-          <Search className="size-4 shrink-0 text-muted-foreground" />
-          <input
-            data-slot="search-input"
-            type="search"
-            aria-label="Search meetings"
-            placeholder="Search titles, notes, transcripts and your jottings"
-            autoFocus
-            value={query}
-            maxLength={200}
-            onChange={(event) => props.onQueryChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && query) {
-                event.preventDefault();
-                props.onQueryChange("");
-              } else moveFocus(event, listRef.current);
-            }}
-            className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground/70 [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => props.onQueryChange("")}
-              className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
-            >
-              <X className="size-3.5" />
-            </button>
-          )}
-        </label>
-      </div>
-
+    <ScreenBody
+      head={
+        <>
+          <ScreenTitle>Search</ScreenTitle>
+          <div className="o-band">
+            <div className="o-search o-lens o-mac-search-bar">
+              <label className="o-q o-mac-q">
+                <MagnifyingGlassIcon aria-hidden />
+                <input
+                  data-slot="search-input"
+                  type="search"
+                  aria-label="Search meetings"
+                  placeholder="Search titles, notes, transcripts and your jottings"
+                  autoFocus
+                  value={query}
+                  maxLength={200}
+                  onChange={(event) => props.onQueryChange(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape" && query) {
+                      event.preventDefault();
+                      props.onQueryChange("");
+                    } else moveFocus(event, listRef.current);
+                  }}
+                />
+              </label>
+              {query && (
+                <div className="o-search-tools">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Clear search"
+                    onClick={() => props.onQueryChange("")}
+                  >
+                    <XIcon aria-hidden />
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      }
+    >
       {results.status === "idle" ? (
-        <EmptyState icon={Search} title="Search your meetings">
-          Every word has to match, from the start of a word. Titles, notes,
-          transcripts and your own jottings are searched.
-        </EmptyState>
+        // The field's placeholder says what is searched; this says how.
+        <p className="o-mac-hint">
+          Every word has to match, from the start of a word.
+        </p>
       ) : results.status === "offline" ? (
-        <EmptyState icon={WifiOff} title="You're offline">
+        <EmptyState panel icon={WifiSlashIcon} title="You're offline">
           {results.message ?? OFFLINE_SEARCH}
         </EmptyState>
       ) : results.status === "loading" ? (
-        <LoadingRows rows={5} />
+        <Panel>
+          <ul className="o-sr-list" aria-busy aria-label="Loading">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <li key={i} className="o-sr-row o-sr-ghost">
+                <span className="o-ghost" style={{ width: `${48 - i * 5}%` }} />
+                <span className="o-ghost" style={{ width: `${78 - i * 6}%` }} />
+              </li>
+            ))}
+          </ul>
+        </Panel>
       ) : results.status === "error" ? (
-        <ErrorState message={results.message} onRetry={props.onRetry} />
+        <ErrorState panel message={results.message} onRetry={props.onRetry} />
       ) : results.data.results.length === 0 ? (
-        <EmptyState icon={Search} title={`No meetings match “${query.trim()}”`}>
+        <EmptyState
+          panel
+          icon={MagnifyingGlassIcon}
+          title={`No meetings match “${query.trim()}”`}
+        >
           Try fewer words, or the start of a word.
         </EmptyState>
       ) : (
-        <div className="-mx-3 flex flex-col gap-3">
+        <Panel labelledBy="search-results">
+          <PanelHead id="search-results" title="Results" />
           <ul
             ref={listRef}
             aria-label="Search results"
-            className="flex flex-col"
+            className="o-sr-list"
           >
             {results.data.results.map((result) => (
               <li key={result.meeting.id}>
@@ -163,7 +183,7 @@ export function SearchScreen(props: SearchScreenProps) {
             ))}
           </ul>
           {results.data.hasMore && props.onLoadMore && (
-            <div className="flex justify-center">
+            <div className="o-sr-more">
               <Button
                 variant="ghost"
                 size="sm"
@@ -174,7 +194,7 @@ export function SearchScreen(props: SearchScreenProps) {
               </Button>
             </div>
           )}
-        </div>
+        </Panel>
       )}
     </ScreenBody>
   );
@@ -197,7 +217,7 @@ function ResultRow({
       data-search-result
       onClick={onOpen}
       onKeyDown={onKeyDown}
-      className="group flex w-full flex-col gap-1 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.05] focus-visible:outline-none"
+      className="o-sr-row"
     >
       <ResultContent result={result} now={now} />
     </button>
@@ -218,25 +238,22 @@ export function ResultContent({
   const when = new Date(meeting.startsAt);
   return (
     <>
-      <span className="flex items-baseline gap-3">
-        <span className="min-w-0 flex-1 truncate text-[14px] font-medium">
+      <span className="o-sr-top">
+        <span className="o-sr-title">
           {field === "title" ? (
             <Highlighted text={snippet.text} ranges={snippet.ranges} />
           ) : (
             meeting.title
           )}
         </span>
-        {field !== "title" && (
-          <span
-            className={cn(
-              "shrink-0 rounded-full border border-border px-1.5 py-px text-[11px] text-muted-foreground",
-              field === "jottings" && "border-me/60",
-            )}
-          >
-            {fieldLabel[field]}
-          </span>
+        {/* Whose meeting, beside its title, as in Shared with me's rows. */}
+        {!meeting.mine && (
+          <span className="o-sr-by">{ownerLabel(meeting)}</span>
         )}
-        <span className="shrink-0 text-[12px] tabular-nums text-muted-foreground">
+        {field !== "title" && (
+          <span className="o-sr-field">{fieldLabel[field]}</span>
+        )}
+        <span className="o-sr-when">
           {dayLabel(when, now)}
           {!compact && <>, {timeOfDay(meeting.startsAt)}</>}
         </span>
@@ -245,16 +262,8 @@ export function ResultContent({
         <Highlighted
           text={snippet.text}
           ranges={snippet.ranges}
-          className={cn(
-            "text-[13px] leading-relaxed text-foreground/70",
-            compact ? "line-clamp-1" : "line-clamp-2",
-          )}
+          className={cn("o-sr-snippet", compact && "o-sr-one-line")}
         />
-      )}
-      {!meeting.mine && (
-        <span className="text-[11px] text-muted-foreground">
-          {ownerLabel(meeting)}
-        </span>
       )}
     </>
   );

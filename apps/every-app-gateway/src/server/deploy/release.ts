@@ -20,7 +20,7 @@ import {
   isBuildOutputVersion,
   type BuildOutputVersion,
 } from "@every-app/perimeter/install";
-import { OSS_NEW_RELEASE_URL } from "../../schemas/app-install";
+import { GITHUB_APP_URL, OSS_NEW_RELEASE_URL } from "../../schemas/app-install";
 import { parseStamp, type DeployBundle } from "./bundle";
 import { bundleRefused, DeployError } from "./errors";
 import { readTar, TarError } from "./tar";
@@ -64,11 +64,12 @@ interface ReleaseManifest {
 const invalid = (message: string) =>
   new DeployError("RELEASE_INVALID", 422, message);
 
-/** `https://github.com/<owner>/<repo>`, or INVALID_REPO_URL. */
+/** A GitHub repository or its release tag, or INVALID_REPO_URL. */
 export function parseRepoUrl(raw: unknown): {
   owner: string;
   repo: string;
   repoUrl: string;
+  tag?: string;
 } {
   const refused = () =>
     new DeployError(
@@ -77,13 +78,15 @@ export function parseRepoUrl(raw: unknown): {
       "Paste a GitHub repository URL: https://github.com/<owner>/<repo>.",
     );
   if (typeof raw !== "string") throw refused();
-  const match =
-    /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?\/?$/.exec(
-      raw.trim(),
-    );
+  const match = GITHUB_APP_URL.exec(raw.trim());
   if (!match || match[2] === "." || match[2] === "..") throw refused();
   const [, owner, repo] = match as unknown as [string, string, string];
-  return { owner, repo, repoUrl: `https://github.com/${owner}/${repo}` };
+  return {
+    owner,
+    repo,
+    tag: match[3],
+    repoUrl: `https://github.com/${owner}/${repo}`,
+  };
 }
 
 function hex(bytes: ArrayBuffer): string {
@@ -366,7 +369,7 @@ const fetchFailed = (message: string) =>
   new DeployError("RELEASE_FETCH_FAILED", 502, message);
 
 /**
- * Download the repository's latest everyapp release: GitHub redirects the
+ * Download a specific tag when supplied. For the latest release, GitHub redirects the
  * `latest/download` URL to the release's tag and then to its storage, each
  * hop followed here (https only, a few at most) so the tag is known. No
  * credentials are sent: only public releases install.
@@ -374,17 +377,19 @@ const fetchFailed = (message: string) =>
 async function download(
   owner: string,
   repo: string,
+  requested?: string,
 ): Promise<{ body: ReadableStream<Uint8Array>; tag: string | null }> {
   const noRelease = () =>
     new DeployError(
       "NO_RELEASE",
       404,
-      `${owner}/${repo} publishes no everyapp release (its latest GitHub release has no ${APP_RELEASE_ASSET}). Clone it and run \`pnpm everyapp deploy\` with a deploy key (Admin → Tokens → Deploy key).`,
+      `${owner}/${repo} publishes no everyapp release (its latest GitHub release has no ${APP_RELEASE_ASSET}). Clone it and run \`pnpm everyapp deploy\` with a deploy key (Settings → Access tokens → Deploy key).`,
     );
+  const path = requested ? "download/" + requested : "latest/download";
   let url = new URL(
-    `https://github.com/${owner}/${repo}/releases/latest/download/${APP_RELEASE_ASSET}`,
+    `https://github.com/${owner}/${repo}/releases/${path}/${APP_RELEASE_ASSET}`,
   );
-  let tag: string | null = null;
+  let tag: string | null = requested ?? null;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     let response: Response;
     try {
@@ -408,6 +413,8 @@ async function download(
               url.pathname,
             )
           : null;
+      if (named && requested && decodeURIComponent(named[1]!) !== requested)
+        throw fetchFailed("GitHub returned a different release tag.");
       if (named && tag === null) tag = decodeURIComponent(named[1]!);
       continue;
     }
@@ -431,16 +438,17 @@ async function download(
   throw fetchFailed("GitHub redirected the download too many times.");
 }
 
-/** The repository's latest release, checked and ready to deploy. */
+/** The selected release, checked and ready to deploy. */
 export async function fetchAppRelease(
   repo: {
     owner: string;
     repo: string;
     repoUrl: string;
+    tag?: string;
   },
   selfHosted = false,
 ): Promise<AppRelease> {
-  const { body, tag } = await download(repo.owner, repo.repo);
+  const { body, tag } = await download(repo.owner, repo.repo, repo.tag);
   const { release, bundle, sha256 } = await unpackRelease(body, selfHosted);
   return {
     appId: release.appId,

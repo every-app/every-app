@@ -34,7 +34,7 @@ answer with the exact command, flag or field it gives, naming the page.
   command that produced it, or by `--from-env`. Never ask for one, print
   one, repeat one, invent one, or put one on a command line.
 - **Ask first** before any flag that deletes or takes over (`--purge`,
-  `--force-dns`, `--allow-delete-*`, `--yes`, `--enable-email-routing`,
+  `--allow-delete-*`, `--yes`, `--enable-email-routing`,
   `--replace-mx`, `--no-access`), before `db restore`, and never run
   `teardown` on a person's account.
 - **Only a person can** approve the Cloudflare login, open the owner link,

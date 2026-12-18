@@ -37,13 +37,12 @@ function mailedKey(deliveryId: string, recipientHash: string): string {
 }
 
 const PAGE_LABELS: Record<string, string> = {
-  "/admin/usage": "Open Usage",
-  "/admin/users": "Open Users",
-  "/admin/activity": "Open Activity",
-  "/admin/tokens": "Open Tokens",
-  "/admin/apps": "Open Apps",
-  "/connections": "Open Your connections",
-  "/admin/events": "Open Events",
+  "/admin/usage": "Open Usage & limits",
+  "/admin/users": "Open Members",
+  "/admin/activity": "Open Activity log",
+  "/admin/activity?view=audit": "Open audit log",
+  "/admin/apps": "Open Installed apps",
+  "/admin/events": "Open Event subscriptions",
 };
 
 /** The delivery error code for a refused send. */

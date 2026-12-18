@@ -7,7 +7,7 @@
  * holding what the app lists, the host one of the provider's) and hands
  * the call over. Then, each a refusal with its code:
  *
- *  - one of the provider's services in Composio owns the URL, and the
+ *  - one of the app's declared services in Composio owns the URL, and the
  *    connection has an account for it;
  *  - the method is one Composio sends, and a body, if any, is JSON;
  *  - one request to Composio, which adds the token: the URL with its
@@ -87,6 +87,7 @@ interface ComposioCallOptions {
   /** The provider URL the app named: https, on one of the provider's hosts. */
   upstream: URL;
   composio: ComposioCallPort;
+  services: readonly string[];
   connection: HeldConnection;
   organizationId: string;
   connectPath: string;
@@ -140,6 +141,7 @@ export async function sendThroughComposio({
   capability,
   upstream,
   composio,
+  services,
   connection,
   organizationId,
   connectPath,
@@ -164,11 +166,9 @@ export async function sendThroughComposio({
       `${label} is used through Composio here, and none of its services there owns this URL.`,
     );
   }
-  // The connection has an account for every service the app's scopes
-  // name (heldToken.ts checked), so one it lacks is a service the app
-  // lists no scope for. Connecting again would not add it.
+  // A connection can hold accounts selected for several different apps.
   const account = connection.accounts.find((each) => each.service === service);
-  if (!account) {
+  if (!services.includes(service) || !account) {
     return refusal(
       400,
       "invalid_integration_route",

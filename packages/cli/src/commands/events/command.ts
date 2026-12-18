@@ -115,8 +115,7 @@ const listCommand = buildCommand({
   docs: {
     brief: "List the organization's subscriptions: where each goes, what it takes, how its last delivery went",
     fullDescription: [
-      "A webhook shows its URL's host and path (never its query or secret); an email one, whom it",
-      "mails.",
+      "A webhook shows only its host and port. An email subscription shows who receives it.",
       "",
       "Example:",
       `  ${CLI} events list`,

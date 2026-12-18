@@ -89,7 +89,6 @@ describe("reportFailure", () => {
 
   it("says when the rerun takes something over, for an agent to ask first", () => {
     for (const [code, flag] of [
-      ["DNS_RECORD_CONFLICT", "--force-dns"],
       ["CONFIRMATION_REQUIRED", "--yes"],
       ["WORKFLOW_REMOVED", "--allow-delete-workflows"],
     ] as const) {

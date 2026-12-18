@@ -204,8 +204,8 @@ export interface LiveRecording {
   meetingId: string;
   title: string;
   startedAt: string;
-  /** "custom": the person's own transcription server. */
-  mode: "realtime" | "fallback" | "custom";
+  /** "custom": the person's own transcription server; "local": a model on this Mac. */
+  mode: "realtime" | "fallback" | "custom" | "local";
   mic: ChannelHealth;
   system: ChannelHealth;
 }
@@ -245,4 +245,5 @@ export type NavTarget =
   | { to: "search" }
   | { to: "folder"; id: string }
   | { to: "templates" }
+  | { to: "dictation" }
   | { to: "settings" };

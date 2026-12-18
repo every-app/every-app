@@ -21,9 +21,8 @@ const HOME_PATH = "/";
  * that opens (see lib/appLaunchPrefetch). The script is created with the
  * DOM rather than JSX so the browser parses it as rules, and is replaced
  * whenever the list of hosts changes, and whenever the person switches
- * organization: removing the script drops what was prefetched under the
- * old one, so a page fetched as one organization is never committed as
- * another. Renders nothing; other browsers ignore the script.
+ * organization. A shared URL can serve different organizations under the
+ * same address, so we never prefetch its document. Renders nothing.
  *
  * It also wakes those apps, in every browser (lib/appLaunchPrefetch,
  * warmApp): once the list is known, each time the tab is shown again
@@ -44,8 +43,14 @@ export function AppLaunchPrefetch({
   // A string, so the effects below run when the hosts change and not each
   // time the library hands over a new array of the same apps.
   const hostList = useMemo(
-    () => openableHosts(apps, site).join(" "),
-    [apps, site],
+    () =>
+      openableHosts(
+        apps.filter(
+          (app) => app.scope === "org" && app.organizationId === organizationId,
+        ),
+        site,
+      ).join(" "),
+    [apps, site, organizationId],
   );
   const rules = useMemo(
     () => (hostList ? speculationRulesFor(hostList.split(" ")) : null),

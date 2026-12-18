@@ -7,12 +7,6 @@ import type {
   WorkerSettingsResult,
 } from "./types";
 
-interface WorkerDomain {
-  hostname: string;
-  service: string;
-  zone_id: string;
-}
-
 /** Account Workers used by the self-hosted Gateway's app installer. */
 export function scripts(transport: CloudflareTransport) {
   const path = (script: string, ...parts: string[]) =>
@@ -73,21 +67,6 @@ export function scripts(transport: CloudflareTransport) {
         `${path(script)}?force=true`,
         { method: "DELETE" },
         { context: `Delete Worker ${script}`, envelopeOptional: true },
-      ),
-    domains: (hostname: string) =>
-      transport.request<WorkerDomain[]>(
-        `${transport.accountPath("workers", "domains")}?hostname=${encodeURIComponent(hostname)}`,
-        {},
-        { context: `Read domain ${hostname}` },
-      ),
-    attachDomain: (domain: WorkerDomain) =>
-      transport.request(
-        transport.accountPath("workers", "domains"),
-        json("PUT", domain),
-        {
-          context: `Publish domain ${domain.hostname}`,
-          envelopeOptional: true,
-        },
       ),
     dnsRecords: (zoneId: string, hostname: string) =>
       transport.request<Array<{ type: string }>>(

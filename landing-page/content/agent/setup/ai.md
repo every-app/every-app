@@ -39,8 +39,7 @@ names none is a cheap capable one per provider (OpenRouter
 `@cf/meta/llama-4-scout-17b-16e-instruct`, OpenAI `gpt-6-luna`, Groq
 `openai/gpt-oss-20b`, Mistral `mistral-small-latest`, Gemini
 `gemini-3.1-flash-lite`); `pnpm everyapp ai default <provider>/<model>`
-picks another. Usage by provider and model is on Manage workspace →
-Usage and in `pnpm everyapp workspace usage --json` (`byModel`).
+picks another. Usage by provider and model is on Settings → Usage & limits and in `pnpm everyapp workspace usage --json` (`byModel`).
 
 ## Only a person can
 
@@ -90,7 +89,7 @@ Usage and in `pnpm everyapp workspace usage --json` (`byModel`).
    first slash, the model after it). `pnpm everyapp ai default off`
    clears it. Each change queues the `ai.default_changed` event.
    Embeddings always use the provider's catalog model. The same setting
-   is Manage workspace → Usage → AI default in the browser.
+   is Settings → Usage & limits → AI default in the browser.
 4. **Optionally put AI Gateway in front**: [ai-gateway.md](/docs/agent/setup/ai-gateway)
    (`pnpm everyapp ai gateway on`), for logs, caching and limits on
    every model call; it changes no app and no key.
@@ -104,8 +103,7 @@ Usage and in `pnpm everyapp workspace usage --json` (`byModel`).
 2. `pnpm everyapp status --json`: every app that said `ai.chat` has
    `setup.ready` true and no `ai-default` setting in `setup.unmet`.
 3. In the app: a chat answer arrives (OpenMail: open a thread and
-   ask the agent; OpenCRM: run research on a company). Manage workspace
-   → Usage → By provider shows the provider and, under it, the model.
+   ask the agent; OpenCRM: run research on a company). Settings → Usage & limits → By provider shows the provider and, under it, the model.
 
 ## If it fails
 

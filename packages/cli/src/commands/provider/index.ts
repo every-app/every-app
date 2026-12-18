@@ -1141,7 +1141,7 @@ export async function showProvider(
       label: oauth ? "Client" : "Key",
       value:
         client?.source === "uploaded"
-          ? `${chalk.green("uploaded")} under Admin → Providers`
+          ? `${chalk.green("uploaded")} under Settings → Integrations → Providers`
           : throughComposio
             ? `${chalk.green("none needed")}  ${chalk.dim("served through each person's own Composio")}`
             : `${settingsShown(settings)}${stale ? chalk.yellow(" but not for these hosts") : ""}`,
@@ -1253,7 +1253,7 @@ export async function removeRegistered(
           }.`,
         ]
       : []),
-    ...(removed.client ? ["The client uploaded under Admin → Providers was deleted with it."] : []),
+    ...(removed.client ? ["The client uploaded under Settings → Integrations → Providers was deleted with it."] : []),
     ...(removed.apps.length > 0
       ? [`${listed(removed.apps)} ${removed.apps.length === 1 ? "lists" : "list"} it: ${removed.apps.length === 1 ? "its" : "their"} calls to it fail until it is registered again.`]
       : []),

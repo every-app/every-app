@@ -1,5 +1,5 @@
 /**
- * `everyapp workspace …`: Manage workspace from the terminal. Each command
+ * `everyapp workspace …`: Settings from the terminal. Each command
  * but `reset-link` and `invite-link` is one of the Gateway's own tools
  * (`everyapp_workspace_*`, `everyapp_my_*`, `everyapp_revoke_*`), run as you
  * through its admin API (lib/gatewayApi; `everyapp call` reaches the same
@@ -120,7 +120,7 @@ const inviteCommand = buildCommand({
     fullDescription: docs("everyapp_workspace_invite", [
       "The answer says whether it was mailed. Where the Gateway",
       `sends no email, ${CLI} workspace invite-link <email> prints the link (under your Cloudflare login),`,
-      "or copy it from Admin → Users.",
+      "or copy it from Settings → Members.",
       "",
       "Examples:",
       `  ${CLI} workspace invite ann@example.com`,
@@ -138,7 +138,7 @@ const inviteLinkCommand = buildCommand({
   docs: {
     brief: "Print a new link for a pending invitation, under the Cloudflare login (for a Gateway that sends no email)",
     fullDescription: [
-      "The same as Admin → Users → Copy invite link: a new invite link for a pending, unexpired",
+      "The same as Settings → Members → Copy invite link: a new invite link for a pending, unexpired",
       "invitation of the install organization, made with your Cloudflare login. Earlier links keep",
       "working until the invitation is accepted or canceled. Hand the link to the person yourself.",
       "",
@@ -585,7 +585,7 @@ const tokensCommand = buildCommand({
   docs: {
     brief: "Your personal access tokens for the organization (never a token's value)",
     fullDescription: docs("everyapp_my_tokens", [
-      "Tokens are made under Manage workspace → Tokens only.",
+      "Tokens are made under Settings → Access tokens only.",
       "",
       `Example:\n  ${CLI} workspace tokens --all`,
     ]),

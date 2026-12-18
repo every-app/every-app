@@ -32,6 +32,10 @@ everyapp update
 
 Your people, apps and data stay, and Cloudflare Access is updated to match. Deploying an app never updates the Gateway; only `everyapp update` does. `everyapp status` shows which release is running.
 
+Older Gateways need this update once before you can add, rename or remove apps. Your links stay the same. New apps can open without waiting for a separate certificate.
+
+The update checks the shared address before removing individual addresses. If Every App manages sign-in, it automatically allows the check on a temporary address. Your apps stay protected. If the update stops, follow the fix it shows and run `everyapp update` again. Then retry your original action. A DNS conflict can block later updates, including security fixes.
+
 ## Remove an app
 
 ```bash

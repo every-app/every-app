@@ -61,13 +61,16 @@ async function find(key: AccessKey): Promise<ProviderAppAccess | null> {
 /** Every access row in an organization, oldest first. */
 async function listByOrganization(
   organizationId: string,
-): Promise<ProviderAppAccess[]> {
+): Promise<(ProviderAppAccess & { grantedAt: number })[]> {
   const rows = await db
     .select()
     .from(providerAppAccess)
     .where(eq(providerAppAccess.organizationId, organizationId))
     .orderBy(asc(providerAppAccess.createdAt), asc(providerAppAccess.appRowId));
-  return rows.map(shape);
+  return rows.map((row) => ({
+    ...shape(row),
+    grantedAt: row.updatedAt.getTime(),
+  }));
 }
 
 /** The apps one person allowed to use their connection to a provider, oldest first. */

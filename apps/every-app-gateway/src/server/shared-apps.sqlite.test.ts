@@ -477,6 +477,9 @@ describe("listings of shared apps (SQLite)", () => {
 
     setMode("self_hosted");
     expect(await slugs(beta, bob.userId)).toEqual(["notes"]);
+    expect(
+      await slugs(platformOwner.organizationId, platformOwner.userId),
+    ).toEqual([]);
   });
 
   it("offers shared apps to AI connections in every active organization", async () => {
@@ -546,6 +549,20 @@ describe("listings of shared apps (SQLite)", () => {
         sharedApps: false,
       }),
     ).toEqual([]);
+
+    // The owning organization also needs the shared-app policy.
+    const owner = {
+      organizationId: platformOwner.organizationId,
+      userId: platformOwner.userId,
+    };
+    expect(await visible({ ...owner, sharedApps: true })).toHaveLength(1);
+    expect(await visible({ ...owner, sharedApps: false })).toEqual([]);
+    setMode("self_hosted");
+    const choices = await consentChoices(owner.userId);
+    expect(
+      choices.flatMap((org) => org.apps.map((app) => app.slug)),
+    ).not.toContain("openseo");
+    setMode("hosted");
 
     // A connection that chose the shared app gets it; one that didn't, doesn't.
     for (const [id, chosen] of [

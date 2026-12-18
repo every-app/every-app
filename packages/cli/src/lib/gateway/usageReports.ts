@@ -52,7 +52,7 @@ async function turnOff(db: D1Database, because: OffBecause, now: number): Promis
 }
 
 /**
- * After the Gateway is deployed and migrated: leave reports off if the
+ * Once the Gateway database is migrated, leave reports off if the
  * person asked, else say when the first one goes.
  *
  * `--no-telemetry` always turns them off. DO_NOT_TRACK turns them off

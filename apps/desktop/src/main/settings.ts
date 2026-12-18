@@ -5,10 +5,13 @@
 import { EventEmitter } from "node:events";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { DEFAULT_SETTINGS, MAX_REMINDER_LEAD_MINUTES, type Settings, type SettingsPatch, type ThemePreference } from "@shared/ipc";
+import { DEFAULT_SETTINGS, MAX_REMINDER_LEAD_MINUTES, type Settings, type SettingsPatch, type ThemePreference, type Transcriber } from "@shared/ipc";
+import { isModelId } from "@shared/localModels";
 import { MAX_MODEL, parseTranscriptionBaseUrl } from "@shared/transcriptionServer";
+import { parseCustomKey, type CustomDictationKey, type DictationKeyChoice } from "@shared/dictation";
 
 const THEMES: readonly ThemePreference[] = ["system", "light", "dark"];
+const TRANSCRIBERS: readonly Transcriber[] = ["openai", "local", "server"];
 
 const checks: { [K in keyof Settings]: (v: unknown) => v is Settings[K] } = {
   launchAtLogin: (v): v is boolean => typeof v === "boolean",
@@ -17,11 +20,17 @@ const checks: { [K in keyof Settings]: (v: unknown) => v is Settings[K] } = {
   theme: (v): v is ThemePreference => THEMES.includes(v as ThemePreference),
   recordShortcut: (v): v is boolean => typeof v === "boolean",
   floatingRecorder: (v): v is boolean => typeof v === "boolean",
-  ownTranscription: (v): v is boolean => typeof v === "boolean",
+  transcriber: (v): v is Transcriber => TRANSCRIBERS.includes(v as Transcriber),
+  localModel: (v): v is string => v === "" || isModelId(v),
   // Empty (not set yet), or an address the helper will accept, stored as parsed.
   transcriptionBaseUrl: (v): v is string => typeof v === "string" && (v === "" || parseTranscriptionBaseUrl(v) === v),
   transcriptionModel: (v): v is string => typeof v === "string" && v.length <= MAX_MODEL && v === v.trim(),
   autoStop: (v): v is boolean => typeof v === "boolean",
+  dictation: (v): v is boolean => typeof v === "boolean",
+  dictationKey: (v): v is DictationKeyChoice => v === "rightCommand" || v === "rightOption" || v === "fn" || v === "custom",
+  dictationCustomKey: (v): v is CustomDictationKey | null => v === null || parseCustomKey(v) !== null,
+  dictationSetUp: (v): v is boolean => typeof v === "boolean",
+  dictationHistory: (v): v is boolean => typeof v === "boolean",
 };
 
 /** A valid patch, or null: a plain object with only known keys, each with a valid value. */
@@ -46,6 +55,11 @@ export function readSettings(value: unknown): Settings {
   for (const key of Object.keys(checks) as (keyof Settings)[]) {
     if (checks[key](o[key])) (settings as unknown as Record<string, unknown>)[key] = o[key];
   }
+  // Before "On this Mac" (0.1.9 and earlier) meetings went to OpenAI, or to the person's own
+  // server when its switch was on: keep them there (a new install starts On this Mac).
+  if (!checks.transcriber(o.transcriber)) settings.transcriber = o.ownTranscription === true ? "server" : "openai";
+  // Dictation turned on before its setup existed counts as set up.
+  if (!checks.dictationSetUp(o.dictationSetUp) && o.dictation === true) settings.dictationSetUp = true;
   return settings;
 }
 
@@ -79,7 +93,7 @@ export class SettingsStore extends EventEmitter<{ change: [Settings, SettingsPat
     if (!valid) throw new Error("Invalid settings.");
     const changed: SettingsPatch = {};
     for (const [key, v] of Object.entries(valid) as [keyof Settings, never][]) {
-      if (this.current[key] !== v) (changed as Record<string, unknown>)[key] = v;
+      if (JSON.stringify(this.current[key]) !== JSON.stringify(v)) (changed as Record<string, unknown>)[key] = v;
     }
     if (Object.keys(changed).length === 0) return this.value;
     this.current = { ...this.current, ...changed };

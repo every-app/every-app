@@ -46,6 +46,7 @@ async function findAllByUserId(userId: string, organizationId: string) {
       apps,
       and(
         eq(access.appRowId, apps.id),
+        eq(apps.scope, "org"),
         eq(apps.organizationId, organizationId),
       ),
     )

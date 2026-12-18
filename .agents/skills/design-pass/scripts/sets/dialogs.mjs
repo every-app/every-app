@@ -47,9 +47,9 @@ export default [
   s("dialog-app-setup", "/?setup=inbox", async (page) => {
     await page.waitForTimeout(700);
   }),
-  s("dialog-invite-user", "/admin/users", open("button", /invite user/i)),
+  s("dialog-invite-user", "/admin/users", open("button", /invite member/i)),
   s("menu-user", "/admin/users", open("button", /^actions for/i, 1)),
-  s("dialog-rename-workspace", "/admin/users", open("button", /^rename$/i)),
+  s("dialog-rename-workspace", "/admin/general", open("button", /^rename$/i)),
   s("dialog-new-group", "/admin/groups", open("button", /new group/i)),
   s("menu-group", "/admin/groups", open("button", /^actions for/i)),
   s("dialog-add-app", "/admin/apps", open("button", /^add app$/i)),

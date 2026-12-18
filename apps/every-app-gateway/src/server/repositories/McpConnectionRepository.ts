@@ -449,7 +449,13 @@ async function listChoicesForUser(userId: string) {
       })
       .from(apps)
       .leftJoin(appToolCatalogs, eq(appToolCatalogs.appRowId, apps.id))
-      .where(and(usable, accessToAppInItsOrganization(userId)))
+      .where(
+        and(
+          usable,
+          eq(apps.scope, "org"),
+          accessToAppInItsOrganization(userId),
+        ),
+      )
       .orderBy(asc(apps.name)),
     db
       .select({

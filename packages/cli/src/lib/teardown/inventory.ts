@@ -46,6 +46,7 @@ import { D1DatabaseListOutput, KvNamespaceListOutput } from "@/lib/cf/schemas";
 import { listWorkers } from "@/lib/cf/workers";
 import { listWorkflows } from "@/lib/cf/workflows";
 import { listCertificatePacks, packsToDelete, type CertificatePack } from "@/lib/domains/certificates";
+import { appWildcardName } from "@/lib/domains/wildcard";
 import { dnsRecordsAt } from "@/lib/domains/records";
 import { listZones, type Zone } from "@/lib/domains/zones";
 import { errorMessage } from "@/lib/errors";
@@ -155,11 +156,17 @@ export async function inventoryAccount({
   };
 
   // 1. The Gateway's D1: what the registry and the resource ledger name.
-  const databaseId = await read("the Gateway's database", null, () => findGatewayDatabase(cf, names));
+  // Only a confirmed absence is safe. A failed lookup could hide token
+  // IDs and let teardown discard the only revocation record and its bucket.
+  const databaseId = await findGatewayDatabase(cf, names);
   const db = databaseId ? cfD1Database(cf, databaseId) : null;
   const install = db ? await read("the Gateway's install row", null, () => readInstall(db)) : null;
   const appRows = db ? await read("the Gateway's apps", [], () => listAppRows(db)) : [];
-  const recorded = db ? await read("the apps' recorded resources", [], () => readAllRecordedResources(db)) : [];
+  const recorded = db ? await readAllRecordedResources(db) : [];
+  const basinTokens = recorded.flatMap((r) =>
+    r.kind === "basin-token" && r.resourceId ? [{ id: r.resourceId, worker: r.workerName }] : [],
+  );
+  if (basinTokens.length) found("basinTokens", basinTokens.length, basinTokens.map((t) => t.id));
   const recordedNames = (kind: string) =>
     new Set(recorded.filter((resource) => resource.kind === kind).map((resource) => resource.name));
   /** This Gateway's by its names' shape, or recorded in its ledger as one of its apps'. */
@@ -322,6 +329,8 @@ export async function inventoryAccount({
   if (install) {
     hostnames.add(install.gatewayHost.toLowerCase());
     for (const host of install.liveDomains) hostnames.add(host.toLowerCase());
+    // The apps' wildcard record, which everyapp created (lib/domains/wildcard.ts).
+    if (install.appWildcard) hostnames.add(appWildcardName(install.appBaseDomain.toLowerCase()));
   }
   for (const row of appRows) if (row.hostname) hostnames.add(row.hostname.toLowerCase());
   for (const worker of workers) for (const host of worker.domains) hostnames.add(host);
@@ -406,7 +415,8 @@ export async function inventoryAccount({
 
   // 12. DNS at exactly those names: only what a Workers Custom Domain
   // creates (A, AAAA, CNAME), read again after the Workers go, since a
-  // Custom Domain's record goes with it. everyapp writes no other record,
+  // Custom Domain's record goes with it, and the apps' wildcard record,
+  // which is everyapp's own. everyapp writes no other record,
   // so a zone's MX, TXT, CAA and the rest at the same names (mail, a
   // verification, next to the Custom Domain) are someone else's and kept;
   // Email Routing's own go when it is turned off.
@@ -448,6 +458,7 @@ export async function inventoryAccount({
     d1,
     kv,
     r2,
+    basinTokens,
     hyperdrive,
     queues,
     queueConsumers,

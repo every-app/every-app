@@ -95,7 +95,7 @@ Three checks, one list (the Gateway's members and invitations):
 
 External Evaluation is checked at Access sign-in, not on every request, and
 an Access session lasts `720h`. Take someone off by **deactivating** them in
-the Gateway (**Manage workspace → Users → ⋯ → Deactivate**): their sessions,
+the Gateway (**Settings → Members → ⋯ → Deactivate**): their sessions,
 personal tokens and AI connections end at once, the Gateway refuses them on
 every request, and Access refuses them at their next Access sign-in. Revoke
 their Access session in **Zero Trust → My Team → Users** to end that sooner.

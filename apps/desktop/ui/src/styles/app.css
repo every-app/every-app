@@ -1,10 +1,16 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* Optic, OpenSEO's interface, copied from OpenSEO: the finish, the tokens and
+   the components' styles (components/optic/README.md). */
+@import "./optic.css";
+@import "./optic/workspace.css";
+@import "./optic/auth.css";
 
-/* The component library shared with OpenCRM and OpenSEO (shadcn on Base UI).
-   The shadcn variables below are the source of truth for theme colors. The
-   theme names stay "openseo"/"openseo-dark" so the file matches theirs. */
+/* shadcn components here are built on Base UI. The shadcn variables below are
+   the theme before the Optic finish starts; under it (`optic.css`) they point
+   at the finish. They match OpenSEO's, light and dark. The theme names stay
+   "openseo"/"openseo-dark" so the file matches theirs. */
 
 @custom-variant dark (&:where([data-theme=openseo-dark], [data-theme=openseo-dark] *));
 
@@ -80,8 +86,8 @@
   --muted-foreground: oklch(20% 0 0 / 60%);
   --accent: oklch(97% 0 0);
   --accent-foreground: oklch(20% 0 0);
-  --destructive: oklch(65% 0.2 25);
-  --success: oklch(65% 0.18 145);
+  --destructive: oklch(51% 0.2 25);
+  --success: oklch(48% 0.15 145);
   --success-foreground: oklch(100% 0 0);
   --warning: oklch(80% 0.15 80);
   --warning-foreground: oklch(25% 0.05 80);
@@ -121,7 +127,7 @@
   --muted-foreground: oklch(92% 0 0 / 60%);
   --accent: oklch(28% 0 0);
   --accent-foreground: oklch(92% 0 0);
-  --destructive: oklch(65% 0.2 25);
+  --destructive: oklch(74% 0.16 25);
   --success: oklch(65% 0.18 145);
   --success-foreground: oklch(100% 0 0);
   --warning: oklch(80% 0.15 80);

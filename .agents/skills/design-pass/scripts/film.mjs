@@ -35,8 +35,10 @@ const every = num("every", 200, 50, 10000);
 const total = num("for", 3000, 0, 60000);
 const out = path.resolve(args.out ?? "film");
 fs.mkdirSync(out, { recursive: true });
-for (const f of fs.readdirSync(out))
-  if (/^frame-\d+\.png$/.test(f)) fs.rmSync(path.join(out, f));
+if (fs.readdirSync(out).some((f) => /^frame-\d+\.png$/.test(f))) {
+  console.error("The output directory already contains frames. Choose another directory with --out.");
+  process.exit(1);
+}
 
 const browser = await chromium.launch();
 try {
@@ -57,9 +59,10 @@ try {
     const wait = started + t - Date.now();
     if (wait > 0) await page.waitForTimeout(wait);
     const ms = String(Date.now() - started).padStart(5, "0");
-    await page.screenshot({ path: path.join(out, `frame-${ms}.png`) });
+    const frame = await page.screenshot();
+    fs.writeFileSync(path.join(out, `frame-${ms}.png`), frame, { flag: "wx" });
   }
 } finally {
   await browser.close();
 }
-console.log(`${fs.readdirSync(out).length} frames in ${out}`);
+console.log(`${Math.floor(total / every) + 1} frames in ${out}`);

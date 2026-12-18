@@ -8,6 +8,7 @@ import { listAll, runCfJson, type CfRunner } from "./runner";
 import { WorkerDeploymentsOutput, WorkerListOutput, type ListedWorker } from "./schemas";
 
 const PAGE = { perPage: 100, maxPages: 50 };
+export const WORKER_LIST_LIMIT = PAGE.perPage * PAGE.maxPages;
 
 /** Every Worker in the account, each with the Custom Domains that reference it. */
 export function listWorkers(cf: CfRunner): Promise<ListedWorker[]> {

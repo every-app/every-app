@@ -61,6 +61,7 @@ describe("connection", () => {
     expect(transcriptionNoteOf(with_({ recording: { transcription: "catching_up" } }))).toBe("catching_up");
     expect(transcriptionNoteOf(with_({ recording: { transcription: "live" } }))).toBeNull();
     expect(transcriptionNoteOf(with_({ recording: { transcription: "reconnecting", mode: "custom" } }))).toBe("own_server_down");
+    expect(transcriptionNoteOf(with_({ recording: { transcription: "reconnecting", mode: "local" } }))).toBe("local_down");
   });
 
   it("the recording bar on other pages says when the person's own server is in trouble, and only then", () => {
@@ -69,6 +70,10 @@ describe("connection", () => {
     expect(ownServerBarNotes(with_({ recording: { state: "recording", transcription: "reconnecting", mode: "realtime", warning: "slow" } }))).toEqual({ status: null, warning: null });
     expect(ownServerBarNotes(with_({ recording: { state: "recording", transcription: "reconnecting", mode: "custom" } }))).toEqual({
       status: "Your transcription server isn't answering. Audio is kept for up to 5 minutes.",
+      warning: null,
+    });
+    expect(ownServerBarNotes(with_({ recording: { state: "recording", transcription: "reconnecting", mode: "local" } }))).toEqual({
+      status: "Transcription on this Mac isn't answering. Audio is kept for up to 5 minutes.",
       warning: null,
     });
     expect(ownServerBarNotes(with_({ recording: { state: "recording", transcription: "live", mode: "custom", warning: "60 s of audio couldn't be transcribed." } }))).toEqual({

@@ -56,7 +56,7 @@ describe("Google not set up on the Gateway", () => {
       help: { admin: false, orgName: "Acme" },
     });
     expect(screen.getByRole("status").textContent).toBe(
-      "Google Calendar isn't set up for Acme yet. Ask an owner or admin to add Google to Every App (Manage workspace → Providers). Then connect your calendar here.",
+      "Google Calendar isn't set up for Acme yet. Ask an owner or admin to add Google to Every App (Settings → Integrations → Providers). Then connect your calendar here.",
     );
     expect(
       screen.queryByRole("button", { name: /Connect|Providers/ }),
@@ -81,7 +81,7 @@ describe("Google not set up on the Gateway", () => {
     );
     const status = screen.getByRole("status").textContent ?? "";
     expect(status).toContain(
-      "Google isn't set up on Acme's Every App Gateway yet, so there is no calendar to connect. Add a Google client under Manage workspace → Providers, then connect here.",
+      "Google isn't set up on Acme's Every App Gateway yet, so there is no calendar to connect. Add a Google client under Settings → Integrations → Providers, then connect here.",
     );
     expect(status).toContain("it needs GOOGLE_WORKSPACE_CLIENT_ID");
     fireEvent.click(screen.getByRole("button", { name: "Open Providers" }));
@@ -99,7 +99,7 @@ describe("Google not set up on the Gateway", () => {
       { onSetup },
     );
     expect(screen.getByRole("status").textContent).toContain(
-      "Add a Google client under Manage workspace → Providers",
+      "Add a Google client under Settings → Integrations → Providers",
     );
     fireEvent.click(screen.getByRole("button", { name: "Open Providers" }));
     expect(onSetup).toHaveBeenCalledOnce();
@@ -108,7 +108,7 @@ describe("Google not set up on the Gateway", () => {
   it("an older Scribe, which names no reason or role, still says who sets it up", () => {
     settings({ state: "unavailable" });
     expect(screen.getByRole("status").textContent).toBe(
-      "Google Calendar isn't set up on this workspace yet. An owner or admin adds Google to Every App under Manage workspace → Providers.",
+      "Google Calendar isn't set up on this workspace yet. An owner or admin adds Google to Every App under Settings → Integrations → Providers.",
     );
   });
 
@@ -198,7 +198,7 @@ describe("Connecting in the browser", () => {
       help: { admin: true },
     });
     expect(screen.getByRole("status").textContent).toContain(
-      "If it showed an error, check the Google client under Manage workspace → Providers.",
+      "If it showed an error, check the Google client under Settings → Integrations → Providers.",
     );
   });
 

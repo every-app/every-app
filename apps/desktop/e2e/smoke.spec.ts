@@ -130,14 +130,14 @@ test("launches signed in through the dev env, shows first-run, then Home", async
   await page.evaluate(() => localStorage.setItem("everyapp.onboarded", "1"));
   await page.reload();
   await expect(page.getByText("Coming up")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Northwind pricing follow-up/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Northwind pricing follow-up/ })).toBeVisible();
   // The profile is the temp one: main wrote its files there.
   const where = await app.evaluate(({ app: a }) => a.getPath("userData"));
   expect(where).toBe(userData);
 });
 
 test("opens a meeting and switches its tabs", async () => {
-  await page.getByRole("button", { name: /Northwind pricing follow-up/ }).click();
+  await page.getByRole("row", { name: /Northwind pricing follow-up/ }).click();
   for (const name of ["Transcript", "Your jottings", "Notes"]) {
     const tab = page.getByRole("tab", { name });
     await tab.click();
@@ -353,7 +353,8 @@ test("an update that downloaded is offered, and waits for the recording to end",
   await expect.poll(async () => (await snap()).updater).toMatchObject({ state: "ready", version: "9.9.9" });
   // The window's quiet pill in the sidebar footer (#43).
   const pill = page.getByRole("status", { name: "Update" });
-  await expect(pill).toContainText("Update ready · 9.9.9");
+  await expect(pill).toContainText("Update ready");
+  await expect(pill).toContainText("Version 9.9.9");
   await expect(pill.getByRole("button", { name: "Restart" })).toBeVisible();
   const menuLabels = () =>
     app.evaluate(({ Menu }) => {

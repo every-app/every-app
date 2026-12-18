@@ -133,6 +133,8 @@ export interface CompanyGuide {
   usedBy?: readonly string[];
   /** Steps to get an API key (or an AI provider's key). */
   key?: readonly string[];
+  /** Why the example needs a write grant even to read data. */
+  writeForReads?: string;
   /** Steps to make the OAuth client for "Connect accounts". */
   connect?: readonly string[];
   /** Extra sections, `## Title` then Markdown, after the generated ones. */
@@ -357,6 +359,23 @@ export const GUIDES: Readonly<Record<string, CompanyGuide>> = {
       "Copy the key (`phx_…`). It's shown once. It's not the project token that starts with `phc_`.",
     ],
   },
+  umami: {
+    key: [
+      "A key can do everything its user can, so sign in as a user with view-only access to the websites your apps read.",
+      "On Umami Cloud, open [Settings → API keys](https://cloud.umami.is/settings/api-keys). Self-hosted (Umami 3.4 or later), open **Settings → API keys** on your instance.",
+      "Select **Create key** and copy it.",
+      "Set `UMAMI_HOST` to `api.umami.is` for Cloud or your instance's host, such as `analytics.example.com`. The Gateway sends the key only to this host.",
+    ],
+  },
+  plausible: {
+    key: [
+      "On Plausible Cloud the Stats API needs the Business plan. Community Edition serves it on your own host.",
+      "Open [Settings → API Keys](https://plausible.io/settings/api-keys) and add a key of type **Stats API**, which only reads.",
+      "Copy the key. It's shown once.",
+      "Set `PLAUSIBLE_HOST` to `plausible.io` for Cloud or your Community Edition host, such as `plausible.example.com`. The Gateway sends the key only to this host.",
+    ],
+    writeForReads: 'Reports use `POST /api/v2/query`, so the Gateway requires `"write"` access. The Stats API key remains read-only.',
+  },
   postmark: {
     key: [
       "Sign in to [Postmark](https://account.postmarkapp.com) and open the server the app sends from.",
@@ -481,7 +500,7 @@ export const GUIDES: Readonly<Record<string, CompanyGuide>> = {
       {
         title: "Check it worked",
         body: [
-          "`everyapp email show` prints the provider and the sender. Then invite someone from **Manage workspace → People**: the invitation should arrive.",
+          "`everyapp email show` prints the provider and the sender. Then invite someone from **Settings → Members**: the invitation should arrive.",
           "",
           "Apps ask for it with `capabilities: { email: { access: \"write\", why: \"…\" } }` and send with `sendEmail()`. More in [Email](/docs/agent/email).",
         ].join("\n"),

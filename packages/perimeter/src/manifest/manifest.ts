@@ -12,9 +12,15 @@
  * shared by the perimeter package and the CLI without duplicated schema
  * definitions.
  */
+import {
+  catalogBindingFor,
+  catalogOf,
+  r2BindingsOf,
+} from "@every-app/sdk/cloudflare/sentinel";
 import { z } from "zod";
 import {
   CATALOG,
+  MAX_OAUTH_SCOPES,
   canonicalScope,
   capabilityIdsOf,
   capabilitySettings,
@@ -26,6 +32,7 @@ import {
   isSettableGatewaySetting,
   RESERVED_APP_SECRET_NAMES_TEXT,
   providerIds,
+  secretEntries,
   secretNames,
   settingNames,
   settingValueProblem,
@@ -424,9 +431,6 @@ const CapabilityEntryBaseSchema = z.object({
 
 export const CapabilityRequestSchema = CapabilityEntryBaseSchema.passthrough();
 export type CapabilityRequest = z.infer<typeof CapabilityRequestSchema>;
-
-/** The most scopes one OAuth entry lists. */
-const MAX_OAUTH_SCOPES = 40;
 
 /**
  * Keys an OAuth entry had before each app listed the provider's own
@@ -1354,7 +1358,24 @@ export const ResourcesSchemaStrict = z
      * `R2` is named after the app's Worker, any other binding
      * `<worker>--<binding>` ({@link bucketNameFor}).
      */
-    r2: z.array(BindingNameSchema).optional(),
+    r2: z
+      .array(
+        z.union([
+          BindingNameSchema,
+          z
+            .object({
+              name: BindingNameSchema,
+              catalog: z.object({}).strict(),
+              sql: z.literal(true).optional(),
+            })
+            .strict(),
+        ]),
+      )
+      .refine(
+        (entries) => entries.filter((e) => typeof e !== "string").length <= 1,
+        "only one Basin catalog per app",
+      )
+      .optional(),
     /**
      * Workers AI, by binding (`["AI"]`), which every one of the app's
      * Workers binds: account-wide inference billed to the account, nothing
@@ -1798,6 +1819,24 @@ export function validateManifestStrict(
     );
   }
   const secrets = new Set(secretNames(manifest));
+  const catalog = catalogOf(manifest.resources?.r2);
+  if (catalog) {
+    const secret = secretEntries(manifest).find(
+      (s) => s.name === "BASIN_TOKEN",
+    );
+    if (catalog.sql || secret) {
+      if (
+        bindings.has("BASIN_TOKEN") ||
+        settingNames(manifest).includes("BASIN_TOKEN") ||
+        secret?.generate ||
+        secret?.file ||
+        secret?.feature
+      )
+        throw new ManifestError(
+          "Invalid everyapp.config: Basin needs BASIN_TOKEN as a dedicated app secret.",
+        );
+    }
+  }
   for (const name of settingNames(manifest)) {
     if (bindings.has(name)) {
       throw new ManifestError(
@@ -2050,7 +2089,10 @@ function assertDatabaseIsConsistent(manifest: EveryAppManifest): void {
   for (const name of [
     ...(manifest.resources?.d1 ?? []),
     ...(manifest.resources?.kv ?? []),
-    ...(manifest.resources?.r2 ?? []),
+    ...r2BindingsOf(manifest.resources?.r2),
+    ...(manifest.resources?.r2 ?? []).flatMap((entry) =>
+      typeof entry === "string" ? [] : [catalogBindingFor(entry.name)],
+    ),
     ...(manifest.resources?.hyperdrive ?? []).map((h) => h.name),
     ...(manifest.resources?.queues ?? []).map((q) => q.name),
     ...(manifest.resources?.ai ?? []),
@@ -2083,7 +2125,10 @@ export function bindingNamesOf(
   return new Set([
     ...(manifest.resources?.d1 ?? []),
     ...(manifest.resources?.kv ?? []),
-    ...(manifest.resources?.r2 ?? []),
+    ...r2BindingsOf(manifest.resources?.r2),
+    ...(manifest.resources?.r2 ?? []).flatMap((entry) =>
+      typeof entry === "string" ? [] : [catalogBindingFor(entry.name)],
+    ),
     ...(manifest.resources?.durableObjects ?? []).map((d) => d.name),
     ...(manifest.resources?.workflows ?? []).map((w) => w.name),
     ...(manifest.resources?.hyperdrive ?? []).map((h) => h.name),

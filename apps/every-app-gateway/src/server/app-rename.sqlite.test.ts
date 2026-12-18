@@ -168,6 +168,27 @@ describe("a renamed app (SQLite)", () => {
     ).resolves.toBeNull();
   });
 
+  it("keeps a renamed hostname reserved across organizations", async () => {
+    const other = await seedOrganization(db, "other");
+    await db
+      .update(appPreviousIds)
+      .set({ hostname: "notes-other.apps.example.com" })
+      .where(eq(appPreviousIds.appRowId, rowId));
+    await expect(
+      registerDispatchApp({
+        serviceBinding: true,
+        organizationId: other,
+        appSlug: "notes",
+        name: "Notes",
+        description: "Notes",
+        manifest: { id: "notes" },
+        configuredThirdPartyDomain: null,
+        appBaseDomain: "apps.example.com",
+        thirdPartyDomain: null,
+      }),
+    ).rejects.toMatchObject({ code: "HOSTNAME_TAKEN" });
+  });
+
   it("installs a release whose previousIds name nothing here as a new app, and refuses one that would rename", async () => {
     const install = (id: string, previousIds: string[]) =>
       registerDispatchApp({

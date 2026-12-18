@@ -1,4 +1,4 @@
-// A person's own OpenAI-compatible transcription server (Settings → Transcription). When it's
+// A person's own OpenAI-compatible transcription server (Settings → Speech to text). When it's
 // on, the helper sends meeting audio only there: never to OpenAI, never to Scribe's backend. The
 // same address rule as the helper's (mac/Sources/HelperCore/TranscriptionServer.swift), which
 // checks it again.

@@ -240,9 +240,10 @@ From `docs/hosted-vision.md`, section 3:
     Gateway uses (it lists accounts, opens a session and sends requests),
     and it stays valid there after Unlink until they revoke it at Composio.
     Each request and answer of an account used from Composio passes through
-    Composio, which holds the token. An allowed app can use every service
-    the connection holds and do whatever those accounts allow there: the
-    Gateway can't see or narrow their scopes. That a call goes out with the
+    Composio, which holds the token. An app can use only the services
+    its declared and approved scopes select. Within those services it can
+    do whatever the chosen accounts allow. The Gateway can't see or narrow
+    their scopes. That a call goes out with the
     account the person chose and no other follows Composio's API reference
     and was not checked on the real service. A person who approves a
     sign-in page someone else sent them links their Composio to that
@@ -274,20 +275,6 @@ The full ranked list as of 2026-11-02, fixed items included, is
 Documented, not gaps: memberships, organization status and registry rows are
 cached for up to 30 seconds per isolate; an identity JWT lives 120 seconds; a
 session no one revokes lasts up to 7 days.
-
-## The security review
-
-Run `pnpm security-review` before a pull request that touches the perimeter,
-identity, Cloudflare Access, OAuth, tokens or secrets (the security-review
-skill, `.claude/skills/security-review/SKILL.md`). It is one restricted,
-read-only Claude Code run over the branch's diff, with this repository's
-boundaries (`scripts/security-review/scan-instructions.md`), its
-false-positive rules (`scripts/security-review/false-positives.md`) and this
-page; `packages/cli/src/lib/securityReview.test.ts` pins its behaviour with a
-fake `claude`. It is advisory, runs where you run, and has no CI job. Apps
-get their own checklist in the agent docs
-(`landing-page/content/agent/security-review.md`, served at
-https://everyapp.com/docs/agent/security-review).
 
 ## Reporting a problem
 

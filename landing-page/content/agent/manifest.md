@@ -36,7 +36,7 @@ Only `id` is required. Everything not declared is private and refused.
 - `previousIds`: the ids the app had before, to rename it (`id: "scribe", previousIds: ["talk"]`). The deploy moves the registered app to the new id after a confirmation: it keeps its Worker, data, secrets and everything the Gateway holds for it, and the old hostname keeps working (page loads redirect; bearer and non-GET requests are served there) until the id leaves this list. The list is the app's history: on a Gateway where no app has or had any of these ids, the app is installed as a new one under `id`. [Renaming an app](/docs/agent/deploy#renaming-an-app)
 - `name`: the display name (default: the id). `description`: one line for the app library. `icon`: the path of an SVG the app serves (`/everyapp-icon.svg`).
 - `compatibilityDate`: `YYYY-MM-DD` for every Worker of the app (default `2026-06-01`).
-- `access`: who can open the app when it is first registered. `admins` (default): owners and admins, who open every app anyway. `everyone`: the app is available to everyone, every member now and later. A redeploy changes nothing; admins manage access in Admin → Apps afterwards.
+- `access`: who can open the app when it is first registered. `admins` (default): owners and admins, who open every app anyway. `everyone`: the app is available to everyone, every member now and later. A redeploy changes nothing; admins manage access in Settings → Installed apps afterwards.
 
 ## `resources`
 
@@ -62,6 +62,14 @@ Bindings the Worker reads from `env`. The deploy creates each in the person's Cl
 | `resources.artifacts` | `[{ name }]` | A Cloudflare Artifacts namespace `W--<binding>` (git repos the Worker creates). `resources.artifacts[].name` is the binding. Remote under `everyapp dev`. |
 
 Every D1, KV, R2, queue producer and Vectorize binding is on all of the app's Workers.
+
+### Basin on R2
+
+In a checkout with Basin support, one entry in `resources.r2` can be an object like `{ name: "lake", catalog: {}, sql: true }`. Use the CLI to deploy it. The browser installer cannot provision Basin.
+
+- `resources.r2[].name` binds the app's own bucket as `env.lake`. Set `resources.r2[].catalog` to `{}` to enable its catalog and bind the connection details as `env.LAKE_CATALOG`.
+- Set `resources.r2[].sql` to `true` to give the main Worker `BASIN_TOKEN` for SQL reads and catalog and storage writes on that bucket. Declaring a plain top-level `BASIN_TOKEN` secret alongside the catalog has the same effect.
+- The deployer's Cloudflare login needs API Token Provisioning and the underlying R2 and Basin permissions. The CLI reuses an existing secret. It tries to revoke tokens it created on CLI removal or when a deploy drops the requirement. If the login cannot delete tokens, an account administrator must revoke the reported ID and retry. You manage any token you supplied yourself.
 
 ### Queues
 

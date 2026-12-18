@@ -1,12 +1,8 @@
 #!/usr/bin/env node
 
-// Renders the share cards that buildPageSeo (src/lib/seo.ts) points pages at:
-// the home card, which every page without a title card shares, and the title
-// cards. Runs after the prerender, so the built HTML is the single source of
-// truth for title cards: every page whose og:image is under /og/ (other than
-// the home card and the repository card) gets a PNG with its og:image:alt text
-// as the title. The /openscribe page's card is laid out like the card GitHub
-// draws for a shared repository link.
+// Render the OpenScribe repository card and title cards after prerendering.
+// Skip the static public/og/home.png. For other images under /og/, the
+// prerendered page's og:image:alt text supplies the title.
 
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -20,21 +16,16 @@ const HOME_CARD_PATH = "/og/home.png";
 // OPENSCRIBE_CARD_PATH in src/lib/openscribe-data.ts.
 const OPENSCRIBE_CARD_PATH = "/og/openscribe.png";
 // Written by scripts/sync-openscribe-data.js, which the build runs first.
-const OPENSCRIBE_REPO = JSON.parse(
+const { openScribe: OPENSCRIBE_REPO } = JSON.parse(
   readFileSync(
     join(__dirname, "../src/lib/openscribe-data.generated.json"),
     "utf8",
   ),
-).repos.openScribe;
+).repos;
 
-function readImage(file) {
-  return `data:image/png;base64,${readFileSync(
-    join(__dirname, "../public", file),
-  ).toString("base64")}`;
-}
-
-const LOGO = readImage("android-chrome-192x192.png");
-const TRANSPARENT_LOGO = readImage("transparent-logo-256.png");
+const LOGO = `data:image/png;base64,${readFileSync(
+  join(__dirname, "../public/android-chrome-192x192.png"),
+).toString("base64")}`;
 
 function readMeta(html, property) {
   const match = html.match(
@@ -51,62 +42,6 @@ function decodeEntities(value) {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&");
-}
-
-// Matches the home page hero (src/routes/index.tsx).
-function homeCard() {
-  return h(
-    "div",
-    {
-      style: {
-        width: "100%",
-        height: "100%",
-        position: "relative",
-        display: "flex",
-        flexDirection: "column",
-        justifyContent: "center",
-        padding: 80,
-        backgroundColor: "#0a0f0d",
-        color: "#ffffff",
-      },
-    },
-    h("img", {
-      src: TRANSPARENT_LOGO,
-      width: 128,
-      height: 128,
-      style: { position: "absolute", top: 32, left: 50, opacity: 0.8 },
-    }),
-    h(
-      "div",
-      {
-        style: {
-          fontSize: 168,
-          fontWeight: 700,
-          letterSpacing: -5,
-          lineHeight: 1,
-        },
-      },
-      "EveryApp",
-    ),
-    h(
-      "div",
-      { style: { marginTop: 32, fontSize: 52, fontWeight: 400 } },
-      "Make every app open source",
-    ),
-    h(
-      "div",
-      {
-        style: {
-          position: "absolute",
-          right: 64,
-          bottom: 28,
-          fontSize: 24,
-          color: "#a8a29e",
-        },
-      },
-      "everyapp.com",
-    ),
-  );
 }
 
 function titleCard(title) {
@@ -339,7 +274,6 @@ async function writeCard(pathname, element) {
   writeFileSync(outFile, png);
 }
 
-await writeCard(HOME_CARD_PATH, homeCard());
 await writeCard(OPENSCRIBE_CARD_PATH, repoCard(OPENSCRIBE_REPO));
 
 const cards = new Map();
@@ -365,6 +299,4 @@ for (const [pathname, title] of cards) {
   await writeCard(pathname, titleCard(title));
 }
 
-console.log(
-  `Generated the home card, the OpenScribe card and ${cards.size} title cards`,
-);
+console.log(`Generated the OpenScribe card and ${cards.size} title cards`);

@@ -1,4 +1,4 @@
-// scripts/release-mac.sh --publish when main moved on during the build, against throwaway repositories:
+// scripts/release-mac.sh --publish, and when main moved on during the build, against throwaway repositories:
 // a bare "origin", the release checkout and a second clone that lands commits on main. pnpm (wrangler)
 // and curl are stubs, so nothing leaves the machine.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -75,52 +75,88 @@ function setup() {
   return { root, git, write, land, publish };
 }
 
-describe("release-mac.sh --publish when main moved on", () => {
-  it("rebases the release commit, moves the tag with its message, and pushes both", () => {
-    const { git, land, publish } = setup();
-    land("README.md");
-    land("apps/desktop/docs/notes.md");
+describe("release-mac.sh --publish", () => {
+  it("pushes the tag's commit to main when main didn't move", () => {
+    const { git, publish } = setup();
     const { status, out } = publish();
-    expect(out).toContain(`main moved on while 0.1.1 was building: rebased the release commit onto it and moved ${TAG}.`);
     expect(out).toContain("Published Every App 0.1.1");
     expect(status).toBe(0);
-    expect(git("origin.git", "log", "--format=%s", "main").split("\n")).toEqual(["Every App desktop 0.1.1", "land apps/desktop/docs/notes.md", "land README.md", "base"]);
-    expect(git("origin.git", "rev-parse", `${TAG}^{commit}`)).toBe(git("origin.git", "rev-parse", "main"));
-    expect(git("origin.git", "cat-file", "-t", TAG)).toBe("tag");
-    expect(git("origin.git", "tag", "-l", "--format=%(contents:subject)", TAG)).toBe("Every App desktop 0.1.1");
+    expect(out).not.toContain("merge commit");
+    expect(git("origin.git", "rev-parse", "main")).toBe(git("work", "rev-parse", `${TAG}^{commit}`));
+  });
+});
+
+describe("release-mac.sh --publish when main moved on", () => {
+  it("joins main with a merge commit and leaves the tag on the commit that was built", () => {
+    const { git, land, publish } = setup();
+    const built = git("work", "rev-parse", TAG, `${TAG}^{commit}`);
+    land("README.md");
+    land("apps/desktop/src/a.ts");
+    const landed = git("origin.git", "rev-parse", "main");
+    const { status, out } = publish();
+    expect(out).toContain(`main moved on while 0.1.1 was building: joined it with a merge commit; ${TAG} stays the commit that was built.`);
+    expect(out).toContain("Published Every App 0.1.1");
+    expect(status).toBe(0);
+    // The tag is exactly what was built: the same tag object, on the same commit.
+    expect(git("origin.git", "rev-parse", TAG, `${TAG}^{commit}`)).toBe(built);
+    const [tagged] = built.split("\n").slice(1);
+    // main: what landed first, then the release commit, which keeps its own parent.
+    expect(git("origin.git", "rev-parse", "main^1", "main^2")).toBe(`${landed}\n${tagged}`);
+    expect(git("origin.git", "log", "--first-parent", "--format=%s", "main").split("\n")).toEqual([
+      "Merge Every App desktop 0.1.1 into main",
+      "land apps/desktop/src/a.ts",
+      "land README.md",
+      "base",
+    ]);
+    expect(git("origin.git", "show", "main:apps/desktop/package.json")).toBe('{ "version": "0.1.1" }');
+    expect(git("origin.git", "show", "main:apps/desktop/src/a.ts")).toBe(git("origin.git", "show", `${landed}:apps/desktop/src/a.ts`));
+    // The release checkout's main follows.
+    expect(git("work", "rev-parse", "HEAD")).toBe(git("origin.git", "rev-parse", "main"));
   });
 
-  it("refuses without a terminal when the app's source changed, and leaves git alone", () => {
-    const { git, land, publish } = setup();
-    const before = git("work", "rev-parse", "HEAD", TAG);
-    land("apps/desktop/src/a.ts");
+  it("publishes from a dirty tree or another branch, and leaves the checkout as it was", () => {
+    const { git, write, land, publish } = setup();
+    land("README.md");
+    write("work/README.md", "edited\n");
+    git("work", "checkout", "-q", "-b", "side");
+    const before = git("work", "rev-parse", "HEAD");
+    const { status, out } = publish();
+    expect(out).toContain("joined it with a merge commit");
+    expect(status).toBe(0);
+    expect(git("work", "rev-parse", "HEAD")).toBe(before);
+    expect(git("work", "status", "--porcelain")).toBe("M README.md");
+    expect(git("origin.git", "rev-parse", "main^2")).toBe(git("work", "rev-parse", `${TAG}^{commit}`));
+  });
+
+  it("stops before anything goes live when the tag holds more than its version commit", () => {
+    const { git, write, land, publish } = setup();
+    land("README.md");
+    write("work/extra.txt", "x\n");
+    git("work", "add", "-A");
+    git("work", "commit", "-q", "-m", "extra");
+    git("work", "tag", "-f", "-a", TAG, "-m", "moved");
+    const main = git("origin.git", "rev-parse", "main");
     const { status, out } = publish();
     expect(status).toBe(1);
-    expect(out).toContain("the built app differs from the source");
-    expect(out).toContain("    apps/desktop/src/a.ts");
-    expect(out).toContain(`git tag -d ${TAG} && git reset -q --hard origin/main && rm -rf releases/0.1.1`);
-    expect(out).toContain("scripts/release-mac.sh --release --bump 0.1.1");
-    expect(git("work", "rev-parse", "HEAD", TAG)).toBe(before);
+    expect(out).toContain(`${TAG} holds more than its version commit on top of main`);
+    expect(out).toContain(`Couldn't push. Bring ${TAG} onto main, then run: scripts/release-mac.sh --publish 0.1.1`);
+    expect(out).not.toContain("Uploading");
+    expect(git("origin.git", "rev-parse", "main")).toBe(main);
     expect(git("origin.git", "tag", "-l")).toBe("");
   });
 
-  it.each(["a second local commit", "a dirty tree", "another branch checked out", "a lightweight tag"])("stops with the old message for %s", (state) => {
-    const { git, write, land, publish } = setup();
-    land("README.md");
-    if (state === "a second local commit") {
-      write("work/extra.txt", "x\n");
-      git("work", "add", "-A");
-      git("work", "commit", "-q", "-m", "extra");
-      git("work", "tag", "-f", "-a", TAG, "-m", "moved");
-    } else if (state === "a dirty tree") write("work/README.md", "edited\n");
-    else if (state === "another branch checked out") git("work", "checkout", "-q", "-b", "side");
-    else git("work", "tag", "-f", TAG);
-    const before = git("work", "rev-parse", "HEAD", TAG);
+  it("stops before anything goes live when what landed conflicts with the version commit", () => {
+    const { git, write, publish } = setup();
+    git("other", "pull", "-q", "origin", "main");
+    write("other/apps/desktop/package.json", '{ "version": "0.1.0", "private": true }\n');
+    git("other", "commit", "-q", "-am", "land a package.json change");
+    git("other", "push", "-q", "origin", "HEAD:main");
+    const main = git("origin.git", "rev-parse", "main");
     const { status, out } = publish();
     expect(status).toBe(1);
-    expect(out).toContain(`Couldn't push. If main moved on, bring ${TAG} onto main, then run: scripts/release-mac.sh --publish 0.1.1`);
-    expect(out).not.toContain("rebased");
-    expect(git("work", "rev-parse", "HEAD", TAG)).toBe(before);
+    expect(out).toContain(`${TAG}'s version commit conflicts with what landed on main.`);
+    expect(out).not.toContain("Uploading");
+    expect(git("origin.git", "rev-parse", "main")).toBe(main);
     expect(git("origin.git", "tag", "-l")).toBe("");
   });
 
@@ -145,7 +181,7 @@ exec "${real}" "$@"
     const { status, out } = publish();
     expect(out).toContain("The push was refused; fetching main and trying once more.");
     expect(status).toBe(0);
-    expect(git("origin.git", "log", "--format=%s", "main").split("\n")).toEqual(["Every App desktop 0.1.1", "race", "land README.md", "base"]);
-    expect(git("origin.git", "rev-parse", `${TAG}^{commit}`)).toBe(git("origin.git", "rev-parse", "main"));
+    expect(git("origin.git", "log", "--first-parent", "--format=%s", "main").split("\n")).toEqual(["Merge Every App desktop 0.1.1 into main", "race", "land README.md", "base"]);
+    expect(git("origin.git", "rev-parse", "main^2")).toBe(git("origin.git", "rev-parse", `${TAG}^{commit}`));
   });
 });

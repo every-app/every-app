@@ -68,8 +68,8 @@ jobs:
           BASE: ${{ steps.public.outputs.base }}
         run: |
           set -euo pipefail
-          # --first-parent -m: a merge commit's own changes are scanned too
-          # (plain git log -p shows none for a merge).
+          # Walk every parent. Compare each merge to its first parent so
+          # edits made during the merge are included as well.
           range="HEAD"
           if [ -n "$BASE" ] && git merge-base --is-ancestor "$BASE" HEAD; then
             range="$BASE..HEAD"
@@ -78,7 +78,29 @@ jobs:
             range="HEAD --not $BASE"
           fi
           echo "Scanning $range ($(git rev-list --count $range) commits)"
-          if ! "$RUNNER_TEMP/gitleaks" git --redact --no-banner --exit-code 1 --log-opts="--first-parent -m $range" .; then
+          # Check names, including empty files, before scanning content.
+          # NUL delimiters keep unusual pathnames intact. Print no names.
+          python3 - $range <<'PY'
+          import re, subprocess, sys
+          local = re.compile(
+              rb"1k(\..*)?|accounts(?:\..*)?\.json(?:\..*)?|providers\.env(?:\..*)?|"
+              rb".*\.(?:pem|key|p12|pfx|jks|keystore|ppk)|id_(?:rsa|dsa|ecdsa|ed25519)|"
+              rb"secrets\.env|\.npmrc|\.netrc|(?:credentials|service-account.*)\.json",
+              re.I | re.S,
+          )
+          for args in [
+              ["ls-tree", "-rz", "--name-only", "HEAD"],
+              ["log", "-z", "--format=", "--name-only", "--no-renames",
+               "--diff-merges=first-parent", "--diff-filter=AMT", *sys.argv[1:]],
+          ]:
+              for path in subprocess.check_output(["git", *args]).split(b"\0"):
+                  name = path.rsplit(b"/", 1)[-1].lower()
+                  env = name.startswith((b".env", b".dev.vars")) and not name.endswith(b".example")
+                  if env or local.fullmatch(name):
+                      print("::error::A local credential file is in the committed tree or new history.")
+                      sys.exit(1)
+          PY
+          if ! "$RUNNER_TEMP/gitleaks" git --redact --no-banner --exit-code 1 --log-opts="--diff-merges=first-parent $range" .; then
             echo "::error::gitleaks found what looks like a secret in a commit that isn't public yet. A real one: rotate it, and take it out of the history before main is pushed. A made-up one (a test fixture): add its fingerprint (above) to .gitleaksignore."
             exit 1
           fi

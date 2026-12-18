@@ -221,7 +221,7 @@ const disconnectCommand = buildCommand({
     fullDescription: [
       "The Gateway drops the tokens it held; every app that used the connection gets \"not",
       "connected\" until the person connects again. The CLI holds no token, so the grant stays at",
-      "the provider until it is revoked there (Disconnect in Connected accounts revokes it from the",
+      "the provider until it is revoked there (Disconnect in Settings → Linked accounts revokes it from the",
       "Gateway). A connection made through Composio holds no token: nothing is left to revoke, and",
       "nothing changes at Composio. With --app the connection stays: that app alone loses its",
       "access, until the person allows it again.",

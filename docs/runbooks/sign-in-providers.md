@@ -78,7 +78,7 @@ Every provider follows the same four steps. The redirect URL (also called
 the callback or return URL) is always
 `https://<gateway>/api/auth/callback/<id>`: for a gateway at
 `apps.acme.com` and Google, `https://apps.acme.com/api/auth/callback/google`.
-`everyapp signin show <id>` prints it, and Manage workspace → Sign-in shows
+`everyapp signin show <id>` prints it, and Settings → Sign-in shows
 it next to each provider that needs setup.
 
 1. Create the OAuth app at the provider's console, with that redirect URL.
@@ -245,7 +245,7 @@ set it. `true` turns passwords back on.
 
 ## Taking someone off: Deactivate
 
-Deactivate them in EveryApp (Manage workspace → Users → ⋯ →
+Deactivate them in EveryApp (Settings → Members → ⋯ →
 Deactivate). That signs them out everywhere and revokes their personal
 access tokens and AI connections, whatever the provider says; their next
 "Continue with Google" is refused. Removing them at the provider (the

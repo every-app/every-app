@@ -3,7 +3,7 @@ import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon as ArrowUpRight } from "@phosphor-icons/react";
 import { CodeBlock } from "@/client/components/CodeBlock";
-import { useLozenge } from "@/client/components/optic";
+import { Seg, useLozenge } from "@/client/components/optic";
 import {
   Dialog,
   DialogContent,
@@ -11,8 +11,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/client/components/ui/dialog";
+import { Checkbox } from "@/client/components/ui/checkbox";
 import { TabsContent } from "@/client/components/ui/tabs";
 import {
+  CODEX,
+  codexSteps,
   CONNECT_AGENT_COPY,
   CONNECT_AI_DOCS_URL,
   type ConnectStep,
@@ -50,6 +53,8 @@ export function ConnectAgentSteps({
 }) {
   const address = useMcpAddress();
   const [clientId, setClientId] = useState<string>(COPY.clients[0].id);
+  const [location, setLocation] = useState<"local" | "remote">("local");
+  const [saved, setSaved] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const lozenge = useRef<HTMLSpanElement>(null);
   useLozenge(list, lozenge, clientId);
@@ -75,31 +80,62 @@ export function ConnectAgentSteps({
           ))}
         </TabsPrimitive.List>
       </div>
-      {COPY.clients.map((client) => (
-        <TabsContent
-          key={client.id}
-          value={client.id}
-          className="flex flex-col gap-5"
-        >
-          <ol className="o-ws-steps">
-            {[...client.steps, ...(lastStep ? [lastStep] : [])].map(
-              (step: ConnectStep) => (
-                <li key={step.text}>
-                  <div className="o-ws-step">
-                    <p className="o-ws-step-title">{step.text}</p>
-                    {step.code && address ? (
-                      <CodeBlock code={step.code(address)} />
-                    ) : null}
-                  </div>
-                </li>
-              ),
-            )}
-          </ol>
-          {client.id === "other" && role ? (
-            <TokenNote role={role} onNavigate={onNavigate} />
-          ) : null}
-        </TabsContent>
-      ))}
+      {COPY.clients.map((client) => {
+        const steps =
+          client.id === "codex" && (saved || location === "remote")
+            ? codexSteps(location, saved)
+            : client.steps;
+        return (
+          <TabsContent
+            key={client.id}
+            value={client.id}
+            className="flex flex-col gap-5"
+          >
+            {client.id === "codex" ? (
+              <div className="flex flex-col items-start gap-3">
+                <p className="font-medium">{CODEX.location}</p>
+                <Seg
+                  label={CODEX.location}
+                  options={[
+                    { value: "local", label: CODEX.local },
+                    { value: "remote", label: CODEX.remote },
+                  ]}
+                  value={location}
+                  onChange={setLocation}
+                />
+                <label className="flex cursor-pointer items-center gap-2">
+                  <Checkbox checked={saved} onCheckedChange={setSaved} />
+                  {CODEX.saved}
+                </label>
+              </div>
+            ) : null}
+            <ol className="o-ws-steps">
+              {[...steps, ...(lastStep ? [lastStep] : [])].map(
+                (step: ConnectStep) => (
+                  <li key={step.text}>
+                    <div className="o-ws-step">
+                      <p className="o-ws-step-title">{step.text}</p>
+                      {step.code && address ? (
+                        <CodeBlock code={step.code(address)} />
+                      ) : null}
+                      {step.detail ? (
+                        <p className="wrap-anywhere">
+                          {typeof step.detail === "function"
+                            ? step.detail(address)
+                            : step.detail}
+                        </p>
+                      ) : null}
+                    </div>
+                  </li>
+                ),
+              )}
+            </ol>
+            {client.id === "other" && role ? (
+              <TokenNote role={role} onNavigate={onNavigate} />
+            ) : null}
+          </TabsContent>
+        );
+      })}
     </TabsPrimitive.Root>
   );
 }

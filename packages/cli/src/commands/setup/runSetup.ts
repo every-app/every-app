@@ -87,13 +87,14 @@ import {
   type NoAnswerKind,
 } from "@/lib/domains/https";
 import { preflightDomains } from "@/lib/domains/preflight";
+import { checkAppWildcard, ensureAppWildcard } from "@/lib/domains/wildcard";
 import { listZones, registerDomainUrl, zoneUrl } from "@/lib/domains/zones";
 import { ActionRequiredError, CancelledError, errorMessage, EveryAppError } from "@/lib/errors";
 import { checkCheckout, checkDowngrade, isLiveRelease } from "@/lib/gateway/apply";
 import { GatewayChange } from "@/lib/gateway/change";
 import { requestedGatewayUrl } from "@/lib/gateway/connect";
 import { discoverGateway, refuseUnchecked, requireGateway, type Discovery } from "@/lib/gateway/discover";
-import { notDeployedByEveryapp, type InstallRecord } from "@/lib/gateway/install";
+import { appAddressUpdateRequired, needsAppAddressUpdate, notDeployedByEveryapp, type InstallRecord } from "@/lib/gateway/install";
 import type { DeploymentMode } from "@/lib/gateway/secretsFile";
 import { reconcileGateway, registryDrift } from "@/lib/gateway/reconcile";
 import { ensureLiveReleaseSaved } from "@/lib/gateway/releaseStore";
@@ -113,7 +114,7 @@ import {
   type GatewayOwner,
 } from "@/lib/gateway/setup-link";
 import { CLI, thisCommand } from "@/lib/output/command";
-import { stepInsteadOfDone, type EventSink } from "@/lib/output/events";
+import { during, stepInsteadOfDone, type EventSink } from "@/lib/output/events";
 import { askText, choose, confirmYesAtTerminal } from "@/lib/output/prompt";
 import { deployGatewayRelease, gatewayTarget } from "./deployGateway";
 
@@ -129,7 +130,6 @@ export interface SetupFlags {
   /** The Gateway release to deploy: a GitHub repository or release URL, a tarball's URL, or a file (lib/gateway/source.ts). */
   release?: string;
   "account-id"?: string;
-  "force-dns"?: boolean;
   /** Replace a live Gateway newer than the one this run deploys. */
   downgrade?: boolean;
   /** From a checkout: replace a live Gateway from uncommitted changes or a commit off the main branch. */
@@ -324,6 +324,7 @@ async function loginAndDiscover(
     alwaysAsk?: boolean;
   },
 ): Promise<{ whoami: CfWhoami; discovery: Discovery }> {
+  out.emit({ type: "step", step: "setup.auth", status: "start", message: "Checking your Cloudflare account" });
   const whoami = await ensureCfAuth({
     cf: deps.createCf(),
     interactive: deps.interactive,
@@ -336,6 +337,7 @@ async function loginAndDiscover(
     message: `Logged in to Cloudflare${whoami.email ? ` as ${whoami.email}` : ""}`,
     data: { email: whoami.email ?? null },
   });
+  out.emit({ type: "step", step: "setup.account", status: "start", message: "Finding your Gateway" });
   const discovery = await discoverGateway({
     whoami,
     createCf: deps.createCf,
@@ -418,6 +420,7 @@ export async function installGateway({
   const cf = found?.cf ?? deps.createCf(account.id);
   const install = found?.install ?? null;
   const gatewayNamesHere = found?.names ?? names;
+  if (!updateOnly && install && needsAppAddressUpdate(install)) throw appAddressUpdateRequired(install);
   // An install that stopped before its first upload isn't live yet.
   const live = install?.liveVersionId ? install : null;
   out.emit({
@@ -438,6 +441,7 @@ export async function installGateway({
   });
 
   // What this run deploys, before anything is asked or created.
+  out.emit({ type: "step", step: "setup.domain", status: "start", message: "Checking Gateway settings" });
   const source = await deps.source();
   if (!live) await checkPlan(cf, account.id, out);
   await checkR2(cf, account.id, out);
@@ -453,8 +457,7 @@ export async function installGateway({
       (await pickDomain(cf, account.id, deps)),
     out,
   });
-  const newHost = !live?.liveDomains.includes(target.domain);
-  if (newHost) {
+  if (!live?.liveDomains.includes(target.domain)) {
     await preflightDomains({
       cf,
       names: gatewayNamesHere,
@@ -462,11 +465,13 @@ export async function installGateway({
       step: "gateway.domains",
       zone: target.zone,
       domains: [target.domain],
-      liveDomains: [],
-      forceDns: flags["force-dns"],
-      cfAsks: deps.interactive && out.verbose,
     });
   }
+  // Catch conflicts before a checkout build. Only a new setup creates DNS
+  // here. An upgrade checks again and writes under the deployment lease.
+  const address = { cf, zone: target.zone, base: target.appBaseDomain, ownHosts: live?.liveDomains };
+  if (live) await checkAppWildcard(address);
+  else await ensureAppWildcard(address);
   out.emit({
     type: "step",
     step: "setup.domain",
@@ -481,7 +486,20 @@ export async function installGateway({
 
   // The gateway.
   const gatewayUrl = `https://${target.domain}`;
+  const mode = live?.deploymentMode ?? "self_hosted";
+  // Persist the choice as soon as the row exists, before upload, owner
+  // setup or Access can interrupt this run. A repair already has its DB.
+  let usageReports: UsageReportsAtSetup = null;
+  const afterMigrations = async (db: D1Database) => {
+    if (mode !== "self_hosted") return;
+    usageReports = await usageReportsAtSetup({
+      db,
+      noTelemetry: "no-telemetry" in flags && Boolean(flags["no-telemetry"]),
+      published: isPublishedRelease(source.origin),
+    });
+  };
   const gateway = await deployOrRepairGateway({
+    afterMigrations,
     cf,
     accountId: account.id,
     accountName,
@@ -491,15 +509,13 @@ export async function installGateway({
     names: gatewayNamesHere,
     target,
     source,
-    checkedDomains: newHost ? [target.domain] : [],
     flags,
     out,
     deps,
   });
 
-  const mode = live?.deploymentMode ?? "self_hosted";
-
   // Its owner.
+  out.emit({ type: "step", step: "setup.owner", status: "start", message: "Checking the owner account" });
   const { owner, created } = await ensureOwner({
     db: gateway.db,
     gatewayUrl,
@@ -551,18 +567,6 @@ export async function installGateway({
       { what: "the Gateway and its apps' public routes" },
     );
   }
-
-  // The daily usage report: off if the person asked (--no-telemetry, or
-  // DO_NOT_TRACK in this shell), else when the first one goes. Read after
-  // the migrations, which made the Gateway's row.
-  const usageReports =
-    mode === "self_hosted"
-      ? await usageReportsAtSetup({
-          db: gateway.db,
-          noTelemetry: "no-telemetry" in flags && Boolean(flags["no-telemetry"]),
-          published: isPublishedRelease(source.origin),
-        })
-      : null;
 
   return {
     gatewayUrl,
@@ -871,6 +875,7 @@ function orList(items: readonly string[]): string {
  * repaired if its bindings or hostnames aren't the registry's.
  */
 async function deployOrRepairGateway({
+  afterMigrations,
   cf,
   accountId,
   accountName,
@@ -880,11 +885,11 @@ async function deployOrRepairGateway({
   names,
   target,
   source,
-  checkedDomains,
   flags,
   out,
   deps,
 }: {
+  afterMigrations: (db: D1Database) => Promise<void>;
   cf: CfRunner;
   accountId: string;
   accountName: string;
@@ -894,15 +899,15 @@ async function deployOrRepairGateway({
   names: GatewayNames;
   target: Awaited<ReturnType<typeof gatewayTarget>>;
   source: CandidateRelease;
-  checkedDomains: string[];
   flags: SetupFlags;
   out: EventSink;
   deps: SetupDeps;
 }): Promise<{ db: D1Database; release: string; outcome: GatewayOutcome }> {
   const gatewayUrl = `https://${target.domain}`;
   const live = install?.liveVersionId ? install : null;
-  const repair = (openRelease: () => Promise<GatewayRelease>) =>
-    repairGateway({
+  const repair = async (openRelease: () => Promise<GatewayRelease>) => {
+    await afterMigrations(cfD1Database(cf, databaseId!));
+    return repairGateway({
       cf,
       accountId,
       accountName,
@@ -915,11 +920,14 @@ async function deployOrRepairGateway({
       out,
       deps,
     });
+  };
   if (live && databaseId) {
+    // Addressing can lag behind the release, including after a failed probe.
     // Before building: a minute or two, for nothing, on a fresh machine.
     if (
-      (source.treeSha256 && source.treeSha256 === live.sourceTreeSha256) ||
-      (source.sha256 && source.sha256 === live.releaseSha256)
+      !needsAppAddressUpdate(live) &&
+      ((source.treeSha256 && source.treeSha256 === live.sourceTreeSha256) ||
+        (source.sha256 && source.sha256 === live.releaseSha256))
     ) {
       return repair(deps.openRelease);
     }
@@ -961,10 +969,11 @@ async function deployOrRepairGateway({
   const release = await deps.openRelease();
   try {
     const manifest = release.manifest;
-    if (live && databaseId && isLiveRelease(release, live)) {
+    if (live && databaseId && !needsAppAddressUpdate(live) && isLiveRelease(release, live)) {
       return await repair(async () => release);
     }
     const { result, db } = await deployGatewayRelease({
+      afterMigrations,
       cf,
       out,
       reason: live ? "upgrade" : "deploy",
@@ -974,9 +983,8 @@ async function deployOrRepairGateway({
       target,
       interactive: deps.interactive,
       ...(updateOnly && databaseId ? { existing: { databaseId } } : {}),
-      forceDns: flags["force-dns"],
       allowDowngrade: flags.downgrade,
-      checkedDomains,
+      checkoutGuard: { source, allowUnmerged: flags.unmerged },
       releaseName: name,
       sleep: deps.seams?.sleep,
       leaseWaitMs: deps.seams?.leaseWaitMs,
@@ -1034,7 +1042,8 @@ async function repairGateway({
   const gatewayUrl = `https://${install.gatewayHost}`;
   const release = install.releaseVersion;
   const name = releaseName(source);
-  const { inSync, desired } = await registryDrift(cf, db, install, names);
+  const { inSync, desired } = await during(out, "setup.apps", "Checking your apps", () =>
+    registryDrift(cf, db, install, names));
   if (inSync && !flags.redeploy) {
     // Nothing to deploy, but a Gateway last updated before releases were
     // saved gets its live one saved now (lib/gateway/releaseStore.ts).
@@ -1099,12 +1108,12 @@ async function repairGateway({
     interactive: deps.interactive,
     cliVersion: deps.cliVersion,
     force: true,
-    forceDns: flags["force-dns"],
     sleep: deps.seams?.sleep,
     leaseWaitMs: deps.seams?.leaseWaitMs,
   });
   await waitForCertificates({
     hosts: result.newHosts,
+    ...(result.newWildcard ? { wildcard: install.appBaseDomain } : {}),
     out,
     step: "gateway.tls",
     ...deps.seams?.certificates,

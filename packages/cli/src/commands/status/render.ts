@@ -7,7 +7,7 @@
  */
 import chalk from "chalk";
 import type { AccessState } from "@/lib/access/settings";
-import { listed } from "@/lib/output/text";
+import { listed, terminalValue } from "@/lib/output/text";
 import type { EmailRouteProblem } from "@/lib/app/emailRoutes";
 import { listPublicRoutes } from "@/lib/app/publicRoutes";
 import { CATALOG } from "@every-app/sdk/internal";
@@ -238,7 +238,7 @@ const SHOWN_PUBLIC_ROUTES = 3;
 function publicCell(app: AppState): string {
   if (app.publicRoutes.length === 0) return "";
   const { shown, more } = listPublicRoutes(app.publicRoutes, SHOWN_PUBLIC_ROUTES);
-  return `${shown}${more > 0 ? chalk.dim(` +${more} more`) : ""}`;
+  return `${terminalValue(shown)}${more > 0 ? chalk.dim(` +${more} more`) : ""}`;
 }
 
 /**

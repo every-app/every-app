@@ -8,3 +8,5 @@ export { meterLevel } from "./lib/levels";
 export { useThemePreference, themePreferenceInitScript } from "./lib/theme";
 export type { ThemePreference } from "./lib/theme";
 export { dayLabel, groupByDay, shortDate, timeOfDay } from "./lib/dates";
+export { recordKey } from "./lib/keys";
+export type { RecordedKey } from "./lib/keys";

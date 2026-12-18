@@ -108,11 +108,13 @@ export function ComposioSection() {
               "The sign-in expired."
             ) : (
               <>
-                {COMPOSIO_IS} <HowComposioWorks />
+                Link Composio if an app asks for it. {COMPOSIO_IS}{" "}
+                <HowComposioWorks />
               </>
             ),
           action: (
             <Button
+              variant="outline"
               pending={link.starting}
               onClick={() => (off ? setAsking(Asking.TurnOn) : link.start())}
             >

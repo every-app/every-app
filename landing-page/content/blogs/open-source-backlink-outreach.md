@@ -27,7 +27,7 @@ If you'd rather run it yourself, the commands are on the [quick start](/docs/qui
 
 ## 2. Connect Claude Code
 
-Every app on the Gateway is behind one MCP address. Open **Your connections** in the Gateway's sidebar and pick **Claude Code**:
+Every app on the Gateway is behind one MCP address. Open **Settings → Agents** in the Gateway's sidebar and pick **Claude Code**:
 
 ![The Connect your agent dialog with the Claude Code command](./open-source-backlink-outreach/connect-your-agent.png)
 
@@ -109,7 +109,7 @@ That's the whole loop. Run step 3 again for the next client, or the next batch o
 
 ## 7. Check what your agent did and what it cost
 
-Claude Code did a lot of this on its own, so you'll want to see it. **Manage workspace → Activity** lists every tool call it made. **Usage** shows what each app cost this month, including the DataForSEO lookups.
+Claude Code did a lot of this on its own, so you'll want to see it. **Settings → Activity log** lists every tool call it made. **Usage & limits** shows what each app cost this month, including the DataForSEO lookups.
 
 To keep research from running up a bill, cap it. Ask Claude Code, as an owner or admin:
 

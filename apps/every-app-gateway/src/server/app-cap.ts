@@ -2,7 +2,7 @@
  * An organization's monthly cap in dollars on an app's provider calls,
  * checked at the AppGateway entrypoint after a call is attributed and
  * before anything reaches a provider. Off unless an owner or admin set it
- * on the app or as a default for every app under Manage workspace → Usage
+ * on the app or as a default for every app under Settings → Usage & limits
  * (`org_app_settings`, `org_settings`). It counts the cost the providers
  * report (OpenRouter's `usage.cost`, DataForSEO's `cost`); a call to a
  * provider that reports none never moves it. With no cap the counter is
@@ -214,5 +214,5 @@ export function capRefusalMessage(
 ): string {
   const from =
     check.standing.source === "default" ? " (the workspace default)" : "";
-  return `${name} has reached its monthly cap of ${formatUsdMicros(check.standing.cap)} of provider-reported cost for this organization${from}. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Manage workspace → Usage.`;
+  return `${name} has reached its monthly cap of ${formatUsdMicros(check.standing.cap)} of provider-reported cost for this organization${from}. Its AI and provider calls are refused until the month ends (UTC) or an owner or admin raises the cap under Settings → Usage & limits.`;
 }

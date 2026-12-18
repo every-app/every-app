@@ -8,11 +8,15 @@ import { DEV_ISSUER, DEV_ORG_ID, DEV_PUBLIC_KEY_PEM } from "../dev/keypair.js";
 // cloudflare.config.ts imports from the Worker).
 import { DEV_GATEWAY_KEYS } from "./catalogSettings.generated.js";
 import {
+  bucketNameFor,
+  catalogBindingFor,
   helperWorkerName,
+  r2BindingsOf,
   sentinelDeployTarget,
   workflowNameFor,
   type AiGatewayValue,
   type EveryAppDeployTarget,
+  type R2CatalogValue,
 } from "./sentinel.js";
 export { helperWorkerName, workflowNameFor } from "./sentinel.js";
 
@@ -111,7 +115,14 @@ export interface EveryAppWorkerManifest {
      * R2 buckets every one of the app's Workers binds: `R2` named after the
      * app's Worker, any other binding `<app worker>--<binding>`.
      */
-    r2?: readonly string[];
+    r2?: readonly (
+      | string
+      | {
+          readonly name: string;
+          readonly catalog: object;
+          readonly sql?: boolean;
+        }
+    )[];
     durableObjects?: readonly ClassResource[];
     workflows?: readonly ClassResource[];
     /** Hyperdrive configs, named `<app worker>--<binding>` by the deploy. */
@@ -521,6 +532,7 @@ export type EveryAppBinding =
   | BrowserBinding
   | ImagesBinding
   | VectorizeBinding
+  | JsonBinding<R2CatalogValue>
   | AiGatewayBinding
   | JsonBinding<JsonValue>
   | SendEmailBinding
@@ -549,8 +561,15 @@ type D1Names<M> = M extends { resources: { d1: readonly (infer B)[] } }
 type KvNames<M> = M extends { resources: { kv: readonly (infer B)[] } }
   ? B & string
   : never;
+type CatalogNames<M> = M extends { resources: { r2: readonly (infer B)[] } }
+  ? B extends { name: infer N extends string; catalog: object }
+    ? `${Uppercase<N>}_CATALOG`
+    : never
+  : never;
 type R2Names<M> = M extends { resources: { r2: readonly (infer B)[] } }
-  ? B & string
+  ? B extends { name: infer N extends string }
+    ? N
+    : B & string
   : never;
 type AiNames<M> = M extends { resources: { ai: readonly (infer B)[] } }
   ? B & string
@@ -681,6 +700,8 @@ type ResourceEnv<M, TEntrypoint> = { [B in D1Names<M>]: D1Binding } & {
   [B in KvNames<M>]: KvBinding;
 } & {
   [B in R2Names<M>]: R2Binding;
+} & {
+  [B in CatalogNames<M>]: JsonBinding<R2CatalogValue>;
 } & {
   [B in QueueNames<M>]: QueueBinding;
 } & {
@@ -1377,10 +1398,21 @@ function storageBindings(
   manifest: EveryAppWorkerManifest,
   appWorker: string,
   deploy: EveryAppDeployTarget | undefined,
-): Record<string, D1Binding | KvBinding | R2Binding | VectorizeBinding> {
+): Record<
+  string,
+  | D1Binding
+  | KvBinding
+  | R2Binding
+  | JsonBinding<R2CatalogValue>
+  | VectorizeBinding
+> {
   const env: Record<
     string,
-    D1Binding | KvBinding | R2Binding | VectorizeBinding
+    | D1Binding
+    | KvBinding
+    | R2Binding
+    | JsonBinding<R2CatalogValue>
+    | VectorizeBinding
   > = {};
   for (const binding of manifest.resources?.d1 ?? []) {
     if (deploy) {
@@ -1411,7 +1443,7 @@ function storageBindings(
   // Deployed, the names the gateway assigns at registration (placeholders
   // until installed); in dev its rule, so a local bucket is named like a
   // deployed one.
-  for (const binding of manifest.resources?.r2 ?? []) {
+  for (const binding of r2BindingsOf(manifest.resources?.r2)) {
     if (env[binding]) {
       throw new Error(
         `r2: ${binding} reuses a binding name the Worker already has.`,
@@ -1425,6 +1457,23 @@ function storageBindings(
     } else {
       env[binding] = { type: "r2", name: bucketNameFor(appWorker, binding) };
     }
+  }
+  for (const entry of manifest.resources?.r2 ?? []) {
+    if (typeof entry === "string") continue;
+    const name = catalogBindingFor(entry.name);
+    if (env[name]) throw new Error(`r2: ${name} reuses a binding name.`);
+    env[name] = {
+      type: "json",
+      value: {
+        accountId: "",
+        warehouse: "",
+        sqlUrl: "",
+        catalogUri: "",
+        bucket: deploy
+          ? provisioned(deploy.resources.r2, entry.name).name
+          : bucketNameFor(appWorker, entry.name),
+      },
+    };
   }
   // Deployed, the index the deploy provisioned (a placeholder until
   // installed); in development the account's index of the dev Worker's
@@ -2110,8 +2159,8 @@ function workerNameFor(appId: string): string {
 
 /**
  * Copies of the gateway's naming rules (@every-app/perimeter/manifest's
- * resourceNameFor, bucketNameFor, vectorizeNameFor and storeSecretNameFor):
- * `DB` and `KV` (`R2` for a bucket) take the Worker's name, any other
+ * resourceNameFor, vectorizeNameFor and storeSecretNameFor):
+ * `DB` and `KV` take the Worker's name, any other
  * binding (and every Vectorize index and Secrets Store secret)
  * `<worker>--<binding>`.
  */
@@ -2119,10 +2168,6 @@ function resourceNameFor(workerName: string, binding: string): string {
   return binding === "DB" || binding === "KV"
     ? workerName
     : suffixedName(workerName, binding);
-}
-
-function bucketNameFor(workerName: string, binding: string): string {
-  return binding === "R2" ? workerName : suffixedName(workerName, binding);
 }
 
 /** A copy of @every-app/perimeter/manifest's queueNameFor: `<worker>--<binding>`. */

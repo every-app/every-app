@@ -235,12 +235,13 @@ function keySection(company: Company, [id, capability]: KeyEntry, heading: strin
     if (isAi) {
       out.push("```ts", `providers: ["${id}"],`, "```", "", `The app calls \`/api/ai/${id}/…\` with \`createGatewayFetch()\`. More in [AI](/docs/agent/ai).`, "");
     } else {
-      const write = capability.access.includes("write") ? ' Use `"write"` if the app changes things.' : "";
+      const access = guide.writeForReads ? "write" : "read";
+      const write = guide.writeForReads ? ` ${guide.writeForReads}` : capability.access.includes("write") ? ' Use `"write"` if the app changes things.' : "";
       const api = capability.api ? `[API](${capability.api})` : "API";
       out.push(
         "```ts",
         "capabilities: {",
-        `  ${capabilityKey(id)}: { access: "read", why: "What the app does with it." },`,
+        `  ${capabilityKey(id)}: { access: "${access}", why: "What the app does with it." },`,
         "},",
         "```",
         "",
@@ -293,7 +294,7 @@ function connectSection(company: Company, { id, client }: ClientEntry, heading: 
     "",
     bash(`everyapp provider add ${id}`),
     "",
-    "Or add it in **Manage workspace → Providers**.",
+    "Or add it in **Settings → Integrations → Providers**.",
     "",
   );
 

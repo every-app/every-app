@@ -872,7 +872,7 @@ function accessOn(state) {
   const outcome = wasOn ? "unchanged" : "created";
   const said = [
     `Cloudflare Access is on for ${host} and *.${base}.`,
-    "People sign in to Access with a Cloudflare account or a one-time PIN, and get in when they are a member or invited here: invite someone in Manage workspace → Users and they can sign in at once.",
+    "People sign in to Access with a Cloudflare account or a one-time PIN, and get in when they are a member or invited here: invite someone in Settings → Members and they can sign in at once.",
     `MCP clients and personal access tokens keep working: the Gateway's /mcp, the OAuth endpoints, /health and 0 apps's public routes are let through without a login. After deploying an app with new public routes, run ${CLI} access on again.`,
   ];
   out.emit({

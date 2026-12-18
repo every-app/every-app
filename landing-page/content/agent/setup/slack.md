@@ -20,7 +20,7 @@ its Client ID and Client Secret, and connecting in the app completes.
 
 ## Settings
 
-The client may be pasted in Manage workspace → Providers instead of set
+The client may be pasted in Settings → Integrations → Providers instead of set
 below; a setting set here wins.
 
 | Name                  | Required | What it holds                                                                                          |
@@ -274,7 +274,7 @@ an internal app installed in its own workspace.
   secret works for 24 hours unless revoked manually. The person sets
   `SLACK_CLIENT_SECRET` again at the hidden prompt (step 3a); no API
   returns the new secret.
-- **Remove.** People disconnect under Your connections → Accounts, which
+- **Remove.** People disconnect under Settings → Linked accounts, which
   stops every app at once
   (owners and admins: `pnpm everyapp provider disconnect slack --all`).
   Then `pnpm everyapp secret unset SLACK_CLIENT_ID SLACK_CLIENT_SECRET --json --yes`

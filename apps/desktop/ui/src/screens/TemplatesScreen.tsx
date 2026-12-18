@@ -1,18 +1,23 @@
-import { cn } from "cn";
 import {
-  Copy,
-  LayoutTemplate,
-  Lock,
-  Plus,
-  Star,
-  Trash2,
-  Users,
-} from "lucide-react";
+  DotsThreeIcon,
+  LayoutIcon,
+  LockIcon,
+  PlusIcon,
+  StarIcon,
+  UsersIcon,
+} from "@phosphor-icons/react";
 import { useState } from "react";
+import { Panel, PanelHead } from "../components/optic/Panel";
 import { Button } from "../components/ui/button";
-import { Skeleton } from "../components/ui/skeleton";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu";
 import type { Loadable, Space, Template } from "../types";
-import { EmptyState, ErrorState } from "./parts";
+import { EmptyState, ErrorState, ScreenBody, ScreenTitle } from "./parts";
 
 export interface TemplateDraft {
   name: string;
@@ -38,52 +43,60 @@ export interface TemplatesScreenProps {
 
 export function TemplatesScreen(props: TemplatesScreenProps) {
   const { templates } = props;
+  const count =
+    templates.status === "ready" ? templates.data.length : undefined;
   return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex w-[260px] shrink-0 flex-col border-r border-border">
-        <div className="flex items-center justify-between px-4 pb-2">
-          <h1 className="text-[15px] font-semibold">Templates</h1>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="New template"
-            onClick={props.onNew}
-          >
-            <Plus />
-          </Button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-          {templates.status === "loading" && (
-            <div
-              aria-busy
-              aria-label="Loading"
-              className="flex flex-col gap-3 p-2"
+    <ScreenBody
+      head={
+        <ScreenTitle
+          actions={
+            // Off while a new template is open: it would do nothing.
+            <Button
+              variant="outline"
+              disabled={props.selectedId === "new"}
+              onClick={props.onNew}
             >
+              <PlusIcon aria-hidden />
+              New template
+            </Button>
+          }
+        >
+          Templates
+        </ScreenTitle>
+      }
+    >
+      <div className="o-tpl-split">
+        <Panel className="o-tpl-list" labelledBy="templates-list">
+          {/* Not "Templates" again under the page's title: how many there are. */}
+          <PanelHead
+            id="templates-list"
+            title={
+              count === undefined
+                ? "Templates"
+                : count === 1
+                  ? "1 template"
+                  : `${count} templates`
+            }
+          />
+          {templates.status === "loading" && (
+            <div aria-busy aria-label="Loading" className="o-tpl-ghosts">
               {[70, 50, 60, 40].map((w) => (
-                <Skeleton
-                  key={w}
-                  className="h-3.5"
-                  style={{ width: `${w}%` }}
-                />
+                <span key={w} className="o-ghost" style={{ width: `${w}%` }} />
               ))}
             </div>
           )}
           {templates.status === "error" && (
-            <p className="px-2 py-2 text-[12px] text-destructive">
-              Couldn't load templates.
-            </p>
+            <p className="o-tpl-list-error">Couldn't load templates.</p>
           )}
           {templates.status === "ready" && (
             <TemplateList {...props} items={templates.data} />
           )}
-        </div>
-      </div>
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[640px] px-10 pb-10 pt-1">
+        </Panel>
+        <Panel className="o-tpl-editor">
           <EditorPane {...props} />
-        </div>
+        </Panel>
       </div>
-    </div>
+    </ScreenBody>
   );
 }
 
@@ -100,29 +113,22 @@ function TemplateList({
     { label: orgName, items: items.filter((t) => !t.builtIn && !t.mine) },
   ].filter((g) => g.items.length > 0);
   return (
-    <div className="flex flex-col gap-3">
+    <div className="o-tpl-groups">
       {groups.map((group) => (
-        <div key={group.label}>
-          <h2 className="px-2 pb-1 pt-1 text-[11px] font-medium text-muted-foreground">
-            {group.label}
-          </h2>
-          <ul className="flex flex-col gap-px">
+        <div key={group.label} className="o-tpl-group">
+          <h3 className="o-tpl-group-label">{group.label}</h3>
+          <ul>
             {group.items.map((t) => (
               <li key={t.id}>
                 <button
                   type="button"
                   aria-current={selectedId === t.id ? "true" : undefined}
                   onClick={() => onSelect(t.id)}
-                  className={cn(
-                    "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] transition-colors",
-                    selectedId === t.id
-                      ? "bg-foreground/[0.07] font-medium"
-                      : "text-foreground/80 hover:bg-foreground/[0.04]",
-                  )}
+                  className="o-tpl-row"
                 >
-                  <span className="truncate">{t.name}</span>
+                  <span className="o-tpl-row-name">{t.name}</span>
                   {t.id === defaultTemplateId && (
-                    <Star className="ml-auto size-3 shrink-0 fill-current text-foreground/40" />
+                    <span className="o-tpl-default">Default</span>
                   )}
                 </button>
               </li>
@@ -141,9 +147,9 @@ function EditorPane(props: TemplatesScreenProps) {
   }
   if (templates.status === "loading") {
     return (
-      <div aria-busy className="flex flex-col gap-4">
-        <Skeleton className="h-7 w-48" />
-        <Skeleton className="h-40 w-full" />
+      <div aria-busy className="o-tpl-ghosts o-tpl-editor-ghosts">
+        <span className="o-ghost" style={{ width: 192, height: 20 }} />
+        <span className="o-ghost" style={{ width: "100%", height: 160 }} />
       </div>
     );
   }
@@ -152,13 +158,9 @@ function EditorPane(props: TemplatesScreenProps) {
   const template = templates.data.find((t) => t.id === selectedId);
   if (!template) {
     return (
-      <EmptyState
-        icon={LayoutTemplate}
-        title="Pick a template"
-        className="mt-10"
-      >
-        A template tells Every App how to write the notes: which sections, how much
-        detail, what to pull out.
+      <EmptyState icon={LayoutIcon} title="Pick a template">
+        A template tells Every App how to write the notes: which sections, how
+        much detail, what to pull out.
       </EmptyState>
     );
   }
@@ -190,13 +192,13 @@ function Editor({
 
   return (
     <form
-      className="flex flex-col gap-5"
+      className="o-tpl-form"
       onSubmit={(event) => {
         event.preventDefault();
         if (editable && draft.name.trim()) onSave(template?.id ?? null, draft);
       }}
     >
-      <div className="flex items-start justify-between gap-4">
+      <div className="o-tpl-head">
         <input
           data-slot="title-input"
           aria-label="Template name"
@@ -205,13 +207,13 @@ function Editor({
           value={draft.name}
           maxLength={80}
           onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-          className="min-w-0 flex-1 bg-transparent text-[22px] font-semibold tracking-[-0.015em] outline-none placeholder:text-muted-foreground/60"
+          className="o-tpl-name-input"
         />
         {template && (
-          <div className="flex shrink-0 items-center gap-1 pt-1">
+          <div className="o-tpl-actions">
             {isDefault ? (
-              <span className="inline-flex h-7 items-center gap-1.5 px-2 text-[12px] text-muted-foreground">
-                <Star className="size-3 fill-current" />
+              <span className="o-tpl-default">
+                <StarIcon weight="fill" aria-hidden />
                 Default
               </span>
             ) : (
@@ -222,52 +224,63 @@ function Editor({
                   type="button"
                   onClick={() => onMakeDefault(template.id)}
                 >
-                  <Star />
+                  <StarIcon aria-hidden />
                   Make default
                 </Button>
               )
             )}
-            {onDuplicate && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                type="button"
-                aria-label="Duplicate"
-                onClick={() => onDuplicate(template)}
-              >
-                <Copy />
-              </Button>
-            )}
-            {editable && onDelete && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                type="button"
-                aria-label="Delete"
-                onClick={() => onDelete(template.id)}
-              >
-                <Trash2 />
-              </Button>
+            {(onDuplicate || (editable && onDelete)) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      type="button"
+                      className="o-mac-more"
+                      aria-label="More actions"
+                    />
+                  }
+                >
+                  <DotsThreeIcon weight="bold" aria-hidden />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-40">
+                  {onDuplicate && (
+                    <DropdownMenuItem onClick={() => onDuplicate(template)}>
+                      Duplicate
+                    </DropdownMenuItem>
+                  )}
+                  {editable && onDelete && (
+                    <>
+                      {onDuplicate && <DropdownMenuSeparator />}
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => onDelete(template.id)}
+                      >
+                        Delete template…
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
           </div>
         )}
       </div>
 
       {template?.builtIn && (
-        <p className="-mt-2 text-[12px] text-muted-foreground">
+        <p className="o-tpl-note">
           Built in. Duplicate it to make your own version.
         </p>
       )}
       {template && !template.builtIn && !template.mine && (
-        <p className="-mt-2 text-[12px] text-muted-foreground">
+        <p className="o-tpl-note">
           Shared by a teammate. Duplicate it to change it.
         </p>
       )}
 
-      <label className="flex flex-col gap-2">
-        <span className="text-[12px] font-medium text-muted-foreground">
-          Instructions
-        </span>
+      <label className="o-tpl-field">
+        <span className="o-tpl-label">Instructions</span>
         <textarea
           data-slot="template-instructions"
           readOnly={!editable}
@@ -280,27 +293,25 @@ function Editor({
           }
           rows={10}
           // Grows to fit the template, so a built-in reads whole without scrolling.
-          className="field-sizing-content min-h-60 w-full resize-y rounded-lg border border-border bg-card px-3.5 py-3 text-[13.5px] leading-relaxed outline-none transition-shadow placeholder:text-muted-foreground/60 read-only:bg-muted/50 read-only:text-foreground/75 focus:border-ring/50 focus:ring-3 focus:ring-ring/15"
+          className="o-input o-tpl-text"
         />
       </label>
 
       {editable && (
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-[12px] font-medium text-muted-foreground">
-            Who can use it
-          </legend>
-          <div className="grid grid-cols-2 gap-2">
+        <fieldset className="o-tpl-field">
+          <legend className="o-tpl-label">Who can use it</legend>
+          <div className="o-tpl-options">
             {(
               [
                 {
                   value: "private",
-                  icon: Lock,
+                  icon: LockIcon,
                   title: "Only me",
                   hint: "In your template list only",
                 },
                 {
                   value: "team",
-                  icon: Users,
+                  icon: UsersIcon,
                   title: orgName,
                   hint: "Everyone can write notes with it",
                 },
@@ -311,21 +322,12 @@ function Editor({
                 type="button"
                 aria-pressed={draft.visibility === option.value}
                 onClick={() => setDraft({ ...draft, visibility: option.value })}
-                className={cn(
-                  "flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors",
-                  draft.visibility === option.value
-                    ? "border-foreground/30 bg-foreground/[0.03]"
-                    : "border-border hover:bg-foreground/[0.02]",
-                )}
+                className="o-tpl-option"
               >
-                <option.icon className="mt-0.5 size-3.5 text-foreground/60" />
+                <option.icon aria-hidden />
                 <span>
-                  <span className="block text-[13px] font-medium">
-                    {option.title}
-                  </span>
-                  <span className="block text-[12px] text-muted-foreground">
-                    {option.hint}
-                  </span>
+                  <span className="o-tpl-option-title">{option.title}</span>
+                  <span className="o-tpl-option-hint">{option.hint}</span>
                 </span>
               </button>
             ))}
@@ -334,7 +336,7 @@ function Editor({
       )}
 
       {editable && (
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="o-tpl-foot">
           {template && dirty && (
             <Button
               variant="ghost"

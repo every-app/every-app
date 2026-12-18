@@ -25,9 +25,11 @@
  * services one made through Composio holds. The switch is the Gateway's
  * alone to change (`everyapp_workspace_composio`).
  */
-import { DELETED_APP_STATUS } from "@every-app/perimeter/registry";
+import { DELETED_APP_STATUS, remoteMcpBlockOf } from "@every-app/perimeter/registry";
 import {
   capabilitySettings,
+  PROVIDER_APP_TIER,
+  remoteMcpProviderOf,
   checkProviderRow,
   composioServicesOf,
   ConnectionVia,
@@ -130,6 +132,77 @@ interface AddedProvider {
   replaced: boolean;
 }
 
+function checkRegistration(
+  id: string,
+  capability: RegistrableCapability,
+  install: ProviderInstall,
+  rowSettings: Set<string>,
+  apps: Awaited<ReturnType<typeof listApps>>,
+): void {
+  const refusal = checkProviderRow(id, capability, {
+    rowSettings,
+    refuseHost: refuseHostFor(install),
+  });
+  if (refusal) {
+    switch (refusal.code) {
+      case "PROVIDER_BUILTIN":
+        throw new EveryAppError("PROVIDER_BUILTIN", `${id} is built in\nA registered provider can't take a built-in provider's id.`, {
+          fix: `give the provider another id in its spec; ${CLI} provider show ${id} prints the built-in one`,
+        });
+      case "PROVIDER_SECRET_TAKEN":
+        throw new EveryAppError("PROVIDER_SECRET_TAKEN", `${id} can't use that setting: ${refusal.message}`, {
+          fix: `name the provider's settings after its id, ${id.toUpperCase().replace(/-/g, "_")}_…, and none another provider or the Gateway reads`,
+        });
+      case "PROVIDER_HOST_REFUSED":
+        throw new EveryAppError("PROVIDER_HOST_REFUSED", `${id}'s key can't be sent there: ${refusal.message}`, {
+          fix: "list only the provider's own public API hosts under hosts",
+        });
+      default:
+        throw new EveryAppError("PROVIDER_SPEC_INVALID", `The spec isn't one this Gateway takes\n${refusal.message}`, {
+          fix: "fix the spec, then add it again",
+        });
+    }
+  }
+  const settings = capabilitySettings(capability);
+  for (const app of apps) {
+    if (!app.manifest) continue;
+    const own = secretNames(app.manifest).map((name) => name.toUpperCase());
+    const taken = settings.filter((name) => own.includes(name));
+    if (taken.length > 0) {
+      throw new EveryAppError(
+        "PROVIDER_SECRET_TAKEN",
+        `${listed(taken)} ${taken.length === 1 ? "is" : "are"} ${app.appSlug}'s own secret\n${app.appSlug}'s deployed manifest lists ${taken.length === 1 ? "it" : "them"} under secrets, so a provider can't read ${taken.length === 1 ? "it" : "them"} from the Gateway.`,
+        {
+          fix: `name the provider's settings otherwise, or drop ${listed(taken)} from ${app.appSlug}'s secrets and deploy it again`,
+        },
+      );
+    }
+  }
+}
+
+/** Check the entire proposed bundle against one snapshot, including earlier
+ * entries. addProvider rechecks against live rows just before each write. */
+export async function checkProviderBundle(
+  db: D1Database,
+  install: ProviderInstall,
+  registry: ProviderRegistry,
+  entries: readonly { id: string; capability: RegistrableCapability }[],
+): Promise<void> {
+  const apps = await listApps(db);
+  const settings = new Set(registry.rows().flatMap((row) => capabilitySettings(row.capability)));
+  const ids = new Set<string>();
+  for (const { id, capability } of entries) {
+    if (ids.has(id)) {
+      throw new EveryAppError("PROVIDER_SPEC_INVALID", `The bundle lists ${id} more than once. Nothing was registered.`, {
+        fix: "keep one spec per provider, then deploy again",
+      });
+    }
+    ids.add(id);
+    checkRegistration(id, capability, install, settings, apps);
+    for (const name of capabilitySettings(capability)) settings.add(name);
+  }
+}
+
 /**
  * Register a provider: the spec parsed (PROVIDER_SPEC_INVALID), checked
  * against the catalog, the other rows and this Gateway's hosts
@@ -155,45 +228,11 @@ export async function addProvider(db: D1Database, input: AddProviderInput): Prom
     rows.filter((row) => row.id !== id),
     input.install,
   );
-  const refusal = checkProviderRow(id, capability, {
-    rowSettings: new Set(others.rows().flatMap((row) => capabilitySettings(row.capability))),
-    refuseHost: refuseHostFor(input.install),
-  });
-  if (refusal) {
-    switch (refusal.code) {
-      case "PROVIDER_BUILTIN":
-        throw new EveryAppError("PROVIDER_BUILTIN", `${id} is built in\nA registered provider can't take a built-in provider's id.`, {
-          fix: `give the provider another id in its spec; ${CLI} provider show ${id} prints the built-in one`,
-        });
-      case "PROVIDER_SECRET_TAKEN":
-        throw new EveryAppError("PROVIDER_SECRET_TAKEN", `${id} can't use that setting: ${refusal.message}`, {
-          fix: `name the provider's settings after its id, ${id.toUpperCase().replace(/-/g, "_")}_…, and none another provider or the Gateway reads`,
-        });
-      case "PROVIDER_HOST_REFUSED":
-        throw new EveryAppError("PROVIDER_HOST_REFUSED", `${id}'s key can't be sent there: ${refusal.message}`, {
-          fix: "list only the provider's own public API hosts under hosts",
-        });
-      default:
-        throw new EveryAppError("PROVIDER_SPEC_INVALID", `The spec isn't one this Gateway takes\n${refusal.message}`, {
-          fix: "fix the spec, then add it again",
-        });
-    }
-  }
-  const settings = capabilitySettings(capability);
-  for (const app of await listApps(db)) {
-    if (!app.manifest) continue;
-    const own = secretNames(app.manifest).map((name) => name.toUpperCase());
-    const taken = settings.filter((name) => own.includes(name));
-    if (taken.length > 0) {
-      throw new EveryAppError(
-        "PROVIDER_SECRET_TAKEN",
-        `${listed(taken)} ${taken.length === 1 ? "is" : "are"} ${app.appSlug}'s own secret\n${app.appSlug}'s deployed manifest lists ${taken.length === 1 ? "it" : "them"} under secrets, so a provider can't read ${taken.length === 1 ? "it" : "them"} from the Gateway.`,
-        {
-          fix: `name the provider's settings otherwise, or drop ${listed(taken)} from ${app.appSlug}'s secrets and deploy it again`,
-        },
-      );
-    }
-  }
+  checkRegistration(
+    id, capability, input.install,
+    new Set(others.rows().flatMap((row) => capabilitySettings(row.capability))),
+    await listApps(db),
+  );
   const existing = rows.find((row) => row.id === id);
   if (existing && !input.replace) {
     throw new EveryAppError(
@@ -378,85 +417,26 @@ async function providerEvent(
 
 // A remote MCP app's own row (`<appId>-mcp`, `everyapp mcp add`).
 
-/** What `mcp add` plans the app's own provider row against: the row there, the other rows' settings, the host rule. */
-interface RemoteMcpProviderContext {
-  existing: (ProviderRow & { spec: string }) | null;
-  /** The settings every other row names (the app's own row may not take one). */
-  rowSettings: Set<string>;
-  refuseHost: (host: string) => string | null;
-}
-
 /**
- * The app's own provider row and what its plan is checked against
- * (`planRemoteMcpProviderRow` in `@every-app/perimeter/registry`).
+ * Which live remote MCP apps use each provider, across organizations (the
+ * Gateway has one set of settings): what `secret list` says a provider's
+ * setting is for.
  */
-export async function remoteMcpProviderContext(
-  db: D1Database,
-  install: ProviderInstall,
-  providerId: string,
-): Promise<RemoteMcpProviderContext> {
-  const rows = await readProviderRows(db);
-  const others = registryOf(
-    rows.filter((row) => row.id !== providerId),
-    install,
-  );
-  return {
-    existing: rows.find((row) => row.id === providerId) ?? null,
-    rowSettings: new Set(others.rows().flatMap((row) => capabilitySettings(row.capability))),
-    refuseHost: refuseHostFor(install),
-  };
-}
-
-/**
- * The statements that write a remote MCP app's own provider row as
- * planned, for the batch that writes the app: `insert` the row (unbound
- * until `secret set` sets its key or client), `replace` its spec over the
- * one read (its `bound_to` kept: the registry reads the key only while it
- * equals the new spec's binding key, so a changed host or endpoint
- * unbinds it), nothing to `keep`. An insert or replace queues
- * `provider.added`, as `provider add` does for both.
- */
-export async function remoteMcpProviderRowWrites(
-  db: D1Database,
-  plan: { action: "insert" | "replace" | "keep"; id: string; spec: string; capability: RegistrableCapability },
-  existingSpec: string | null,
-  deployer: Deployer,
-  now: number,
-): Promise<D1Statement[]> {
-  if (plan.action === "keep") return [];
-  const event = await providerEvent(
-    db,
-    "provider.added",
-    { id: plan.id, name: plan.capability.label, kind: plan.capability.mode === "oauth_client" ? "oauth" : plan.capability.mode },
-    deployer,
-    now,
+export async function remoteMcpProviderUses(db: D1Database): Promise<Map<string, string[]>> {
+  const [rows = []] = await db.run([
     {
-      sql: "EXISTS (SELECT 1 FROM providers WHERE id = ? AND spec = ? AND updated_at = ?)",
-      params: [plan.id, plan.spec, now],
+      sql: `SELECT app_slug, tier, manifest FROM apps WHERE tier = ? AND status != '${DELETED_APP_STATUS}' ORDER BY app_slug`,
+      params: [PROVIDER_APP_TIER],
     },
-  );
-  return [
-    // A replaced spec (another server, other endpoints) never gets the
-    // tokens issued under the old one: its connections go, with the access
-    // apps had to them, and members connect again.
-    ...(plan.action === "replace"
-      ? [
-          { sql: "DELETE FROM provider_connections WHERE provider_id = ?", params: [plan.id] },
-          { sql: "DELETE FROM provider_app_access WHERE provider_id = ?", params: [plan.id] },
-        ]
-      : []),
-    plan.action === "replace"
-      ? {
-          sql: "UPDATE providers SET spec = ?, updated_at = ? WHERE id = ? AND spec = ?",
-          params: [plan.spec, now, plan.id, existingSpec ?? ""],
-        }
-      : {
-          sql: `INSERT INTO providers (id, spec, added_by, added_at, updated_at, bound_to, bound_at)
-VALUES (?1, ?2, ?3, ?4, ?4, NULL, NULL) ON CONFLICT(id) DO NOTHING`,
-          params: [plan.id, plan.spec, deployer.actor, now],
-        },
-    ...event,
-  ];
+  ]);
+  const uses = new Map<string, string[]>();
+  for (const row of rows) {
+    const block = remoteMcpBlockOf({ tier: String(row["tier"]), manifest: text(row["manifest"]) });
+    const provider = block ? remoteMcpProviderOf(block.auth) : null;
+    if (!provider) continue;
+    uses.set(provider, [...(uses.get(provider) ?? []), String(row["app_slug"])]);
+  }
+  return uses;
 }
 
 function safeJson(text: string): unknown {

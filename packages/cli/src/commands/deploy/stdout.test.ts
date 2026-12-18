@@ -182,11 +182,18 @@ describe("deploy --json", () => {
     expect(message).not.toContain("install line 10\n");
     const log = message.match(/Full log: (\S+\.log)/)?.[1];
     expect(log).toBeDefined();
-    expect(path.dirname(log!)).toBe(path.join(os.tmpdir(), "everyapp"));
+    const dir = path.dirname(log!);
+    expect(path.dirname(dir)).toBe(os.tmpdir());
+    expect(path.basename(dir)).toMatch(/^everyapp-log-[a-zA-Z0-9]+$/);
+    if (process.platform !== "win32") {
+      expect(fs.statSync(dir).mode & 0o077).toBe(0);
+      expect(fs.statSync(log!).mode & 0o077).toBe(0);
+    }
     const written = fs.readFileSync(log!, "utf8");
     expect(written).toContain("install line 1\n");
     expect(written).toContain("install line 30");
     fs.rmSync(log!, { force: true });
+    fs.rmdirSync(dir);
     // Without --verbose nothing of it reached stderr either.
     expect(stderr).toBe("");
   });

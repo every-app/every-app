@@ -24,10 +24,8 @@ const LOCAL_ONLY = [
   ".git",
   "pnpm-lock.yaml",
   "package-lock.json",
-  ".env",
-  ".env.local",
-  ".env.production",
-  ".dev.vars",
+  ".npmrc",
+  "everyapp-release.tar.gz",
   ".cloudflare",
   ".everyapp",
   ".wrangler",
@@ -96,7 +94,10 @@ export async function copyStarter({
   appId: string;
 }): Promise<AppDependencies> {
   const { root } = source;
-  await copyDirectory(source.starterDir, targetDir, { exclude: LOCAL_ONLY });
+  await copyDirectory(source.starterDir, targetDir, {
+    exclude: LOCAL_ONLY,
+    excludePrefixes: [".env", ".dev.vars"],
+  });
   const packed = path.join(targetDir, PACKED_GITIGNORE);
   if (await fileExists(packed)) await fs.rename(packed, path.join(targetDir, ".gitignore"));
   if (!isInCheckout(targetDir, root)) {

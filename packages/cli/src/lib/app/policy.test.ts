@@ -4,6 +4,8 @@ import path from "node:path";
 import {
   everyAppAuxiliaryWorker,
   everyAppWorker,
+  resourceSentinel,
+  sentinelDeployTarget,
 } from "@every-app/sdk/cloudflare";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { definedWorkflows } from "@every-app/perimeter/install";
@@ -395,6 +397,18 @@ describe("appPolicyProblems", () => {
       const inputs = { ...WITH_R2, helperWorkers: ["every-acme-todo--api"] };
       expect(appPolicyProblems(app, inputs)).toEqual([]);
       expect(helperPolicyProblems(helper, "every-acme-todo--api", inputs)).toEqual([]);
+    });
+
+    it("takes an older SDK's bucket placeholder in a release's review", () => {
+      const manifest = { ...MANIFEST, resources: { ...MANIFEST.resources, r2: ["MEDIA"] } } as const;
+      const { entrypoint: _entrypoint, ...config } = everyAppWorker({
+        manifest,
+        entrypoint: "./src/entry.worker.ts",
+        ctx: { mode: "production" },
+        root: appDir,
+      }) as Record<string, any>;
+      config["env"].MEDIA = { type: "r2", name: resourceSentinel("MEDIA") };
+      expect(appPolicyProblems(config, sentinelDeployTarget(manifest))).toEqual([]);
     });
 
     it("refuses a bucket the manifest doesn't declare, even one named after the Worker", async () => {

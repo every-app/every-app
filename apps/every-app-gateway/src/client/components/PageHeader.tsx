@@ -1,3 +1,4 @@
+import { CaretRightIcon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { PageFrame, PageHead } from "@/client/components/optic/PageFrame";
 
@@ -9,12 +10,14 @@ import { PageFrame, PageHead } from "@/client/components/optic/PageFrame";
  */
 export function Page({
   title,
+  scope,
   description,
   actions,
   nav,
   children,
 }: {
   title?: ReactNode;
+  scope?: string;
   /** One plain sentence on what this does, only for what's specific to the Gateway. */
   description?: ReactNode;
   actions?: ReactNode;
@@ -28,6 +31,12 @@ export function Page({
         head={
           title !== undefined ? (
             <div className="o-ws-top">
+              {scope && (
+                <p className="o-gw-scope">
+                  Settings <CaretRightIcon aria-hidden className="size-3" />{" "}
+                  {scope}
+                </p>
+              )}
               <PageHead
                 title={title}
                 description={description}

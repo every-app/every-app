@@ -25,7 +25,7 @@ import {
  * switcher (`.o-switcher`): a raised face that leads the sidebar, the
  * workspace's first letter on a tile (a workspace has no domain, so no
  * favicon), and the name in semibold, wrapping up to three lines rather than
- * being cut. The workspace's settings (Manage workspace) are the menu's first
+ * being cut. The workspace's settings (Workspace settings) are the menu's first
  * action, for an owner or admin.
  */
 export function OrganizationSwitcher({
@@ -35,7 +35,7 @@ export function OrganizationSwitcher({
 }: {
   /** The session is confirmed, so the active organization can load. */
   signedIn: boolean;
-  /** An owner or admin: the menu offers Manage workspace. */
+  /** An owner or admin: the menu offers Workspace settings. */
   canManage: boolean;
   onCloseDrawer?: () => void;
 }) {
@@ -113,10 +113,10 @@ export function OrganizationSwitcher({
         ) : null}
         {canManage ? (
           <DropdownMenuItem
-            render={<Link to="/admin" onClick={onCloseDrawer} />}
+            render={<Link to="/admin/general" onClick={onCloseDrawer} />}
           >
             <GearSixIcon />
-            Manage workspace
+            Workspace settings
           </DropdownMenuItem>
         ) : null}
         {showAllOrganizations ? (

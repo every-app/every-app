@@ -26,7 +26,6 @@ function fakeDns({
   },
   a = { "todo.apps.example.com": ["104.21.21.211", "172.67.200.90"] },
   aaaa = { "todo.apps.example.com": ["2606:4700:3036::6815:15d3"] },
-  soa = { "example.com": 1800 } as Record<string, number | string>,
   publicDown,
   silent = [],
   os = async () => [{ address: "198.51.100.7", family: 4 }],
@@ -35,7 +34,6 @@ function fakeDns({
   nsAddresses?: Records;
   a?: Records;
   aaaa?: Records;
-  soa?: Record<string, number | string>;
   publicDown?: string;
   silent?: ("public" | "zone")[];
   os?: AuthoritativeDnsDeps["osLookup"];
@@ -75,13 +73,6 @@ function fakeDns({
         resolve6: async (name) => {
           await ask("AAAA", name);
           return answer(at === PUBLIC ? {} : aaaa, name);
-        },
-        resolveSoa: async (name) => {
-          await ask("SOA", name);
-          const minttl = soa[name];
-          if (typeof minttl === "string") throw dnsError(minttl);
-          if (minttl === undefined) throw dnsError("ENODATA");
-          return { minttl };
         },
         cancel: () => {
           cancelled.push(who);
@@ -268,11 +259,10 @@ describe("the authoritative lookup", () => {
     const dns = fakeDns({
       a: { "todo.apps.example.com": ["104.21.21.211"], "chef.apps.example.com": ["104.21.21.212"] },
     });
-    const { lookup, negativeCacheTtlSeconds } = createAuthoritativeDns(dns.deps);
+    const { lookup } = createAuthoritativeDns(dns.deps);
 
     await lookupWith(lookup, "todo.apps.example.com");
     await lookupWith(lookup, "chef.apps.example.com");
-    await negativeCacheTtlSeconds("todo.apps.example.com");
     await lookupWith(lookup, "todo.apps.example.com");
 
     expect(dns.created).toEqual(["public", "zone"]);
@@ -314,29 +304,6 @@ describe("the authoritative lookup", () => {
   });
 });
 
-describe("negativeCacheTtlSeconds", () => {
-  it("is the SOA minimum at the zone's nameservers", async () => {
-    const dns = fakeDns();
-    const { negativeCacheTtlSeconds } = createAuthoritativeDns(dns.deps);
-
-    await expect(negativeCacheTtlSeconds("todo.apps.example.com")).resolves.toBe(1800);
-    expect(dns.queries.at(-1)).toBe("zone SOA example.com");
-  });
-
-  it("is null when it can't be learnt", async () => {
-    await expect(
-      createAuthoritativeDns(fakeDns({ publicDown: "ECONNREFUSED" }).deps).negativeCacheTtlSeconds(
-        "todo.apps.example.com",
-      ),
-    ).resolves.toBeNull();
-    await expect(
-      createAuthoritativeDns(fakeDns({ soa: { "example.com": "ETIMEOUT" } }).deps).negativeCacheTtlSeconds(
-        "todo.apps.example.com",
-      ),
-    ).resolves.toBeNull();
-  });
-});
-
 describe("on a network that drops DNS packets", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -360,7 +327,7 @@ describe("on a network that drops DNS packets", () => {
   it("gives up on a public resolver that never answers at the deadline, and never asks it again", async () => {
     vi.useFakeTimers();
     const dns = fakeDns({ silent: ["public"] });
-    const { lookup, negativeCacheTtlSeconds } = createAuthoritativeDns(dns.deps);
+    const { lookup } = createAuthoritativeDns(dns.deps);
 
     await fallsBackAtTheDeadline(lookup);
     expect(dns.cancelled).toEqual(["public"]);
@@ -370,7 +337,6 @@ describe("on a network that drops DNS packets", () => {
     await expect(lookupWith(lookup, "todo.apps.example.com")).resolves.toMatchObject({
       address: "198.51.100.7",
     });
-    await expect(negativeCacheTtlSeconds("todo.apps.example.com")).resolves.toBeNull();
     expect(dns.queries).toHaveLength(queriesBefore);
     expect(dns.resolved).toEqual(["todo.apps.example.com", "todo.apps.example.com"]);
   });

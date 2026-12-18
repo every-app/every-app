@@ -9,12 +9,17 @@ import type { CalendarEvent, CalendarIssue, Me, MeetingDetail, MeetingPatch, Mee
 import type { Segment } from "./contract";
 import type { Speaker } from "./protocol";
 import type { TranscriptionTestResult } from "./transcriptionServer";
+import type { CustomDictationKey, DictationKeyChoice, DictationRecord, DictationSnapshot, DictationView } from "./dictation";
+import type { LocalModelsSnapshot } from "./localModels";
 
 export type { TranscriptionTestResult } from "./transcriptionServer";
 
 export type TrayState = "idle" | "recording" | "attention";
 
 export type ThemePreference = "system" | "light" | "dark";
+
+/** Settings → Speech to text's three ways (`Settings.transcriber`). */
+export type Transcriber = "openai" | "local" | "server";
 
 /** The app's settings, kept by main in userData/settings.json. */
 export interface Settings {
@@ -31,12 +36,16 @@ export interface Settings {
   /** The floating recorder: a small pill in the screen's bottom-right corner while recording,
    * which shows the live transcript on hover. On by default. */
   floatingRecorder: boolean;
-  /** Send meeting audio to the person's own OpenAI-compatible transcription server instead of
-   * OpenAI. Off by default. While it's on, audio goes nowhere else: a recording that can't use
-   * the server doesn't start. Its optional API key is not here: it's kept encrypted with the
-   * sign-in (auth/store.ts) and never sent to the window. */
-  ownTranscription: boolean;
-  /** That server's address, e.g. `http://localhost:50060/v1` (src/shared/transcriptionServer.ts). */
+  /** How meeting audio becomes text (Settings → Speech to text): "openai", Scribe's OpenAI key,
+   * word by word (the default); "local", a speech model on this Mac (`localModel`,
+   * src/main/localModels); "server", the person's own OpenAI-compatible server. With "local" or
+   * "server" the audio goes nowhere else: a recording that can't use it doesn't start. */
+  transcriber: Transcriber;
+  /** The model "On this Mac" uses: a catalog id, or "" for the one Every App suggests. */
+  localModel: string;
+  /** The person's own server's address, e.g. `http://localhost:50060/v1`
+   * (src/shared/transcriptionServer.ts). Its optional API key is not here: it's kept encrypted
+   * with the sign-in (auth/store.ts) and never sent to the window. */
   transcriptionBaseUrl: string;
   /** The model name the server expects, e.g. `whisper-1` or `large-v3`. */
   transcriptionModel: string;
@@ -44,6 +53,17 @@ export interface Settings {
    * app let go of the microphone, the calendar meeting is over), and stop if nobody answers. On
    * by default. */
   autoStop: boolean;
+  /** Dictation (voice typing): the key, talk, and the words are pasted where you're typing. Off
+   * until set up (it needs Accessibility). src/shared/dictation.ts. */
+  dictation: boolean;
+  /** The key: Right ⌘ by default, Right ⌥, Fn, or a recorded chord (`dictationCustomKey`). */
+  dictationKey: DictationKeyChoice;
+  dictationCustomKey: CustomDictationKey | null;
+  /** Dictation was set up (or was on before setup existed): Settings shows its everyday
+   * controls instead of "Set up dictation". Dictation uses `transcriber`, like meetings. */
+  dictationSetUp: boolean;
+  /** Keep the last 50 dictations' text on this Mac (encrypted). On by default; off deletes them. */
+  dictationHistory: boolean;
 }
 
 export type SettingsPatch = Partial<Settings>;
@@ -55,10 +75,16 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   recordShortcut: false,
   floatingRecorder: true,
-  ownTranscription: false,
+  transcriber: "local",
+  localModel: "",
   transcriptionBaseUrl: "",
   transcriptionModel: "",
   autoStop: true,
+  dictation: false,
+  dictationKey: "rightCommand",
+  dictationCustomKey: null,
+  dictationSetUp: false,
+  dictationHistory: true,
 };
 
 export const MAX_REMINDER_LEAD_MINUTES = 30;
@@ -137,8 +163,9 @@ export interface RecordingSnapshot {
   calendarEventId?: string;
   title?: string;
   startedAt?: string;
-  /** "custom": the person's own transcription server (Settings → Transcription). */
-  mode?: "realtime" | "fallback" | "custom";
+  /** "custom": the person's own transcription server; "local": a model on this Mac (Settings →
+   * Transcription). */
+  mode?: "realtime" | "fallback" | "custom" | "local";
   mic?: ChannelHealth;
   system?: ChannelHealth;
   /** "reconnecting": transcription can't be reached (the audio is kept, up to 5 minutes);
@@ -207,6 +234,7 @@ export interface AppSnapshot {
   connection: Connection;
   permissions: PermissionsSnapshot;
   loginItem: LoginItemSnapshot;
+  dictation: DictationSnapshot;
 }
 
 export interface StartRecordingRequest {
@@ -287,9 +315,19 @@ export interface InvokeMap {
   /** Saves the API key for the person's own transcription server, encrypted like the sign-in;
    * an empty string forgets it. The key never comes back to the window. */
   "transcription:setKey": [[key: string], void];
-  /** Settings → Transcription → Test: the helper sends one second of silence to the saved
+  /** Settings → Speech to text → Test: the helper sends one second of silence to the saved
    * address with the saved model and key. Rejects with the reason when it doesn't answer. */
   "transcription:test": [[], TranscriptionTestResult];
+  /** Settings → Speech to text → On this Mac: the models on offer, their downloads and the engine.
+   * Changes arrive on the "localModels" channel. */
+  "localModels:get": [[], LocalModelsSnapshot];
+  /** Downloads a model (resuming what's there); answers when it's started. Progress, the end and
+   * a failure arrive on the "localModels" channel. */
+  "localModels:download": [[id: string], void];
+  /** Stops a download, keeping what it fetched; also clears a failed one. */
+  "localModels:cancel": [[id: string], void];
+  /** Deletes a downloaded model's files. */
+  "localModels:delete": [[id: string], void];
   /** Restart into a downloaded update; during a recording it's deferred until Stop. */
   "update:install": [[], { deferred: boolean }];
   /** The floating recorder's window: its current view. */
@@ -300,6 +338,26 @@ export interface InvokeMap {
    * follows the cursor until "pill:dragEnd", then settles on the nearer side edge of the screen. */
   "pill:dragStart": [[at: { x: number; y: number }], void];
   "pill:dragEnd": [[], void];
+  /** The dictation capsule's window: its current view. */
+  "dictation:get": [[], DictationView];
+  /** Transcribe the kept clip again, with the same engine. */
+  "dictation:retry": [[], void];
+  /** Close an error or note; a kept clip is dropped. */
+  "dictation:dismiss": [[], void];
+  /** Stop recording without pasting. */
+  "dictation:cancel": [[], void];
+  /** Whether Accessibility is on for Every App (read from the helper, live). */
+  "dictation:accessibility": [[], { trusted: boolean }];
+  /** Ask macOS for Accessibility (its prompt the first time) and open its System Settings pane. */
+  "dictation:requestAccessibility": [[], { trusted: boolean }];
+  /** The last dictation's text to the clipboard. */
+  "dictation:copyLast": [[], void];
+  /** The history, newest first (the Dictation page). */
+  "dictation:history": [[], DictationRecord[]];
+  /** One entry's text to the clipboard. */
+  "dictation:copy": [[id: string], void];
+  "dictation:delete": [[id: string], void];
+  "dictation:clearHistory": [[], void];
 }
 
 export type ApiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -322,6 +380,10 @@ export interface EventMap {
   navigate: NavigateRequest;
   update: UpdateReadyEvent;
   pill: PillView;
+  dictation: DictationView;
+  /** The dictation mic's level, 0–1, for the capsule's meter. */
+  "dictation-level": number;
+  localModels: LocalModelsSnapshot;
 }
 
 export type EventChannel = keyof EventMap;
@@ -367,6 +429,21 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   "selftest:stop",
   "transcription:setKey",
   "transcription:test",
+  "dictation:get",
+  "dictation:retry",
+  "dictation:dismiss",
+  "dictation:cancel",
+  "dictation:accessibility",
+  "dictation:requestAccessibility",
+  "dictation:copyLast",
+  "dictation:history",
+  "dictation:copy",
+  "dictation:delete",
+  "dictation:clearHistory",
+  "localModels:get",
+  "localModels:download",
+  "localModels:cancel",
+  "localModels:delete",
 ] as const;
 
-export const EVENT_CHANNELS: readonly EventChannel[] = ["state", "helper", "navigate", "update", "pill"] as const;
+export const EVENT_CHANNELS: readonly EventChannel[] = ["state", "helper", "navigate", "update", "pill", "dictation", "dictation-level", "localModels"] as const;

@@ -2,10 +2,14 @@
 // the routed page, with "Enjoy Every App" over it while the window is out of sight (splash.ts).
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { confirmSpeech, DICTATION_CARD_KEY, dictationSetupProps, initialTranscriber, speechChoiceProps, useAccessibility } from "../dictation-setup";
+import { useLocalModels } from "../local-models";
+import { useDeviceSettings } from "../device-settings";
+import { DictationBar } from "../DictationBar";
 import { Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import type { AppSnapshot, Located } from "@shared/ipc";
+import type { AppSnapshot, Located, Transcriber } from "@shared/ipc";
 import type { NavTarget, PermissionKind, SetupCommandId, Space } from "@every-app/desktop-ui";
 import { backendAppIds, SCRIBE } from "@shared/features";
 import { GATEWAY_GUIDE_URL, SETUP_COMMANDS } from "@shared/setup";
@@ -27,6 +31,8 @@ import { notify } from "../notice";
 import { bridge, useAppState } from "../bridge";
 
 const ONBOARDED_KEY = "everyapp.onboarded";
+/** Permissions were taken before the sign-in: speech and dictation follow it. */
+const FIRST_RUN_REST_KEY = "everyapp.firstRunRest";
 
 // Only needed when someone adds a folder: keep Base UI's dialog out of the first chunk.
 const NameDialog = lazy(() => import("../dialogs").then((m) => ({ default: m.NameDialog })));
@@ -36,6 +42,7 @@ const Palette = lazy(() => import("../Palette").then((m) => ({ default: m.Palett
 export function Root() {
   const state = useAppState();
   const [onboarded, setOnboarded] = useState(() => localStorage.getItem(ONBOARDED_KEY) === "1");
+  const [rest, setRest] = useState(() => localStorage.getItem(FIRST_RUN_REST_KEY) === "1");
   // An expired sign-in keeps the app on screen (see connection.ts); only a real sign-out leaves.
   const gateRef = useRef<Gate>("loading");
   const gate = gateOf(state, gateRef.current);
@@ -47,9 +54,20 @@ export function Root() {
   };
   // Signed out: the Gateway first. When the Gateway hasn't got the app yet, permissions and
   // "add the app" come before the sign-in (which needs the app), all on this screen.
-  if (gate === "welcome") return <Welcome state={state} onboarded={onboarded} onPermissionsDone={finishOnboarding} />;
-  // Signed in for the first time: permissions, then straight to the home page.
+  // Before the sign-in, permissions done: the rest of first run waits for it.
+  const permissionsFirst = () => {
+    localStorage.setItem(FIRST_RUN_REST_KEY, "1");
+    setRest(true);
+    finishOnboarding();
+  };
+  const finishRest = () => {
+    localStorage.removeItem(FIRST_RUN_REST_KEY);
+    setRest(false);
+  };
+  if (gate === "welcome") return <Welcome state={state} onboarded={onboarded} onPermissionsDone={permissionsFirst} />;
+  // Signed in for the first time: permissions, speech to text, dictation, then the home page.
   if (!onboarded) return <FirstRun state={state} onDone={finishOnboarding} />;
+  if (rest) return <FirstRun state={state} from="speech" onDone={finishRest} />;
   return (
     <>
       <Layout state={state} />
@@ -207,9 +225,38 @@ function Welcome({
   );
 }
 
-function FirstRun({ state, onDone }: { state: AppSnapshot; onDone: () => void }) {
+/** Signed in for the first time: permissions, how speech becomes text, then dictation
+ * (skippable), then the home page. `from` "speech": permissions were taken before the sign-in
+ * (the Gateway hadn't got the app yet). */
+function FirstRun({ state, from = "permissions", onDone }: { state: AppSnapshot; from?: "permissions" | "speech"; onDone: () => void }) {
   const grant = usePermissionsStep(state);
-  return <OnboardingScreen step="permissions" appName={SCRIBE.label} {...grant} onContinue={onDone} />;
+  const [step, setStep] = useState<"permissions" | "speech" | "dictation">(from);
+  const models = useLocalModels();
+  const accessibility = useAccessibility(step === "dictation");
+  const { set } = useDeviceSettings();
+  const [choice, setChoice] = useState<Transcriber>();
+  const finish = () => {
+    // This was the setup: Home's dictation card isn't needed.
+    localStorage.setItem(DICTATION_CARD_KEY, "1");
+    onDone();
+  };
+  const speech = speechChoiceProps(state, models, choice ?? initialTranscriber(state, models), setChoice);
+  return (
+    <OnboardingScreen
+      step={step}
+      appName={SCRIBE.label}
+      {...grant}
+      onContinue={() => setStep("speech")}
+      speech={{
+        ...speech,
+        onContinue: () => {
+          confirmSpeech(speech, set);
+          setStep("dictation");
+        },
+      }}
+      dictation={dictationSetupProps({ state, models, accessibility, set, done: finish })}
+    />
+  );
 }
 
 function navFrom(pathname: string): NavTarget | null {
@@ -217,6 +264,7 @@ function navFrom(pathname: string): NavTarget | null {
   if (pathname === "/shared") return { to: "shared" };
   if (pathname === "/search") return { to: "search" };
   if (pathname === "/templates") return { to: "templates" };
+  if (pathname === "/dictation") return { to: "dictation" };
   if (pathname === "/settings") return { to: "settings" };
   const folder = /^\/folders\/([^/]+)$/.exec(pathname);
   if (folder) return { to: "folder", id: decodeURIComponent(folder[1]!) };
@@ -303,6 +351,7 @@ function Layout({ state }: { state: AppSnapshot }) {
     else if (target.to === "shared") void navigate({ to: "/shared" });
     else if (target.to === "search") void navigate({ to: "/search", search: {} });
     else if (target.to === "templates") void navigate({ to: "/templates", search: {} });
+    else if (target.to === "dictation") void navigate({ to: "/dictation" });
     else if (target.to === "settings") void navigate({ to: "/settings" });
     else void navigate({ to: "/folders/$id", params: { id: target.id } });
   };
@@ -366,6 +415,7 @@ function Layout({ state }: { state: AppSnapshot }) {
           newNoteDisabledReason: newNoteBlockedReason(state),
           onSearch: () => setSearching(true),
           featureLabel: SCRIBE.label,
+          dictation: true,
           update: pill
             ? {
                 ...pill,
@@ -385,13 +435,14 @@ function Layout({ state }: { state: AppSnapshot }) {
         titleBar={
           deep && (
             <Button variant="ghost" size="icon-sm" aria-label="Back" onClick={() => router.history.back()}>
-              <ArrowLeft />
+              <ArrowLeftIcon />
             </Button>
           )
         }
       >
         <Outlet />
       </AppFrame>
+      <DictationBar />
       {searching && (
         <Suspense fallback={null}>
           <Palette open={searching} onOpenChange={setSearching} />

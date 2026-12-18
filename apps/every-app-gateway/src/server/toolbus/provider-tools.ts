@@ -319,7 +319,7 @@ export const PROVIDER_HANDLERS: Record<string, Handler> = {
         bound: summary.bound,
         next: summary.bound
           ? `Its client is set: each person connects once, from inside an app that lists ${summary.id}, and allows each other app that asks. Register ${summary.redirectUri} at ${summary.console} if not done yet.`
-          : `Register ${summary.redirectUri} at ${summary.console}, then set its client from the terminal: everyapp secret set ${summary.settings.join(" ")}, or paste it under Admin → Providers. Each person connects once, from inside an app, once it is set.`,
+          : `Register ${summary.redirectUri} at ${summary.console}, then set its client from the terminal: everyapp secret set ${summary.settings.join(" ")}, or paste it under Settings → Integrations → Providers. Each person connects once, from inside an app, once it is set.`,
       };
     }
     if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
@@ -432,7 +432,7 @@ export const PROVIDER_HANDLERS: Record<string, Handler> = {
           ? `Set ${settings.length === 1 ? "its key" : "its settings"} from the terminal: everyapp secret set ${settings.join(" ")}. The Gateway sends nothing to ${capability.label} until then.`
           : capability.mode === "ai"
             ? `Set its key from the terminal: everyapp secret set ${settings.join(" ")}. Apps list it under providers and call /api/ai/${id}/<route> with an OpenAI client; everyapp ai default ${id} makes it the Gateway's default model provider.`
-            : `Set its client from the terminal: everyapp secret set ${settings.join(" ")}, or paste it under Admin → Providers. Each person connects once, from inside an app that lists ${id}, once the client is set.`,
+            : `Set its client from the terminal: everyapp secret set ${settings.join(" ")}, or paste it under Settings → Integrations → Providers. Each person connects once, from inside an app that lists ${id}, once the client is set.`,
     };
   },
 

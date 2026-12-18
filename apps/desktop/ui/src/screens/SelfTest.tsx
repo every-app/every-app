@@ -1,13 +1,5 @@
 import { cn } from "cn";
-import {
-  AlertTriangle,
-  AudioLines,
-  CheckCircle2,
-  Loader2,
-  Mic,
-  Volume2,
-  XCircle,
-} from "lucide-react";
+import { CheckCircleIcon, MicrophoneIcon, SpeakerHighIcon, WarningIcon, WaveformIcon, XCircleIcon } from "@phosphor-icons/react";
 import { Button } from "../components/ui/button";
 import { selfTestRows, type SelfTestRow } from "../lib/selftest";
 import type { SelfTestReport } from "../types";
@@ -52,16 +44,14 @@ export function SelfTest({
         ? selfTestRows(state.report, true)
         : undefined;
   return (
-    <div data-slot="selftest" className="flex flex-col gap-2.5 px-4 py-3">
-      <div className="flex items-center gap-3">
+    <div data-slot="selftest" className="o-mac-selftest">
+      <div className="o-mac-selftest-head">
         <span className={ROW_LEAD}>
-          <AudioLines className="size-4 text-foreground/55" />
+          <WaveformIcon className="o-mac-row-ic" />
         </span>
-        <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-medium">
-            Check microphone &amp; Mac audio
-          </div>
-          <div className="text-[12px] text-muted-foreground">
+        <div className="o-ws-row-text">
+          <div className="o-ws-row-label">Check microphone &amp; Mac audio</div>
+          <div className="o-ws-row-desc">
             {checking
               ? `Speak, and play something on your Mac. ${PRIVACY}`
               : (disabledReason ??
@@ -84,11 +74,8 @@ export function SelfTest({
         )}
       </div>
       {state.kind === "error" && (
-        <p
-          role="alert"
-          className="flex items-start gap-2 pl-12 text-[12px] text-destructive"
-        >
-          <XCircle className="mt-px size-3.5 shrink-0" />
+        <p role="alert" className="o-mac-selftest-error">
+          <XCircleIcon aria-hidden />
           {state.message}
         </p>
       )}
@@ -96,7 +83,7 @@ export function SelfTest({
         <ul
           aria-label="Microphone and Mac audio"
           // One grid for both rows, so the names, meters and results line up whatever each says.
-          className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3 gap-y-1.5 pl-12"
+          className="o-mac-selftest-rows"
         >
           {rows.map((row) => (
             <Row
@@ -124,18 +111,18 @@ function Row({
   level?: number;
   onOpenSettings: (pane: "mic" | "systemAudio") => void;
 }) {
-  const Icon = row.side === "mic" ? Mic : Volume2;
+  const Icon = row.side === "mic" ? MicrophoneIcon : SpeakerHighIcon;
   return (
     <li
       data-side={row.side}
       data-tone={row.tone}
-      className="col-span-3 grid min-h-6 grid-cols-subgrid items-center text-[12px]"
+      className="o-mac-selftest-row"
     >
-      <span className="flex min-w-0 items-center gap-2">
-        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="shrink-0 font-medium">{row.label}</span>
+      <span className="o-mac-selftest-name">
+        <Icon aria-hidden />
+        <b>{row.label}</b>
         {row.device && (
-          <span className="truncate text-muted-foreground" title={row.device}>
+          <span className="o-mac-selftest-device" title={row.device}>
             {row.device}
           </span>
         )}
@@ -147,16 +134,16 @@ function Row({
       )}
       <span
         className={cn(
-          "flex min-w-0 items-center gap-1.5",
-          row.tone === "waiting" ? "text-muted-foreground" : "text-foreground",
+          "o-mac-selftest-result",
+          row.tone === "waiting" && "o-mac-waiting",
         )}
       >
         <ToneIcon tone={row.tone} />
-        <span className="truncate">{row.text}</span>
+        <span className="o-mac-truncate">{row.text}</span>
         {row.openSettings && (
           <button
             type="button"
-            className="shrink-0 cursor-default text-foreground underline decoration-foreground/30 underline-offset-3 hover:decoration-foreground"
+            className="o-mac-link"
             onClick={() => onOpenSettings(row.openSettings!)}
           >
             Open Settings
@@ -170,13 +157,13 @@ function Row({
 function ToneIcon({ tone }: { tone: SelfTestRow["tone"] }) {
   switch (tone) {
     case "ok":
-      return <CheckCircle2 className="size-3.5 shrink-0 text-success" />;
+      return <CheckCircleIcon aria-hidden className="o-mac-tone o-ok" />;
     case "warn":
-      return <AlertTriangle className="size-3.5 shrink-0 text-warning" />;
+      return <WarningIcon aria-hidden className="o-mac-tone o-warn" />;
     case "bad":
-      return <XCircle className="size-3.5 shrink-0 text-destructive" />;
+      return <XCircleIcon aria-hidden className="o-mac-tone o-bad" />;
     case "waiting":
-      return <Loader2 className="size-3.5 shrink-0 animate-spin opacity-60" />;
+      return <span className="o-spin o-xs" aria-hidden />;
   }
 }
 
@@ -190,10 +177,9 @@ function Meter({ label, level }: { label: string; level: number }) {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(l * 100)}
-      className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-foreground/10"
+      className="o-mac-meter"
     >
       <span
-        className="block h-full rounded-full bg-foreground/60 transition-[width] duration-100 ease-out"
         style={{ width: `${l * 100}%` }}
       />
     </span>

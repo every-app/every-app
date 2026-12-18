@@ -35,11 +35,12 @@ import { ActionRequiredError, errorMessage, EveryAppError } from "@/lib/errors";
 import { isInterrupted, onInterrupt } from "@/lib/interrupt";
 import { gatewayNameOf } from "@every-app/perimeter/manifest";
 import { CLI, thisCommand } from "@/lib/output/command";
-import type { EventSink } from "@/lib/output/events";
+import { during, type EventSink } from "@/lib/output/events";
 import { confirmAtTerminal, confirmOrCancel, type Confirm } from "@/lib/output/prompt";
 import { roughly } from "@/lib/output/time";
 import { CfError, isCfError, isNetworkDrop, isTrafficSplitRefusal, isWorkerNotFound } from "./errors";
 import type { CfRunner } from "./runner";
+import { uploadProgress } from "./uploadProgress";
 import { DeploymentTrigger, getWorkerDeployment, type WorkerDeployment } from "./workers";
 
 const DEPLOY_TIMEOUT_MS = 900_000;
@@ -200,8 +201,10 @@ async function deployAndRecord(
   const ownVersion = serving
     ? (options.recordedVersionIds?.includes(serving) ?? false)
     : false;
-  const deploy = (mode: "interactive" | "text") =>
-    options.cf.run({
+  const deploy = async (mode: "interactive" | "text") => {
+    const progress = mode === "text" && options.cliCf && options.out ? uploadProgress(options.out) : null;
+    const upload = options.cf.run({
+      onOutput: progress?.onOutput,
       plane: "project",
       cwd: options.cwd,
       cliCf: options.cliCf,
@@ -224,6 +227,15 @@ async function deployAndRecord(
         ...(ownVersion ? ["--force"] : []),
       ],
     });
+    try {
+      const result = await upload;
+      progress?.clear();
+      return result;
+    } catch (error) {
+      progress?.clear("fail");
+      throw error;
+    }
+  };
   const once = () =>
     deploy(attached ? "interactive" : "text").catch((error: unknown) => {
       // Piped, cf can't ask before replacing a Worker changed outside
@@ -263,11 +275,15 @@ async function deployAndRecord(
         options.out?.emit({
           type: "progress",
           step: options.step ?? "deploy",
-          message: `The network dropped while uploading ${options.workerName}; trying again`,
-          data: { workerName: options.workerName, attempt: attempt + 2 },
+          message: `Retrying upload in ${delay / 1000}s`,
+          data: { workerName: options.workerName, attempt: attempt + 2, retryInMs: delay },
         });
       }
-      await sleep(delay);
+      try {
+        await sleep(delay);
+      } finally {
+        if (networkDrop) options.out?.emit({ type: "step", step: "upload.retry", status: "ok" });
+      }
     }
   }
   onFinished();
@@ -276,23 +292,22 @@ async function deployAndRecord(
   // An attached run printed to the terminal; ask Cloudflare what went live.
   // cf exits 0 without uploading when a person declines one of its prompts
   // (or it gives up on a conflict), so the same version means nothing went.
-  const deployment = await waitForNewDeployment(
-    options,
-    before,
-    DEPLOYMENT_SETTLE_DELAYS_MS,
-  );
-  if (
-    !deployment?.versionId ||
-    deployment.versionId === before?.versionId
-  ) {
-    throw new EveryAppError(
-      "DEPLOY_NOT_UPLOADED",
-      `cf finished without uploading a new version of ${options.workerName}\nWas one of its questions answered no? The version that was serving still is.`,
-      { rerun: thisCommand(), rerunNote: "to deploy again" },
-    );
-  }
-  await options.onUploaded?.(deployment.versionId, true);
-  return { versionId: deployment.versionId, output };
+  const verify = async () => {
+    const deployment = await waitForNewDeployment(options, before, DEPLOYMENT_SETTLE_DELAYS_MS);
+    if (!deployment?.versionId || deployment.versionId === before?.versionId) {
+      throw new EveryAppError(
+        "DEPLOY_NOT_UPLOADED",
+        `cf finished without uploading a new version of ${options.workerName}\nWas one of its questions answered no? The version that was serving still is.`,
+        { rerun: thisCommand(), rerunNote: "to deploy again" },
+      );
+    }
+    return deployment.versionId;
+  };
+  const versionId = options.out
+    ? await during(options.out, "upload.verify", "Checking the new version", verify)
+    : await verify();
+  await options.onUploaded?.(versionId, true);
+  return { versionId, output };
 }
 
 /**

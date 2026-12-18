@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import type { Attendee, CalendarEvent } from "@shared/api";
 import type { RecordingSnapshot } from "@shared/ipc";
 import type { HelperEvent, TranscriptSegment } from "@shared/protocol";
-import type { TranscriptionServerParams } from "@shared/transcriptionServer";
+import type { RecordingTranscription } from "./transcription";
 import type { AuthService } from "./auth/service";
 import { errorMessage } from "./auth/oauth";
 import { HelperRequestError, type HelperSupervisor } from "./helper/supervisor";
@@ -34,10 +34,13 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
   saveFailuresExpected: () => boolean = () => false;
   /** Why a recording can't start right now (a microphone test is running), or undefined. */
   startBlocked: () => string | undefined = () => undefined;
-  /** The person's own transcription server, when they turned one on (transcription.ts). It throws
-   * when the setting is on but incomplete: the recording then doesn't start, since its audio
-   * must not go anywhere else. */
-  transcription: () => TranscriptionServerParams | undefined = () => undefined;
+  /** Where the audio goes when it isn't for Scribe's OpenAI key: this Mac's server or the
+   * person's own (transcription.ts). It rejects when that isn't ready (a model not downloaded,
+   * an address missing): the recording then doesn't start, since its audio must not go anywhere
+   * else. */
+  transcription: () => Promise<RecordingTranscription | undefined> = async () => undefined;
+  /** This recording's audio goes to the server on this Mac: the helper's "custom" is "local". */
+  private onThisMac = false;
 
   constructor(
     private readonly auth: AuthService,
@@ -83,7 +86,9 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
     if (blocked) throw new Error(blocked);
     const api = this.auth.api;
     if (!api) throw new Error("Sign in to Scribe first.");
-    const transcription = this.transcription();
+    const transcription = await this.transcription();
+    if (this.isActive) throw new Error(`Scribe is already taking notes for “${this.snapshot.title}”.`);
+    this.onThisMac = transcription?.local ?? false;
     this.set({ state: "starting", title: options.title, calendarEventId: options.calendarEventId, error: undefined }, true);
     let meetingId: string | undefined;
     try {
@@ -101,7 +106,7 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
         meetingId,
         apiBase: api.appUrl,
         accessToken,
-        ...(transcription ? { transcription } : {}),
+        ...(transcription ? { transcription: transcription.server } : {}),
       });
       this.set({ state: "recording", startedAt });
       this.log(`recording ${meetingId}`);
@@ -114,6 +119,11 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
         this.log(`start of ${meetingId ?? "a meeting"} cancelled by a stop`);
         this.set({ state: "idle" }, true);
         return;
+      }
+      // The helper's words are for the person's own server; on this Mac, say whose it is.
+      if (this.onThisMac && error instanceof HelperRequestError && error.code === "transcription_server") {
+        this.log(`local transcription server refused at start: ${errorMessage(error)}`);
+        error = new Error("Transcription on this Mac didn't answer. Try again, or choose another way to transcribe in Settings → Speech to text.");
       }
       this.auth.handleError(error);
       this.set({ state: "idle", error: errorMessage(error) }, true);
@@ -165,7 +175,8 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
     switch (event.event) {
       case "state":
         if (event.recording) {
-          this.set({ state: this.snapshot.state === "stopping" ? "stopping" : "recording", mode: event.mode, mic: event.mic, system: event.system, transcription: event.transcription });
+          const mode = event.mode === "custom" && this.onThisMac ? "local" : event.mode;
+          this.set({ state: this.snapshot.state === "stopping" ? "stopping" : "recording", mode, mic: event.mic, system: event.system, transcription: event.transcription });
         } else if (this.snapshot.state === "recording") {
           this.set({ state: "idle" }, true);
         }

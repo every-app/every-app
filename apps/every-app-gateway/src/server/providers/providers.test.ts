@@ -76,6 +76,32 @@ describe("the gateway's host rule", () => {
     expect(refusedGatewayHost("apps.example.com", {})).toBeNull();
   });
 
+  it("checks the host from a setting without printing its value", () => {
+    const row = {
+      id: spec.id,
+      spec: { ...spec, hostSetting: "NORTHWIND_HOST" },
+    };
+    const lookup = (value: string) => {
+      const settings = { ...SETTINGS, NORTHWIND_HOST: value };
+      return registryFromRows([row], settings);
+    };
+    expect(lookup("https://api.example.org").get(row.id)).toBeDefined();
+    for (const host of [
+      "crm.apps.example.com",
+      "apps.example.com.",
+      "server.internal",
+      "192.0.2.1",
+      "[2001:db8::1]",
+    ]) {
+      const registry = lookup(host);
+      expect(registry.get(row.id)).toBeUndefined();
+      expect(registry.rejected).toMatchObject([
+        { code: "PROVIDER_HOST_REFUSED" },
+      ]);
+      expect(JSON.stringify(registry.rejected)).not.toContain(host);
+    }
+  });
+
   it("drops a row on such a host, logging the id and the reason once", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const rows = [

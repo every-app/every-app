@@ -11,7 +11,7 @@ function inline(text: string): ReactNode[] {
       }
       if (part.startsWith("`") && part.endsWith("`")) {
         return (
-          <code key={i} className="rounded bg-muted px-1 text-[0.9em]">
+          <code key={i}>
             {part.slice(1, -1)}
           </code>
         );
@@ -30,28 +30,21 @@ export function Markdown({ text }: { text: string }) {
   const flush = () => {
     if (!bullets.length) return;
     blocks.push(
-      <ul key={blocks.length} className="space-y-1.5">
+      <ul key={blocks.length}>
         {bullets.map((bullet, i) => (
           <li
             key={i}
-            className="flex gap-2.5"
-            style={{ paddingLeft: `${bullet.depth * 1.5}rem` }}
+            data-depth={bullet.depth || undefined}
+            style={{ paddingLeft: `${bullet.depth * 24}px` }}
           >
             {bullet.done === null ? (
-              <span
-                aria-hidden
-                className={
-                  bullet.depth
-                    ? "mt-2.5 size-1.5 shrink-0 rounded-full border border-muted-foreground"
-                    : "mt-2.5 size-1.5 shrink-0 rounded-full bg-muted-foreground"
-                }
-              />
+              <span aria-hidden className="o-md-dot" />
             ) : (
               <input
                 type="checkbox"
                 checked={bullet.done}
                 readOnly
-                className="mt-1.5 size-3.5 shrink-0 accent-primary"
+                className="o-md-task"
               />
             )}
             <span>{inline(bullet.text)}</span>
@@ -78,10 +71,7 @@ export function Markdown({ text }: { text: string }) {
     const heading = /^(#{1,3})\s+(.*)$/.exec(line);
     if (heading) {
       blocks.push(
-        <h3
-          key={blocks.length}
-          className="pt-4 text-base font-semibold first:pt-0"
-        >
+        <h3 key={blocks.length}>
           {inline(heading[2]!)}
         </h3>,
       );
@@ -90,5 +80,5 @@ export function Markdown({ text }: { text: string }) {
     }
   }
   flush();
-  return <div className="space-y-2.5 leading-relaxed">{blocks}</div>;
+  return <div className="o-md">{blocks}</div>;
 }

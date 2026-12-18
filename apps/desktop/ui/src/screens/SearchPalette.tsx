@@ -1,6 +1,6 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
-import { ArrowRight, Loader2, Search, WifiOff } from "lucide-react";
+import { ArrowRightIcon, MagnifyingGlassIcon, WifiSlashIcon } from "@phosphor-icons/react";
 import { useEffect, useId, useState } from "react";
 import type { SearchResult } from "../types";
 import {
@@ -49,16 +49,20 @@ export function SearchPalette(props: SearchPaletteProps) {
       onOpenChange={(open) => props.onOpenChange(open)}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/15 duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 dark:bg-black/35" />
+        <DialogPrimitive.Backdrop
+          data-slot="dialog-overlay"
+          className="fixed inset-0 z-50 duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
+        />
         <DialogPrimitive.Popup
+          data-slot="dialog-content"
           aria-label="Search meetings"
-          className="fixed left-1/2 top-[14%] z-50 flex max-h-[min(560px,72%)] w-[min(620px,calc(100%-2rem))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-[0_24px_60px_-12px_rgb(0_0_0/0.35),0_0_0_0.5px_rgb(0_0_0/0.08)] outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[0.98] data-closed:animate-out data-closed:fade-out-0"
+          className="o-pal fixed left-1/2 top-[14%] z-50 -translate-x-1/2 outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-[0.98] data-closed:animate-out data-closed:fade-out-0"
         >
-          <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border px-4">
+          <div className="o-pal-head">
             {results.status === "loading" ? (
-              <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+              <span className="o-spin" aria-hidden />
             ) : (
-              <Search className="size-4 shrink-0 text-muted-foreground" />
+              <MagnifyingGlassIcon aria-hidden />
             )}
             <input
               data-slot="palette-input"
@@ -87,20 +91,17 @@ export function SearchPalette(props: SearchPaletteProps) {
                   choose(active);
                 }
               }}
-              className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground/70"
             />
-            <kbd className="font-sans text-[11px] text-muted-foreground">
-              esc
-            </kbd>
+            <kbd className="o-kbd">esc</kbd>
           </div>
 
-          <div className="min-h-0 overflow-y-auto">
+          <div className="o-pal-body">
             {results.status === "idle" ? (
               <Quiet>
                 Type to search titles, notes, transcripts and your jottings.
               </Quiet>
             ) : results.status === "offline" ? (
-              <Quiet icon={<WifiOff className="size-3.5" />}>
+              <Quiet icon={<WifiSlashIcon aria-hidden />}>
                 {results.message ?? OFFLINE_SEARCH}
               </Quiet>
             ) : results.status === "error" ? (
@@ -114,7 +115,7 @@ export function SearchPalette(props: SearchPaletteProps) {
                 id={listId}
                 role="listbox"
                 aria-label="Results"
-                className="flex flex-col p-1.5"
+                className="o-pal-list"
               >
                 {items.map((result, i) => (
                   <li
@@ -124,10 +125,7 @@ export function SearchPalette(props: SearchPaletteProps) {
                     aria-selected={i === active}
                     onMouseMove={() => setActive(i)}
                     onClick={() => choose(i)}
-                    className={cn(
-                      "flex cursor-default flex-col gap-0.5 rounded-lg px-3 py-2",
-                      i === active && "bg-foreground/[0.06]",
-                    )}
+                    className="o-pal-item"
                   >
                     <ResultContent result={result} now={props.now} compact />
                   </li>
@@ -139,13 +137,9 @@ export function SearchPalette(props: SearchPaletteProps) {
                     aria-selected={active === items.length}
                     onMouseMove={() => setActive(items.length)}
                     onClick={() => choose(items.length)}
-                    className={cn(
-                      "flex cursor-default items-center gap-2 rounded-lg px-3 py-2 text-[13px] text-muted-foreground",
-                      active === items.length &&
-                        "bg-foreground/[0.06] text-foreground",
-                    )}
+                    className="o-pal-item o-pal-all"
                   >
-                    <ArrowRight className="size-3.5" />
+                    <ArrowRightIcon aria-hidden />
                     Show all results
                   </li>
                 )}
@@ -168,13 +162,7 @@ function Quiet({
   tone?: "error";
 }) {
   return (
-    <p
-      role="status"
-      className={cn(
-        "flex items-center gap-2 px-4 py-5 text-[13px] text-muted-foreground",
-        tone === "error" && "text-destructive",
-      )}
-    >
+    <p role="status" className={cn("o-pal-quiet", tone === "error" && "o-bad")}>
       {icon}
       {children}
     </p>

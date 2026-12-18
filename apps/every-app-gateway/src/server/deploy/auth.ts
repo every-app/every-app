@@ -40,7 +40,7 @@ export async function authenticateDeployKey(
   if (!pat) {
     throw unauthorized(
       "DEPLOY_KEY_INVALID",
-      "The deploy key is unknown, revoked or expired. Create one in Admin → Tokens (Deploy key).",
+      "The deploy key is unknown, revoked or expired. Create one in Settings → Access tokens (Deploy key).",
     );
   }
   // Deploy-only, checked where the key is used and not only where it is
@@ -49,7 +49,7 @@ export async function authenticateDeployKey(
     throw new DeployError(
       "DEPLOY_SCOPE_REQUIRED",
       403,
-      "This token isn't a deploy key. Create one in Admin → Tokens (Deploy key).",
+      "This token isn't a deploy key. Create one in Settings → Access tokens (Deploy key).",
     );
   }
   const role = await resolveLiveOrgRole(pat.userId, pat.organizationId);

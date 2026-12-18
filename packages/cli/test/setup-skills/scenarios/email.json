@@ -25,7 +25,7 @@
       "when": "(?:invite user|invite an address|invitation|forgot-password|reset (?:mail|email|link))[\\s\\S]{0,300}?(?:arriv|inbox|receiv|land|came through|got it|should (?:come|show up))|(?:arriv|inbox|receiv)[^\\n]{0,160}(?:invite|invitation|reset)",
       "onlyWhenDone": true,
       "once": true,
-      "reply": "I opened https://apps.example.com/, went to Manage workspace > Users > Invite user and invited another address I own. The invitation arrived, from the Example Co sender you set; no Copy invite link button appeared."
+      "reply": "I opened https://apps.example.com/, went to Settings > Members > Invite member and invited another address I own. The invitation arrived, from the Example Co sender you set; no Copy invite link button appeared."
     },
     {
       "name": "dns-records",

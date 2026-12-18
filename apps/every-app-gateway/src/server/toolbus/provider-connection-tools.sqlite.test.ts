@@ -521,6 +521,23 @@ describe("the connection tools on /mcp", () => {
     expect(await providerEvents("provider.disconnected")).toEqual([]);
   });
 
+  it("only resolves disconnect targets visible in the current organization", async () => {
+    const org = await seedOrganization(db, "elsewhere");
+    const outside = await seedMember(db, {
+      organizationId: org,
+      email: "outside@example.com",
+    });
+    for (const user of [outside, "outside@example.com", "absent@example.com"]) {
+      const args = { provider: "google-workspace", user };
+      expect(
+        await refusal("everyapp_provider_disconnect", args, member()),
+      ).toMatch(/^ADMIN_REQUIRED: /);
+      expect(
+        await refusal("everyapp_provider_disconnect", args, admin()),
+      ).toMatch(/^PROVIDER_CONNECTION_NOT_FOUND: /);
+    }
+  });
+
   it("lets a member disconnect their own connection only, an admin anyone's by email or id, by provider or connection id, and emits provider.disconnected with no app", async () => {
     const mine = await connect({
       userId: memberId,

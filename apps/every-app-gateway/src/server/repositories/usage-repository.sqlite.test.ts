@@ -26,6 +26,7 @@ import {
   orgAppSettings,
   orgSettings,
   usageDaily,
+  usageModels,
   usageMonthly,
 } from "@/db/schema";
 import { runMcpMaintenance } from "@/server/mcp-auth/maintenance";
@@ -55,6 +56,70 @@ describe("UsageRepository (SQLite)", () => {
   beforeEach(async () => {
     db = await createTestDb();
     testDb.current = db;
+  });
+
+  it("keeps a model called like the overflow group distinct in storage and reports", async () => {
+    await UsageRepository.record(
+      event({ model: "(other models)", costMicros: 2 }),
+    );
+    await UsageRepository.record(
+      event({ model: "x".repeat(257), costMicros: 3 }),
+    );
+    await UsageRepository.record(
+      event({ model: "model: (other models)", costMicros: 4 }),
+    );
+    const summary = await UsageRepository.summarize({
+      organizationId: "org-acme",
+      month: "2026-10",
+    });
+    expect(summary.byModel).toHaveLength(3);
+    expect(summary.byModel).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ model: "(other models)", costMicros: 3 }),
+        expect.objectContaining({
+          model: "model: (other models)",
+          costMicros: 2,
+        }),
+        expect.objectContaining({
+          model: "model: model: (other models)",
+          costMicros: 4,
+        }),
+      ]),
+    );
+  });
+
+  it("bounds model labels and keeps late usage and totals for the month", async () => {
+    for (let i = 0; i < 130; i++) {
+      await UsageRepository.record(event({ model: `model-${i}`, status: 400 }));
+    }
+    await UsageRepository.record(
+      event({ model: "x".repeat(257), costMicros: 3 }),
+    );
+    await UsageRepository.record(
+      event({ model: "model-129", calls: 0, inputTokens: 5 }),
+    );
+    await UsageRepository.record(
+      event({ model: "model-0", calls: 0, inputTokens: 2 }),
+    );
+    const rows = await db.select().from(usageModels);
+    expect(rows).toHaveLength(129);
+    expect(rows.find((row) => row.model === "model-0")).toMatchObject({
+      calls: 1,
+      inputTokens: 2,
+    });
+    expect(rows.find((row) => row.model === "")).toMatchObject({
+      calls: 3,
+      failures: 2,
+      inputTokens: 5,
+      costMicros: 3,
+    });
+    expect(await db.select().from(usageDaily)).toMatchObject([
+      { calls: 131, failures: 130, inputTokens: 7, costMicros: 3 },
+    ]);
+    await UsageRepository.record(event({ model: "new", appRowId: "another" }));
+    expect(await db.select().from(usageModels)).toContainEqual(
+      expect.objectContaining({ model: "new" }),
+    );
   });
 
   it("adds what a body reported later to the call already counted, never another call or failure", async () => {
