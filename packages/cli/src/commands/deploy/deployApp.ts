@@ -544,6 +544,11 @@ async function deploySteps(
   let next: DeployAppResult["next"];
   let previous: Awaited<ReturnType<typeof syncPreviousIds>>;
   try {
+    if ((await findRegisteredApp(registry, manifest.id))?.workerName !== workerName) {
+      throw new EveryAppError("APP_NOT_FOUND", `${manifest.id} was deleted while this deploy waited for it`, {
+        fix: "deploy again to bring it back",
+      });
+    }
     const replace = {
       question: "Replace the version that's serving?",
       effect: "Migrations run first.",

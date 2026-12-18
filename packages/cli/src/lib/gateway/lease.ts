@@ -43,6 +43,8 @@ import os from "node:os";
 /** What a lease's holder is doing. */
 export enum LeasePurpose {
   AppDeploy = "app.deploy",
+  AppDelete = "app.delete",
+  AppPurge = "app.purge",
   AppRegister = "app.register",
   AppSecrets = "app.secrets",
   AppEmail = "app.email",
@@ -61,6 +63,8 @@ const PURPOSES: Readonly<
   Record<LeasePurpose, { noun: string; of: (app: string | null) => string }>
 > = {
   [LeasePurpose.AppDeploy]: { noun: "deploy", of: (app) => `a deploy${app ? ` of ${app}` : ""}` },
+  [LeasePurpose.AppDelete]: { noun: "delete", of: (app) => `a delete${app ? ` of ${app}` : ""}` },
+  [LeasePurpose.AppPurge]: { noun: "purge", of: (app) => `a purge${app ? ` of ${app}` : ""}` },
   [LeasePurpose.AppRegister]: {
     noun: "registration",
     of: (app) => `a registration${app ? ` of ${app}` : ""}`,
@@ -457,7 +461,7 @@ function appLeaseId(workerName: string): string {
 
 /** Take an app's deploy lease, saying who has it while waiting (step `app.lease`). */
 export function acquireAppLease(
-  { db, out }: { db: D1Database; out: EventSink },
+  { db, out, ...seams }: { db: D1Database; out: EventSink } & LeaseSeams,
   { workerName, appId, purpose }: { workerName: string; appId: string; purpose: LeasePurpose },
 ): Promise<Lease> {
   return acquireLease({
@@ -467,7 +471,105 @@ export function acquireAppLease(
     app: appId,
     out,
     step: "app.lease",
+    ...seams,
   });
+}
+
+type LeaseSeams = Pick<AcquireLeaseOptions, "now" | "sleep" | "waitMs" | "heartbeatMs">;
+
+export interface GatewayAndAppLeases {
+  gateway: Lease | null;
+  app: Lease | null;
+  releaseGateway: () => Promise<void>;
+  release: () => Promise<void>;
+}
+
+function bothLeases(gatewayLease: Lease | null, appLease: Lease | null): GatewayAndAppLeases {
+  let gatewayHeld = gatewayLease !== null;
+  const releaseGateway = async () => {
+    if (!gatewayHeld) return;
+    await gatewayLease!.release();
+    gatewayHeld = false;
+  };
+  return {
+    gateway: gatewayLease,
+    app: appLease,
+    releaseGateway,
+    release: async () => {
+      try {
+        await appLease?.release();
+      } finally {
+        await releaseGateway();
+      }
+    },
+  };
+}
+
+async function tryAcquireLease(options: AcquireLeaseOptions): Promise<Lease | null> {
+  try {
+    return await acquireLease({ ...options, waitMs: 0 });
+  } catch (error) {
+    if (error instanceof EveryAppError && error.code === "LEASE_HELD") return null;
+    throw error;
+  }
+}
+
+export async function acquireGatewayThenAppLease(
+  { db, out, now = Date.now, ...seams }: { db: D1Database; out: EventSink } & LeaseSeams,
+  {
+    gateway,
+    app,
+  }: {
+    gateway: LeasePurpose | null;
+    app: { workerName: string; appId: string; purpose: LeasePurpose } | null;
+  },
+): Promise<GatewayAndAppLeases> {
+  if (!gateway || !app) {
+    const gatewayLease = gateway ? await acquireGatewayLease({ db, out, ...seams, now, leaseWaitMs: seams.waitMs }, gateway) : null;
+    try {
+      return bothLeases(gatewayLease, app ? await acquireAppLease({ db, out, ...seams, now }, app) : null);
+    } catch (error) {
+      await gatewayLease?.release();
+      throw error;
+    }
+  }
+  const deadline = now() + (seams.waitMs ?? WAIT_MS);
+  const left = () => Math.max(0, deadline - now());
+  for (;;) {
+    const gatewayLease = await acquireGatewayLease({ db, out, ...seams, now, leaseWaitMs: left() }, gateway);
+    let appLease: Lease | null;
+    try {
+      appLease = await tryAcquireLease({
+        db,
+        id: appLeaseId(app.workerName),
+        purpose: app.purpose,
+        app: app.appId,
+        out,
+        step: "app.lease",
+        ...seams,
+        now,
+      });
+    } catch (error) {
+      await gatewayLease.release();
+      throw error;
+    }
+    if (appLease) return bothLeases(gatewayLease, appLease);
+    await gatewayLease.release();
+    const waited = await acquireAppLease({ db, out, ...seams, now, waitMs: left() }, app);
+    await waited.release();
+    if (left() === 0) {
+      const current = await readLease(db, appLeaseId(app.workerName));
+      throw new EveryAppError(
+        "LEASE_HELD",
+        `Couldn't take hold of the Gateway and ${app.appId} together after ${roughly(seams.waitMs ?? WAIT_MS)}`,
+        {
+          retryable: true,
+          rerunNote: `once it's done (${CLI} status shows it)`,
+          ...(current ? { data: { holder: current } } : {}),
+        },
+      );
+    }
+  }
 }
 
 /** Take the Gateway's deploy lease, saying who has it while waiting (step `gateway.lease`). */
@@ -477,6 +579,8 @@ export function acquireGatewayLease(
     out: EventSink;
     leaseWaitMs?: number;
     sleep?: (ms: number) => Promise<void>;
+    now?: () => number;
+    heartbeatMs?: number;
   },
   purpose: LeasePurpose,
 ): Promise<Lease> {
@@ -488,5 +592,7 @@ export function acquireGatewayLease(
     step: "gateway.lease",
     waitMs: options.leaseWaitMs,
     ...(options.sleep ? { sleep: options.sleep } : {}),
+    ...(options.now ? { now: options.now } : {}),
+    ...(options.heartbeatMs !== undefined ? { heartbeatMs: options.heartbeatMs } : {}),
   });
 }

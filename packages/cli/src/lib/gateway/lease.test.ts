@@ -6,6 +6,7 @@ import type { CfRunner } from "@/lib/cf/runner";
 import { createNdjsonSink, type EventSink } from "@/lib/output/events";
 import { createSqliteD1, sqliteD1Script, type SqliteD1 } from "@/test/sqliteD1";
 import {
+  acquireGatewayThenAppLease,
   acquireLease,
   describeLeaseHolder,
   LeasePurpose,
@@ -98,6 +99,120 @@ describe("deploy lease", () => {
         heartbeatMs: 0,
       }),
     ).resolves.toMatchObject({ id: "app:every-acme-todo" });
+  });
+
+  it("waits for an app's lease without holding the Gateway's, then takes the Gateway's and the app's", async () => {
+    const deploying = await acquireLease({
+      db,
+      id: "app:every-acme-todo",
+      purpose: LeasePurpose.AppDeploy,
+      app: "todo",
+      out,
+      step: "app.lease",
+      now,
+      sleep,
+      heartbeatMs: 0,
+      waitMs: 0,
+    });
+    const gatewayWhileWaiting: Array<string | null> = [];
+    const leases = await acquireGatewayThenAppLease(
+      {
+        db,
+        out,
+        now,
+        heartbeatMs: 0,
+        sleep: async (ms) => {
+          clock += ms;
+          gatewayWhileWaiting.push((await readLease(db, "gateway"))?.holder ?? null);
+          await deploying.release();
+        },
+      },
+      {
+        gateway: LeasePurpose.GatewayReconcile,
+        app: { workerName: "every-acme-todo", appId: "todo", purpose: LeasePurpose.AppDelete },
+      },
+    );
+
+    expect(gatewayWhileWaiting).toEqual([null]);
+    expect((await readLease(db, "gateway"))?.holder).toBe(leases.gateway!.holder);
+    expect((await readLease(db, "app:every-acme-todo"))?.holder).toBe(leases.app!.holder);
+    await leases.release();
+    expect(await readLiveLeases(db, clock)).toEqual([]);
+  });
+
+  it("frees the Gateway's lease on the final release after its early release failed", async () => {
+    let failNext = false;
+    const flaky = {
+      run: async (statements: Parameters<typeof db.run>[0]) => {
+        if (failNext) {
+          failNext = false;
+          throw new Error("fetch failed");
+        }
+        return db.run(statements);
+      },
+    };
+    const leases = await acquireGatewayThenAppLease(
+      { db: flaky, out, now, sleep, heartbeatMs: 0 },
+      {
+        gateway: LeasePurpose.GatewayReconcile,
+        app: { workerName: "every-acme-todo", appId: "todo", purpose: LeasePurpose.AppDelete },
+      },
+    );
+    failNext = true;
+    await expect(leases.releaseGateway()).rejects.toThrow("fetch failed");
+    await leases.release();
+    expect(await readLiveLeases(db, clock)).toEqual([]);
+  });
+
+  it("stops with LEASE_HELD at its deadline, holding neither lease, while another run takes the app's lease whenever it is free", async () => {
+    const app = "app:every-acme-todo";
+    const rival = () =>
+      acquireLease({
+        db,
+        id: app,
+        purpose: LeasePurpose.AppDeploy,
+        app: "todo",
+        out,
+        step: "app.lease",
+        now,
+        sleep,
+        heartbeatMs: 0,
+        waitMs: 0,
+      });
+    let holding = await rival();
+    const started = clock;
+    const contended = {
+      run: async (statements: Parameters<typeof db.run>[0]) => {
+        const results = await db.run(statements);
+        if (!(await readLease(db, app))) holding = await rival();
+        return results;
+      },
+    };
+
+    await expect(
+      acquireGatewayThenAppLease(
+        {
+          db: contended,
+          out,
+          now,
+          heartbeatMs: 0,
+          waitMs: 60_000,
+          sleep: async (ms) => {
+            clock += ms;
+            await holding.release();
+          },
+        },
+        {
+          gateway: LeasePurpose.GatewayReconcile,
+          app: { workerName: "every-acme-todo", appId: "todo", purpose: LeasePurpose.AppDelete },
+        },
+      ),
+    ).rejects.toMatchObject({
+      code: "LEASE_HELD",
+      data: { holder: expect.objectContaining({ id: app, purpose: LeasePurpose.AppDeploy }) },
+    });
+    expect((await readLiveLeases(db, clock)).map((lease) => lease.holder)).toEqual([holding.holder]);
+    expect(clock - started).toBeGreaterThanOrEqual(60_000);
   });
 
   it("is free again once its holder releases it", async () => {

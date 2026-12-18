@@ -25,6 +25,8 @@ import { ACCOUNT_ID, FakeCloudflare } from "@/test/fakeCloudflare";
 import { buildGatewayRelease, releaseSource } from "@/test/gatewayRelease";
 import { GatewayWorker } from "@/test/gatewayWorker";
 import { makeTestHome } from "@/test/home";
+import { holdLease } from "@/test/holdLease";
+import { acquireLease, LeasePurpose } from "@/lib/gateway/lease";
 import { deployApp } from "../deploy/deployApp";
 import { removeApp } from "../delete";
 import { ACCESS_SETTINGS } from "@/lib/access/settings";
@@ -526,6 +528,59 @@ describe("access on and the apps' public routes", { timeout: 30_000 }, () => {
     await remove("crm");
     expect(uris(application(`*.${HOST}`)!)).toEqual([`*.${HOST}`]);
     expect(accessSteps()).toContainEqual(expect.objectContaining({ status: "ok", data: { appId: "crm", changed: true } }));
+  });
+
+  it("leaves the Gateway's lease free while a delete waits for a deploy of the app, then takes the app's public routes out", async () => {
+    await seedPeople();
+    const crm = await deploy(appDir(CRM), CRM);
+    await on({ team: "acme" });
+
+    events = [];
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      const deploying = await holdLease(db(), `app:${crm}`, LeasePurpose.AppDeploy, "crm");
+      const removing = remove("crm");
+      await vi.waitFor(() =>
+        expect(events).toContainEqual(
+          expect.objectContaining({ step: "app.lease", message: expect.stringContaining("Waiting for a deploy of crm") }),
+        ),
+      );
+      const gateway = acquireLease({ db: db(), id: "gateway", purpose: LeasePurpose.GatewaySecrets, out: out(), step: "test.lease", heartbeatMs: 0, waitMs: 0 });
+      await (await gateway).release();
+      await deploying.release();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await removing;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(uris(application(`*.${HOST}`)!)).toEqual([`*.${HOST}`]);
+    expect(accessSteps()).toContainEqual(expect.objectContaining({ status: "ok", data: { appId: "crm", changed: true } }));
+  });
+
+  it.each([["zero-trust organization get"], ["zero-trust access applications list"]])("doesn't change Access for a deleted app once it lost the Gateway's lease it holds, at %s", async (command) => {
+    await seedPeople();
+    await deploy(appDir(CRM), CRM);
+    await on({ team: "acme" });
+    let lost = false;
+    account.cf.override((args) => {
+      if (!lost && args.slice(0, command.split(" ").length).join(" ") === command) {
+        lost = true;
+        account.database(GATEWAY).sqlite.exec("DELETE FROM _everyapp_deploy_lease WHERE id = 'gateway'");
+      }
+      return false;
+    }, { exitCode: 1 });
+    const before = uris(application(`*.${HOST}`)!);
+    const writesBefore = writes().length;
+
+    events = [];
+    await remove("crm");
+    expect(lost).toBe(true);
+    expect(uris(application(`*.${HOST}`)!)).toEqual(before);
+    expect(writes()).toHaveLength(writesBefore);
+    expect(accessSteps()).toContainEqual(expect.objectContaining({ status: "skip" }));
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "warning", code: "ACCESS_UPDATE_FAILED", data: expect.objectContaining({ cause: "LEASE_LOST" }) }),
+    );
   });
 
   it("finds the Gateway again among several, when the login sees another account too", async () => {

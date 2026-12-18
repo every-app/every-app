@@ -2265,6 +2265,99 @@ describe("delete", () => {
   });
 });
 
+describe("deploy and delete take turns on the app's lease", () => {
+  const waitingFor = (activity: string) =>
+    vi.waitFor(() =>
+      expect(events).toContainEqual(
+        expect.objectContaining({ step: "app.lease", message: expect.stringContaining(`Waiting for ${activity} to finish`) }),
+      ),
+    );
+
+  beforeEach(async () => {
+    await deploy();
+    events = [];
+  });
+
+  it("doesn't delete while a deploy holds the app, then deletes once it is done", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      const deploying = await holdLease(registry(), "app:every-acme-todo", LeasePurpose.AppDeploy, "todo");
+      const removing = remove("todo");
+      await waitingFor("a deploy of todo");
+      expect(appRow("todo")).toMatchObject({ status: "active" });
+      expect(account.gatewayBindings()).toEqual(["every-acme-todo"]);
+      await deploying.release();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await removing;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(appRow("todo")).toMatchObject({ status: "deleted" });
+    expect(account.gatewayBindings()).toEqual([]);
+  });
+
+  it.each(["gateway", "app:every-acme-todo"])("stops before it removes the app once it lost the %s lease", async (id) => {
+    loseLeaseAtCheck(account, id, 1);
+
+    await expect(remove("todo")).rejects.toMatchObject({ code: "LEASE_LOST" });
+    expect(appRow("todo")).toMatchObject({ status: "active" });
+    expect(account.gatewayBindings()).toEqual(["every-acme-todo"]);
+  });
+
+  it("doesn't deploy while a delete holds the app, then deploys it again once the delete is done", async () => {
+    let paused = false;
+    let resume!: () => void;
+    const resumed = new Promise<void>((resolve) => (resume = resolve));
+    account.cf.override(["d1", "query"], async (call) => {
+      const databaseId = call.args[2]!;
+      const result = await sqliteD1Script({ [databaseId]: account.databases.get(databaseId)!.db })(call);
+      if (!paused && appRow("todo")?.["status"] === "deleted") {
+        paused = true;
+        await resumed;
+      }
+      return result;
+    });
+    const versions = account.workers.get("every-acme-todo")!.versions.length;
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      const removing = remove("todo");
+      await vi.waitFor(() => expect(paused).toBe(true));
+      const deploying = deploy();
+      await waitingFor("a delete of todo");
+      expect(account.workers.get("every-acme-todo")!.versions).toHaveLength(versions);
+      resume();
+      await removing;
+      await vi.advanceTimersByTimeAsync(5_000);
+      await deploying;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(appRow("todo")).toMatchObject({ status: "active" });
+    expect(account.gatewayBindings()).toEqual(["every-acme-todo"]);
+  });
+
+  it("stops a deploy that registered before a delete of the app and got the lease after it, and uploads nothing", async () => {
+    const versions = account.workers.get("every-acme-todo")!.versions.length;
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      const deleting = await holdLease(registry(), "app:every-acme-todo", LeasePurpose.AppDelete, "todo");
+      const deploying = deploy().catch((caught: unknown) => caught);
+      await waitingFor("a delete of todo");
+      await deleteFromRegistry(registry(), "todo", { actor: "dev@example.com", email: "dev@example.com" });
+      await deleting.release();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await deploying).toMatchObject({
+        code: "APP_NOT_FOUND",
+        message: expect.stringContaining("todo was deleted while this deploy waited for it"),
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(account.workers.get("every-acme-todo")!.versions).toHaveLength(versions);
+    expect(appRow("todo")).toMatchObject({ status: "deleted" });
+  });
+});
+
 describe("deploy with no Gateway in the account yet", () => {
   /** Every URL the install's certificate wait asked. */
   let probed: string[];

@@ -81,6 +81,7 @@ import { errorMessage, EveryAppError } from "@/lib/errors";
 import { connectToGateway, requestedGatewayUrl } from "@/lib/gateway/connect";
 import type { InstallRecord } from "@/lib/gateway/install";
 import { operatorActor, queueEventFromCli } from "@/lib/gateway/events";
+import type { Lease } from "@/lib/gateway/lease";
 import { installOrganization, type Deployer } from "@/lib/gateway/registry";
 import { CLI } from "@/lib/output/command";
 import { ticked, type EventSink } from "@/lib/output/events";
@@ -114,6 +115,7 @@ interface AccessOptions {
 
 interface OnOptions extends AccessOptions {
   team?: string;
+  gatewayLease?: Lease;
 }
 
 export async function on(flags: GatewayCommandFlags & { team?: string }): Promise<void> {
@@ -239,10 +241,12 @@ export async function turnAccessOn(options: OnOptions): Promise<void> {
   }
   const teamDomain = organization.auth_domain.toLowerCase();
 
+  await options.gatewayLease?.check();
   // 2. The ways to sign in: the applications allow only these two.
   const { providers, added: providersAdded } = await ensureSignInProviders(cf, out);
   const allowed = allowedSignInProviders(providers);
 
+  await options.gatewayLease?.check();
   // 3. The policy: one rule, the Gateway's answer.
   const include = [externalEvaluationRule(gatewayHost)];
   const existingPolicy = (await listAccessPolicies(cf)).find((policy) => policy.name === accessNames.policy) ?? null;
@@ -261,10 +265,12 @@ export async function turnAccessOn(options: OnOptions): Promise<void> {
     policyOutcome = "unchanged";
   }
 
+  await options.gatewayLease?.check();
   // 4. The applications: the apps' first, so its AUD exists before the settings name it.
   const plan = appsDestinations(base, await readPublicSurfaces(db));
   emitPlanWarnings(out, plan);
   const found = findAccessApplications(await listAccessApplications(cf), scope);
+  await options.gatewayLease?.check();
   const common = { scope, policyId: policy.id, allowedIdps: allowed.map((provider) => provider.id), step: STEP };
   let apps: ApplicationOutcome;
   let gateway: ApplicationOutcome;
@@ -310,7 +316,7 @@ export async function turnAccessOn(options: OnOptions): Promise<void> {
       CLOUDFLARE_ACCESS_AUD: gateway.application.aud,
     },
     // access.changed below is the event for this; the settings' names ride it.
-    { flags: options.flags, out, announce: false },
+    { flags: options.flags, out, announce: false, ...(options.gatewayLease ? { gatewayLease: options.gatewayLease } : {}) },
   );
   // A rerun that found everything as it should be changes nothing a subscriber sees.
   const changed = changedAccess ? await accessChanged(db, connection.deployer, { access: "on", teamDomain }) : [];
@@ -385,6 +391,7 @@ export async function updateAccessIfOn(
     gatewayUrl,
     worker,
     hosted,
+    gatewayLease,
   }: {
     cf: CfRunner;
     /**
@@ -398,6 +405,7 @@ export async function updateAccessIfOn(
     gatewayUrl: string;
     worker: string;
     hosted: boolean;
+    gatewayLease?: Lease;
   },
   { what, data }: { what: string; data?: Record<string, unknown> },
 ): Promise<void> {
@@ -427,6 +435,7 @@ export async function updateAccessIfOn(
       out: inner,
       interactive: false,
       createCf,
+      ...(gatewayLease ? { gatewayLease } : {}),
     });
   } catch (error) {
     out.emit({ type: "step", step, status: "skip" });

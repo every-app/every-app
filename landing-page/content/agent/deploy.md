@@ -77,7 +77,7 @@ Only owners and admins install, from a sign-in in the last 10 minutes. The appro
 
 ## `everyapp delete [<app>]`
 
-Takes the app off the Gateway: it can't be opened, and the Gateway drops its binding and hostname. Its Worker and data are kept (crons, Workflows and mail routes keep running) unless `--purge`, which deletes the Worker and every resource the app recorded, after the person types the app's id. Deleting an app that had public routes, behind Access, takes them out of Access (`app.access`; `ACCESS_UPDATE_FAILED` if that fails: run `everyapp access on`). Resources the app didn't record are kept (`RESOURCES_KEPT`). Unattended, it needs `--yes`, so ask first. The app's id stays reserved, so deploying it again brings it back with the same names.
+Takes the app off the Gateway: it can't be opened, and the Gateway drops its binding and hostname. Its Worker and data are kept (crons, Workflows and mail routes keep running) unless `--purge`, which deletes the Worker and every resource the app recorded, after the person types the app's id. Deleting an app that had public routes, behind Access, takes them out of Access (`app.access`; `ACCESS_UPDATE_FAILED` if that fails: run `everyapp access on`). Resources the app didn't record are kept (`RESOURCES_KEPT`). Unattended, it needs `--yes`, so ask first. The app's id stays reserved, so deploying it again brings it back with the same names. A delete waits while a deploy of the app runs, and a deploy waits while a delete runs. A deploy that registered the app before a delete removed it, and got its turn after, stops with `APP_NOT_FOUND`; deploy again to bring the app back.
 
 ## `everyapp db`
 
