@@ -14,6 +14,7 @@ import { deviceLoginAction, ensureCfAuth } from "@/lib/cf/account";
 import type { D1Database } from "@/lib/cf/d1";
 import { createCfRunner, type CfRunner } from "@/lib/cf/runner";
 import type { CfWhoami } from "@/lib/cf/schemas";
+import { parseGatewayUrl } from "@/lib/domains/hostnames";
 import { ActionRequiredError, EveryAppError } from "@/lib/errors";
 import { CLI } from "@/lib/output/command";
 import type { EventSink } from "@/lib/output/events";
@@ -56,20 +57,7 @@ const defaultCreateCf: CreateCf = (accountId) => createCfRunner({ accountId });
  * `source` names where it came from, for the error.
  */
 function normalizeGatewayUrl(gatewayUrl: string, source: "--gateway" | "EVERYAPP_GATEWAY_URL"): string {
-  let url: URL;
-  try {
-    url = new URL(gatewayUrl);
-  } catch {
-    throw new EveryAppError(
-      "INVALID_GATEWAY_URL",
-      source === "--gateway"
-        ? `--gateway must be a full URL, not "${gatewayUrl}"\nFor example https://apps.example.com.`
-        : `EVERYAPP_GATEWAY_URL must be a full URL, not "${gatewayUrl}"`,
-      source === "--gateway"
-        ? {}
-        : { fix: `set it to https://${gatewayUrl.replace(/^\w+:\/\//, "")}, or unset it` },
-    );
-  }
+  const url = parseGatewayUrl(gatewayUrl, source);
   url.pathname = url.pathname.replace(/\/+$/, "");
   url.search = "";
   url.hash = "";
@@ -88,7 +76,7 @@ export function requestedGatewayUrl(flag?: string): string | undefined {
 }
 
 /** A `--gateway` value that is a name, not a URL: no scheme and no dot. */
-function isGatewayName(value: string): boolean {
+export function isGatewayName(value: string): boolean {
   return !value.includes("://") && !value.includes(".") && !value.includes("/");
 }
 

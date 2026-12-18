@@ -814,7 +814,7 @@ describe("configure from a script", () => {
     await deploy(dir, CRM);
     let read = false;
     await configureApp({
-      flags: { ...flags, "from-env": true },
+      flags: { ...flags, gateway: "example.com", "from-env": true },
       out: out(),
       cwd: emptyDir(),
       createCf,

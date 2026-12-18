@@ -31,7 +31,7 @@
 import os from "node:os";
 import path from "node:path";
 import { EveryAppError, errorMessage } from "@/lib/errors";
-import { existingGateway, requestedGatewayUrl } from "@/lib/gateway/connect";
+import { existingGateway, isGatewayName, requestedGatewayUrl } from "@/lib/gateway/connect";
 import { openInBrowser } from "@/lib/gateway/setup-link";
 import { gatewayOrigin } from "@/lib/linkedDev";
 import {
@@ -130,7 +130,7 @@ async function resolveGateway(options: GatewayApiOptions, store: LinkedDevStore)
   const { flags, out } = options;
   const env = options.env ?? process.env;
   const named = flags.gateway?.trim();
-  if (named && named.includes("://")) return gatewayOrigin(named);
+  if (named && !isGatewayName(named)) return gatewayOrigin(named);
   const fromEnv = env["EVERYAPP_GATEWAY_URL"]?.trim();
   if (!named && fromEnv) return gatewayOrigin(fromEnv);
   if (!named) {

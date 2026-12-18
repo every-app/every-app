@@ -4,6 +4,7 @@
  * and forget it. The token never reaches the app's Worker: the gateway-lite
  * holds it and forwards the SDK's calls (commands/dev/linked.ts).
  */
+import { parseGatewayUrl } from "@/lib/domains/hostnames";
 import { errorMessage, EveryAppError } from "@/lib/errors";
 import type { EventSink } from "@/lib/output/events";
 import { openInBrowser } from "@/lib/gateway/setup-link";
@@ -68,15 +69,7 @@ interface LinkOptions {
  * cross the network in the clear.
  */
 export function gatewayOrigin(gateway: string): string {
-  let url: URL;
-  try {
-    url = new URL(gateway);
-  } catch {
-    throw new EveryAppError(
-      "INVALID_GATEWAY_URL",
-      `--gateway must be a full URL, not "${gateway}"\nFor example https://apps.example.com.`,
-    );
-  }
+  const url = parseGatewayUrl(gateway);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopbackGateway(gateway))) {
     throw new EveryAppError(
       "INVALID_GATEWAY_URL",

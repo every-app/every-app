@@ -4,7 +4,7 @@ export const gatewayFlag = {
   kind: "parsed",
   parse: String,
   brief:
-    "The Gateway's URL or name, when your Cloudflare login finds several (default: EVERYAPP_GATEWAY_URL)",
+    "The Gateway's hostname, URL or name, when your Cloudflare login finds several (default: EVERYAPP_GATEWAY_URL)",
   optional: true,
 } as const;
 
@@ -25,7 +25,7 @@ const apiGatewayFlag = {
   kind: "parsed",
   parse: String,
   brief:
-    "The Gateway's URL (default: EVERYAPP_GATEWAY_URL, else the Gateway you signed in to with login --gateway, else the one your Cloudflare login finds; a name picks among several there)",
+    "The Gateway's hostname or URL (default: EVERYAPP_GATEWAY_URL, else the Gateway you signed in to with login --gateway, else the one your Cloudflare login finds; a name picks among several there)",
   optional: true,
 } as const;
 

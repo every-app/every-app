@@ -12,6 +12,21 @@ function isValidHostname(host: string): boolean {
   return HOSTNAME_PATTERN.test(host);
 }
 
+/** A Gateway hostname implies HTTPS. Keep explicit schemes for the caller's transport checks. */
+export function parseGatewayUrl(input: string, source: "--gateway" | "EVERYAPP_GATEWAY_URL" = "--gateway"): URL {
+  const value = input.trim();
+  const authority = value.split(/[/?#]/, 1)[0]!;
+  const host = authority.replace(/:\d+$/, "").toLowerCase();
+  const url = URL.parse(isValidHostname(host) ? `https://${value}` : value);
+  if (!url?.host) {
+    throw new EveryAppError(
+      "INVALID_GATEWAY_URL",
+      `${source} needs a hostname or URL\nFor example apps.example.com or https://apps.example.com.`,
+    );
+  }
+  return url;
+}
+
 /**
  * `https://Apps.Example.com/` → `apps.example.com`; undefined stays
  * undefined. Throws for anything that isn't a hostname with a dot in it.

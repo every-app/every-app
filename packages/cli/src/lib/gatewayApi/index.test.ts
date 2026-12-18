@@ -85,6 +85,18 @@ describe("openGatewayApi", () => {
     await expect(api.call("everyapp_workspace_users")).rejects.toMatchObject({ code: "GATEWAY_REFUSED", data: { status: 401 } });
   });
 
+  it("uses a bare hostname directly and still looks up a Gateway name through Cloudflare", async () => {
+    const findGateway = vi.fn(async () => "https://demo.example.com");
+    const options = { out: out(), env: { EVERYAPP_TOKEN: "epat_abc" }, store: store(), findGateway };
+    const byHost = await openGatewayApi({ ...options, flags: { gateway: "apps.example.com" } });
+    expect(byHost.gateway).toBe(GATEWAY);
+    expect(findGateway).not.toHaveBeenCalled();
+
+    const byName = await openGatewayApi({ ...options, flags: { gateway: "demo" } });
+    expect(byName.gateway).toBe("https://demo.example.com");
+    expect(findGateway).toHaveBeenCalledOnce();
+  });
+
   it("refuses a Gateway URL that isn't https, before any token is sent", async () => {
     const { sent, fetchImpl } = fakeGateway(() => rpcResult({}));
     await expect(
