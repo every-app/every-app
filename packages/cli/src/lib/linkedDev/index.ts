@@ -116,6 +116,15 @@ function entryFrom(
   };
 }
 
+/** The token endpoint refused the grant for good (RFC 6749 section 5.2), not a failure to reach it. */
+function grantEnded(error: unknown): boolean {
+  return (
+    error instanceof EveryAppError &&
+    error.code === "OAUTH_SIGNIN_FAILED" &&
+    (error.data?.["error"] === "invalid_grant" || error.data?.["error"] === "invalid_client")
+  );
+}
+
 /**
  * The session for `gateway` and `appId`: the stored token when there is
  * one (refreshed when stale), else the browser sign-in (step `dev.link`).
@@ -177,7 +186,8 @@ export async function linkGateway(options: LinkOptions): Promise<LinkedSession> 
         tokens = await refresh(meta, entry!.clientId, entry!.refreshToken, resource, fetchImpl);
       } catch (error) {
         // The grant is gone: forget it, so the next run signs in again.
-        store.remove(gateway, appId);
+        // Anything else (offline, a Gateway error) leaves it for a retry.
+        if (grantEnded(error)) store.remove(gateway, appId);
         throw error;
       }
       entry = entryFrom(gateway, appId, entry!.clientId, tokens, entry!);
