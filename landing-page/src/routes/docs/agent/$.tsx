@@ -34,6 +34,7 @@ export const Route = createFileRoute("/docs/agent/$")({
   },
   head: ({ loaderData }) =>
     buildPageSeo({
+      cardTitle: loaderData?.title,
       title:
         loaderData?.metaTitle ?? loaderData?.title ?? "Docs for coding agents",
       description: loaderData?.metaDescription ?? loaderData?.description,

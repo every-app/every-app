@@ -77,27 +77,55 @@ test("Every prerendered page uses the site layout or the docs reader", () => {
   }
 });
 
-test("Homepage previews keep the static card and describe EveryApp on GitHub", () => {
-  const html = readFileSync("dist/client/index.html", "utf8");
+function checkCard(html, path, alt) {
   for (const [attr, prefix] of [
     ["property", "og"],
     ["name", "twitter"],
   ]) {
     assert.ok(
-      html.includes(`${attr}="${prefix}:image" content="${site}/og/home.png"`),
-    );
-    assert.ok(
       html.includes(
-        `${attr}="${prefix}:image:alt" content="EveryApp. Every app your agents need. 100% open source on GitHub. everyapp.com."`,
+        `${attr}="${prefix}:image" content="${site}/og/${path}.png"`,
       ),
+      path,
+    );
+    if (alt)
+      assert.ok(
+        html.includes(`${attr}="${prefix}:image:alt" content="${alt}"`),
+        alt,
+      );
+  }
+  const png = readFileSync(`dist/client/og/${path}.png`);
+  assert.equal(png.readUInt32BE(16), 1200);
+  assert.equal(png.readUInt32BE(20), 630);
+}
+
+test("Sharing shows the homepage pitch or the visible article heading", () => {
+  checkCard(
+    readFileSync("dist/client/index.html", "utf8"),
+    "home",
+    "EveryApp. Every app your agents need. 100% open source on GitHub. everyapp.com.",
+  );
+  for (const file of ["home.png", "home-light.png"]) {
+    assert.deepEqual(
+      readFileSync(`dist/client/og/${file}`),
+      readFileSync(`public/og/${file}`),
     );
   }
-  for (const file of ["home.png", "home-light.png"]) {
-    const png = readFileSync(`dist/client/og/${file}`);
-    assert.deepEqual(png, readFileSync(`public/og/${file}`));
-    // The PNG header must match the dimensions in the share metadata.
-    assert.equal(png.readUInt32BE(16), 1200);
-    assert.equal(png.readUInt32BE(20), 630);
+  for (const [path, heading] of [
+    ["openscribe", "OpenScribe"],
+    ["privacy", "Privacy policy"],
+    ["docs/apps/openseo", "OpenSEO"],
+    ["docs/agent/build", "Build an app"],
+    [
+      "blogs/composio",
+      "Composio in EveryApp: Connect all your accounts in one place",
+    ],
+  ]) {
+    checkCard(
+      readFileSync(`dist/client/${path}/index.html`, "utf8"),
+      path,
+      heading,
+    );
   }
 });
 
@@ -281,6 +309,7 @@ test("Sharing falls back to GitHub until staff review is configured and sharing 
     const mf = directoryWorker(t, bindings);
     const get = (path) => mf.dispatchFetch(site + path);
     const html = await (await get("/explore/submit")).text();
+    checkCard(html, "explore/submit", "Submit your app to the directory");
     assert.match(html, /awesome-every-app#share-your-app/);
     assert.doesNotMatch(html, /Import from GitHub/);
     assert.match(await (await get("/explore")).text(), /OpenCRM/);
@@ -369,23 +398,30 @@ test("Explore public directory and private publishing", async (t) => {
     mf.dispatchFetch(site + path, {
       redirect: "manual",
     });
-  for (const [path, needle] of [
-    ["/explore", "OpenCRM"],
-    ["/explore/skills", "Keyword gap"],
+  for (const [path, needle, card] of [
+    ["/explore", "OpenCRM", "apps"],
+    ["/explore/community", "Community", "community"],
+    ["/explore/skills", "Keyword gap", "skills"],
     [
       "/explore/skills/every-app/seo-party-skills/skills/keyword-gap",
       "gh skill install",
+      "skills/every-app/seo-party-skills/skills/keyword-gap",
     ],
-    ["/explore/apps/every-app/open-seo", "Install in my workspace"],
-    ["/explore/submit", "Share an app"],
-    ["/explore/submit?type=skills", "Share a skill"],
-    ["/explore/status", "Submission status"],
+    [
+      "/explore/apps/every-app/open-seo",
+      "Install in my workspace",
+      "apps/every-app/open-seo",
+    ],
+    ["/explore/submit", "Share an app", "submit"],
+    ["/explore/submit?type=skills", "Share a skill", "submit-skill"],
+    ["/explore/status", "Submission status", "status"],
   ]) {
     const res = await get(path);
     const text = await res.text();
     assert.equal(res.status, 200, path + " " + text.slice(0, 120));
     assert.ok(text.includes(needle), path + " " + text.slice(0, 120));
     checkSiteLayout(text, path);
+    checkCard(text, "explore/" + card);
   }
   const inbox = "/api/explore/reviews";
   const post = (body, path = "/api/explore/listing", origin = site) =>
@@ -601,10 +637,9 @@ test("Explore public directory and private publishing", async (t) => {
   assert.deepEqual(await communityLinks(), [...community, app.repo]);
   assert.ok(!JSON.stringify(live).includes(data.contact));
   assert.equal((await get("/api/explore" + image)).status, 200);
-  assert.match(
-    await (await get("/explore/apps/people/tasks")).text(),
-    /people\/tasks\/releases\/tag\/v1/,
-  );
+  const listing = await (await get("/explore/apps/people/tasks")).text();
+  assert.match(listing, /people\/tasks\/releases\/tag\/v1/);
+  checkCard(listing, "explore/community");
   const update = {
     ...data,
     image: undefined,
@@ -683,6 +718,7 @@ test("Explore public directory and private publishing", async (t) => {
     const html = await (
       await get("/explore/skills/people/tasks" + (folder ? "/" + folder : ""))
     ).text();
+    checkCard(html, "explore/skills");
     assert.ok(
       html.includes(
         "gh skill install people/tasks " + target + " --pin " + version,

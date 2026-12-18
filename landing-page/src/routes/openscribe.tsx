@@ -14,7 +14,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   DOWNLOAD_URLS,
   EVERY_APP_REPO,
-  OPENSCRIBE_CARD_PATH,
   OPENSCRIBE_REPO,
   type Repo,
 } from "@/lib/openscribe-data";
@@ -40,10 +39,7 @@ export const Route = createFileRoute("/openscribe")({
       title,
       description,
       path: "/openscribe",
-      image: {
-        path: OPENSCRIBE_CARD_PATH,
-        alt: `${OPENSCRIBE_REPO.owner}/${OPENSCRIBE_REPO.name} on GitHub. ${OPENSCRIBE_REPO.description}`,
-      },
+      cardTitle: "OpenScribe",
     }),
   component: OpenScribe,
 });

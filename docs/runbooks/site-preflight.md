@@ -21,7 +21,7 @@ It needs two values in the repository's `production` environment, which is restr
 
 The Worker binds its static assets and the SQLite-backed Explore Durable Object. The first migration creates that class. See [Explore](#explore) for reviewer configuration.
 
-To deploy by hand (to refresh the star counts and the share card on `/openscribe`, which are fixed at build time), and to watch it:
+To deploy by hand (to refresh the star counts on `/openscribe`, which are fixed at build time), and to watch it:
 
 ```bash
 gh workflow run deploy-website.yml --repo every-app/private-every-app --ref main
@@ -31,6 +31,15 @@ gh run watch --repo every-app/private-every-app --exit-status
 Add `-f version=<version>` to serve another release's docs (an older one, to roll the docs back). Deploy through the workflow, not with `pnpm -C landing-page run deploy` from a checkout: that uploads the checkout's own docs, which describe a CLI that isn't released yet.
 
 To roll back, use the Cloudflare dashboard > Workers > `every-app-landing-page` > Deployments, or revert the commit on `main` (the revert deploys on merge). The redirect Worker (`landing-page/redirect`) is not part of the workflow.
+
+## Share images
+
+Use the dark homepage card as the reference. Keep the wordmark, domain and large white heading. Leave the bottom left clear for the link label.
+
+- Use one tilted tile for a single subject. App listings and their guides share the app’s illustration. Submission links use a paper airplane, integrations use a link and privacy uses a lock.
+- Reserve three tiles for app collections and articles that use multiple apps. Choose the apps the article covers. The backlink outreach guide shows OpenSEO, OpenCRM and OpenMail.
+- Pass a prerendered article’s visible heading as `cardTitle` to `buildPageSeo`. The build sizes the text and writes a 1200 × 630 PNG. New docs, agent references and posts default to a book, terminal and page respectively. Set exceptions in `landing-page/scripts/card-art.tsx`.
+- Explore pages render on request. The build makes a named card for each built-in listing. New community submissions keep their link title and use the community or skill directory card.
 
 ## Before the deploy: the local build
 
@@ -60,7 +69,7 @@ Then by hand, since a script can't:
 - On `https://everyapp.com/docs/quickstart`, the **Copy the agent prompt** button copies `landing-page/content/docs/setup-prompt.txt` word for word, and the setup prompt under "The full prompt" is one code block with a copy button, and what it copies is `landing-page/content/docs/setup-prompt.txt` word for word.
 - The search box on any docs page finds "Access".
 - Leave an address in the home page's "Keep me posted" form: it answers "Thanks. We'll keep you posted." (it writes to the `waitlist_signups` table of the landing page's D1 database, which `pnpm -C landing-page deploy` migrates first).
-- Paste `https://everyapp.com/` and one docs page into a link preview debugger (Slack, X, or opengraph.xyz): the title and the description show, with the home card (`/og/home.png`) for the home page and a card with the page's title (`/og/docs/<page>.png`) for the docs page.
+- Check the title, description and image in a link preview debugger. The homepage shows the app stack, `/explore/submit` shows the paper airplane and docs and blog posts show their page headings. Check a long title and make sure the link label at the bottom left leaves it readable.
 - The browser console on the home page and on `/docs` shows no errors (the analytics `collect` request may show as cancelled when the page is left; that is the beacon, not an error).
 
 ## What the script checks

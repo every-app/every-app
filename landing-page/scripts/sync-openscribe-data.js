@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// Fetch GitHub data for /openscribe and its share card, plus the homepage
+// Fetch GitHub data for /openscribe, plus the homepage
 // repository links and OpenSEO star count. Everything starts from the
 // committed src/lib/openscribe-data.fallback.json and is replaced by what
 // GitHub answers, so a build with no network, a rate-limited one, or one

@@ -44,6 +44,3 @@ export const DOWNLOAD_URLS = {
   appleSilicon: "https://updates.everyapp.com/mac/download/arm64",
   intel: "https://updates.everyapp.com/mac/download/x64",
 } as const;
-
-// The share card scripts/generate-social-cards.js draws for /openscribe.
-export const OPENSCRIBE_CARD_PATH = "/og/openscribe.png";

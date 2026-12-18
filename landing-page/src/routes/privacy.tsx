@@ -7,6 +7,7 @@ export const Route = createFileRoute("/privacy")({
   head: () =>
     buildPageSeo({
       title: "Privacy",
+      cardTitle: "Privacy policy",
       titleSuffix: "EveryApp",
       path: "/privacy",
       description:

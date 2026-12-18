@@ -8,6 +8,7 @@ import { buildPageSeo } from "@/lib/seo";
 export const Route = createFileRoute("/blogs/")({
   head: () =>
     buildPageSeo({
+      cardTitle: "From the team",
       title: "EveryApp Blog",
       description: "Posts from the team building EveryApp.",
       path: "/blogs",

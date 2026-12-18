@@ -1,6 +1,6 @@
 const DEFAULT_SITE_URL = "https://everyapp.com";
 
-// Pages without a dedicated card share the static homepage image.
+// Pages without a dedicated card share the homepage image.
 const OG_IMAGE_PATH = "/og/home.png";
 const OG_IMAGE_ALT =
   "EveryApp. Every app your agents need. 100% open source on GitHub. everyapp.com.";
@@ -22,25 +22,13 @@ export function toCanonicalUrl(path: string): string {
   return new URL(toCanonicalPath(path), `${SITE_URL}/`).href;
 }
 
-// Pages whose share preview shows the page title on an EveryApp card instead
-// of the home card. An entry ending in "/" covers every page below it, but not
-// the index page itself. The card generator renders a card for each
-// prerendered page that points at one.
-const TITLE_CARD_PATHS = ["/docs", "/docs/"];
-
-function hasTitleCard(canonicalPath: string): boolean {
-  return TITLE_CARD_PATHS.some((entry) =>
-    entry.endsWith("/")
-      ? canonicalPath.startsWith(entry)
-      : canonicalPath === entry,
-  );
-}
-
 type BuildSeoParams = {
   title: string;
   path: string;
   description?: string;
   titleSuffix?: string;
+  // Use the visible heading on prerendered cards, even when SEO uses a longer title.
+  cardTitle?: string;
   ogType?: "website" | "article";
   noindex?: boolean;
   // A page with a card of its own, drawn by name in the card generator.
@@ -52,6 +40,7 @@ export function buildPageSeo({
   path,
   description,
   titleSuffix,
+  cardTitle,
   ogType = "website",
   noindex = false,
   image,
@@ -59,13 +48,13 @@ export function buildPageSeo({
   const fullTitle = titleSuffix ? `${title} | ${titleSuffix}` : title;
   const canonicalPath = toCanonicalPath(path);
   const canonicalUrl = toCanonicalUrl(canonicalPath);
-  const titleCard = !image && hasTitleCard(canonicalPath);
+
   // Scrapers ignore a relative image URL.
   const imageUrl = toCanonicalUrl(
-    image?.path ?? (titleCard ? `/og${canonicalPath}.png` : OG_IMAGE_PATH),
+    image?.path ?? (cardTitle ? `/og${canonicalPath}.png` : OG_IMAGE_PATH),
   );
   // The card generator reads a title card's title from this alt text.
-  const imageAlt = image?.alt ?? (titleCard ? title : OG_IMAGE_ALT);
+  const imageAlt = image?.alt ?? cardTitle ?? OG_IMAGE_ALT;
 
   return {
     meta: [

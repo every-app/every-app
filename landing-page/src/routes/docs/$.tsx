@@ -59,6 +59,7 @@ export const Route = createFileRoute("/docs/$")({
   },
   head: ({ loaderData }) =>
     buildPageSeo({
+      cardTitle: loaderData?.title,
       title: loaderData?.metaTitle ?? loaderData?.title ?? "EveryApp Docs",
       description: loaderData?.metaDescription ?? loaderData?.description,
       path: loaderData?.url ?? "/docs",

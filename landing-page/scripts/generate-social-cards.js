@@ -1,31 +1,40 @@
 #!/usr/bin/env node
 
-// Render the OpenScribe repository card and title cards after prerendering.
-// Skip the static public/og/home.png. For other images under /og/, the
-// prerendered page's og:image:alt text supplies the title.
-
+// Prerendered pages supply the visible heading via og:image:alt. Explore
+// routes are served on demand, so generate their cards from the catalog.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  BookOpen,
+  FileText,
+  LayoutGrid,
+  Mic,
+  ShieldCheck,
+  SquareTerminal,
+  WandSparkles,
+} from "lucide-react";
 import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { render } from "takumi-js";
+import { Renderer } from "takumi-js/node";
+import { runnerImport } from "vite";
+import {
+  directoryCards,
+  directoryImage,
+  listingImage,
+} from "../src/explore/cards.ts";
+import { key, seeds } from "../src/explore/catalog.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = join(__dirname, "../dist/client");
-const HOME_CARD_PATH = "/og/home.png";
-// OPENSCRIBE_CARD_PATH in src/lib/openscribe-data.ts.
-const OPENSCRIBE_CARD_PATH = "/og/openscribe.png";
-// Written by scripts/sync-openscribe-data.js, which the build runs first.
-const { openScribe: OPENSCRIBE_REPO } = JSON.parse(
-  readFileSync(
-    join(__dirname, "../src/lib/openscribe-data.generated.json"),
-    "utf8",
-  ),
-).repos;
-
-const LOGO = `data:image/png;base64,${readFileSync(
-  join(__dirname, "../public/android-chrome-192x192.png"),
-).toString("base64")}`;
+// Load the site's TSX illustrations without starting the site or its Worker.
+const {
+  module: { artwork },
+} = await runnerImport(join(__dirname, "card-art.tsx"), {
+  configFile: false,
+  esbuild: { jsx: "automatic" },
+});
 
 function readMeta(html, property) {
   const match = html.match(
@@ -44,226 +53,130 @@ function decodeEntities(value) {
     .replace(/&amp;/g, "&");
 }
 
-function titleCard(title) {
-  return h(
-    "div",
-    {
-      style: {
-        width: "100%",
-        height: "100%",
-        position: "relative",
-        display: "flex",
-        flexDirection: "column",
-        padding: 64,
-        backgroundColor: "#000000",
-        color: "#ffffff",
-      },
-    },
-    h(
-      "div",
-      { style: { display: "flex", alignItems: "center", gap: 20 } },
-      h("img", {
-        src: LOGO,
-        width: 64,
-        height: 64,
-        style: { borderRadius: 14 },
-      }),
-      h(
-        "div",
-        { style: { fontSize: 34, fontWeight: 600, letterSpacing: -1 } },
-        "EveryApp",
-      ),
-    ),
-    h(
-      "div",
-      {
-        style: {
-          display: "flex",
-          flex: 1,
-          alignItems: "center",
-          paddingTop: 24,
-        },
-      },
-      h(
-        "div",
-        {
-          style: {
-            fontSize: title.length > 85 ? 54 : title.length > 48 ? 64 : 80,
-            fontWeight: 700,
-            letterSpacing: -2,
-            lineHeight: 1.12,
-            overflowWrap: "anywhere",
-          },
-        },
-        title,
-      ),
-    ),
-    h(
-      "div",
-      {
-        style: {
-          position: "absolute",
-          right: 64,
-          bottom: 28,
-          fontSize: 24,
-          color: "#a3a3a3",
-        },
-      },
-      "everyapp.com",
-    ),
+const renderer = new Renderer();
+for (const font of ["instrument", "geist"]) {
+  await renderer.registerFont(
+    readFileSync(join(__dirname, `../public/home/${font}.woff2`)),
   );
 }
 
-// lucide's outlines (the site's icon set), not GitHub's Octicons.
-function icon(shapes) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#636c76" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shapes}</svg>`;
-  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
-}
-
-const ICONS = {
-  contributors: icon(
-    '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
+const svgSource = (svg) =>
+  "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64");
+const tree = svgSource(
+  readFileSync(join(__dirname, "../public/home/everyapp.svg"), "utf8").replace(
+    "currentColor",
+    "#fafbfd",
   ),
-  issues: icon(
-    '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/>',
-  ),
-  stars: icon(
-    '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
-  ),
-  forks: icon(
-    '<circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9"/><path d="M12 12v3"/>',
-  ),
+);
+const sections = {
+  apps: ["App directory", LayoutGrid, "build"],
+  skills: ["Skill directory", WandSparkles, "terminal"],
+  docs: ["Documentation", BookOpen, "book"],
+  agent: ["Agent documentation", SquareTerminal, "terminal"],
+  blog: ["EveryApp Blog", FileText, "form"],
+  privacy: ["How we handle your data", ShieldCheck, "lock"],
+  scribe: ["AI meeting notes for Mac", Mic, "scribe"],
 };
 
-function repoStat(iconSrc, count, label) {
+function label(text, style) {
   return h(
     "div",
-    { style: { display: "flex", gap: 14, marginRight: 64 } },
-    h("img", { src: iconSrc, width: 34, height: 34, style: { marginTop: 3 } }),
-    h(
-      "div",
-      { style: { display: "flex", flexDirection: "column" } },
-      h(
-        "div",
-        { style: { fontSize: 32, lineHeight: 1.25, color: "#1f2328" } },
-        String(count),
-      ),
-      h(
-        "div",
-        { style: { fontSize: 24, lineHeight: 1.3, color: "#636c76" } },
-        label,
-      ),
-    ),
+    { style: { position: "absolute", lineHeight: 1, ...style } },
+    text,
   );
 }
 
-// The card GitHub draws for a shared repository link: owner/name, the
-// description, the logo at the right, the counts, and the language bar along
-// the bottom. Ours carries the tree logo and no GitHub mark. A repository
-// that isn't public yet has no counts, so the row is left out.
-function repoCard(repo) {
-  const stats = repo.public
-    ? [
-        [ICONS.contributors, repo.contributors, "Contributors"],
-        [ICONS.issues, repo.issues, "Issues"],
-        [ICONS.stars, repo.stars, "Stars"],
-        [ICONS.forks, repo.forks, "Forks"],
-      ].filter(([, count]) => count !== null)
-    : [];
-  return h(
+function image(src, left, top, width, height) {
+  return h("img", {
+    src,
+    width,
+    height,
+    style: { position: "absolute", left, top },
+  });
+}
+
+async function headline(text) {
+  // Size real glyphs so long headings wrap and app names stay in one piece.
+  const style = {
+    width: 668,
+    fontFamily: "Instrument Sans",
+    fontWeight: 650,
+    lineHeight: 1,
+    textWrap: "balance",
+    overflowWrap: "normal",
+  };
+  for (let size = 102; size >= 40; size -= 2) {
+    style.fontSize = size;
+    style.letterSpacing = -size * 0.04;
+    const { height, runs } = await renderer.measure({
+      type: "text",
+      text,
+      style,
+    });
+    if (height <= 268 && runs.every((run) => run.width <= style.width)) {
+      return label(text, { ...style, left: 60, top: 304 - height / 2 });
+    }
+  }
+  throw new Error("Share card heading is too long: " + text);
+}
+
+async function writeCard(pathname, title, section, item) {
+  const [footer, Icon, drawing] = sections[section];
+  const icon = svgSource(
+    renderToStaticMarkup(h(Icon, { color: "#d5dae1", strokeWidth: 1.8 })),
+  );
+  const card = h(
     "div",
     {
       style: {
-        width: "100%",
-        height: "100%",
         position: "relative",
-        display: "flex",
-        flexDirection: "column",
-        padding: "84px 80px 0 80px",
-        backgroundColor: "#ffffff",
-        color: "#1f2328",
+        width: 1200,
+        height: 630,
+        backgroundColor: "#080a0d",
+        color: "#fafbfd",
+        fontFamily: "Instrument Sans",
       },
     },
-    h(
-      "div",
-      { style: { display: "flex", justifyContent: "space-between", gap: 56 } },
-      h(
-        "div",
-        { style: { display: "flex", flexDirection: "column", flex: 1 } },
-        h(
-          "div",
-          {
-            style: {
-              display: "flex",
-              flexWrap: "wrap",
-              fontSize: 80,
-              lineHeight: 1.15,
-              letterSpacing: -1.5,
-            },
-          },
-          h("span", { style: { fontWeight: 400 } }, `${repo.owner}/`),
-          h("span", { style: { fontWeight: 700 } }, repo.name),
-        ),
-        h(
-          "div",
-          {
-            style: {
-              marginTop: 28,
-              fontSize: 32,
-              lineHeight: 1.35,
-              color: "#636c76",
-            },
-          },
-          repo.description,
-        ),
-      ),
-      h("img", {
-        src: LOGO,
-        width: 200,
-        height: 200,
-        style: { borderRadius: 24 },
-      }),
-    ),
-    h(
-      "div",
-      {
-        style: {
-          position: "absolute",
-          left: 80,
-          bottom: 62,
-          display: "flex",
-        },
+    image(tree, 62, 53, 36, 51),
+    label("EveryApp", {
+      left: 109,
+      top: 57,
+      fontSize: 46,
+      fontWeight: 660,
+      letterSpacing: -2.1,
+    }),
+    label("everyapp.com", {
+      right: 64,
+      fontFamily: "Geist",
+      top: 65,
+      fontSize: 33,
+      letterSpacing: -1.1,
+      color: "#c9cfd8",
+    }),
+    h("div", {
+      style: {
+        position: "absolute",
+        left: 64,
+        top: 139,
+        width: 1072,
+        height: 2,
+        backgroundColor: "#2b3037",
       },
-      ...stats.map(([iconSrc, count, label]) =>
-        repoStat(iconSrc, count, label),
-      ),
-    ),
-    h(
-      "div",
-      {
-        style: {
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: 24,
-          display: "flex",
-        },
-      },
-      ...repo.languages.map((language) =>
-        h("div", {
-          style: {
-            flexGrow: language.percent,
-            backgroundColor: language.color,
-          },
-        }),
-      ),
-    ),
+    }),
+    await headline(title),
+    image(artwork(pathname, title, drawing, item), 738, 171, 400, 360),
+    image(icon, 60, 481, 62, 62),
+    label(footer, {
+      left: 140,
+      top: 489,
+      fontSize: 46,
+      fontWeight: 540,
+      letterSpacing: -1.7,
+      color: "#d5dae1",
+    }),
   );
-}
-
-async function writeCard(pathname, element) {
-  const png = await render(element, {
+  const png = await render(card, {
+    renderer,
     width: 1200,
     height: 630,
     format: "png",
@@ -274,29 +187,43 @@ async function writeCard(pathname, element) {
   writeFileSync(outFile, png);
 }
 
-await writeCard(OPENSCRIBE_CARD_PATH, repoCard(OPENSCRIBE_REPO));
+for (const name of Object.keys(directoryCards)) {
+  const { path, alt } = directoryImage(name);
+  const skill = name === "skills" || name === "submit-skill";
+  await writeCard(path, alt, skill ? "skills" : "apps");
+}
+for (const item of seeds) {
+  const { path, alt } = listingImage(key(item), item);
+  await writeCard(path, alt, item.kind, item);
+}
+
+function sectionFor(path) {
+  if (path === "/og/privacy.png") return "privacy";
+  if (path === "/og/openscribe.png") return "scribe";
+  if (path === "/og/blogs.png" || path.startsWith("/og/blogs/")) return "blog";
+  if (path === "/og/docs/agent.png" || path.startsWith("/og/docs/agent/"))
+    return "agent";
+  return "docs";
+}
 
 const cards = new Map();
-const htmlFiles = readdirSync(DIST_DIR, { recursive: true }).filter((file) =>
-  file.endsWith(".html"),
-);
-for (const file of htmlFiles) {
+for (const file of readdirSync(DIST_DIR, { recursive: true })) {
+  if (!file.endsWith(".html")) continue;
   const html = readFileSync(join(DIST_DIR, file), "utf8");
   const image = readMeta(html, "og:image");
   const title = readMeta(html, "og:image:alt");
   if (!image || !title) continue;
   const { pathname } = new URL(image);
-  if (
-    pathname.startsWith("/og/") &&
-    pathname !== HOME_CARD_PATH &&
-    pathname !== OPENSCRIBE_CARD_PATH
-  ) {
+  // The original homepage card ships unchanged from public/og/.
+  if (pathname.startsWith("/og/") && pathname !== "/og/home.png") {
     cards.set(pathname, title);
   }
 }
 
 for (const [pathname, title] of cards) {
-  await writeCard(pathname, titleCard(title));
+  await writeCard(pathname, title, sectionFor(pathname));
 }
 
-console.log(`Generated the OpenScribe card and ${cards.size} title cards`);
+console.log(
+  `Generated ${Object.keys(directoryCards).length + seeds.length} directory and ${cards.size} title cards`,
+);
