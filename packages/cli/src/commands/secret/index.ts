@@ -96,7 +96,7 @@ import { getWorkerDeployment } from "@/lib/cf/workers";
 import { errorMessage, EveryAppError } from "@/lib/errors";
 import { connectToGateway, requestedGatewayUrl } from "@/lib/gateway/connect";
 import { readInstall, writeInstall, type InstallRecord } from "@/lib/gateway/install";
-import { acquireAppLease, acquireGatewayLease, LeasePurpose } from "@/lib/gateway/lease";
+import { acquireGatewayThenAppLease, LeasePurpose, type Lease } from "@/lib/gateway/lease";
 import { bindProviderSettings, gatewayRegistry, remoteMcpProviderUses, providerRowsNaming } from "@/lib/gateway/providers";
 
 import { operatorActor, queueEventFromCli } from "@/lib/gateway/events";
@@ -290,7 +290,7 @@ function sayWhereKeysGo(
 export async function applyGatewaySettings(
   connection: Pick<Awaited<ReturnType<typeof connectToGateway>>, "cf" | "db" | "deployer" | "accountName" | "gatewayUrl" | "names">,
   changes: Readonly<Record<string, string | null>>,
-  options: Pick<SecretOptions, "flags" | "out" | "announce">,
+  options: Pick<SecretOptions, "flags" | "out" | "announce"> & { gatewayLease?: Lease },
 ): Promise<Applied | null> {
   const names = Object.keys(changes);
   const removing = Object.values(changes).every((value) => value === null);
@@ -308,7 +308,7 @@ export async function applyGatewaySettings(
     app: null,
     providers: [],
   };
-  return apply(reached, changes, options, removing ? SecretAction.Unset : SecretAction.Set);
+  return apply(reached, changes, options, removing ? SecretAction.Unset : SecretAction.Set, options.gatewayLease);
 }
 
 /**
@@ -1104,6 +1104,7 @@ async function apply(
   changes: Readonly<Record<string, string | null>>,
   options: SecretOptions,
   action: SecretAction,
+  heldGateway?: Lease,
 ): Promise<Applied | null> {
   const { out } = options;
   const { cf, db, route, app, deployer, gatewayWorker } = reached;
@@ -1112,15 +1113,17 @@ async function apply(
     Object.fromEntries(names.map((name) => [name, changes[name] ?? null]));
   const removing = action === SecretAction.Unset;
 
-  const gatewayLease =
-    route.gateway.length > 0 ? await acquireGatewayLease({ db, out }, LeasePurpose.GatewaySecrets) : null;
+  await heldGateway?.check();
+  const leases = await acquireGatewayThenAppLease(
+    { db, out },
+    {
+      gateway: !heldGateway && route.gateway.length > 0 ? LeasePurpose.GatewaySecrets : null,
+      app: app ? { workerName: app.workerName, appId: app.manifest.id, purpose: LeasePurpose.AppSecrets } : null,
+    },
+  );
+  const gatewayLease = heldGateway ?? leases.gateway;
   try {
-    const appLease = app
-      ? await acquireAppLease(
-          { db, out },
-          { workerName: app.workerName, appId: app.manifest.id, purpose: LeasePurpose.AppSecrets },
-        )
-      : null;
+    const appLease = leases.app;
     try {
       const destinations: Destination[] = [];
       // The install row as the Gateway's lease found it: its host rule binds a registered provider's key.
@@ -1225,6 +1228,7 @@ async function apply(
         });
         const versions: Record<string, string | null> = {};
         for (const target of changing) {
+          await heldGateway?.check();
           try {
             await patchWorkerSecrets(cf, target.workerName, target.changes);
           } catch (error) {
@@ -1252,6 +1256,7 @@ async function apply(
           }
           const serving = await getWorkerDeployment(cf, target.workerName);
           const versionId = serving?.versionId ?? null;
+          await heldGateway?.check();
           if (versionId) await target.record(versionId);
           versions[target.workerName] = versionId;
           out.emit({
@@ -1301,7 +1306,7 @@ async function apply(
       await appLease?.release();
     }
   } finally {
-    await gatewayLease?.release();
+    await leases.releaseGateway();
   }
 }
 

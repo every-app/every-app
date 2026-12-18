@@ -34,8 +34,10 @@ import { appAddressUpdateRequired, readInstall } from "@/lib/gateway/install";
 import { reconcileGateway } from "@/lib/gateway/reconcile";
 import { publicSurfaceKey } from "@/lib/access/settings";
 import { updateAccessIfOn } from "@/commands/access";
+import { acquireGatewayThenAppLease, LeasePurpose, type GatewayAndAppLeases } from "@/lib/gateway/lease";
 import {
   deleteApp as deleteFromRegistry,
+  findAppIn,
   type RegisteredAppInfo,
 } from "@/lib/gateway/registry";
 import { loadEveryAppManifestFile } from "@/lib/manifest";
@@ -134,6 +136,33 @@ export async function removeApp({
   // registry changes when it can't be had (GATEWAY_RELEASE_UNAVAILABLE).
   const newGateway = gatewayFor(reconcile, connection.install, out, undefined, { cf, names: connection.names });
   await newGateway.source();
+  const found = await findAppIn(registry, appId);
+  const leases = found?.app.workerName
+    ? await acquireGatewayThenAppLease(
+        { db: registry, out },
+        {
+          gateway: LeasePurpose.GatewayReconcile,
+          app: { workerName: found.app.workerName, appId, purpose: purge ? LeasePurpose.AppPurge : LeasePurpose.AppDelete },
+        },
+      )
+    : null;
+  try {
+    await leases?.gateway?.check();
+    await leases?.app?.check();
+    return await removeUnderLease({ appId, out, interactive, purge, createCf, reconcile }, connection, newGateway, leases, found);
+  } finally {
+    await leases?.release();
+  }
+}
+
+async function removeUnderLease(
+  { appId, out, interactive, purge, createCf, reconcile }: Pick<Parameters<typeof removeApp>[0], "appId" | "out" | "interactive" | "purge" | "createCf" | "reconcile">,
+  connection: Awaited<ReturnType<typeof connectToGateway>>,
+  newGateway: ReturnType<typeof gatewayFor>,
+  leases: GatewayAndAppLeases | null,
+  found: Awaited<ReturnType<typeof findAppIn>>,
+): Promise<RemovedApp> {
+  const { cf, db: registry } = connection;
   out.emit({
     type: "step",
     step: "app.delete",
@@ -141,7 +170,10 @@ export async function removeApp({
     message: `Removing ${appId} from the Gateway...`,
     data: { appId },
   });
-  const deleted = await deleteFromRegistry(registry, appId, connection.deployer, Date.now(), { purge });
+  const deleted = await deleteFromRegistry(registry, appId, connection.deployer, Date.now(), {
+    purge,
+    ...(leases ? {} : { found }),
+  });
   const live = connection.install;
   const stillServed =
     live.liveAppWorkers.includes(deleted.workerName) || live.liveDomains.includes(deleted.hostname);
@@ -157,6 +189,7 @@ export async function removeApp({
       cliVersion,
       ...reconcile,
       openRelease: newGateway.openRelease,
+      ...(leases?.gateway ? { heldGatewayLease: leases.gateway } : {}),
     });
   }
   out.emit({
@@ -183,11 +216,14 @@ export async function removeApp({
         gatewayUrl: connection.gatewayUrl,
         worker: connection.names.worker,
         hosted: connection.install.deploymentMode === "hosted",
+        ...(leases?.gateway ? { gatewayLease: leases.gateway } : {}),
       },
       { what: `${appId}'s public routes`, data: { appId } },
     );
   }
+  await leases?.releaseGateway();
 
+  await leases?.app?.check();
   if (!purge) {
     await removeBasinTokens({ cf, db: registry, workerName: deleted.workerName });
     return deleted;

@@ -33,7 +33,7 @@ import {
   writeInstall,
   type InstallRecord,
 } from "./install";
-import { acquireGatewayLease, LeasePurpose } from "./lease";
+import { acquireGatewayLease, LeasePurpose, type Lease } from "./lease";
 import type { GatewayRelease } from "./release";
 
 interface ReconcileGatewayOptions {
@@ -61,6 +61,7 @@ interface ReconcileGatewayOptions {
   force?: boolean;
   sleep?: ApplyGatewayOptions["sleep"];
   leaseWaitMs?: number;
+  heldGatewayLease?: Lease;
 }
 
 interface ReconcileResult extends ApplyGatewayResult {
@@ -102,15 +103,17 @@ export async function reconcileGateway(
   // Before the lease: a build that misses the cache takes a minute or two.
   const release = await options.openRelease();
   try {
-    const lease = await acquireGatewayLease(
-      {
-        db,
-        out,
-        leaseWaitMs: options.leaseWaitMs,
-        sleep: options.sleep,
-      },
-      LeasePurpose.GatewayReconcile,
-    );
+    const lease =
+      options.heldGatewayLease ??
+      (await acquireGatewayLease(
+        {
+          db,
+          out,
+          leaseWaitMs: options.leaseWaitMs,
+          sleep: options.sleep,
+        },
+        LeasePurpose.GatewayReconcile,
+      ));
     try {
       // Under the lease, the install row is the last deploy's for sure.
       let current = (await readInstall(db)) ?? install;
@@ -144,7 +147,7 @@ export async function reconcileGateway(
       });
       return { ...result, changed: true };
     } finally {
-      await lease.release();
+      if (!options.heldGatewayLease) await lease.release();
     }
   } finally {
     await release.cleanup();
