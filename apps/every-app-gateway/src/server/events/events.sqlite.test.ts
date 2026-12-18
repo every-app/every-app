@@ -773,6 +773,35 @@ describe("the event bus (SQLite)", () => {
       });
     });
 
+    it("leaves a delivery another worker is sending alone instead of sending it a second time", async () => {
+      const { subscription } = await addWebhook();
+      fetchMock.mockResolvedValue(new Response("no", { status: 500 }));
+      await emitAndWait(joined());
+      const [failed] = await deliveriesOf(subscription.id);
+      expect(failed!.status).toBe("pending");
+      // The retry comes due and the sweep's attempt hangs on a slow receiver.
+      setClock(new Date(clock.getTime() + EVENT_RETRY_DELAYS_MS[0]!));
+      fetchMock.mockClear();
+      let release!: (response: Response) => void;
+      fetchMock.mockReturnValueOnce(
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+      );
+      fetchMock.mockResolvedValue(new Response("ok", { status: 200 }));
+      const inFlight = sweep(deps);
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      // An admin clicks Redeliver while that attempt is still out.
+      await EventSubscriptionService.redeliver(asOwner(), failed!.id);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      // The sweep's attempt then succeeds: one send, delivered once.
+      release(new Response("ok", { status: 200 }));
+      await expect(inFlight).resolves.toMatchObject({ delivered: 1 });
+      const [settled] = await deliveriesOf(subscription.id);
+      expect(settled).toMatchObject({ status: "delivered", attempts: 2 });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
     it("refuses another organization's delivery (events.org-scoped)", async () => {
       await addWebhook();
       fetchMock.mockResolvedValue(new Response("gone", { status: 410 }));
