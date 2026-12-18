@@ -137,7 +137,7 @@ function Header({ open }: { open: Open }) {
             onClick={() => setMenu(false)}
           >
             <a href="/explore">Apps</a>
-            <a href="/#build">Build your own</a>
+            <a href="/docs/create-an-app">Build your own</a>
             <a href="/docs/how-it-works">How it works</a>
             <a href="/docs">Docs</a>
           </nav>

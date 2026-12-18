@@ -209,7 +209,7 @@ test("The homepage leads with the demo and keeps setup, building and sharing wit
     /<nav [^>]*aria-label="Main navigation"[^>]*>[\s\S]*?<\/nav>/,
   )?.[0];
   assert.ok(nav?.includes('<a href="/explore">Apps</a>'));
-  assert.ok(nav?.includes('<a href="/#build">Build your own</a>'));
+  assert.ok(nav?.includes('<a href="/docs/create-an-app">Build your own</a>'));
   assert.ok(nav?.includes('<a href="/docs/how-it-works">How it works</a>'));
   assert.match(html, /<h2 [^>]*>For our fellow nerds<\/h2>/);
   assert.ok(html.includes('href="/docs/how-it-works"'));
