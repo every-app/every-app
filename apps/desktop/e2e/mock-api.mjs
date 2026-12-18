@@ -9,12 +9,16 @@
 // recording routes the fake helper calls. A mode switch plays failures: "offline" drops every
 // connection (a network error), "unauthorized" answers 401 to everything (a token that stopped
 // working). Control it over HTTP (no bearer needed): POST /__mock/mode {"mode": "..."}, and
-// GET /__mock/requests lists every request so far. PORT=0 picks a free port; the first line on
-// stdout says where it listens.
+// GET /__mock/requests lists every request so far. POST /__mock/pages {"hold": true} keeps every
+// GET of a meeting's page waiting until {"hold": false} (a slow page, under a live notepad), except
+// one with an x-mock-now header (the test looking at what is saved). PORT=0 picks a free port; the first line on
+// stdout says where it listens. MOCK_NO_SYNC=1 answers 404 to GET /api/v1/sync, as a Scribe from
+// before that route does (the app then asks the lists one by one); MOCK_NO_SYNC=406 answers 406,
+// which is what such a Scribe says to a request for JSON.
 // Node 22.18+ (it imports the playground's TypeScript).
 
 import { createServer } from "node:http";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import * as mock from "../ui/playground/mocks.ts";
 
@@ -59,6 +63,22 @@ function withFolders(d) {
   return { ...d, folders: foldersOf(d.id) };
 }
 
+const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("base64url").slice(0, 22);
+
+/** GET /sync: every row with its folders and a version that moves when its page does. */
+function snapshot() {
+  const body = {
+    viewer: { id: "u-ben" },
+    meetings: [...db.rows]
+      .sort((a, b) => b.startsAt.localeCompare(a.startsAt) || b.id.localeCompare(a.id))
+      .map((row) => ({ ...row, folderIds: foldersOf(row.id).map((f) => f.id), version: digest(withFolders(detail(row.id))) })),
+    folders: db.folders.map((f) => ({ ...f, meetingCount: db.filed.get(f.id)?.size ?? 0 })),
+    templates: db.templates,
+    settings: { defaultTemplateId: db.defaultTemplateId },
+  };
+  return { version: digest(body), ...body };
+}
+
 const json = (res, status, body) => {
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(body));
@@ -76,6 +96,11 @@ const routes = [
     calendar: { available: true, connected: true },
     google: { connected: true, connectUrl: null },
   }]],
+  ["GET", /^\/api\/v1\/sync$/, (_, __, url) => {
+    if (process.env.MOCK_NO_SYNC) return [process.env.MOCK_NO_SYNC === "406" ? 406 : 404, { error: "not_found" }];
+    const all = snapshot();
+    return [200, url.searchParams.get("have") === all.version ? { version: all.version, unchanged: true } : all];
+  }],
   ["GET", /^\/api\/v1\/calendar\/upcoming$/, () => {
     // Move the mock events to today, keeping their times of day.
     const shift = new Date().setHours(0, 0, 0, 0) - new Date(mock.NOW).setHours(0, 0, 0, 0);
@@ -127,8 +152,8 @@ const routes = [
     let rows = db.rows;
     if (q.get("shared") === "true") rows = rows.filter((r) => !r.mine);
     else if (q.get("folderId")) rows = rows.filter((r) => db.filed.get(q.get("folderId"))?.has(r.id));
-    else rows = rows.filter((r) => r.mine);
-    rows = [...rows].sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+    else if (q.get("mine") === "true") rows = rows.filter((r) => r.mine);
+    rows = [...rows].sort((a, b) => b.startsAt.localeCompare(a.startsAt) || b.id.localeCompare(a.id));
     return [200, { meetings: rows, nextCursor: null }];
   }],
   ["POST", /^\/api\/v1\/meetings$/, (_, b) => {
@@ -169,6 +194,13 @@ const routes = [
     const row = db.rows.find((r) => r.id === id);
     if (row) Object.assign(row, { title: d.title, visibility: d.visibility, status: d.status });
     return [200, { meeting: withFolders(d), rewriting }];
+  }],
+  ["DELETE", /^\/api\/v1\/meetings\/([^/]+)$/, ([id]) => {
+    if (!db.rows.some((r) => r.id === id)) return [404, { error: "not_found" }];
+    db.rows = db.rows.filter((r) => r.id !== id);
+    db.details.delete(id);
+    for (const filed of db.filed.values()) filed.delete(id);
+    return [200, { ok: true }];
   }],
   ["PUT", /^\/api\/v1\/meetings\/([^/]+)\/jottings$/, ([id], b) => {
     const d = detail(id);
@@ -282,6 +314,8 @@ const routes = [
 export function startMockApi({ port = 0, log = () => {} } = {}) {
   /** @type {MockMode} */
   let mode = "online";
+  /** While an array: every GET of a meeting's page waits in it (POST /__mock/pages {"hold": true}). */
+  let parked = null;
   const requests = [];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -291,8 +325,15 @@ export function startMockApi({ port = 0, log = () => {} } = {}) {
       mode = b.mode;
       return json(res, 200, { mode });
     }
+    if (url.pathname === "/__mock/pages" && req.method === "POST") {
+      const hold = (await body(req)).hold === true;
+      for (const go of parked ?? []) go();
+      parked = hold ? [] : null;
+      return json(res, 200, { hold });
+    }
     if (url.pathname === "/__mock/requests" && req.method === "GET") return json(res, 200, { requests, segmentBatches });
     requests.push(`${req.method} ${url.pathname}`);
+    if (parked && req.method === "GET" && !req.headers["x-mock-now"] && /^\/api\/v1\/meetings\/[^/]+$/.test(url.pathname)) await new Promise((go) => parked.push(go));
     if (mode === "offline") return req.socket.destroy();
     if (mode === "unauthorized" || !/^Bearer \S+/.test(req.headers.authorization ?? "")) return json(res, 401, { error: "unauthenticated" });
     for (const [method, re, handle] of routes) {

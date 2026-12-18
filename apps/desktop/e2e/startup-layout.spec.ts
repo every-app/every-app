@@ -4,6 +4,7 @@
 // 2. Cold start with 0 calendar events (previously a -172px collapse) has CLS === 0.
 // 3. Slow calendar (> 1.5s) still releases Notes via the timeout fallback without blocking.
 // 4. DictationCard renders with Optic grid layout on Home, and DictationBar is opaque in light & dark.
+// 5. A window that opens again on its local copy shows Notes before Scribe answers, with CLS === 0.
 
 import { _electron as electron, expect, test } from "@playwright/test";
 import { createServer, type Server } from "node:http";
@@ -34,19 +35,41 @@ const meetings = Array.from({ length: 12 }, (_, i) => ({
 interface MockConfig {
   calendarDelayMs: number;
   calendarEvents: "one-day" | "empty";
+  /** Answer GET /api/v1/sync (a Scribe with the route), this many ms late. */
+  syncDelayMs?: number;
 }
+
+/** Every path the mock was asked for, in order. */
+const asked: string[] = [];
 
 function startStaggeredMock(config: MockConfig): Promise<{ url: string; close(): Promise<void> }> {
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    asked.push(url.pathname);
     const delays: Record<string, number> = {
       "/api/v1/me": 180,
       "/api/v1/folders": 300,
       "/api/v1/meetings": 420,
       "/api/v1/calendar/upcoming": config.calendarDelayMs,
+      "/api/v1/sync": config.syncDelayMs ?? 0,
     };
     await new Promise((r) => setTimeout(r, delays[url.pathname] ?? 80));
+    // A Scribe from before GET /sync: the window fills its local copy from the lists instead, and
+    // keeps the meetings' pages ready.
+    const page = meetings.find((m) => url.pathname === `/api/v1/meetings/${m.id}`);
+    const known = ["/api/v1/me", "/api/v1/folders", "/api/v1/meetings", "/api/v1/templates", "/api/v1/calendar/upcoming"];
+    if (config.syncDelayMs !== undefined) known.push("/api/v1/sync");
+    if (!page && !known.includes(url.pathname)) {
+      res.writeHead(404, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify({ error: "not_found" }));
+      return;
+    }
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+    if (page) {
+      const template = { id: "general", name: "General", chosen: false };
+      res.end(JSON.stringify({ meeting: { ...page, attendees: [], folders: [], template, segments: [], notes: null, jottings: null, shareLinks: [] } }));
+      return;
+    }
     if (url.pathname === "/api/v1/me") {
       res.end(
         JSON.stringify({
@@ -59,6 +82,17 @@ function startStaggeredMock(config: MockConfig): Promise<{ url: string; close():
     }
     if (url.pathname === "/api/v1/folders") {
       res.end(JSON.stringify({ folders: [] }));
+      return;
+    }
+    if (url.pathname === "/api/v1/sync") {
+      const version = "v1";
+      if (url.searchParams.get("have") === version) return void res.end(JSON.stringify({ version, unchanged: true }));
+      const rows = meetings.map((m) => ({ ...m, folderIds: [], version: "1" }));
+      res.end(JSON.stringify({ version, viewer: { id: "u-1" }, meetings: rows, folders: [], templates: [], settings: { defaultTemplateId: "general" } }));
+      return;
+    }
+    if (url.pathname === "/api/v1/templates") {
+      res.end(JSON.stringify({ templates: [], defaultTemplateId: "general" }));
       return;
     }
     if (url.pathname === "/api/v1/meetings") {
@@ -212,6 +246,28 @@ test("staggered Home startup has zero layout shift, handles empty/slow calendars
     expect(notesYAfterCalendar).toBe(notesYBeforeCalendar);
     expect(await run3.page.evaluate(() => (window as unknown as { __cls?: number }).__cls ?? 0)).toBe(0);
     await run3.app.close();
+
+    // 4. The window opens again on a local copy (a reload: a dev build keeps no sign-in from one
+    // launch to the next). Notes are there from the copy while Scribe's answer is still seconds
+    // away, no list is asked for, and nothing moves when the answers arrive.
+    config.calendarDelayMs = 850;
+    config.syncDelayMs = 0;
+    asked.length = 0;
+    const run4 = await launch(mock.url, userData);
+    await expect(run4.page.getByText("Sync meeting 1", { exact: true })).toBeVisible({ timeout: 10_000 });
+    // The pages are fetched behind the lists; by then the lists are on disk.
+    await expect.poll(() => asked.filter((path) => /^\/api\/v1\/meetings\/m-\d+$/.test(path)).length, { timeout: 15_000 }).toBe(meetings.length);
+    await run4.page.waitForTimeout(500);
+    config.syncDelayMs = 6000;
+    asked.length = 0;
+    await run4.page.reload();
+    await run4.page.evaluate(installClsObserver);
+    await expect(run4.page.getByText("Sync meeting 1", { exact: true })).toBeVisible({ timeout: 3000 });
+    expect(asked.filter((path) => path === "/api/v1/meetings")).toEqual([]);
+    await expect(run4.page.getByText("Tomorrow standup")).toBeVisible({ timeout: 5_000 });
+    await run4.page.waitForTimeout(250);
+    expect(await run4.page.evaluate(() => (window as unknown as { __cls?: number }).__cls ?? 0)).toBe(0);
+    await run4.app.close();
   } finally {
     await mock.close();
     rmSync(userData, { recursive: true, force: true });

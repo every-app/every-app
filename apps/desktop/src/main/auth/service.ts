@@ -27,8 +27,13 @@ export interface AuthServiceOptions {
   signInTimeoutMs?: number;
   /** Every /api/v1 call's outcome (undefined on success), for reachability. */
   onApiOutcome?: (error?: unknown) => void;
+  /** Awaited before a new sign-in's credentials are kept (what was stored for the last one goes). */
+  beforeNewSignIn?: () => Promise<void>;
   log?: (...parts: unknown[]) => void;
 }
+
+/** The person signed out while a sign-in they had confirmed was being put in place. */
+class SignedOutMeanwhile extends Error {}
 
 export class AuthService extends EventEmitter<{ change: [AuthSnapshot] }> {
   private provider: AuthProvider | undefined;
@@ -39,6 +44,12 @@ export class AuthService extends EventEmitter<{ change: [AuthSnapshot] }> {
   private readonly oauth: OAuthClient;
   /** Credentials held only in memory (the dev sign-in), never written to the store. */
   private ephemeral = false;
+  /** Counts the sign-ins made in this run (`AuthSnapshot.signIn`). */
+  private signIns = 0;
+  /** The sign-in being put in place, if any: the next one waits for it. */
+  private replacing: Promise<void> = Promise.resolve();
+  /** Counts the sign-outs the person asked for: a sign-in being put in place when one comes isn't kept. */
+  private signOuts = 0;
 
   constructor(private readonly options: AuthServiceOptions) {
     super();
@@ -78,35 +89,40 @@ export class AuthService extends EventEmitter<{ change: [AuthSnapshot] }> {
 
   /** A fresh access token, refreshed if near expiry; undefined when signed out. */
   async accessToken(): Promise<string | undefined> {
+    const provider = this.provider;
     try {
-      return await this.provider?.accessToken();
+      return await provider?.accessToken();
     } catch (error) {
-      this.handleError(error);
+      this.handleError(error, provider);
       return undefined;
     }
   }
 
   /** Forces a refresh for an OAuth sign-in (the helper's token was refused). */
   async freshAccessToken(): Promise<string | undefined> {
+    const p = this.provider;
     try {
-      const p = this.provider;
       if (p instanceof OAuthAuthProvider) return await p.freshAccessToken();
       return await p?.accessToken();
     } catch (error) {
-      this.handleError(error);
+      this.handleError(error, p);
       return undefined;
     }
   }
 
   /** Who's signed in; also proves the token works. */
   async loadMe(): Promise<Me | undefined> {
-    if (!this.client) return undefined;
+    const client = this.client;
+    if (!client) return undefined;
     try {
-      this.me = await this.client.me();
-      this.set({ email: this.me.email, orgName: this.me.orgName, error: undefined, needsEveryAppSignIn: undefined });
-      return this.me;
+      const me = await client.me();
+      // Answered for a sign-in that has been replaced since: it says nothing about this one.
+      if (this.client !== client) return undefined;
+      this.me = me;
+      this.set({ email: me.email, orgName: me.orgName, error: undefined, needsEveryAppSignIn: undefined });
+      return me;
     } catch (error) {
-      this.handleError(error);
+      this.handleError(error, client);
       return undefined;
     }
   }
@@ -136,16 +152,22 @@ export class AuthService extends EventEmitter<{ change: [AuthSnapshot] }> {
         return code;
       });
       if (abort.signal.aborted) return;
-      await this.replaceCredentials({ kind: "oauth", grant });
+      await this.replaceCredentials({ kind: "oauth", grant }).catch((error) => {
+        // Not kept, so not left valid either.
+        if (error instanceof SignedOutMeanwhile) void this.oauth.revoke(grant);
+        throw error;
+      });
       this.options.log?.(`signed in with Every App to ${new URL(appUrl).host}`);
       await this.loadMe();
     } catch (error) {
+      // Signed out is what the window shows already.
+      if (error instanceof SignedOutMeanwhile) return;
       if (abort.signal.aborted || (error instanceof AuthError && error.kind === "cancelled")) {
-        this.set(previous ?? { status: "signedOut", error: undefined });
+        this.set(previous ? { ...previous, signIn: this.snapshot.signIn } : { status: "signedOut", error: undefined });
         return;
       }
       this.options.log?.(`sign-in failed: ${errorMessage(error)}`);
-      this.set(previous ? { ...previous, error: errorMessage(error) } : { status: "signedOut", appUrl, error: errorMessage(error) });
+      this.set(previous ? { ...previous, error: errorMessage(error), signIn: this.snapshot.signIn } : { status: "signedOut", appUrl, error: errorMessage(error) });
     } finally {
       server.stop();
       if (this.signInAbort === abort) this.signInAbort = undefined;
@@ -166,11 +188,14 @@ export class AuthService extends EventEmitter<{ change: [AuthSnapshot] }> {
     const client = new ApiClient(new AccessTokenAuthProvider(appUrl, token), this.options.fetchImpl);
     try {
       const me = await client.me();
-      await this.replaceCredentials({ kind: "token", appUrl, token });
+      const signIn = await this.replaceCredentials({ kind: "token", appUrl, token });
+      // Another sign-in may have been waiting behind this one and be the one in place by now.
+      if (this.snapshot.status !== "signedIn" || this.snapshot.signIn !== signIn) return;
       this.me = me;
       this.set({ email: me.email, orgName: me.orgName });
       this.options.log?.(`signed in with an access token to ${new URL(appUrl).host}`);
     } catch (error) {
+      if (error instanceof SignedOutMeanwhile) return;
       const needsEveryAppSignIn = error instanceof ApiError && error.kind === "accessLogin";
       const message =
         error instanceof ApiError && error.kind === "signedOut" ? `${SCRIBE.label} refused that token.` : errorMessage(error);
@@ -180,13 +205,19 @@ export class AuthService extends EventEmitter<{ change: [AuthSnapshot] }> {
 
   /** Revokes an OAuth grant (best effort) and forgets the sign-in. */
   async signOut(): Promise<void> {
+    this.signOuts++;
     const credentials = this.ephemeral ? undefined : this.options.store.credentials;
     this.clear();
     if (credentials?.kind === "oauth") await this.oauth.revoke(credentials.grant);
   }
 
-  /** Maps API errors onto the sign-in state; returns whether it was a sign-in problem. */
-  handleError(error: unknown): boolean {
+  /**
+   * Maps API errors onto the sign-in state; returns whether it was a sign-in problem. `by`: the
+   * client or provider that was asked. An error from one that is no longer in use (signed out, or
+   * someone else signed in, while it was on its way) changes nothing.
+   */
+  handleError(error: unknown, by?: ApiClient | AuthProvider): boolean {
+    if (by && by !== this.client && by !== this.provider) return false;
     if ((error instanceof ApiError && error.kind === "signedOut") || (error instanceof AuthError && error.kind === "signedOut")) {
       // The session ended under us (refresh refused, or a 401 after a refresh): "expired", so the
       // window keeps its page and asks to sign in again instead of starting over.
@@ -201,14 +232,50 @@ export class AuthService extends EventEmitter<{ change: [AuthSnapshot] }> {
     return false;
   }
 
-  private async replaceCredentials(credentials: Credentials): Promise<void> {
+  /**
+   * One sign-in at a time: two that were confirmed together (a token pasted twice, a token while
+   * the browser sign-in comes back) are each a sign-in of their own, with their own number, and
+   * the second starts from nothing of the first's.
+   */
+  private replaceCredentials(credentials: Credentials): Promise<number> {
+    const signOuts = this.signOuts;
+    const mine = this.replacing.then(() => this.replaceCredentialsNow(credentials, signOuts));
+    this.replacing = mine.then(
+      () => {},
+      () => {},
+    );
+    return mine;
+  }
+
+  /**
+   * Resolves to the new sign-in's number. `signOuts`: how many sign-outs there had been when this
+   * sign-in was confirmed. One since (while it waited its turn, or while the last copy was being
+   * removed) is the person's last word: the sign-in is not kept, and `SignedOutMeanwhile` is thrown.
+   */
+  private async replaceCredentialsNow(credentials: Credentials, signOuts: number): Promise<number> {
+    if (signOuts !== this.signOuts) throw new SignedOutMeanwhile();
     const old = this.ephemeral ? undefined : this.options.store.credentials;
-    this.options.store.setCredentials(credentials);
+    // Counted before anything is cleared for it: whatever the window held for the sign-in before
+    // this one is over from here on, also when this one then fails.
+    this.signIns++;
+    const signIn = this.signIns;
+    try {
+      await this.options.beforeNewSignIn?.();
+      if (signOuts !== this.signOuts) throw new SignedOutMeanwhile();
+      this.options.store.replaceCredentials(credentials);
+    } catch (error) {
+      // What the window held is closed by now, and the sign-in that was in place stays: it gets
+      // the new number, so the window starts a copy for it again instead of keeping a closed one.
+      this.set({ signIn });
+      // Signed out meanwhile, also when the copy then couldn't be removed: signed out is what stays.
+      throw signOuts !== this.signOuts ? new SignedOutMeanwhile() : error;
+    }
     this.use(credentials, false);
     // A new OAuth sign-in replaces an old one: revoke the old grant.
     if (old?.kind === "oauth" && (credentials.kind !== "oauth" || old.grant.refreshToken !== credentials.grant.refreshToken)) {
       void this.oauth.revoke(old.grant);
     }
+    return signIn;
   }
 
   private use(credentials: Credentials, ephemeral: boolean): void {
@@ -217,19 +284,22 @@ export class AuthService extends EventEmitter<{ change: [AuthSnapshot] }> {
       this.provider = new AccessTokenAuthProvider(credentials.appUrl, credentials.token);
     } else {
       const store = this.options.store;
-      this.provider = new OAuthAuthProvider(credentials.grant, this.oauth, {
+      const provider: AuthProvider = new OAuthAuthProvider(credentials.grant, this.oauth, {
         persist: (grant) => {
-          if (ephemeral) return;
+          // A refresh that answers after this sign-in ended (signed out, or replaced by another)
+          // must not put it back in the store, over the next person's.
+          if (ephemeral || this.provider !== provider) return;
           if (grant) store.setCredentials({ kind: "oauth", grant });
           else store.setCredentials(undefined);
         },
         forgetClient: (issuer) => store.forget(issuer),
         touchClient: (issuer) => touchClient(store, issuer),
       });
+      this.provider = provider;
     }
     this.client = new ApiClient(this.provider, this.options.fetchImpl, this.options.onApiOutcome);
     this.me = undefined;
-    this.snapshot = { status: "signedIn", method: credentials.kind, appUrl: this.provider.appUrl };
+    this.snapshot = { status: "signedIn", method: credentials.kind, appUrl: this.provider.appUrl, signIn: this.signIns };
     this.emit("change", this.snapshot);
   }
 
@@ -247,7 +317,9 @@ export class AuthService extends EventEmitter<{ change: [AuthSnapshot] }> {
     this.provider = undefined;
     this.client = undefined;
     this.me = undefined;
-    this.snapshot = expired ? { status: "signedOut", appUrl, method, error, expired: true } : { status: "signedOut", appUrl, error };
+    // Still the sign-in that was on screen: only a new one (`use`) gets a new number.
+    const signIn = this.snapshot.signIn;
+    this.snapshot = expired ? { status: "signedOut", appUrl, method, error, expired: true, signIn } : { status: "signedOut", appUrl, error, signIn };
     this.emit("change", this.snapshot);
   }
 

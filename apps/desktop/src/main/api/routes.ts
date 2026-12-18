@@ -45,7 +45,8 @@ export function isValidApiCallOptions(opts: unknown): opts is ApiCallOptions | u
   if (opts === undefined) return true;
   if (!opts || typeof opts !== "object" || Array.isArray(opts)) return false;
   const o = opts as Record<string, unknown>;
-  if (Object.keys(o).some((k) => k !== "query" && k !== "body")) return false;
+  if (Object.keys(o).some((k) => k !== "query" && k !== "body" && k !== "session")) return false;
+  if (o.session !== undefined && !(Number.isSafeInteger(o.session) && (o.session as number) > 0)) return false;
   if (o.query !== undefined) {
     if (!o.query || typeof o.query !== "object" || Array.isArray(o.query)) return false;
     const entries = Object.entries(o.query as Record<string, unknown>);

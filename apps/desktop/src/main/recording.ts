@@ -125,7 +125,7 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
         this.log(`local transcription server refused at start: ${errorMessage(error)}`);
         error = new Error("Transcription on this Mac didn't answer. Try again, or choose another way to transcribe in Settings → Speech to text.");
       }
-      this.auth.handleError(error);
+      this.auth.handleError(error, api);
       this.set({ state: "idle", error: errorMessage(error) }, true);
       throw error;
     }

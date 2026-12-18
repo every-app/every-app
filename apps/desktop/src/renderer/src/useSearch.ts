@@ -4,7 +4,8 @@
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { SearchResults } from "@every-app/desktop-ui";
-import { api, cleanError, keys } from "./api";
+import { cleanError, keys } from "./api";
+import { useRemote } from "./store/react";
 import { connectionOf } from "./connection";
 import { searchable, searchState } from "./search";
 import { useAppState } from "./bridge";
@@ -22,10 +23,11 @@ export function useSettled(text: string, delay = TYPING_PAUSE_MS): string {
 
 export function useMeetingSearch(settled: string, limit = 20) {
   const connection = connectionOf(useAppState());
+  const remote = useRemote();
   const enabled = searchable(settled) && connection === "online";
   const query = useInfiniteQuery({
     queryKey: [...keys.search(settled), limit],
-    queryFn: ({ pageParam }) => api.search(settled, pageParam, limit),
+    queryFn: ({ pageParam }) => remote.search(settled, pageParam, limit),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled,

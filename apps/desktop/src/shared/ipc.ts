@@ -121,6 +121,9 @@ export interface AuthSnapshot {
   /** Signed out because the session ended (refresh refused, 401 after refresh), not by choice.
    * `appUrl` and `method` are kept so the window can offer "Sign in again" in place. */
   expired?: boolean;
+  /** Counts the sign-ins made since the app started (0: the one it started with, or none). The
+   * window keeps one local copy per count: what it held for the one before is over. */
+  signIn?: number;
 }
 
 /** Updates (only in a build with a feed). "ready": downloaded, waiting for "Restart to Update".
@@ -301,6 +304,14 @@ export interface InvokeMap {
   "app:openInBrowser": [[meetingId?: string], void];
   /** One /api/v1 call from the window, allowlisted in main (src/main/api/routes.ts). */
   "api:call": [[method: ApiMethod, path: string, opts?: ApiCallOptions], unknown];
+  /** GET /api/v1/sync: what the window keeps a local copy of (`SyncResponse` in contract.ts), or
+   * null from a Scribe without the route. `have`: the version of the copy the window holds. */
+  "api:sync": [[have?: string, session?: number], unknown | null];
+  /** A number for a new store in the window: main serves the one with the largest. */
+  "store:begin": [[], number];
+  /** One read or write of the local copy of Scribe's data (TanStack DB's SQLite persistence
+   * protocol; src/main/localStore), from the store with this number. Refused unless signed in. */
+  "store:persist": [[session: number, request: unknown], unknown];
   /** Copy a link (https, or the app's own origin; ≤ 2 KB): the sandboxed window can't. */
   "clipboard:writeText": [[text: string], void];
   /** Copy one of onboarding's setup commands (src/shared/setup.ts), by id: main holds the text. */
@@ -365,6 +376,8 @@ export type ApiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export interface ApiCallOptions {
   query?: Record<string, string>;
   body?: unknown;
+  /** The window's store the call is made for (`store:begin`): refused once its sign-in is over. */
+  session?: number;
 }
 
 export type InvokeChannel = keyof InvokeMap;
@@ -418,6 +431,9 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   "api:updateMeeting",
   "app:openInBrowser",
   "api:call",
+  "api:sync",
+  "store:begin",
+  "store:persist",
   "clipboard:writeText",
   "clipboard:copySetup",
   "update:install",

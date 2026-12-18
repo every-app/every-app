@@ -4,6 +4,7 @@
 import type { InvokeChannel, PermissionKind } from "@shared/ipc";
 import { isAllowedApiCall, isValidApiCallOptions } from "./api/routes";
 import { looksLikeLink } from "./clipboard";
+import { looksLikeStoreRequest } from "./localStore/request";
 import { parseSettingsPatch } from "./settings";
 import { isSetupCommandId } from "@shared/setup";
 import { MAX_API_KEY } from "@shared/transcriptionServer";
@@ -47,6 +48,9 @@ export const validators: { [C in InvokeChannel]: (args: unknown[]) => boolean } 
   },
   "app:openInBrowser": ([id]) => id === undefined || isString(id, 256),
   "api:call": ([method, path, opts, ...rest]) => rest.length === 0 && isAllowedApiCall(method, path) && isValidApiCallOptions(opts),
+  "api:sync": (a) => a.length <= 2 && (a[0] === undefined || isString(a[0], 100)) && (a[1] === undefined || (Number.isSafeInteger(a[1]) && (a[1] as number) > 0)),
+  "store:begin": (a) => a.length === 0,
+  "store:persist": (a) => a.length === 2 && Number.isSafeInteger(a[0]) && (a[0] as number) > 0 && looksLikeStoreRequest(a[1]),
   "clipboard:writeText": (a) => a.length === 1 && looksLikeLink(a[0]),
   "clipboard:copySetup": (a) => a.length === 1 && isSetupCommandId(a[0]),
   "update:install": (a) => a.length === 0,

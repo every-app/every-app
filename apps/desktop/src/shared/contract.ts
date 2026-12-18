@@ -138,6 +138,35 @@ export interface SearchResponse {
   nextCursor: string | null;
 }
 
+/** A meeting row as GET /sync answers it. */
+export interface SyncMeetingRow extends MeetingRow {
+  /** The folders it is in that the caller can see. */
+  folderIds: string[];
+  /**
+   * Opaque: differs once what GET /meetings/:id answers for the caller has changed (the row, the
+   * transcript, the notes, the caller's own jottings or links). Compare for equality only.
+   */
+  version: string;
+}
+
+/**
+ * GET /sync?have: everything the app keeps a local copy of, in one answer. The transcripts, notes
+ * and jottings stay behind GET /meetings/:id; a row's `version` says when to ask for them again.
+ */
+export interface SyncSnapshot {
+  /** Names the whole answer: sent back as `have`, an unchanged one comes as `unchanged`. */
+  version: string;
+  /** Who the copy belongs to: a local copy of someone else's is thrown away. */
+  viewer: { id: string };
+  /** Newest first, all of them. */
+  meetings: SyncMeetingRow[];
+  folders: FolderWithCount[];
+  templates: Template[];
+  settings: Settings;
+}
+
+export type SyncResponse = SyncSnapshot | { version: string; unchanged: true };
+
 export interface GetMeetingResponse {
   meeting: MeetingDetail;
 }

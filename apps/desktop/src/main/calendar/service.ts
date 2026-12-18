@@ -170,7 +170,7 @@ export class CalendarService extends EventEmitter<{ change: [CalendarSnapshot] }
       this.reconcile();
       this.nudgeStarted();
     } catch (error) {
-      if (!this.auth.handleError(error)) this.snapshot = { ...this.snapshot, error: errorMessage(error) };
+      if (!this.auth.handleError(error, api)) this.snapshot = { ...this.snapshot, error: errorMessage(error) };
     }
     this.advanceConnect(cameBack);
     this.emit("change", this.snapshot);

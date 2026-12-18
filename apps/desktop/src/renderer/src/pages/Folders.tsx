@@ -1,49 +1,53 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { FolderScreen, SharedScreen, type Loadable } from "@every-app/desktop-ui";
 import type { Folder } from "@shared/contract";
 import { useRun } from "../actions";
-import { api, keys } from "../api";
+import { meOptions } from "../api";
 import { ConfirmDialog, NameDialog } from "../dialogs";
-import { accountFrom, loadable } from "../map";
+import { accountFrom } from "../map";
 import { useAppState } from "../bridge";
+import { useEdits, useFolders, useMeetingsWhere, useSyncNow, useTemplates } from "../store/react";
+import type { StoredMeeting } from "../store/tables";
 
 function useOrgName(): string {
   const state = useAppState();
-  const me = useQuery({ queryKey: keys.me, queryFn: api.me });
+  const me = useQuery(meOptions);
   return accountFrom(me.data, state?.auth)?.orgName ?? "your team";
 }
 
+/** What the team shared: theirs, not yours. */
+const sharedWithMe = (meeting: StoredMeeting) => meeting.visibility === "team" && !meeting.mine;
+
 export function SharedPage() {
   const navigate = useNavigate();
-  const client = useQueryClient();
-  const meetings = useQuery({ queryKey: keys.meetings({ shared: true }), queryFn: () => api.meetings({ shared: true }) });
+  const meetings = useMeetingsWhere(sharedWithMe);
   return (
     <SharedScreen
-      meetings={loadable(meetings, (r) => r.meetings)}
+      meetings={meetings}
       orgName={useOrgName()}
       onOpenMeeting={(id) => void navigate({ to: "/meetings/$id", params: { id } })}
-      onRetry={() => void client.invalidateQueries({ queryKey: keys.allMeetings })}
+      onRetry={useSyncNow()}
     />
   );
 }
 
 export function FolderPage({ id }: { id: string }) {
   const navigate = useNavigate();
-  const client = useQueryClient();
   const run = useRun();
+  const edit = useEdits();
   const orgName = useOrgName();
   const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
-  const folders = useQuery({ queryKey: keys.folders, queryFn: () => api.folders().then((r) => r.folders) });
-  const meetings = useQuery({ queryKey: keys.meetings({ folderId: id }), queryFn: () => api.meetings({ folderId: id }) });
-  const templates = useQuery({ queryKey: keys.templates, queryFn: api.templates });
+  const folders = useFolders();
+  const meetings = useMeetingsWhere(useCallback((meeting: StoredMeeting) => meeting.folderIds.includes(id), [id]));
+  const templates = useTemplates();
 
-  const found = folders.data?.find((f) => f.id === id);
+  const found = folders.status === "ready" ? folders.data.find((f) => f.id === id) : undefined;
   const folder: Loadable<Folder> =
-    folders.isPending
+    folders.status === "loading"
       ? { status: "loading" }
-      : folders.isError
+      : folders.status === "error"
         ? { status: "error", message: "Couldn't load your folders." }
         : found
           ? { status: "ready", data: found }
@@ -54,19 +58,20 @@ export function FolderPage({ id }: { id: string }) {
       <FolderScreen
         key={id}
         folder={folder}
-        meetings={loadable(meetings, (r) => r.meetings)}
+        meetings={meetings}
         orgName={orgName}
-        templates={templates.data?.templates.filter((t) => found?.space !== "team" || t.builtIn || t.visibility === "team")}
+        templates={
+          templates.status === "ready"
+            ? templates.data.templates.filter((t) => found?.space !== "team" || t.builtIn || t.visibility === "team")
+            : undefined
+        }
         onOpenMeeting={(meetingId) => void navigate({ to: "/meetings/$id", params: { id: meetingId } })}
         onRename={() => setDialog("rename")}
         onDelete={() => setDialog("delete")}
         onSetDefaultTemplate={(defaultTemplateId) =>
-          void run(() => api.updateFolder(id, { defaultTemplateId }), "Couldn't change the folder's template.", [keys.folders])
+          void run(() => edit.updateFolder(id, { defaultTemplateId }), "Couldn't change the folder's template.")
         }
-        onRetry={() => {
-          void client.invalidateQueries({ queryKey: keys.folders });
-          void client.invalidateQueries({ queryKey: keys.allMeetings });
-        }}
+        onRetry={useSyncNow()}
       />
       <NameDialog
         open={dialog === "rename"}
@@ -75,8 +80,8 @@ export function FolderPage({ id }: { id: string }) {
         submitLabel="Rename"
         initialName={found?.name}
         onSubmit={async (name) => {
-          await run(() => api.updateFolder(id, { name }), "Couldn't rename the folder.", [keys.folders]);
           setDialog(null);
+          await run(() => edit.updateFolder(id, { name }), "Couldn't rename the folder.");
         }}
       />
       <ConfirmDialog
@@ -87,10 +92,8 @@ export function FolderPage({ id }: { id: string }) {
         confirmLabel="Delete folder"
         onConfirm={() => {
           setDialog(null);
-          void run(async () => {
-            await api.deleteFolder(id);
-            await navigate({ to: "/" });
-          }, "Couldn't delete the folder.", [keys.folders]);
+          // Away from the folder's page first: it is gone from the sidebar at once.
+          void navigate({ to: "/" }).then(() => run(() => edit.deleteFolder(id), "Couldn't delete the folder."));
         }}
       />
     </>

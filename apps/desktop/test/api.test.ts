@@ -5,7 +5,8 @@ import { OAuthClient, type OAuthGrant } from "../src/main/auth/oauth";
 import { AuthService } from "../src/main/auth/service";
 import { decodeEvent, decodeMe, decodeMeetingList, decodeUpcoming, flexibleDate, isMeeting } from "@shared/api";
 import { FakeServer } from "./fakeServer";
-import { tempStore } from "./helpers";
+import { SecretStore } from "../src/main/auth/store";
+import { fakeCipher, tempStore } from "./helpers";
 
 let fake: FakeServer;
 beforeEach(async () => {
@@ -33,6 +34,20 @@ describe("API client", () => {
     await api.finish(id); // 404 for an already-finished meeting is done too
     expect(fake.finished).toEqual([id]);
     expect(fake.requests.find((r) => r.path === "/api/v1/me")!.headers.authorization).toBe("Bearer epat_good");
+  });
+
+  it("asks for the whole local copy, and reads a Scribe without that route as null", async () => {
+    const api = new ApiClient(new AccessTokenAuthProvider(fake.origin, "epat_good"));
+    expect(await api.sync()).toMatchObject({ version: "v1", viewer: { id: "7" } });
+    expect(await api.sync("v1")).toEqual({ version: "v1", unchanged: true });
+    expect(fake.requests.at(-1)!.path).toBe("/api/v1/sync?have=v1");
+    // An older Scribe: 404, or 406 because the request asked for JSON and its "no such page" is HTML.
+    for (const status of [404, 406]) {
+      fake.syncStatus = status;
+      expect(await api.sync()).toBeNull();
+    }
+    fake.syncStatus = 500;
+    await expect(api.sync()).rejects.toMatchObject({ kind: "server", status: 500 });
   });
 
   it("refreshes once on a 401 and retries with the new token", async () => {
@@ -85,6 +100,264 @@ describe("API client", () => {
     await auth.signInWithToken(fake.origin, "epat_good");
     expect(auth.state.status).toBe("signedOut");
     expect(auth.state.needsEveryAppSignIn).toBe(true);
+  });
+
+  it("a new sign-in waits for what was kept for the last one to go, before its credentials are stored", async () => {
+    const { store } = tempStore();
+    const order: string[] = [];
+    const auth = new AuthService({
+      store,
+      openBrowser: () => {},
+      beforeNewSignIn: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        order.push(`wiped (stored: ${store.credentials ? "yes" : "no"})`);
+      },
+    });
+    auth.on("change", (a) => a.status === "signedIn" && order.push("signed in"));
+    await auth.signInWithToken(fake.origin, "epat_bad");
+    expect(order).toEqual([]);
+    await auth.signInWithToken(fake.origin, "epat_good");
+    expect(order.slice(0, 2)).toEqual(["wiped (stored: no)", "signed in"]);
+    expect(order.filter((step) => step.startsWith("wiped"))).toHaveLength(1);
+  });
+
+  it("a sign-in is refused, and nothing is kept, when the last sign-in's copy can't be removed", async () => {
+    const { store } = tempStore();
+    const auth = new AuthService({
+      store,
+      openBrowser: () => {},
+      beforeNewSignIn: () => Promise.reject(new Error("Couldn't remove the last sign-in's notes from this Mac.")),
+    });
+    await auth.signInWithToken(fake.origin, "epat_good");
+    expect(auth.state.status).not.toBe("signedIn");
+    expect(auth.state.error).toBe("Couldn't remove the last sign-in's notes from this Mac.");
+    expect(store.credentials).toBeUndefined();
+  });
+
+  it("numbers the sign-ins of a run, so the window can tell one from the next at the same address", async () => {
+    const { store } = tempStore();
+    const auth = new AuthService({ store, openBrowser: () => {} });
+    await auth.signInWithToken(fake.origin, "epat_bad");
+    expect(auth.state.signIn ?? 0).toBe(0);
+    await auth.signInWithToken(fake.origin, "epat_good");
+    expect(auth.state).toMatchObject({ status: "signedIn", signIn: 1 });
+    await auth.loadMe();
+    expect(auth.state).toMatchObject({ email: "ben@example.com", signIn: 1 });
+    await auth.signInWithToken(fake.origin, "epat_good");
+    expect(auth.state).toMatchObject({ status: "signedIn", signIn: 2 });
+  });
+
+  it("two sign-ins confirmed at the same moment are still one after the other, each with its own number", async () => {
+    const { store } = tempStore();
+    const steps: string[] = [];
+    const auth = new AuthService({
+      store,
+      openBrowser: () => {},
+      beforeNewSignIn: async () => {
+        steps.push("wipe starts");
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        steps.push("wipe done");
+      },
+    });
+    auth.on("change", (a) => a.status === "signedIn" && !a.email && steps.push(`signed in ${a.signIn}`));
+    await Promise.all([auth.signInWithToken(fake.origin, "epat_good"), auth.signInWithToken(fake.origin, "epat_good")]);
+    expect(steps).toEqual(["wipe starts", "wipe done", "signed in 1", "wipe starts", "wipe done", "signed in 2"]);
+    expect(auth.state).toMatchObject({ status: "signedIn", signIn: 2, email: "ben@example.com" });
+  });
+
+  it("a sign-in that expires keeps its number, so the window keeps its copy while it asks to sign in again", async () => {
+    const { store } = tempStore();
+    const auth = new AuthService({ store, openBrowser: () => {} });
+    await auth.signInWithToken(fake.origin, "epat_good");
+    expect(auth.handleError(new ApiError("signedOut", "You're signed out. Sign in again."))).toBe(true);
+    expect(auth.state).toMatchObject({ status: "signedOut", expired: true, signIn: 1 });
+  });
+
+  it("a sign-in that expires while the next one's wipe runs keeps its number; the next one gets its own", async () => {
+    const { store } = tempStore();
+    let wiping = () => {};
+    let wipeDone = () => {};
+    const started = new Promise<void>((resolve) => (wiping = resolve));
+    let slow = false;
+    const auth = new AuthService({
+      store,
+      openBrowser: () => {},
+      beforeNewSignIn: async () => {
+        if (!slow) return;
+        wiping();
+        await new Promise<void>((resolve) => (wipeDone = resolve));
+      },
+    });
+    await auth.signInWithToken(fake.origin, "epat_good");
+    slow = true;
+    const next = auth.signInWithToken(fake.origin, "epat_good");
+    await started;
+    expect(auth.handleError(new ApiError("signedOut", "You're signed out. Sign in again."))).toBe(true);
+    expect(auth.state).toMatchObject({ status: "signedOut", expired: true, signIn: 1 });
+    wipeDone();
+    await next;
+    expect(auth.state).toMatchObject({ status: "signedIn", signIn: 2, email: "ben@example.com" });
+  });
+
+  it("signing out while a confirmed sign-in is being put in place is the last word: nobody is signed in, nothing is stored", async () => {
+    const { store } = tempStore();
+    let wiping = () => {};
+    let wipeDone = () => {};
+    const started = new Promise<void>((resolve) => (wiping = resolve));
+    let slow = false;
+    let confirmed = 0;
+    const auth = new AuthService({
+      store,
+      openBrowser: () => {},
+      // Counts the tokens Scribe has taken: each is a confirmed sign-in from there on.
+      fetchImpl: async (input, init) => {
+        const response = await fetch(input, init);
+        const body = await response.arrayBuffer();
+        confirmed++;
+        return new Response(body, response);
+      },
+      beforeNewSignIn: async () => {
+        if (!slow) return;
+        wiping();
+        await new Promise<void>((resolve) => (wipeDone = resolve));
+      },
+    });
+    await auth.signInWithToken(fake.origin, "epat_good");
+    slow = true;
+    // Two sign-ins are confirmed: the first is removing the last copy, the second waits its turn.
+    const next = auth.signInWithToken(fake.origin, "epat_good");
+    const behind = auth.signInWithToken(fake.origin, "epat_good");
+    await started;
+    await expect.poll(() => confirmed).toBe(3);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await auth.signOut();
+    expect(auth.state.status).toBe("signedOut");
+    wipeDone();
+    await Promise.all([next, behind]);
+    expect(auth.state.status).toBe("signedOut");
+    expect(auth.state.error).toBeUndefined();
+    expect(auth.api).toBeUndefined();
+    expect(store.credentials).toBeUndefined();
+
+    // A sign-in confirmed after that is kept as ever.
+    slow = false;
+    await auth.signInWithToken(fake.origin, "epat_good");
+    expect(auth.state).toMatchObject({ status: "signedIn", email: "ben@example.com" });
+    expect(store.credentials).toMatchObject({ kind: "token" });
+  });
+
+  it("signing out while the last copy is being removed is the last word also when the copy then can't be removed", async () => {
+    const { store } = tempStore();
+    let wiping = () => {};
+    let wipeFails = () => {};
+    const started = new Promise<void>((resolve) => (wiping = resolve));
+    let slow = false;
+    const auth = new AuthService({
+      store,
+      openBrowser: () => {},
+      beforeNewSignIn: async () => {
+        if (!slow) return;
+        wiping();
+        await new Promise<void>((_, reject) => (wipeFails = () => reject(new Error("Couldn't remove the last sign-in's notes from this Mac."))));
+      },
+    });
+    await auth.signInWithToken(fake.origin, "epat_good");
+    slow = true;
+    const next = auth.signInWithToken(fake.origin, "epat_good");
+    await started;
+    await auth.signOut();
+    wipeFails();
+    await next;
+    expect(auth.state.status).toBe("signedOut");
+    expect(auth.state.error).toBeUndefined();
+    expect(auth.api).toBeUndefined();
+    expect(store.credentials).toBeUndefined();
+  });
+
+  it("when the last copy can't be removed, the sign-in that stays gets a new number: the window opens a copy for it again", async () => {
+    const { store } = tempStore();
+    let fail = false;
+    const auth = new AuthService({
+      store,
+      openBrowser: () => {},
+      beforeNewSignIn: () => (fail ? Promise.reject(new Error("Couldn't remove the last sign-in's notes from this Mac.")) : Promise.resolve()),
+    });
+    await auth.signInWithToken(fake.origin, "epat_good");
+    expect(auth.state).toMatchObject({ status: "signedIn", signIn: 1 });
+    fail = true;
+    await auth.signInWithToken(fake.origin, "epat_good");
+    // Still the first sign-in (its credentials are the ones kept), told why, on a new number.
+    expect(auth.state).toMatchObject({ status: "signedIn", signIn: 2, error: "Couldn't remove the last sign-in's notes from this Mac." });
+    expect(store.credentials).toEqual({ kind: "token", appUrl: fake.origin, token: "epat_good" });
+  });
+
+  it("a new sign-in that can't be kept leaves the one before it in place, in memory and on disk", async () => {
+    let locked = false;
+    const cipher = {
+      ...fakeCipher,
+      encrypt: (plain: string) => {
+        if (locked) throw new Error("The Keychain is locked.");
+        return fakeCipher.encrypt(plain);
+      },
+    };
+    const { store, path } = tempStore(cipher);
+    const auth = new AuthService({ store, openBrowser: () => {} });
+    await auth.signInWithToken(fake.origin, "epat_good");
+    const hers = { kind: "token", appUrl: fake.origin, token: "epat_good" };
+
+    fake.accessTokens.add("epat_other");
+    locked = true;
+    await auth.signInWithToken(fake.origin, "epat_other");
+    // Still the first sign-in, on a new number (the window's copy was closed for the new one).
+    expect(auth.state).toMatchObject({ status: "signedIn", signIn: 2, error: "The Keychain is locked." });
+    expect(store.credentials).toEqual(hers);
+    expect((await auth.loadMe())?.email).toBe("ben@example.com");
+    // A later write of something else doesn't keep the sign-in that was refused.
+    locked = false;
+    store.setTranscriptionKey("sk-test");
+    const reopened = new SecretStore(path, fakeCipher);
+    reopened.load();
+    expect(reopened.credentials).toEqual(hers);
+  });
+
+  /** A signed-in service whose stored OAuth sign-in needs a refresh, and whose refresh answers only when `answer()` is called. */
+  function withSlowRefresh() {
+    const { store } = tempStore();
+    store.setCredentials({ kind: "oauth", grant: grantFor("expired_token", "rt_seed") });
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const response = await fetch(input, init);
+      if (String(input).endsWith("/token")) await held;
+      return response;
+    };
+    const auth = new AuthService({ store, openBrowser: () => {}, fetchImpl });
+    auth.restore();
+    return { store, auth, answer };
+  }
+
+  it("a refresh that answers after someone else signed in doesn't put the old sign-in back", async () => {
+    const { store, auth, answer } = withSlowRefresh();
+    const old = auth.loadMe();
+    await expect.poll(() => fake.requests.some((r) => r.path === "/gw/token")).toBe(true);
+    await auth.signInWithToken(fake.origin, "epat_good");
+    answer();
+    expect(await old).toBeUndefined();
+    expect(store.credentials).toEqual({ kind: "token", appUrl: fake.origin, token: "epat_good" });
+    expect(auth.state).toMatchObject({ status: "signedIn", method: "token", signIn: 1 });
+  });
+
+  it("a refresh refused after someone else signed in doesn't sign them out", async () => {
+    const { store, auth, answer } = withSlowRefresh();
+    fake.refreshTokens.clear();
+    const old = auth.loadMe();
+    await expect.poll(() => fake.requests.some((r) => r.path === "/gw/token")).toBe(true);
+    await auth.signInWithToken(fake.origin, "epat_good");
+    answer();
+    expect(await old).toBeUndefined();
+    expect(store.credentials).toEqual({ kind: "token", appUrl: fake.origin, token: "epat_good" });
+    expect(auth.state).toMatchObject({ status: "signedIn", method: "token" });
+    expect(auth.state.error).toBeUndefined();
   });
 
   it("token sign-in checks the token with /me before keeping it", async () => {

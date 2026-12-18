@@ -84,6 +84,83 @@ describe("jottings saver", () => {
     expect(save).toHaveBeenLastCalledWith("new", expect.any(String));
     expect(saver.unsaved).toBe(false);
   });
+
+  it("sends newer text at once while an older save is on its way (the window may be closing), and waits for both", async () => {
+    const answers: Array<() => void> = [];
+    const save = vi.fn(() => new Promise<void>((resolve) => answers.push(resolve)));
+    const saver = new DebouncedSaver(save);
+    saver.change("first");
+    const first = saver.flush();
+    saver.change("second");
+    const second = saver.flush();
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith("second", expect.any(String));
+    // Nothing waiting, both on their way: still unsaved until they have answered.
+    expect(saver.unsaved).toBe(true);
+    let done = false;
+    void second.then(() => (done = true));
+    answers[1]!();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(done).toBe(false);
+    answers[0]!();
+    await Promise.all([first, second]);
+    expect(saver.unsaved).toBe(false);
+  });
+
+  /** Two saves on their way at once, answered in the order given: true succeeds, false fails. */
+  async function twoAtOnce(answers: Array<[which: 0 | 1, ok: boolean]>) {
+    const calls: Array<{ resolve(): void; reject(e: Error): void }> = [];
+    const sent: string[] = [];
+    const save = vi.fn((markdown: string) => {
+      sent.push(markdown);
+      return new Promise<void>((resolve, reject) => calls.push({ resolve, reject }));
+    });
+    const saver = new DebouncedSaver(save);
+    saver.change("A");
+    const first = saver.flush();
+    saver.change("AB");
+    const second = saver.flush();
+    for (const [which, ok] of answers) {
+      if (ok) calls[which]!.resolve();
+      else calls[which]!.reject(new Error("offline"));
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    }
+    await Promise.all([first, second]);
+    return { saver, sent, calls };
+  }
+
+  it("keeps the text typed last when two saves on their way both fail, whichever fails first", async () => {
+    for (const order of [
+      [0, 1],
+      [1, 0],
+    ] as const) {
+      const { saver, sent, calls } = await twoAtOnce(order.map((which) => [which, false]));
+      expect(saver.unsaved).toBe(true);
+      const again = saver.flush();
+      expect(sent).toEqual(["A", "AB", "AB"]);
+      calls[2]!.resolve();
+      await again;
+      expect(saver.unsaved).toBe(false);
+    }
+  });
+
+  it("doesn't keep an older text that failed when the newer one was saved, whichever answers first", async () => {
+    for (const answers of [
+      [
+        [1, true],
+        [0, false],
+      ],
+      [
+        [0, false],
+        [1, true],
+      ],
+    ] as Array<Array<[0 | 1, boolean]>>) {
+      const { saver, sent } = await twoAtOnce(answers);
+      expect(saver.unsaved).toBe(false);
+      await saver.flush();
+      expect(sent).toEqual(["A", "AB"]);
+    }
+  });
 });
 
 describe("api:call allowlist", () => {
@@ -111,6 +188,8 @@ describe("api:call allowlist", () => {
   it("checks options", () => {
     expect(isValidApiCallOptions(undefined)).toBe(true);
     expect(isValidApiCallOptions({ query: { limit: "40" }, body: { a: 1 } })).toBe(true);
+    expect(isValidApiCallOptions({ body: { a: 1 }, session: 3 })).toBe(true);
+    for (const session of [0, -1, 1.5, "3", null]) expect(isValidApiCallOptions({ session })).toBe(false);
     expect(isValidApiCallOptions({ query: { limit: 40 } })).toBe(false);
     expect(isValidApiCallOptions({ headers: {} })).toBe(false);
   });

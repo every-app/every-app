@@ -1,32 +1,37 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
-import { TemplatesScreen } from "@every-app/desktop-ui";
+import { useMemo, useState } from "react";
+import { TemplatesScreen, type Loadable } from "@every-app/desktop-ui";
+import type { Template } from "@shared/contract";
 import { useRun } from "../actions";
-import { api, keys } from "../api";
+import { meOptions } from "../api";
 import { ConfirmDialog } from "../dialogs";
-import { accountFrom, loadable } from "../map";
+import { accountFrom } from "../map";
 import { useAppState } from "../bridge";
+import { useEdits, useSyncNow, useTemplates } from "../store/react";
 
 export function TemplatesPage({ selected }: { selected?: string }) {
   const state = useAppState();
   const navigate = useNavigate();
-  const client = useQueryClient();
   const run = useRun();
+  const edit = useEdits();
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
-  const templates = useQuery({ queryKey: keys.templates, queryFn: api.templates });
-  const me = useQuery({ queryKey: keys.me, queryFn: api.me });
+  const templates = useTemplates();
+  const me = useQuery(meOptions);
   const select = (id: string | undefined) => void navigate({ to: "/templates", search: id ? { id } : {} });
-  const refresh = () => client.invalidateQueries({ queryKey: keys.templates });
-  const toDelete = templates.data?.templates.find((t) => t.id === deleting);
+  const list = useMemo<Loadable<Template[]>>(
+    () => (templates.status === "ready" ? { status: "ready", data: templates.data.templates } : templates),
+    [templates],
+  );
+  const toDelete = list.status === "ready" ? list.data.find((t) => t.id === deleting) : undefined;
 
   return (
     <>
       <TemplatesScreen
-        templates={loadable(templates, (r) => r.templates)}
+        templates={list}
         selectedId={selected ?? null}
-        defaultTemplateId={templates.data?.defaultTemplateId ?? "general"}
+        defaultTemplateId={templates.status === "ready" ? templates.data.defaultTemplateId : "general"}
         orgName={accountFrom(me.data, state?.auth)?.orgName ?? "Team"}
         saving={saving}
         onSelect={select}
@@ -34,23 +39,19 @@ export function TemplatesPage({ selected }: { selected?: string }) {
         onSave={(id, draft) => {
           setSaving(true);
           void run(async () => {
-            const { template } = id ? await api.updateTemplate(id, draft) : await api.createTemplate(draft);
-            await refresh();
+            const template = await edit.saveTemplate(id, draft);
             select(template.id);
           }, "Couldn't save the template.").finally(() => setSaving(false));
         }}
         onDuplicate={(template) =>
           void run(async () => {
-            const { template: copy } = await api.duplicateTemplate(template.id);
-            await refresh();
+            const copy = await edit.duplicateTemplate(template.id);
             select(copy.id);
           }, "Couldn't duplicate the template.")
         }
         onDelete={setDeleting}
-        onMakeDefault={(defaultTemplateId) =>
-          void run(() => api.updateSettings({ defaultTemplateId }), "Couldn't change your default template.", [keys.templates, keys.settings])
-        }
-        onRetry={() => void refresh()}
+        onMakeDefault={(defaultTemplateId) => void run(() => edit.setDefaultTemplate(defaultTemplateId), "Couldn't change your default template.")}
+        onRetry={useSyncNow()}
       />
       <ConfirmDialog
         open={deleting !== null}
@@ -62,10 +63,9 @@ export function TemplatesPage({ selected }: { selected?: string }) {
           const id = deleting;
           setDeleting(null);
           if (!id) return;
-          void run(async () => {
-            await api.deleteTemplate(id);
-            select(undefined);
-          }, "Couldn't delete the template.", [keys.templates]);
+          // It leaves the list at once, so nothing is selected anymore.
+          select(undefined);
+          void run(() => edit.deleteTemplate(id), "Couldn't delete the template.");
         }}
       />
     </>

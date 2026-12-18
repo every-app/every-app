@@ -21,6 +21,8 @@ import { SETUP_COMMANDS } from "@shared/setup";
 import { log, logPath, logTail } from "./log";
 import { Connectivity } from "./connectivity";
 import { PendingUploads } from "./pending";
+import { LocalStore } from "./localStore";
+import type { StoreRequest } from "./localStore/request";
 import { buildDiagnostics } from "./diagnostics";
 import { RecordingController } from "./recording";
 import { scaled, STILL_RECORDING, StillRecordingGuard } from "./stillRecording";
@@ -125,6 +127,12 @@ async function main(): Promise<void> {
     },
     log,
     onApiOutcome: (error) => connectivity?.report(error),
+    // The local copy belongs to the sign-in it was made under: it is gone before the next one is kept.
+    // If it can't be deleted, nobody new is signed in over it (the next launch must not find one
+    // person's sign-in beside another's notes).
+    beforeNewSignIn: async () => {
+      if (!(await localStore.wipe())) throw new Error("Couldn't remove the last sign-in's notes from this Mac. Quit Every App, open it again and sign in.");
+    },
   });
   connectivity = new Connectivity({
     probe: async () => {
@@ -134,7 +142,7 @@ async function main(): Promise<void> {
         await api.me();
         return undefined;
       } catch (error) {
-        auth.handleError(error);
+        auth.handleError(error, api);
         return error;
       }
     },
@@ -143,6 +151,8 @@ async function main(): Promise<void> {
   });
   const online = connectivity;
   const pending = new PendingUploads(join(app.getPath("userData"), "pending"), log);
+  // The local copy of Scribe's data, which the window opens from (src/main/localStore).
+  const localStore = new LocalStore(join(app.getPath("userData"), "store"), log);
 
   const helper = new HelperSupervisor({
     path: helperPath(),
@@ -492,8 +502,17 @@ async function main(): Promise<void> {
   let restoredPrompts = false;
   /** Call detection runs while signed in, if the setting is on. */
   const syncDetection = () => void helper.setDetection(wasSignedIn && settings.value.callDetection).catch(() => {});
+  /** The sign-in (`AuthSnapshot.signIn`) the local copy last opened for. */
+  let admitted: number | undefined;
   auth.on("change", (a) => {
     const signedIn = a.status === "signedIn";
+    // A sign-in was put in place: the window's stores from here on are its own. A later change of
+    // the same sign-in opens nothing, so a store begun while its copy is being removed for the
+    // next one stays closed.
+    if (signedIn && a.signIn !== admitted) {
+      admitted = a.signIn;
+      localStore.admit();
+    } else if (a.status === "signedOut" && !a.expired) admitted = undefined;
     online.setSignInNeeded(!!a.expired || !!a.needsEveryAppSignIn);
     if (signedIn && !wasSignedIn) {
       void auth.loadMe();
@@ -526,6 +545,9 @@ async function main(): Promise<void> {
         online.reset();
         dictation.forget();
         updateHistory(() => history.clear());
+        // Signed out. A browser sign-in that has only started (`signingIn`) can still be cancelled,
+        // and then this sign-in goes on with its copy; a confirmed one removes it (beforeNewSignIn).
+        if (a.status === "signedOut") void localStore.wipe();
         if (recording.isActive) void recording.stop().catch(() => {});
       }
     }
@@ -655,11 +677,20 @@ async function main(): Promise<void> {
     if (!api) throw new Error("Sign in to Scribe first.");
     return api;
   };
+  /**
+   * A call the window makes for one of its stores is sent only while that store's sign-in lasts: a
+   * request that waited in the window while someone else signed in never goes out as them.
+   */
+  const sameSignIn = (session: number | undefined) => {
+    if (session !== undefined && !localStore.serves(session)) throw new Error("Refused: that sign-in is over.");
+  };
   const withAuth = async <T>(f: () => Promise<T>): Promise<T> => {
+    // The sign-in the call is made with: its failure says nothing about a later one.
+    const api = auth.api;
     try {
       return await f();
     } catch (error) {
-      auth.handleError(error);
+      auth.handleError(error, api);
       throw error;
     }
   };
@@ -670,7 +701,12 @@ async function main(): Promise<void> {
     "auth:signIn": (appUrl) => auth.signIn(appUrl),
     "auth:cancelSignIn": () => auth.cancelSignIn(),
     "auth:signInWithToken": (appUrl, token) => auth.signInWithToken(appUrl, token),
-    "auth:signOut": () => auth.signOut(),
+    "auth:signOut": async () => {
+      // Signed out first (the store then refuses the window), then the local copy goes.
+      const signedOut = auth.signOut();
+      await localStore.wipe();
+      await signedOut;
+    },
     "recording:start": (req) => startRecording(req),
     "recording:stop": () => recording.stop(),
     "helper:requestPermission": async (kind) => {
@@ -720,7 +756,21 @@ async function main(): Promise<void> {
     "api:meetings": () => withAuth(() => requireApi().meetings()),
     "api:meeting": (id) => withAuth(() => requireApi().meeting(id)),
     "api:updateMeeting": (id, patch) => withAuth(() => requireApi().updateMeeting(id, patch)),
-    "api:call": (method, path, opts) => withAuth(() => requireApi().call(method, path, opts)),
+    "api:call": (method, path, opts) => {
+      sameSignIn(opts?.session);
+      return withAuth(() => requireApi().call(method, path, { query: opts?.query, body: opts?.body }));
+    },
+    "api:sync": (have, session) => {
+      sameSignIn(session);
+      return withAuth(() => requireApi().sync(have));
+    },
+    "store:begin": () => localStore.begin(),
+    "store:persist": (session, request) => {
+      // While signed in, and while an expired sign-in keeps the app on screen: never after a sign-out.
+      const a = auth.state;
+      if (a.status !== "signedIn" && !a.expired) throw new Error("Refused: nobody is signed in.");
+      return localStore.persist(a.appUrl, session, request as StoreRequest);
+    },
     "update:install": () => installUpdate(),
     "pill:get": () => pill.view(),
     "pill:openMeeting": () => {
@@ -847,6 +897,7 @@ async function main(): Promise<void> {
       }
       await helper.stop();
       await localModels.dispose().catch((error) => log(`local models: ${errorMessage(error)}`));
+      await localStore.close();
       tray.destroy();
       quitReady = true;
       app.quit();
@@ -863,6 +914,9 @@ async function main(): Promise<void> {
   tray.create();
   auth.restore();
   if (auth.state.status !== "signedIn") {
+    // Nobody is signed in (a sign-in that expired before the app quit, or a sign-out the app
+    // didn't finish): a copy left on disk is nobody's to read.
+    void localStore.wipe();
     const dev = devSignIn();
     if (dev) {
       const appUrl = typedAppUrl(dev.appUrl);

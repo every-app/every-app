@@ -31,6 +31,8 @@ export class FakeServer {
   /** Answer /api/v1 like Cloudflare Access would. */
   accessMode: "off" | "redirect" | "page401" = "off";
   upcomingStatus = 200;
+  /** What GET /sync answers: 200, or what a Scribe without the route says (404, 406). */
+  syncStatus = 200;
   /** What /calendar/upcoming answers with `upcomingStatus` (default: a bare error). */
   upcomingBody: unknown = { error: "google_not_connected" };
 
@@ -191,6 +193,14 @@ export class FakeServer {
       const meeting = { id: `m${++this.n}`, title: b.title, status: "recording", visibility: "private", startsAt: b.startsAt ?? new Date().toISOString(), calendarEventId: b.calendarEventId };
       this.meetings.push(meeting);
       return this.json(res, 201, { meeting });
+    }
+    if (p === "/sync" && req.method === "GET") {
+      if (this.syncStatus !== 200) {
+        res.writeHead(this.syncStatus, { "content-type": "text/html" });
+        return void res.end("<h1>No such page</h1>");
+      }
+      if (url.searchParams.get("have") === "v1") return this.json(res, 200, { version: "v1", unchanged: true });
+      return this.json(res, 200, { version: "v1", viewer: { id: "7" }, meetings: [], folders: [], templates: [], settings: { defaultTemplateId: "general" } });
     }
     if (p === "/meetings" && req.method === "GET") return this.json(res, 200, { meetings: this.meetings });
     if (m) {

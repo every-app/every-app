@@ -141,6 +141,21 @@ export class ApiClient {
     }
   }
 
+  /**
+   * Everything the window keeps a local copy of, in one answer (docs/scribe.md, "The local copy").
+   * `have` is the version of the copy it holds. Null from a Scribe that has no such route yet (one
+   * from before 2026-12, which answers 404 or, to a request for JSON, 406): the window then asks
+   * the lists one by one.
+   */
+  async sync(have?: string): Promise<unknown | null> {
+    try {
+      return await this.request("GET", "api/v1/sync", { query: have ? { have } : undefined });
+    } catch (error) {
+      if (error instanceof ApiError && error.kind === "server" && (error.status === 404 || error.status === 406)) return null;
+      throw error;
+    }
+  }
+
   /** One allowlisted /api/v1 call for the window ("api:call"); the caller checked the route. */
   async call(method: string, path: string, opts: { query?: Record<string, string>; body?: unknown } = {}): Promise<unknown> {
     return this.request(method, path, { query: opts.query, json: opts.body });

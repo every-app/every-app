@@ -65,6 +65,22 @@ export class SecretStore implements ClientIdCache {
     this.write();
   }
 
+  /**
+   * Keep a new sign-in in place of the one before. If it can't be written, the one before stays,
+   * in memory too: it is the one still in use, and a later write of anything else (a client id,
+   * the transcription key) must not keep the sign-in that was refused.
+   */
+  replaceCredentials(credentials: Credentials): void {
+    const before = this.contents.credentials;
+    this.contents.credentials = credentials;
+    try {
+      this.write();
+    } catch (error) {
+      this.contents.credentials = before;
+      throw error;
+    }
+  }
+
   get transcriptionKey(): string | undefined {
     return this.contents.transcriptionKey;
   }

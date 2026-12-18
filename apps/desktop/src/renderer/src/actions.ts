@@ -2,7 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useRef } from "react";
 import type { RecordingSnapshot, StartRecordingRequest } from "@shared/ipc";
-import { api, cleanError, keys } from "./api";
+import { cleanError, keys } from "./api";
+import { useEdits, useRemote, useStore } from "./store/react";
 import { notify } from "./notice";
 import { liveMeetingToOpen, wasCancelledStart } from "./recording";
 
@@ -10,21 +11,15 @@ import { liveMeetingToOpen, wasCancelledStart } from "./recording";
 let ownStarts = 0;
 import { bridge } from "./bridge";
 
-/** Run a change, refresh what it touched, and say so if it failed. */
+/** Run a change (store/edits.ts shows it at once and puts it back if refused), and say so if it failed. */
 export function useRun() {
-  const client = useQueryClient();
-  return useCallback(
-    async (work: () => Promise<unknown>, failed: string, touched: readonly (readonly unknown[])[] = []) => {
-      try {
-        await work();
-      } catch (error) {
-        notify(`${failed} ${cleanError(error)}`.trim(), "error");
-      } finally {
-        await Promise.all(touched.map((queryKey) => client.invalidateQueries({ queryKey })));
-      }
-    },
-    [client],
-  );
+  return useCallback(async (work: () => Promise<unknown>, failed: string) => {
+    try {
+      await work();
+    } catch (error) {
+      notify(`${failed} ${cleanError(error)}`.trim(), "error");
+    }
+  }, []);
 }
 
 /**
@@ -33,7 +28,9 @@ export function useRun() {
  */
 export function useStartRecording() {
   const navigate = useNavigate();
-  const client = useQueryClient();
+  const store = useStore();
+  const remote = useRemote();
+  const edit = useEdits();
   return useCallback(
     async (request: StartRecordingRequest, jottings?: string) => {
       ownStarts++;
@@ -47,23 +44,31 @@ export function useStartRecording() {
         setTimeout(() => ownStarts--, 0);
       }
       const meetingId = (await bridge["state:get"]()).recording.meetingId;
-      void client.invalidateQueries({ queryKey: keys.allMeetings });
+      // Main made the meeting: the lists learn of it now, not at the next pass.
+      store.touch();
       // No meeting: it was stopped while starting (or another one took over). Nothing started.
       if (!meetingId) return false;
       if (jottings?.trim()) {
-        await api.saveJottings(meetingId, jottings, new Date().toISOString()).catch(() => {
+        try {
+          const kept = await remote.saveJottings(meetingId, jottings, new Date().toISOString());
+          // The copy knows them at once, before the page opens. The sync above keeps new meetings'
+          // pages ready, and one read before this save landed would open with an empty notepad
+          // to type over: the page gets them whenever it is stored or read.
+          void edit.rememberJottings(meetingId, kept.jottings).catch(() => {});
+        } catch {
           notify("Couldn't carry over the notes you wrote before the call.", "error");
-        });
+        }
       }
       await navigate({ to: "/meetings/$id", params: { id: meetingId } });
       return true;
     },
-    [client, navigate],
+    [store, remote, edit, navigate],
   );
 }
 
 export function useStopRecording() {
   const client = useQueryClient();
+  const store = useStore();
   return useCallback(async () => {
     const meetingId = (await bridge["state:get"]()).recording.meetingId;
     try {
@@ -72,8 +77,8 @@ export function useStopRecording() {
       notify(cleanError(error), "error");
     }
     if (meetingId) void client.invalidateQueries({ queryKey: keys.meeting(meetingId) });
-    void client.invalidateQueries({ queryKey: keys.allMeetings });
-  }, [client]);
+    store.touch();
+  }, [client, store]);
 }
 
 const DRAFT_PREFIX = "scribe.prejottings.";
@@ -102,7 +107,7 @@ export function clearDrafts(keep: (key: string) => boolean = () => false): void 
  */
 export function useCancelledStart() {
   const navigate = useNavigate();
-  const client = useQueryClient();
+  const store = useStore();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const pathRef = useRef(pathname);
   pathRef.current = pathname;
@@ -127,9 +132,9 @@ export function useCancelledStart() {
       };
       goBack();
       // The empty meeting is main's to clean up (it works with the window closed); refresh lists.
-      void client.invalidateQueries({ queryKey: keys.allMeetings });
+      store.touch();
     },
-    [client, navigate],
+    [store, navigate],
   );
 }
 

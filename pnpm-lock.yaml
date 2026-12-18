@@ -39,6 +39,7 @@ overrides:
   undici: ^7.30.1
   ws@8: ^8.21.0
   yaml@1: ^1.10.3
+  '@tanstack/query-db-collection@1.0.0>@tanstack/db': 0.5.0
   workbox-build: ^7.4.1
 
 importers:
@@ -131,6 +132,15 @@ importers:
       '@tailwindcss/vite':
         specifier: ^4.3.3
         version: 4.3.3(vite@8.3.7(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
+      '@tanstack/db-sqlite-persistence-core':
+        specifier: 1.0.0-rc.1.7
+        version: 1.0.0-rc.1.7(typescript@5.9.3)
+      '@tanstack/electron-db-sqlite-persistence':
+        specifier: 1.0.0-rc.1.7
+        version: 1.0.0-rc.1.7(typescript@5.9.3)
+      '@tanstack/react-db':
+        specifier: 1.0.0-rc.1.7
+        version: 1.0.0-rc.1.7(react@19.3.1)(typescript@5.9.3)
       '@tanstack/react-query':
         specifier: ^5.105.1
         version: 5.107.1(@types/react@19.2.14)(react@19.3.1)
@@ -4441,15 +4451,47 @@ packages:
     peerDependencies:
       typescript: '>=4.7'
 
+  '@tanstack/db-ivm@1.0.0-rc.1.5':
+    resolution: {integrity: sha512-sbqG4Gveqq9Ivrqapan0CaYAqrplYXVYmqv5bG2lw85/Y8QvUrlUbOFm2Dx7aEHOs6grE5H7G9S+TxPdK5E59A==}
+    peerDependencies:
+      typescript: '>=4.7'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+
+  '@tanstack/db-sqlite-persistence-core@1.0.0-rc.1.7':
+    resolution: {integrity: sha512-yugizvSAVKelam2qZMuP6X2cOsdmlASj9OZUuMrxGNmTaL79t55jjDNP3aa9+XG30R6LKG8kDzGpG6J+mvGMkg==}
+    peerDependencies:
+      typescript: '>=4.7'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+
   '@tanstack/db@0.5.0':
     resolution: {integrity: sha512-3AA8xiNhezH18TZ0Dq8FrakAVsRnidTVIRus2vGjFiiVLOmJFiogIVRB16xChAcF4hws12juRl5om8YKK042Hg==}
     peerDependencies:
       typescript: '>=4.7'
 
+  '@tanstack/db@1.0.0-rc.1.7':
+    resolution: {integrity: sha512-Su40m34/IhJv+EUZHGbS5Qc9/3HQt559c9CexmvUSKfLzZclTzmmZ2lO4VGMAzp5DyxTZzgpRP2aQKve+FDxiA==}
+    peerDependencies:
+      typescript: '>=4.7'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+
   '@tanstack/devtools-event-client@0.4.4':
     resolution: {integrity: sha512-6T5Yop/793YI+H+5J8Hsyj4kCih9sl4t3ElLgKioW5hk3ocn+ZdSJ94tT7vL7uabxSugWYBZlOTMPzEw2puvQw==}
     engines: {node: '>=18'}
     hasBin: true
+
+  '@tanstack/electron-db-sqlite-persistence@1.0.0-rc.1.7':
+    resolution: {integrity: sha512-i65Ah/5ZWyWpAsCnt94VGpa4kesPOfwO+3/Y+QqmdKaPjnIo/MvkZHFytjPoYqe70SRS8EAazhZHb2/19K8Pdg==}
+    peerDependencies:
+      typescript: '>=4.7'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
 
   '@tanstack/form-core@1.33.5':
     resolution: {integrity: sha512-3dfx9MBP0aq5sXKteikG629X9oviptrQj0IFRk9YGcb+lB7Kv5x8S17oOSk1wUWgjQZ4xVJEMbKwOAODymocgA==}
@@ -4465,6 +4507,10 @@ packages:
   '@tanstack/pacer-lite@0.1.1':
     resolution: {integrity: sha512-y/xtNPNt/YeyoVxE/JCx+T7yjEzpezmbb+toK8DDD1P4m7Kzs5YR956+7OKexG3f8aXgC3rLZl7b1V+yNUSy5w==}
     engines: {node: '>=18'}
+
+  '@tanstack/pacer-lite@0.3.0':
+    resolution: {integrity: sha512-+YeHKWX5Zd1Irga2smwAolGtzOcf8VVYhM2QI5XEA5TN58iKKufTjhvrbTCEgLLglR1ynHMGVT/l4m5PkwOdaw==}
+    engines: {node: '>=20'}
 
   '@tanstack/pacer@0.1.0':
     resolution: {integrity: sha512-QVzkGO5clvGj/qdX8H2wUj0QCXCLZ/pwPMnfSqhoYfpzDRkRHDj+3D+VzdcehBIVnE+GCd1D/P1tGMzfjmfrzQ==}
@@ -4482,7 +4528,7 @@ packages:
   '@tanstack/query-db-collection@1.0.0':
     resolution: {integrity: sha512-BO5m9C73kFwuymB1XblVInyE1rNNaNlIDe7W26xSdecSCSm4AH1OyTxmgoUn0IbfMCUg6i3m7ww45cniy33ukg==}
     peerDependencies:
-      '@tanstack/db': '*'
+      '@tanstack/db': 0.5.0
       '@tanstack/query-core': ^5.0.0
       typescript: '>=4.7'
 
@@ -4496,6 +4542,11 @@ packages:
     resolution: {integrity: sha512-O1jYNhCWhrGvJYP2QBmG4HMPcUEbJoX78WYHAwjNl1slGqm7KuGKQtkOZovFNuioLiLaJmkU+77X5k+MBo2wfw==}
     peerDependencies:
       react: '>=16.8.0'
+
+  '@tanstack/react-db@1.0.0-rc.1.7':
+    resolution: {integrity: sha512-KHoipZyXyBHpVZdIfmsQllCLOf81avs3F/2wzqeGFC8VARrY/tmq1ZRoaiVzStEtM84QrT80OxhIs3tY15JXng==}
+    peerDependencies:
+      react: '>=18.0.0'
 
   '@tanstack/react-form@1.33.5':
     resolution: {integrity: sha512-LlRB28qJwO/QCGaHvWnbdh4haBgTFiZVmzA2uzxSBS3YA7/IqrQ6HOBK70CkFQ+DbflZ7NawsmSln13h5iIdTA==}
@@ -13319,6 +13370,17 @@ snapshots:
       sorted-btree: 1.8.1
       typescript: 5.9.3
 
+  '@tanstack/db-ivm@1.0.0-rc.1.5(typescript@5.9.3)':
+    optionalDependencies:
+      typescript: 5.9.3
+
+  '@tanstack/db-sqlite-persistence-core@1.0.0-rc.1.7(typescript@5.9.3)':
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+      '@tanstack/db': 1.0.0-rc.1.7(typescript@5.9.3)
+    optionalDependencies:
+      typescript: 5.9.3
+
   '@tanstack/db@0.5.0(typescript@5.9.3)':
     dependencies:
       '@standard-schema/spec': 1.1.0
@@ -13326,7 +13388,21 @@ snapshots:
       '@tanstack/pacer': 0.1.0
       typescript: 5.9.3
 
+  '@tanstack/db@1.0.0-rc.1.7(typescript@5.9.3)':
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+      '@tanstack/db-ivm': 1.0.0-rc.1.5(typescript@5.9.3)
+      '@tanstack/pacer-lite': 0.3.0
+    optionalDependencies:
+      typescript: 5.9.3
+
   '@tanstack/devtools-event-client@0.4.4': {}
+
+  '@tanstack/electron-db-sqlite-persistence@1.0.0-rc.1.7(typescript@5.9.3)':
+    dependencies:
+      '@tanstack/db-sqlite-persistence-core': 1.0.0-rc.1.7(typescript@5.9.3)
+    optionalDependencies:
+      typescript: 5.9.3
 
   '@tanstack/form-core@1.33.5':
     dependencies:
@@ -13339,6 +13415,8 @@ snapshots:
   '@tanstack/history@1.162.5': {}
 
   '@tanstack/pacer-lite@0.1.1': {}
+
+  '@tanstack/pacer-lite@0.3.0': {}
 
   '@tanstack/pacer@0.1.0': {}
 
@@ -13369,6 +13447,13 @@ snapshots:
       '@tanstack/db': 0.5.0(typescript@5.9.3)
       react: 19.2.0
       use-sync-external-store: 1.6.0(react@19.2.0)
+    transitivePeerDependencies:
+      - typescript
+
+  '@tanstack/react-db@1.0.0-rc.1.7(react@19.3.1)(typescript@5.9.3)':
+    dependencies:
+      '@tanstack/db': 1.0.0-rc.1.7(typescript@5.9.3)
+      react: 19.3.1
     transitivePeerDependencies:
       - typescript
 

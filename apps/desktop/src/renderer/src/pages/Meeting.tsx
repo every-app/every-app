@@ -5,7 +5,9 @@ import type { MeetingDetail } from "@shared/contract";
 import { EmptyState, ErrorState, MeetingScreen, ScreenBody, useElapsed, type LiveState, type MeetingTab } from "@every-app/desktop-ui";
 import { CalendarXIcon } from "@phosphor-icons/react";
 import { copyLink, draftKey, useRun, useStartRecording, useStopRecording } from "../actions";
-import { api, cleanError, keys } from "../api";
+import { cleanError, keys, meOptions } from "../api";
+import { isGone } from "../store/sync";
+import { useEdits, useFolders, useMeeting, useTemplates } from "../store/react";
 import { useJottings } from "../jottings";
 import { useRecordingElapsed } from "../useRecordingElapsed";
 import { meetingForView, recordingHereOf } from "../meeting-view";
@@ -16,29 +18,24 @@ import { accountFrom } from "../map";
 import { notify } from "../notice";
 import { useAppState } from "../bridge";
 
-const busy = (m: MeetingDetail | undefined) => m?.status === "recording" || m?.status === "processing";
-
 export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
   const state = useAppState();
   const navigate = useNavigate();
   const run = useRun();
+  const edit = useEdits();
   const client = useQueryClient();
   const stop = useStopRecording();
-  const query = useQuery({
-    queryKey: keys.meeting(id),
-    queryFn: () => api.meeting(id).then((r) => r.meeting),
-    // While it records or its notes are written, look again every few seconds.
-    refetchInterval: (q) => (busy(q.state.data) ? 4000 : false),
-  });
-  const folders = useQuery({ queryKey: keys.folders, queryFn: () => api.folders().then((r) => r.folders) });
-  const templates = useQuery({ queryKey: keys.templates, queryFn: api.templates });
-  const me = useQuery({ queryKey: keys.me, queryFn: api.me });
+  // From the local copy, at once; a fetch behind it brings the page up to date.
+  const page = useMeeting(id);
+  const folders = useFolders();
+  const templates = useTemplates();
+  const me = useQuery(meOptions);
   const rec = state?.recording;
   const recordingHere = recordingHereOf(rec, id);
-  // Cached data, or (recording here, nothing fetched yet) the recording snapshot: never an error
+  // The stored page, or (recording here, nothing fetched yet) the recording snapshot: never an error
   // page over a notepad someone is typing in.
-  const meeting = meetingForView(query.data, rec, id, state?.auth.email ?? null);
-  const [jottings, setJottings] = useJottings(id, query.data?.jottings, !!query.data);
+  const meeting = meetingForView(page.meeting, rec, id, state?.auth.email ?? null);
+  const [jottings, setJottings] = useJottings(id, page.meeting?.jottings, !!page.meeting);
   const levels = useLevels();
   const transcript = useLiveTranscript();
   const elapsedMs = useRecordingElapsed(recordingHere ? rec : undefined);
@@ -54,11 +51,12 @@ export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
   useEffect(() => {
     if (shownYet) wantTranscript(null);
   }, [id, shownYet]);
-  if (!meeting && query.isPending) return <Loading />;
+  if (!meeting && (page.pending || !page.error)) return <Loading />;
   if (!meeting) {
+    const message = isGone(page.error) ? "This meeting was deleted, or you no longer have access to it." : cleanError(page.error);
     return (
       <ScreenBody width="doc">
-        <ErrorState panel message={cleanError(query.error)} onRetry={() => void query.refetch()} />
+        <ErrorState panel message={message} onRetry={page.refetch} />
       </ScreenBody>
     );
   }
@@ -82,7 +80,6 @@ export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
     recordingHere && transcript.meetingId === id
       ? { ...meeting, segments: mergeSegments(meeting.segments, transcript.segments) }
       : meeting;
-  const touched = [keys.meeting(id), keys.allMeetings] as const;
   const appUrl = state?.auth.appUrl?.replace(/\/$/, "") ?? "";
   const shareUrl = (linkId: string) => `${appUrl}/s/${linkId}`;
   // The meeting's page in the web app, which signs the reader in and checks they may read it.
@@ -108,46 +105,43 @@ export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
       transcription={recordingHere ? transcriptionNoteOf(state) : null}
       stopping={stopping}
       stoppingMs={stopping ? stoppingMs : undefined}
-      folders={folders.data ?? []}
-      templates={templates.data?.templates ?? []}
+      folders={folders.status === "ready" ? folders.data : []}
+      templates={templates.status === "ready" ? templates.data.templates : []}
       orgName={accountFrom(me.data, state?.auth)?.orgName ?? "Team"}
       onStop={() => void stop()}
-      onRetitle={(title) => void run(() => api.patchMeeting(id, { title }), "Couldn't rename it.", touched)}
-      onSaveNotes={(markdown) => void run(() => api.editNotes(id, markdown), "Couldn't save the notes.", touched)}
+      onRetitle={(title) => void run(() => edit.retitle(id, title), "Couldn't rename it.")}
+      onSaveNotes={(markdown) => void run(() => edit.editNotes(id, markdown), "Couldn't save the notes.")}
       onFinish={
         meeting.mine && meeting.status === "recording" && !recordingHere
           ? () => {
               setFinishing(true);
-              void run(() => api.finishMeeting(id), "Couldn't finish it.", touched).finally(() => setFinishing(false));
+              void run(() => edit.finish(id), "Couldn't finish it.").finally(() => setFinishing(false));
             }
           : undefined
       }
       finishing={finishing}
       onRetryNotes={() =>
-        void run(() => api.patchMeeting(id, { templateId: meeting.template.id || null }), "Couldn't start the notes again.", touched)
+        void run(() => edit.setTemplate(id, meeting.template.id || null), "Couldn't start the notes again.")
       }
       onChangeTemplate={(templateId) =>
         void run(async () => {
-          const { rewriting } = await api.patchMeeting(id, { templateId });
-          if (rewriting) notify("Rewriting the notes…");
-        }, "Couldn't change the template.", touched)
+          if (await edit.setTemplate(id, templateId)) notify("Rewriting the notes…");
+        }, "Couldn't change the template.")
       }
       onToggleFolder={(folderId, filed) =>
         void run(async () => {
-          if (!filed) return api.unfileMeeting(folderId, id);
-          const { shared } = await api.fileMeeting(folderId, id);
-          if (shared) notify("Shared with the team.");
-        }, "Couldn't change the folder.", [...touched, keys.folders])
+          if (await edit.setFiled(id, folderId, filed)) notify("Shared with the team.");
+        }, "Couldn't change the folder.")
       }
-      onSetVisibility={(visibility) => void run(() => api.patchMeeting(id, { visibility }), "Couldn't change who sees it.", touched)}
+      onSetVisibility={(visibility) => void run(() => edit.setVisibility(id, visibility), "Couldn't change who sees it.")}
       onCreateShareLink={() =>
         void run(async () => {
-          const { link } = await api.createShareLink(id);
+          const link = await edit.createShareLink(id);
           const copied = await copyLink(link.url);
           notify(copied ? "Link made and copied." : "Link made. Copy it from the box above.");
-        }, "Couldn't make a link.", touched)
+        }, "Couldn't make a link.")
       }
-      onRevokeShareLink={(linkId) => void run(() => api.revokeShareLink(id, linkId), "Couldn't turn off the link.", touched)}
+      onRevokeShareLink={(linkId) => void run(() => edit.revokeShareLink(id, linkId), "Couldn't turn off the link.")}
       onCopyShareLink={(linkId) =>
         void copyLink(shareUrl(linkId)).then((copied) =>
           copied ? notify("Link copied.") : notify("Couldn't copy the link.", "error"),
@@ -158,15 +152,12 @@ export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
         meeting.mine && !recordingHere
           ? async () => {
               try {
-                await api.deleteMeeting(id);
+                // Home first, so this page isn't still asking for a meeting that's gone.
+                await edit.remove(id, () => navigate({ to: "/", replace: true }));
               } catch (error) {
                 throw new Error(`Couldn't delete it. ${cleanError(error)}`.trim());
               }
-              // Home first, so this page isn't still asking for a meeting that's gone.
-              await navigate({ to: "/", replace: true });
               client.removeQueries({ queryKey: keys.meeting(id) });
-              void client.invalidateQueries({ queryKey: keys.allMeetings });
-              void client.invalidateQueries({ queryKey: keys.folders });
               notify("Meeting deleted.");
             }
           : undefined

@@ -18,15 +18,17 @@ import { useRecordingElapsed } from "../useRecordingElapsed";
 import { onRecordingPage, wantTranscript } from "../recording";
 import { Button } from "@every-app/desktop-ui/components/button";
 import { clearDrafts, useCancelledStart, useFollowRecording, useStartRecording, useStopRecording } from "../actions";
-import { api, cleanError, keys } from "../api";
+import { cleanError, meOptions } from "../api";
+import { LocalCopy, useEdits, useFolders } from "../store/react";
 import { grantPermission, newNoteBlockedReason, uiPermissions } from "../settings-logic";
 import { cameBackOnline, connectionOf, gateOf, ownServerBarNotes, signInAgainOf, type Gate, type Snapshot } from "../connection";
-import { retryUnsavedJottings } from "../jottings";
+import { useUnsavedJottings } from "../jottings";
+import { retryUnsavedJottings } from "../unsavedJottings";
 import { installUpdate, rememberDeferred, updatePillOf } from "../update";
 import { useLevels } from "../live";
 import { splashShownOf } from "../splash";
 import { useWindowAway } from "../useSplash";
-import { accountFrom, loadable } from "../map";
+import { accountFrom } from "../map";
 import { notify } from "../notice";
 import { bridge, useAppState } from "../bridge";
 
@@ -68,11 +70,14 @@ export function Root() {
   // Signed in for the first time: permissions, speech to text, dictation, then the home page.
   if (!onboarded) return <FirstRun state={state} onDone={finishOnboarding} />;
   if (rest) return <FirstRun state={state} from="speech" onDone={finishRest} />;
+  // The local copy belongs to one sign-in on one Scribe: it is made here and dropped on the way
+  // out. Signing in again (after an expiry, perhaps as someone else) starts a new, empty one. Main
+  // counts the sign-ins, so two that follow each other with no sign-out between are two as well.
   return (
-    <>
+    <LocalCopy key={`${state.auth.appUrl ?? ""}|${state.auth.signIn ?? 0}`} fallback={<TitleBar />}>
       <Layout state={state} />
       <Splash state={state} />
-    </>
+    </LocalCopy>
   );
 }
 
@@ -303,7 +308,7 @@ function ConnectionStrip({ state }: { state: Snapshot }) {
   return null;
 }
 
-/** Back online, or signed in again: refetch what failed meanwhile, the calendar included. */
+/** Back online, or signed in again: sync and refetch what failed meanwhile, the calendar included. */
 function useRefetchOnReconnect(state: Snapshot) {
   const client = useQueryClient();
   const connection = connectionOf(state);
@@ -323,10 +328,10 @@ function useRefetchOnReconnect(state: Snapshot) {
 function Layout({ state }: { state: AppSnapshot }) {
   const navigate = useNavigate();
   const router = useRouter();
-  const client = useQueryClient();
+  const edit = useEdits();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const folders = useQuery({ queryKey: keys.folders, queryFn: () => api.folders().then((r) => r.folders) });
-  const me = useQuery({ queryKey: keys.me, queryFn: api.me });
+  const folders = useFolders();
+  const me = useQuery(meOptions);
   const levels = useLevels();
   const start = useStartRecording();
   const stop = useStopRecording();
@@ -340,6 +345,7 @@ function Layout({ state }: { state: AppSnapshot }) {
   const orgName = account?.orgName ?? "Team";
 
   useRefetchOnReconnect(state);
+  useUnsavedJottings();
   const rec = state.recording;
   const onRecording = useCancelledStart();
   const followRecording = useFollowRecording();
@@ -411,7 +417,7 @@ function Layout({ state }: { state: AppSnapshot }) {
         sidebar={{
           current: navFrom(pathname),
           onNavigate,
-          folders: loadable(folders),
+          folders,
           orgName,
           account,
           onNewFolder: setAdding,
@@ -464,9 +470,8 @@ function Layout({ state }: { state: AppSnapshot }) {
             onSubmit={async (name) => {
               if (!adding) return;
               try {
-                const { folder } = await api.createFolder({ name, space: adding });
+                const folder = await edit.createFolder({ name, space: adding });
                 setAdding(null);
-                await client.invalidateQueries({ queryKey: keys.folders });
                 await navigate({ to: "/folders/$id", params: { id: folder.id } });
               } catch (error) {
                 notify(`Couldn't create the folder. ${cleanError(error)}`, "error");

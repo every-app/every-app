@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PermissionKind } from "@shared/ipc";
 import { SettingsScreen, useThemePreference, type SelfTestState, type ThemePreference, type TranscriptionTest } from "@every-app/desktop-ui";
 import { BASE_URL_HINT, parseTranscriptionBaseUrl } from "@shared/transcriptionServer";
-import { api, cleanError, keys } from "../api";
+import { cleanError, meOptions } from "../api";
 import { useDeviceSettings } from "../device-settings";
 import { accountFrom, calendarConnectionFrom, calendarConnectionOf, loadable } from "../map";
 import { connectCalendar, openCalendarSetup } from "../connectCalendar";
@@ -27,7 +27,7 @@ const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ b
 
 export function SettingsPage() {
   const state = useAppState();
-  const me = useQuery({ queryKey: keys.me, queryFn: api.me });
+  const me = useQuery(meOptions);
   const { themePreference, setThemePreference } = useThemePreference();
   const { settings, set } = useDeviceSettings();
   const [hints, setHints] = useState<Partial<Record<PermissionKind, string>>>({});

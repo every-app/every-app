@@ -2,7 +2,7 @@
 
 The Every App desktop app: a native "everything app" for an Every App workspace. **Scribe** (meeting notes) is its first feature; voice dictation, personal notes and AI features come later as their own sections. Each feature's backend lives in its own repository and is deployed as an Every App app behind the Gateway; this app calls it with a bearer token. Scribe's backend is the app id `talk` (`https://talk.<app base>/api/v1`, in every-app/open-scribe).
 
-It's an Electron shell (tray, window, sign-in, calendar prompts, updates) that runs the Swift `everyapp-helper` for audio and transcription. Electron 45, electron-vite, React 19, Tailwind 4 with Optic, TanStack Query, electron-builder. It's part of the repository's pnpm workspace, with its screens in `ui/` (`@every-app/desktop-ui`) and the helper in `mac/`. Background: [docs/desktop-plan.md](docs/desktop-plan.md) (the original plan and the helper protocol) and [docs/scribe.md](docs/scribe.md) (what Scribe's backend serves the app).
+It's an Electron shell (tray, window, sign-in, calendar prompts, updates) that runs the Swift `everyapp-helper` for audio and transcription. Electron 45, electron-vite, React 19, Tailwind 4 with Optic, TanStack Query, TanStack DB (the local copy of Scribe's data, kept in SQLite), electron-builder. It's part of the repository's pnpm workspace, with its screens in `ui/` (`@every-app/desktop-ui`) and the helper in `mac/`. Background: [docs/desktop-plan.md](docs/desktop-plan.md) (the original plan and the helper protocol) and [docs/scribe.md](docs/scribe.md) (what Scribe's backend serves the app).
 
 ## Run it
 
@@ -43,7 +43,7 @@ Everything that names the app is in [`identity.json`](identity.json), read by ma
 
 **The display name is the only one that's safe to change.** Local data and the sign-in are pinned to the storage name, not the display name, so a rename can't sign anyone out or lose their data (`src/main/identity.ts`):
 
-- userData: `~/Library/Application Support/com.everyapp.desktop/` (settings, `signin.bin`, pending uploads, prompts);
+- userData: `~/Library/Application Support/com.everyapp.desktop/` (settings, `signin.bin`, pending uploads, prompts, `store/`: the local copy of Scribe's data);
 - logs: `~/Library/Logs/com.everyapp.desktop/`;
 - the safeStorage Keychain item: "com.everyapp.desktop Safe Storage". Electron names it after the app's name as it starts, so the packaged `package.json`'s `productName` is the storage name (`extraMetadata` in the builder config), and main sets it again at startup; the display name comes back once the app is ready, for the menus and About.
 
@@ -75,10 +75,12 @@ main (Node) ──────────────────────�
   calendar/  polls /calendar/upcoming, prompts 1 min before, "started" nudge, call prompts, everyapp://scribe/record
   recording  creates the meeting, starts/stops the helper, follows its state
   localModels/  transcription on this Mac: the model catalog, downloads, the speech engine's process, a 127.0.0.1 server
+  localStore/   the SQLite file behind the window's local copy of Scribe's data (node:sqlite), deleted on sign-out and before a new sign-in
   tray, window, updater, ipc (validated), connectivity, pending uploads, log (~/Library/Logs/<app>/main.log, rotating, redacted)
 ```
 
 - The **renderer** gets data only through `window.everyapp` (`src/shared/ipc.ts`): one typed function per channel, plus `on("state" | "helper")`. Main checks that every call comes from our own page and validates its arguments. Context isolation, the sandbox and `default-src 'none'` CSP are on; webviews and device permissions are refused. `src/main/navigation.ts` guards every webContents: `will-navigate` and `will-redirect` allow only our own page (the bundled `index.html`, or the dev server's origin unpackaged), an https link the page navigates to or `window.open`s goes to the browser, and nothing else is opened. IPC calls are accepted only from that same page, and each channel's arguments are checked in `src/main/ipcValidation.ts`. The pages are in `src/renderer/src/pages/`, routed by TanStack Router (`router.tsx`); the screens they draw are in `ui/`.
+- **The local copy** (`src/renderer/src/store`, `src/main/localStore`): the pages read meetings, folders, templates and each meeting's notes and transcript from TanStack DB collections, which main keeps in `userData/store/<hash>.sqlite` and a background sync keeps equal to Scribe (`GET /api/v1/sync`). Pages open from it at once and offline, and edits show before the backend answers. It is not encrypted by the app. It belongs to one sign-in: main deletes it on sign-out, before a new sign-in is kept, and at launch when nobody is signed in. How it syncs and what it holds: [docs/scribe.md](docs/scribe.md#the-local-copy). The TanStack DB packages are release candidates pinned to one exact version (`package.json`): read their changelog before moving the pin (main empties the package's table of deleted rows by the name the package gives it; `test/local-store.test.ts` fails if that stops working), and raise `SCHEMA_VERSION` (`store/persisted.ts`) when a stored row's shape changes.
 - **The helper** speaks [helper protocol v1](../docs/desktop-plan.md#helper-protocol-v1), typed in `src/shared/protocol.ts`. The supervisor says `hello` and refuses another protocol number. It restarts a crashed helper with backoff (1 s, doubling, up to 30 s, reset after 60 s up), answers `token.needed` with `token.update` and a freshly refreshed token, re-sends `detect.set` after a restart, and forwards every event to the renderer. On quit it stops a recording first, then closes the helper's stdin and gives it 10 s (SIGTERM), then SIGKILL after 60 s.
   - Where it is: always the bundled `Contents/MacOS/everyapp-helper` when packaged (the signature and TCC cover that copy). Unpackaged (`pnpm dev`) it's `EVERYAPP_DESKTOP_HELPER_PATH`, else `scripts/fake-helper.mjs`. A `.js`/`.mjs` path runs with Electron as Node.
   - `scripts/fake-helper.mjs` implements the protocol without audio. It fakes a transcript, and like the real helper it posts segments to `{apiBase}/api/v1/meetings/:id/segments` and calls `/finish` on stop, so a fake recording against `everyapp dev` leaves a real meeting behind. Its `FAKE_HELPER_*` knobs (crash, call detection, token.needed, mic denied, protocol number) are listed at the top of the file.
@@ -116,11 +118,13 @@ main (Node) ──────────────────────�
 The flows:
 - launch signed in through `EVERYAPP_DESKTOP_DEV_*`, with first run shown and then skipped
 - Home lists meetings
+- the local copy: one `GET /api/v1/sync`, the SQLite file in the profile, the meeting pages fetched behind it, and no request at all when moving between Home, Shared, a folder, Templates and a finished meeting (`MOCK_NO_SYNC=1` or `=406` runs the suite against a Scribe without the route)
+- a rename shows in the list at once and reaches the mock
 - open a meeting and switch tabs
 - ⌘N, type jottings, the fake transcript appears, Stop (the segments and `/finish` reach the mock)
 - reopen the meeting: the jottings are there, on the server too
 - a Settings switch persists across a reload (in main's `settings.json`)
-- the offline banner while the mock drops connections, cleared once it's back
+- the offline banner while the mock drops connections, cleared once it's back; offline after a reload, the lists and a meeting's notes still open from the copy on disk
 - an outage backlog of more than 60 segments (the fake helper's burst switch, `FAKE_HELPER_BURST_FILE`) saved once the app is back, with every POST ≤ 50 and then `/finish`; and the same with Stop while still offline, where the helper hands the backlog back and main replays it
 - the "new access token" prompt, in place, while the mock answers 401, then signing in again
 - an update that "downloaded" (fake updater) is offered in the menu, is deferred during a recording and offered again after Stop
@@ -216,9 +220,9 @@ There is a DMG and a zip for arm64 and another for x64 (a universal build would 
 | --- | --- |
 | `identity.json` | the app's fixed names (above) |
 | `src/shared/` | `features.ts` (features and their backend app ids), `protocol.ts` (helper protocol v1), `ipc.ts` (the bridge's types), `api.ts` (API shapes + lenient decoders), `contract.ts` (a types-only copy of Scribe's `/api/v1` contract) |
-| `src/main/` | `index.ts` (wiring), `menu.ts` (app and Dock menus), `auth/`, `api/`, `helper/`, `calendar/`, `recording.ts`, `transcription.ts` + `localModels/` (Settings → Transcription), `tray.ts`, `window.ts`, `updater.ts`, `ipc.ts` + `ipcValidation.ts`, `navigation.ts`, `settings.ts`, `permissions.ts`, `system.ts` (login item, theme, System Settings links, notification permission), `connectivity.ts`, `pending.ts`, `diagnostics.ts`, `updateAuth.ts`, `identity.ts` (flavor, pinned storage), `config.ts`, `log.ts` + `logfile.ts` |
+| `src/main/` | `index.ts` (wiring), `menu.ts` (app and Dock menus), `auth/`, `api/`, `helper/`, `calendar/`, `recording.ts`, `transcription.ts` + `localModels/` (Settings → Transcription), `localStore/` (the local copy's SQLite file), `tray.ts`, `window.ts`, `updater.ts`, `ipc.ts` + `ipcValidation.ts`, `navigation.ts`, `settings.ts`, `permissions.ts`, `system.ts` (login item, theme, System Settings links, notification permission), `connectivity.ts`, `pending.ts`, `diagnostics.ts`, `updateAuth.ts`, `identity.ts` (flavor, pinned storage), `config.ts`, `log.ts` + `logfile.ts` |
 | `src/preload/` | the `window.everyapp` bridge |
-| `src/renderer/` | the window (`index.html`) and the floating recorder (`pill.html`, `src/pill/`) |
+| `src/renderer/` | the window (`index.html`; `src/store/` is its local copy of Scribe's data) and the floating recorder (`pill.html`, `src/pill/`) |
 | `ui/` | `@every-app/desktop-ui`: the screens, components and a playground (`ui/README.md`) |
 | `mac/` | the Swift package for `everyapp-helper` (`mac/README.md`) |
 | `docs/` | `release.md` (signing, notarizing, the update feed), `preview.md` (private previews on this Mac), `desktop-plan.md` (the original plan, the helper protocol), `scribe.md` (Scribe's backend and its contract with this app) |
