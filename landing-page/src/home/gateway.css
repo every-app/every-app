@@ -128,18 +128,9 @@
     border-block: 1px solid var(--rule);
     border-left: 1px solid var(--line);
     & small {
-      display: flex;
-      align-items: center;
-      gap: 1.6cqi;
       padding: 1.6cqi 2cqi;
       font-weight: 540;
       color: var(--ink);
-    }
-    & small:before {
-      content: "";
-      width: 0.55em;
-      height: 0.55em;
-      background: var(--route);
     }
   }
   & .gateway-app {

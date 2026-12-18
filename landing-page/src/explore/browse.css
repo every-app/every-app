@@ -69,15 +69,8 @@
   & .market-tools nav [aria-current] {
     color: var(--ink);
   }
-  & .market-tools nav a::before {
-    content: "";
-    flex: none;
-    width: 8px;
-    height: 8px;
-    margin-right: 2px;
-  }
-  & .market-tools nav [aria-current]::before {
-    background: var(--accent-mark);
+  & .market-tools nav [aria-current] {
+    font-weight: 620;
   }
   & .market-tools nav span {
     color: var(--muted);

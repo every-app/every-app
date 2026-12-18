@@ -86,14 +86,8 @@
     font-size: 17px;
     padding-bottom: 8px;
   }
-  & .xp-tabs button:is(:hover, [aria-pressed="true"]) {
+  & .xp-tabs button:hover {
     color: var(--ink);
-  }
-  & .xp-tabs button[aria-pressed="true"]::before {
-    content: "";
-    width: 8px;
-    height: 8px;
-    background: var(--accent-mark);
   }
   & .xp-tabs[role="tablist"] {
     gap: 6px;
@@ -105,9 +99,11 @@
     padding-bottom: 0;
     border-bottom: 3px solid transparent;
   }
-  & .xp-tabs [aria-selected="true"] {
+  & .xp-tabs :is([aria-pressed="true"], [aria-selected="true"]) {
     color: var(--ink);
     font-weight: 620;
+  }
+  & .xp-tabs [aria-selected="true"] {
     border-bottom-color: var(--accent-mark);
   }
   & label {

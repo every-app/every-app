@@ -115,7 +115,6 @@ html:has(.home-dialog[open]) {
       .makers,
       .repo-stars,
       .repo-stars span,
-      .section-tag,
       .head-actions,
       .head-actions nav,
       .site-head,
@@ -181,16 +180,8 @@ html:has(.home-dialog[open]) {
     color: var(--accent);
   }
   & .section-tag {
-    gap: 11px;
     font: 540 17px/1.25 var(--body-font);
     letter-spacing: -0.028em;
-  }
-  & .section-tag:before {
-    content: "";
-    width: 8px;
-    height: 8px;
-    background: var(--accent-mark);
-    flex: none;
   }
 
   /* Masthead */
@@ -1134,7 +1125,6 @@ html:has(.home-dialog[open]) {
     }
     & .section-tag {
       font-size: 15px;
-      gap: 9px;
     }
     & .directory-grid {
       grid-template-columns: minmax(0, 1fr);
