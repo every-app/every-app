@@ -6,7 +6,25 @@ import {
   key,
   seeds,
 } from "./catalog";
-import { Problem } from "./github";
+import { z } from "zod";
+
+export class Problem extends Error {}
+
+// Only the signed staff command supplies the install target. Never copy a
+// version, command argument or check result from the public submission.
+const checkedSource = z.object({
+  version: z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,127}$/),
+  skillName: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
+    .optional(),
+  review: z.object({
+    license: z.string().min(1).max(100),
+    commit: z.string().regex(/^[a-f0-9]{40}$/),
+    digest: z.string().max(200).optional(),
+    signals: z.array(z.string().max(160)).max(20),
+  }),
+});
 
 type Store = Pick<
   DurableObjectStorage["kv"],
@@ -73,6 +91,7 @@ export class Catalog {
     revision: string,
     action: "approve" | "reject" | "changes" | "unlist",
     note: string,
+    checked?: unknown,
   ) {
     const current = this.published().find(
       (row) => key(row.item) === key(source),
@@ -87,6 +106,29 @@ export class Catalog {
     }
     const row = this.pending(source, revision);
     if (action === "approve") {
+      const result = checkedSource.safeParse(checked);
+      if (!result.success)
+        throw new Problem(
+          "Check the repository in Explore Reviews before approving.",
+        );
+      const { version, skillName, review } = result.data;
+      if (
+        source.kind === "skills"
+          ? !skillName || version !== review.commit
+          : skillName !== undefined
+      )
+        throw new Problem("The checked source does not match this listing.");
+      // Submissions made before checks moved to the staff app already have a pin.
+      if (
+        row.review &&
+        (row.item.version !== version ||
+          row.review.commit !== review.commit ||
+          row.review.digest !== review.digest ||
+          row.review.license !== review.license)
+      )
+        throw new Problem("The source changed. Request a fresh submission.");
+      row.item = { ...row.item, version, skillName };
+      row.review = review;
       if (current) {
         this.retire(current.revision);
         if (current.item.image) this.db.delete("image:" + current.item.image);

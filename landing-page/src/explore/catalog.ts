@@ -30,8 +30,8 @@ export type Source = z.infer<typeof source>;
 export const fields = z.object({
   name: z.string().trim().min(1).max(70),
   description: z.string().trim().min(10).max(500),
-  category: z.string().trim().min(2).max(36),
-  needs: z.string().trim().min(1).max(300),
+  category: z.string().trim().min(2).max(36).default("General"),
+  needs: z.string().trim().min(1).max(300).default("Not specified"),
   compatible: z.string().max(140).default(""),
   example: z.string().trim().max(300).default(""),
 });
@@ -54,7 +54,7 @@ export type Entry = {
   note: string;
   revision: string;
   submitted: number;
-  review: Review;
+  review?: Review;
   contact?: string;
   reviewedBy?: string;
   reviewedAt?: number;

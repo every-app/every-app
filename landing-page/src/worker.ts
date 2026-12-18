@@ -3,8 +3,7 @@ import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 import { fields, source, url, type Listing } from "./explore/catalog";
 import { readBody } from "./explore/body";
-import { Catalog } from "./explore/store";
-import { Problem, inspect, githubReader } from "./explore/github";
+import { Catalog, Problem } from "./explore/store";
 import {
   slackWebhook,
   submissionsEnabled,
@@ -129,30 +128,12 @@ export class Explore extends DurableObject<Settings> {
         });
       if (data.action === "image")
         return this.image(z.string().uuid().parse(data.id), true);
-      const reader = githubReader(this.env.EXPLORE_GITHUB_TOKEN);
       const s = source.parse(data);
       const { action, revision, note, reviewed } = decision.parse(data);
-      if (action === "approve") {
-        if (!reviewed)
-          throw new Problem("Complete the security and quality review first.");
-        const { item, review } = this.listings.pending(s, revision);
-        const now = await inspect(
-          s,
-          reader,
-          s.kind === "skills" ? item.version : undefined,
-        );
-        if (
-          now.version !== item.version ||
-          now.review.commit !== review.commit ||
-          now.review.digest !== review.digest ||
-          now.review.license !== review.license
-        )
-          throw new Problem(
-            "The release or license changed. Request a fresh submission.",
-          );
-      }
+      if (action === "approve" && !reviewed)
+        throw new Problem("Complete the security and quality review first.");
       this.ctx.storage.transactionSync(() =>
-        this.listings.change(staff, s, revision, action, note),
+        this.listings.change(staff, s, revision, action, note, data.checked),
       );
       return json({ ok: true });
     }
@@ -169,7 +150,6 @@ export class Explore extends DurableObject<Settings> {
     if (body === null)
       return json({ error: "Please use a smaller screenshot." }, 413);
     const data = z.record(z.string(), z.unknown()).parse(JSON.parse(body));
-    const reader = githubReader(this.env.EXPLORE_GITHUB_TOKEN);
     if (path === base + "status")
       return json(
         this.listings.status(await digest(secret.parse(data.receipt))),
@@ -183,19 +163,15 @@ export class Explore extends DurableObject<Settings> {
         },
         503,
       );
-    const op = z.enum(["submit", "preview"]).parse(data.action);
+    z.literal("submit").parse(data.action);
     const s = source.parse(data);
     const ip = await digest(req.headers.get("CF-Connecting-IP") || "dev");
-    this.limit(ip, 20);
-    if (op === "submit") this.limit("submit:" + ip, 5);
+    this.limit("submit:" + ip, 5);
     await this.wake(Date.now() + 86400000);
-    const meta = await inspect(s, reader);
-    if (op === "preview") return json(meta);
-    if (data.version !== meta.version)
-      throw new Problem(
-        "The source changed. Edit and preview the latest version.",
-      );
-    const values = fields.parse(data);
+    const values = fields.parse({
+      ...data,
+      name: data.name ?? (s.folder || s.repo).split("/").pop()!.slice(0, 70),
+    });
     if (
       values.compatible &&
       !this.listings
@@ -231,8 +207,7 @@ export class Explore extends DurableObject<Settings> {
             ...s,
             ...values,
             published: 0,
-            version: meta.version,
-            skillName: s.kind === "skills" ? meta.name : undefined,
+            version: "",
             image,
           },
           status: "pending",
@@ -240,7 +215,6 @@ export class Explore extends DurableObject<Settings> {
           contact,
           revision,
           submitted: Date.now(),
-          review: meta.review,
         },
         prior,
       );

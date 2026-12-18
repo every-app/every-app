@@ -40,55 +40,23 @@ async function staff(
 }
 const notifications = [];
 let slackDown = false;
-let asset = "sha256:" + "6".repeat(64);
 const version = "a".repeat(40);
-const file = (text) => ({
-  type: "file",
-  content: btoa(text),
-  encoding: "base64",
-});
+const review = {
+  license: "MIT",
+  commit: version,
+  signals: ["Package installation scripts"],
+};
+const unexpectedRequests = [];
 async function remote(request) {
-  const { hostname, pathname } = new URL(request.url);
+  const { hostname } = new URL(request.url);
   if (hostname === "hooks.slack.com") {
     notifications.push(await request.json());
     return slackDown
       ? new Response("Unavailable", { status: 503 })
       : new Response("ok");
   }
-  assert.equal(hostname, "api.github.com");
-  const route = pathname.replace("/repos/people/tasks", "");
-  const result = {
-    "": {
-      private: false,
-      name: "tasks",
-      full_name: "people/tasks",
-      description: "Keep track of a project.",
-      license: { spdx_id: "MIT" },
-    },
-    "/readme": file("A project tracker"),
-    "/releases/latest": {
-      tag_name: "v1",
-      assets: [{ name: "everyapp-release.tar.gz", size: 120, digest: asset }],
-    },
-    "/commits/HEAD": { sha: version },
-    "/contents/SKILL.md": file(
-      "---\nname: organize\ndescription: Organize project tasks.\n---\nOrganize.",
-    ),
-    "/contents/skills/plan/SKILL.md": file(
-      "---\nname: plan\ndescription: Make a project plan.\n---\nPlan tasks.",
-    ),
-    "/contents/skills/write/SKILL.md": file(
-      "---\nname: write\ndescription: Write a project brief.\n---\nDraft tasks.",
-    ),
-    "/commits/v1": { sha: version },
-    "/contents/everyapp.config.ts": file(
-      "export default {secrets:[],public:[]}",
-    ),
-    "/contents/package.json": file(
-      JSON.stringify({ scripts: { postinstall: "test" } }),
-    ),
-  }[route];
-  return result ? Response.json(result) : new Response(null, { status: 404 });
+  unexpectedRequests.push(hostname);
+  return new Response(null, { status: 429 });
 }
 function checkSiteLayout(html, path) {
   assert.ok(html.includes('aria-label="Main navigation"'), path);
@@ -372,12 +340,8 @@ test("Staff can check the queue before launch and use it without Slack", async (
     headers: { "content-type": "application/json", origin: site },
     body: JSON.stringify({
       action: "submit",
-      name: "Tasks",
       repo: "people/tasks",
       kind: "apps",
-      category: "Projects",
-      needs: "None",
-      version: "v1",
       description: "A project tracker.",
     }),
   });
@@ -386,6 +350,17 @@ test("Staff can check the queue before launch and use it without Slack", async (
   assert.equal(q.notifications, false);
   assert.equal(q.delayed, 0);
   assert.equal(q.submissions.length, 1);
+  assert.equal(q.submissions[0].item.name, "tasks");
+  assert.equal(q.submissions[0].item.version, "");
+  assert.equal(q.submissions[0].review, undefined);
+  assert.deepEqual(unexpectedRequests, []);
+  for (const suffix of ["", "?type=skills"]) {
+    const html = await (
+      await open.dispatchFetch(site + "/explore/submit" + suffix)
+    ).text();
+    assert.match(html, /Submit for review/);
+    assert.doesNotMatch(html, /Import from GitHub|Preview listing/);
+  }
 });
 
 test("Explore public directory and private publishing", async (t) => {
@@ -435,6 +410,12 @@ test("Explore public directory and private publishing", async (t) => {
       revision: row.revision,
       action,
       reviewed: reviewed || undefined,
+      checked:
+        action === "approve"
+          ? row.item.kind === "skills"
+            ? { version, skillName: "organize", review }
+            : { version: "v1", review }
+          : undefined,
       note,
     });
   const accepted = async (response) => {
@@ -542,15 +523,16 @@ test("Explore public directory and private publishing", async (t) => {
     ),
   );
   const app = { repo: "people/tasks", kind: "apps", folder: "" };
-  const preview = await accepted(await post({ ...app, action: "preview" }));
-  assert.equal(preview.version, "v1");
+  assert.equal((await post({ ...app, action: "preview" })).status, 400);
   const data = {
     ...app,
     name: "Tasks",
     category: "Projects",
     needs: "None",
     action: "submit",
-    version: "v1",
+    version: "forged",
+    review,
+    skillName: "forged",
     description: "A private test description.",
     contact: "maker@example.test",
     image:
@@ -571,7 +553,9 @@ test("Explore public directory and private publishing", async (t) => {
   assert.deepEqual(await communityLinks(), community);
   const pending = (await queue()).submissions[0];
   assert.equal(pending.contact, data.contact);
-  assert.ok(pending.review.signals.includes("Package installation scripts"));
+  assert.equal(pending.review, undefined);
+  assert.equal(pending.item.version, "");
+  assert.equal(pending.item.skillName, undefined);
   assert.equal(pending.receipt, undefined);
   assert.equal((await post(data)).status, 400);
   const image = "/images/" + pending.item.image;
@@ -588,11 +572,27 @@ test("Explore public directory and private publishing", async (t) => {
   for (const value of [receipt, data.contact, data.description, data.repo])
     assert.ok(!JSON.stringify(notifications).includes(value));
   assert.equal((await decide(pending, "approve", "", false)).status, 400);
-  asset = "sha256:" + "4".repeat(64);
-  assert.equal((await decide(pending, "approve")).status, 400);
+  for (const checked of [
+    undefined,
+    { version: "v1; echo", review },
+    { version: "v1", review: { ...review, commit: "bad" } },
+  ]) {
+    assert.equal(
+      (
+        await staff(mf, {
+          ...app,
+          revision: pending.revision,
+          action: "approve",
+          reviewed: true,
+          checked,
+        })
+      ).status,
+      400,
+    );
+  }
   assert.deepEqual(await catalog(), original);
-  asset = pending.review.digest;
   await accepted(await decide(pending, "approve"));
+  assert.deepEqual((await queue()).submissions[0].review, review);
   assert.equal((await queue()).submissions[0].reviewedBy, "reviewer-1");
   assert.equal((await decide(pending, "reject", "late")).status, 400);
   assert.equal((await status(receipt)).status, "listed");
@@ -665,6 +665,20 @@ test("Explore public directory and private publishing", async (t) => {
     });
     await accepted(made);
     const row = (await queue()).submissions.find((r) => r.status === "pending");
+    assert.equal(
+      (
+        await staff(mf, {
+          ...app,
+          kind: "skills",
+          folder,
+          revision: row.revision,
+          action: "approve",
+          reviewed: true,
+          checked: { version, skillName: "unsafe name", review },
+        })
+      ).status,
+      400,
+    );
     await accepted(await decide(row, "approve"));
     const html = await (
       await get("/explore/skills/people/tasks" + (folder ? "/" + folder : ""))
@@ -675,4 +689,5 @@ test("Explore public directory and private publishing", async (t) => {
       ),
     );
   }
+  assert.deepEqual(unexpectedRequests, []);
 });

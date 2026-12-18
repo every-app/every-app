@@ -2,7 +2,6 @@ export type ExploreSettings = {
   EXPLORE_REVIEW_KEY?: string;
   EXPLORE_SUBMISSIONS?: string;
   EXPLORE_SLACK_WEBHOOK?: string;
-  EXPLORE_GITHUB_TOKEN?: string;
 };
 
 export const slackWebhook =

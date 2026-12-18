@@ -78,19 +78,23 @@ Add a check to the script when a deploy teaches us a new way for the site to be 
 
 ## Explore
 
-Anyone can browse apps and skills. While submissions are paused, `/explore/submit` points to the GitHub guide and imports and submissions return HTTP 503. Status links and staff review still work. Only approved listings and the curated examples appear in the catalog, image routes and sitemap.
+Anyone can browse apps and skills. While submissions are paused, `/explore/submit` points to the GitHub guide and submissions return HTTP 503. Status links and staff review still work. Only approved listings and the curated examples appear in the catalog, image routes and sitemap.
 
 ### Opening on-site submissions
 
 1. Use the private Explore Reviews app on everyapp.team. Grant access only to reviewers in the Gateway. Workspace owners and admins have access by default. Anyone with access to the app can read private contacts and make decisions. There is no public admin page.
 2. Keep `EXPLORE_SUBMISSIONS` unset while connecting the two sides. Configure a dedicated `EXPLORE_REVIEW_KEY` on the app and on the `every-app-landing-page` Worker using the same 32 random bytes encoded as 64 lowercase hex characters. Store both as secrets. The app signs each command and the Gateway user ID for 30 seconds. Possession of the key grants review authority. Do not put it in local development or share it with other apps.
-3. Set `EXPLORE_GITHUB_TOKEN` on the website to a read-only public repository token. Anonymous requests work at lower limits. Optionally set `EXPLORE_SLACK_WEBHOOK` to an incoming webhook for a private channel. Alerts link directly to the staff app. Without a webhook, check the queue manually. A malformed webhook setting pauses new submissions until corrected or removed.
+3. For higher GitHub request limits, set `EXPLORE_GITHUB_TOKEN` on the private Explore Reviews app to a dedicated read-only public repository token. The website never needs it. Optionally set `EXPLORE_SLACK_WEBHOOK` to an incoming webhook for a private channel. Alerts link directly to the staff app. Without a webhook, check the queue manually. A malformed webhook setting pauses new submissions until corrected or removed.
 4. Confirm that an authorized reviewer sees the published catalog and “Submissions paused” in the app and that a member without access cannot open it. The website's old `/explore/admin` routes should return 404. The previous Cloudflare Access settings do not open submissions.
 5. Set `EXPLORE_SUBMISSIONS` on the site to `open` only after the checks pass. Remove it to pause new submissions without locking staff out of existing reviews. Before rolling back the website, remove the open flag and any legacy reviewer settings to avoid re-enabling the old review flow. Publications live in the existing website catalog.
 
+### Direct submissions
+
+Deploy the private app first. It must accept pending entries without a review and include the checked source in signed approvals. The website accepts a repository link and description without calling GitHub. A submission can point to a missing repository. Its listing stays private pending review. The existing revision protects decisions and private status links still support revisions. Keep the new staff app during a rollback because older versions cannot load unchecked entries.
+
 ### Review a submission
 
-Open [Explore Reviews](https://explore-reviews.everyapp.team/). A proposed update leaves the last approved version online. Inspect the repository, release or skill instructions, requested access, dependencies and install scripts. Automated checks read metadata and flag patterns in the root configuration and package manifest or SKILL.md. They do not run submitted code, inspect the binary or certify safety. Check the listing, costs, screenshot and attribution. Confirm both checks before approval. Approval rechecks the source and refuses changed releases. Use **Published** to unlist any entry, including curated examples.
+Open [Explore Reviews](https://explore-reviews.everyapp.team/). Choose **Check repository** in Pending. A failed check blocks approval, but reviewers can still request changes or reject. A proposed update leaves the last approved version online. Inspect the repository, release or skill instructions, requested access, dependencies and install scripts. Automated checks read metadata and flag patterns in the root configuration and package manifest or SKILL.md. They do not run submitted code, inspect the binary or certify safety. Check the listing, costs, screenshot and attribution. Confirm both checks before approval. The staff app rechecks GitHub at approval and signs the release or skill commit. The website validates that signed result against the pending revision. Use **Published** to unlist any entry, including curated examples.
 
 A submitter keeps a private status link. Request changes or reject with a short note that they can read there. Anyone holding the link can respond to a change request. Only reviewers see the optional contact address, which is removed on decision. No automatic email is sent. Reviewed submission records expire after 30 days. Publications are separate.
 
@@ -98,4 +102,4 @@ Community app commands use the reviewed GitHub release tag, which a maintainer c
 
 ### Verify
 
-After building, run `pnpm -C landing-page test:explore` for the local Worker, storage, signed staff commands, GitHub fixtures and simulated Slack. At launch, check anonymous submission, the receipt and any configured Slack alert, reviewer approval, installation on a test Gateway and unlisting. Only then point Awesome EveryApp submissions at Explore.
+After building, run `pnpm -C landing-page test:explore` for the local Worker, storage, signed staff commands and simulated Slack. At launch, check anonymous submission, the receipt and any configured Slack alert, reviewer approval, installation on a test Gateway and unlisting. Only then point Awesome EveryApp submissions at Explore.
