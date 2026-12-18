@@ -78,14 +78,15 @@ export function compareVersions(a: string, b: string): number {
   const parse = (version: string) => {
     const [core = "", ...pre] = version.trim().replace(/^v/, "").split("+")[0]!.split("-");
     return {
-      core: core.split(".").map((part) => Number.parseInt(part, 10) || 0),
+      core: core.split(".").map((part) => BigInt(part.match(/^\d+/)?.[0] ?? "0")),
       pre: pre.length > 0 ? pre.join("-").split(".") : [],
     };
   };
   const [left, right] = [parse(a), parse(b)];
   for (let i = 0; i < Math.max(left.core.length, right.core.length, 3); i += 1) {
-    const difference = (left.core[i] ?? 0) - (right.core[i] ?? 0);
-    if (difference !== 0) return difference;
+    const x = left.core[i] ?? 0n;
+    const y = right.core[i] ?? 0n;
+    if (x !== y) return x < y ? -1 : 1;
   }
   // A release sorts after its prereleases.
   if (left.pre.length === 0 || right.pre.length === 0) return right.pre.length - left.pre.length;
@@ -95,8 +96,8 @@ export function compareVersions(a: string, b: string): number {
     if (y === undefined) return 1;
     const [xNumeric, yNumeric] = [/^\d+$/.test(x), /^\d+$/.test(y)];
     if (xNumeric && yNumeric) {
-      const difference = Number(x) - Number(y);
-      if (difference !== 0) return difference;
+      const difference = BigInt(x) - BigInt(y);
+      if (difference !== 0n) return difference < 0n ? -1 : 1;
     } else if (xNumeric !== yNumeric) {
       // Numeric identifiers sort before alphanumeric ones.
       return xNumeric ? -1 : 1;

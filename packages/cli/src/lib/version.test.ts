@@ -58,6 +58,13 @@ describe("the CLI's version", () => {
 });
 
 describe("compareVersions", () => {
+  it("keeps adjacent numeric identifiers distinct beyond Number.MAX_SAFE_INTEGER", () => {
+    const low = "9007199254740992";
+    const high = "9007199254740993";
+    expect(compareVersions(`1.0.0-rc.${low}`, `1.0.0-rc.${high}`)).toBeLessThan(0);
+    expect(compareVersions(`1.0.${high}`, `1.0.${low}`)).toBeGreaterThan(0);
+  });
+
   it("orders dotted versions numerically", () => {
     expect(compareVersions("0.10.0", "0.9.1")).toBeGreaterThan(0);
     expect(compareVersions("0.2.0", "v0.2.0")).toBe(0);
