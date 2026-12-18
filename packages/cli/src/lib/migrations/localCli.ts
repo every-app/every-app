@@ -13,7 +13,7 @@ import {
 import type { EveryAppError } from "@/lib/errors";
 import { resolveLocalPackage } from "@/lib/local-package-bin";
 
-const MIGRATE_TIMEOUT_MS = 10 * 60_000;
+export const MIGRATE_TIMEOUT_MS = 10 * 60_000;
 
 /** How a migration CLI runs: a seam, so tests need neither the CLI nor Postgres. */
 export type MigrationCliRunner = (call: {

@@ -152,7 +152,7 @@ A step needs a yes and nobody could answer. Ask the person; if they agree, run t
 ### D1_NOT_FOUND
 The app has no production D1 database for that binding yet. Deploy it first.
 ### DATABASE_URL_INVALID
-A database URL in `.everyapp/secrets.env` doesn't parse. Write it as `postgres://<user>:<password>@<host>:<port>/<database>`.
+A database URL in `.everyapp/secrets.env` doesn't parse, or its query sets `host`, `port`, `user` or `password`, which Hyperdrive doesn't read. Write it as `postgres://<user>:<password>@<host>:<port>/<database>`.
 ### DEPLOY_NOT_UPLOADED
 cf finished without uploading a new version (someone answered no to its prompt). Deploy again.
 ### DEPLOY_TOKEN_HOSTED
@@ -330,7 +330,7 @@ No `everyapp.config.ts` here. Run the command in the app's directory, or name th
 ### MIGRATIONS_FAILED
 A local D1 migration failed. Fix the migration file it names, then run it again.
 ### MIGRATION_FAILED
-A production migration failed before the upload, so the serving version keeps running. Fix the migration and deploy again.
+A production migration failed before the upload, so the serving version keeps running. Fix the migration and deploy again. From a release, all pending Postgres migrations run in one transaction: when one fails (`data.failed`), none is applied. When Postgres doesn't confirm the commit, run `install` again: it applies only the migrations the history table lacks.
 ### MIRROR_BASE_HOST
 `--base-host` needs at least two labels, like `everyapp.localhost`.
 ### MIRROR_GATEWAY_UNREACHABLE
@@ -378,7 +378,7 @@ The member is deactivated. `everyapp workspace reactivate <email>` first.
 ### PIPED_LINE_INVALID
 `configure` reads `NAME=value` lines on stdin, one per line. A bare value goes to `everyapp secret set NAME`.
 ### POSTGRES_URL_MISSING
-A Postgres app needs `POSTGRES_DATABASE_URL` in `.everyapp/secrets.env`.
+A Postgres app needs `POSTGRES_DATABASE_URL` in `.everyapp/secrets.env`: in the app's directory for `deploy`, in the directory you run `install` from for a release.
 ### PREVIOUS_ID_UNKNOWN
 `previousIds` of an app that is already registered names an id another app on this Gateway had; a previous id stays the app's that had it. Drop it from `previousIds`. An id no app has or had is no error: it is history, and an app that isn't registered yet is then installed as a new one. [Renaming an app](/docs/agent/deploy#renaming-an-app)
 ### PRISMA_MISSING
@@ -424,15 +424,15 @@ The release's contents don't match its hash. Download it again.
 ### RELEASE_DOWNLOAD_FAILED
 Downloading the release failed. Retryable on timeouts and 5xx.
 ### RELEASE_INVALID
-The tarball isn't a release of the right kind (app vs Gateway), or its `release.json` is invalid.
+The tarball isn't a release of the right kind (app vs Gateway), or its `release.json` is invalid. For a drizzle app on Postgres, its `meta/_journal.json` has no entries list, names a file the release doesn't have, or has a tag that isn't a file name; `everyapp release` refuses the same. Its manifest must keep the migrations in `migrations/` (`migrations.dir`).
 ### RELEASE_LOCAL_STATE
 The release would include local state or secrets (`.dev.vars`, `.env*`, `*.pem`). Remove them.
 ### RELEASE_MIGRATIONS_UNSUPPORTED
-Only D1 SQL migrations ship in a release; a Postgres app can't be released yet.
+A release can't apply these migrations: Prisma's need the app's source and its Prisma CLI, and drizzle Postgres migrations need drizzle-kit's `meta/_journal.json`. Deploy from a clone of the app.
 ### RELEASE_NOT_FOUND
 The release `install` names isn't there (not a URL or file, or a 404).
 ### RELEASE_PACK_FAILED
-`release` couldn't pack the Build Output (the message says why).
+`release` couldn't pack the Build Output, or it couldn't read a Postgres app's drizzle config, or that config's `out` isn't the manifest's `migrations.dir` (the message says why).
 ### RELEASE_PUBLISH_FAILED
 GitHub refused a call during `release --publish`. Retryable on 5xx and 429.
 ### RELEASE_TOO_LARGE
