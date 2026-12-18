@@ -77,6 +77,26 @@ describe("the Cloudflare provider", () => {
     });
   });
 
+  it("hands a text attachment to the binding as its bytes, not as base64 letters", async () => {
+    // The binding writes a string text/* attachment as that text; base64 would arrive as letters.
+    const send = vi.fn().mockResolvedValue({ messageId: "<b2@example.com>" });
+    const ics = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nEND:VCALENDAR\r\n";
+    await cloudflare.send(
+      { EMAIL: { send } },
+      {
+        ...MESSAGE,
+        attachments: [
+          { filename: "invite.ics", contentType: "text/calendar; method=REQUEST", content: btoa(ics), disposition: "attachment" },
+          { filename: "a.pdf", contentType: "application/pdf", content: "JVBERi0=", disposition: "attachment" },
+        ],
+      },
+    );
+    const [calendar, pdf] = send.mock.calls[0]![0].attachments;
+    expect(calendar.type).toBe("text/calendar; method=REQUEST");
+    expect(new TextDecoder().decode(calendar.content)).toBe(ics);
+    expect(pdf.content).toBe("JVBERi0=");
+  });
+
   it("prefers REST over the binding", async () => {
     const send = vi.fn();
     const fetchMock = vi.fn().mockResolvedValue(

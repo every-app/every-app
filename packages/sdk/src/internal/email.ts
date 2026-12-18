@@ -285,6 +285,16 @@ const LINE_BREAK = /[\r\n]/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const HEADER_NAME = /^[A-Za-z0-9-]+$/;
 const MIME_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
+/**
+ * A MIME type with optional parameters (RFC 2045 5.1), e.g.
+ * `text/calendar; method=REQUEST; charset=UTF-8`: a meeting invitation is
+ * only shown as one (Accept / Decline) when its part carries `method`
+ * (RFC 6047 2.4). Token values or quoted strings; no line breaks.
+ */
+const MIME_TYPE_WITH_PARAMETERS =
+  /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*(?:[ \t]*;[ \t]*[a-z0-9!#$%&'*+.^_`|~-]+=(?:[a-z0-9!#$%&'*+.^_`|~-]+|"[^"\\\r\n]*"))*$/i;
+/** A content type is at most this long, parameters included. */
+const MAX_CONTENT_TYPE_LENGTH = 200;
 const BASE64 =
   /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 /**
@@ -518,8 +528,14 @@ function attachments(value: unknown): CheckedEmailAttachment[] {
     ) {
       problem(`${field}.filename is a file name on one line.`);
     }
-    if (typeof contentType !== "string" || !MIME_TYPE.test(contentType)) {
-      problem(`${field}.contentType is a MIME type such as application/pdf.`);
+    if (
+      typeof contentType !== "string" ||
+      contentType.length > MAX_CONTENT_TYPE_LENGTH ||
+      !MIME_TYPE_WITH_PARAMETERS.test(contentType)
+    ) {
+      problem(
+        `${field}.contentType is a MIME type such as application/pdf, with optional parameters such as text/calendar; method=REQUEST.`,
+      );
     }
     if (typeof content !== "string" || !BASE64.test(content)) {
       problem(`${field}.content is the file's bytes in base64.`);
