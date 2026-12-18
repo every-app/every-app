@@ -1,3 +1,4 @@
+import { track } from "../usage";
 import { useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowRightIcon,
@@ -119,7 +120,8 @@ function Build() {
   );
 }
 
-function finish() {
+function finish(completed = false) {
+  track(completed ? "intro_completed" : "intro_skipped");
   change((d) => {
     d.builderIntroSeen = true;
   });
@@ -133,6 +135,7 @@ export function Intro() {
   const title = useRef<HTMLHeadingElement>(null);
   const content = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    track("intro_step", { step: index + 1 });
     content.current?.scrollTo(0, 0);
     title.current?.focus({ preventScroll: true });
   }, [index]);
@@ -198,7 +201,11 @@ export function Intro() {
           {last ? (
             <QuickStartLink intro />
           ) : (
-            <Btn variant="quiet" className="intro-skip" onClick={finish}>
+            <Btn
+              variant="quiet"
+              className="intro-skip"
+              onClick={() => finish()}
+            >
               Skip intro
             </Btn>
           )}
@@ -210,7 +217,7 @@ export function Intro() {
             )}
             <Btn
               variant="primary"
-              onClick={() => (last ? finish() : setIndex(index + 1))}
+              onClick={() => (last ? finish(true) : setIndex(index + 1))}
             >
               {last ? "Open Gateway" : "Next"} <ArrowRightIcon aria-hidden />
             </Btn>

@@ -204,8 +204,8 @@ function Library() {
         )}
       </section>
       <p className="demo-disclosure">
-        This is a demo with fictional data. Changes stay in this browser.
-        Nothing is sent or recorded.
+        This demo uses fictional data. Your edits stay in this browser. We count
+        visits and actions on demo.everyapp.com.
       </p>
     </Page>
   );

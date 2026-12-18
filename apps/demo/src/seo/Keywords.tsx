@@ -1,3 +1,4 @@
+import { track } from "../usage";
 import { displayMoney } from "../data/preferences";
 import { useState } from "react";
 import {
@@ -53,6 +54,7 @@ export function briefLink(term: string) {
 export function searchKeywords(term: string) {
   const q = uniqueQuery(term);
   if (!q) return;
+  track("demo_action", { action: "search_keywords" });
   change((d) => {
     d.searches = [q, ...d.searches.filter((v) => v !== q)].slice(0, 8);
   });

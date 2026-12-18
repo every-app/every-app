@@ -1,3 +1,4 @@
+import { track } from "../usage";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRightIcon,
@@ -134,7 +135,10 @@ function Reports() {
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              onClick={() => go(address(report))}
+              onClick={() => {
+                track("demo_action", { action: "open_report" });
+                go(address(report));
+              }}
             />
             <IconButton
               label={"Delete " + report.name}

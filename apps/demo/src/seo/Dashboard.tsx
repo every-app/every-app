@@ -1,3 +1,4 @@
+import { track } from "../usage";
 import { appConnected } from "../settings/workspace";
 import { useMemo, useState } from "react";
 import {
@@ -400,7 +401,10 @@ function Overview({ route, data }: { route: Route; data: Data }) {
             <Btn
               size="sm"
               variant="quiet"
-              onClick={() => route.setQuery({ tab: "backlinks" })}
+              onClick={() => {
+                track("demo_action", { action: "check_backlinks" });
+                route.setQuery({ tab: "backlinks" });
+              }}
             >
               Backlinks
               <CaretRightIcon />
@@ -443,7 +447,11 @@ export function Dashboard({ route }: { route: Route }) {
               { label: "Keywords", value: "keywords" },
               { label: "Backlinks", value: "backlinks" },
             ]}
-            onChange={(tab) => route.setQuery({ tab }, false)}
+            onChange={(tab) => {
+              if (tab === "backlinks")
+                track("demo_action", { action: "check_backlinks" });
+              route.setQuery({ tab }, false);
+            }}
           />
         </div>
       }

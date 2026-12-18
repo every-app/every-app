@@ -1,3 +1,4 @@
+import { track } from "../usage";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRightIcon, CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import { Btn, btnClass, GlassDialog } from "@/client/components/optic";
@@ -14,6 +15,9 @@ export function QuickStartLink({ intro = false }: { intro?: boolean }) {
     <a
       className={intro ? btnClass("quiet") + " intro-setup" : undefined}
       href="https://everyapp.com/docs/quickstart"
+      onClick={() =>
+        track("setup_interest", { source: intro ? "intro" : "guide" })
+      }
       target="_blank"
       rel="noopener noreferrer"
     >
@@ -45,6 +49,7 @@ export function SetupPrompt() {
     window.clearTimeout(timer.current);
     try {
       await navigator.clipboard.writeText(setupPrompt);
+      track("setup_interest", { source: "copy" });
       setCopied(true);
       timer.current = window.setTimeout(() => setCopied(false), 4000);
     } catch {

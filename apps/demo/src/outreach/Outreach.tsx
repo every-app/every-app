@@ -1,3 +1,4 @@
+import { track } from "../usage";
 import { useState } from "react";
 import {
   CheckIcon,
@@ -57,6 +58,7 @@ function PitchRow({
       : contact.city;
   const prepare = () => {
     change((d) => preparePitch(d, deal.id));
+    track("demo_action", { action: "prepare_pitch" });
     onPrepared(contact.company);
   };
   return (

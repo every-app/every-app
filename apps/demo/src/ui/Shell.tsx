@@ -1,3 +1,4 @@
+import { track } from "../usage";
 import { SetupPrompt, Notices } from "./Onboarding";
 import {
   useEffect,
@@ -405,6 +406,7 @@ function Frame({ route, children }: { route: Route; children: ReactNode }) {
             go("", true);
             toast.dismiss();
             reset();
+            track("demo_reset");
             toast.success("Demo reset");
           }}
           onClose={close}
@@ -449,6 +451,12 @@ function Frame({ route, children }: { route: Route; children: ReactNode }) {
                 : "Changes stay in this browser until you reset the demo."}{" "}
               Emails, recordings, AI and integrations are simulated. Please use
               made-up details.
+            </p>
+            <p>
+              On demo.everyapp.com, we use OpenAnalytics to count visits, intro
+              steps, apps opened and selected actions. We don’t collect what you
+              type. Do Not Track and Global Privacy Control turn off these
+              counts.
             </p>
             <div className="demo-account">
               <b>{owner.name}</b>

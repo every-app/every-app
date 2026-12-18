@@ -192,7 +192,7 @@ async function journey({ browser: engine, theme, width, height, name }) {
       await page
         .locator('meta[http-equiv="Content-Security-Policy"]')
         .getAttribute("content"),
-      /connect-src 'none'/,
+      /connect-src https:\/\/analytics\.everyapp\.team\/collect;/,
     );
     await see(welcomeTitle);
     await visible(by("dialog", welcomeTitle));

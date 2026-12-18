@@ -1,3 +1,4 @@
+import { track } from "../usage";
 import { useState, type ReactNode } from "react";
 import {
   ArchiveIcon,
@@ -83,6 +84,7 @@ function SearchPeople({ route, entity }: { route: Route; entity: string }) {
   );
 }
 function openRecord(route: Route, id: string) {
+  track("demo_action", { action: "open_record" });
   go(
     "crm/" +
       route.page +

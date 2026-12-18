@@ -1,3 +1,4 @@
+import { track } from "./usage";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { IconContext } from "@phosphor-icons/react";
 import { Toaster } from "sonner";
@@ -21,6 +22,14 @@ export function Demo() {
   const s = useDemo();
   const route = useRoute();
   const home = route.page === "home" && !route.app;
+  const app = route.app;
+  const available =
+    app &&
+    !s.workspace.apps[app]?.removed &&
+    (app !== "outreach" || !!s.custom);
+  useEffect(() => {
+    if (app && available) track("app_opened", { app });
+  }, [app, available]);
   const [systemDark, setSystemDark] = useState(
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
   );

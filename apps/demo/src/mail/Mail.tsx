@@ -1,3 +1,4 @@
+import { track } from "../usage";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArchiveIcon,
@@ -588,7 +589,10 @@ export function Mail({ route }: { route: Route }) {
     qs.delete("compose");
     go("mail/" + page + (id ? "/" + id : "") + (qs.size ? "?" + qs : ""));
   }
-  const open = (t: Thread) => to(t.id);
+  const open = (t: Thread) => {
+    track("demo_action", { action: "open_email" });
+    to(t.id);
+  };
   const scroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     scroll.current?.scrollTo(0, 0);

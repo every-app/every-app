@@ -1,3 +1,4 @@
+import { track } from "../usage";
 import { removeApp, audit } from "../settings/workspace";
 import { useState } from "react";
 import { ArrowLeftIcon, LinkSimpleIcon } from "@phosphor-icons/react";
@@ -131,6 +132,7 @@ export function Builder({ editing = false }: { editing?: boolean }) {
         Object.assign(d.custom, { ...next, pitches: d.custom.pitches });
       else install(d, next);
     });
+    if (!editing) track("demo_action", { action: "build_tracker" });
     go("outreach", true);
     if (editing) toast.success("Customization saved");
   };

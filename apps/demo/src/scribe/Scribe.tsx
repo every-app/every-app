@@ -1,3 +1,4 @@
+import { track } from "../usage";
 import { signatureOf } from "../mail/actions";
 import { calendarLinked, setConnection } from "../settings/workspace";
 import { useEffect, useState } from "react";
@@ -33,7 +34,10 @@ import {
 } from "./simulation";
 
 const ready = <T,>(data: T) => ({ status: "ready" as const, data });
-const openMeeting = (id: string) => go("scribe/meeting/" + id);
+const openMeeting = (id: string) => {
+  track("demo_action", { action: "open_meeting" });
+  go("scribe/meeting/" + id);
+};
 function FolderDialog({
   folder,
   close,

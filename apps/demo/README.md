@@ -50,18 +50,30 @@ The launcher shows **All apps**, **App directory** and **Pinned**. Choose **Sett
 
 The launcher and app shell use Gateway and Optic components. OpenScribe renders the Mac app’s React screens with browser data. The demo uses OpenMail’s search parser, OpenAnalytics reporting patterns and OpenSEO dashboard components and charts. Open **Demo → Software licenses** for the upstream notices. The Every App license comes from the repository root. The files in `licenses/` preserve the separate MIT notices from OpenAnalytics, OpenCRM and OpenSEO and the Apache 2.0 terms from OpenMail. The demo includes the parser’s Cloudflare copyright and marks its adaptation. The product views cover selected workflows. AI suggestions, app changes, search data, calls, sharing and integrations are deterministic simulations.
 
-Changes live under `everyapp-demo:openseo:v1` in browser storage. The previous coffee workspace stays in its own key. The OpenSEO demo starts fresh and never imports or clears that workspace. If storage is unavailable, the current tab keeps its state until reload. Use fictional details only. The static build loads scripts, fonts and images locally and blocks network connections and form submissions through a content security policy. The preview disables microphone, camera, screen capture and location access. There is no backend or live service client.
+Changes live under `everyapp-demo:openseo:v1` in browser storage. The previous coffee workspace stays in its own key. The OpenSEO demo starts fresh and never imports or clears that workspace. If storage is unavailable, the current tab keeps its state until reload. Use fictional details only. The static build loads scripts, fonts and images locally. Its content security policy blocks form submissions and limits connections to the OpenAnalytics collection endpoint. The preview disables microphone, camera, screen capture and location access.
 
 Settings show one fictional owner’s view. Provider setup, invitation links and access tokens use browser-only previews. No working credentials are created. Caps, role changes and audit entries illustrate configuration and do not control a live service. Mac permissions, startup, dictation, downloads and system shortcuts are simulated. Traffic and rankings are fixed examples. Removing a mailbox, site or project hides its sample data until restored.
 
+## Demo usage
+
+Only https://demo.everyapp.com reports usage to the separate EveryApp Demo site in OpenAnalytics. The fictional OpenAnalytics app inside the demo still runs locally. Do Not Track and Global Privacy Control disable reporting. A blocked collector does not interrupt the demo.
+
+Each page load starts a fresh random visit ID. We post a page view for `/` and count each distinct milestone once per load, including across resets. The only referral reported is whether the visitor arrived from everyapp.com. We omit cookies, URL parameters, fragments, record IDs, form values, search terms and workspace contents. The collector receives normal HTTP request metadata.
+
+- `intro_step` counts each screen by number. `intro_completed` means Open Gateway was clicked. Escape and Skip intro count as `intro_skipped`.
+- `app_opened` identifies each distinct app by its built-in ID. `second_app_opened` marks the first switch to a different app.
+- `demo_action` counts selected interactions such as opening an email from the inbox, opening a CRM row or meeting, choosing a saved report, checking backlinks, searching keywords, building a tracker or preparing a pitch. `demo_reset` counts confirmed resets.
+- `setup_interest` distinguishes the intro link, the workspace guide and successful prompt copies. This measures interest only. Installation happens outside the demo.
+
 ## Verify
 
-Run the first three commands from the repository root. The last two also need a running static preview and Playwright browsers. The browser test runs in new, isolated contexts, rejects unexpected requests and fails on browser errors or attempts to access recording devices, unexpected clipboard writes or service workers. The setup test intercepts the explicit copy, checks the whole prompt against the homepage file and simulates denied access.
+Run these commands from the repository root after building the demo. The usage test serves the compiled files in an isolated browser and intercepts every request, including simulated production traffic. The last two commands also need a running static preview and Playwright browsers. The browser test runs in new, isolated contexts, rejects unexpected requests and fails on browser errors or attempts to access recording devices, unexpected clipboard writes or service workers. The setup test intercepts the explicit copy, checks the whole prompt against the homepage file and simulates denied access.
 
 ```fish
 pnpm -C apps/demo types:check
 pnpm -C apps/demo format:check
 pnpm -C apps/demo test
+node apps/demo/tests/usage.mjs
 pnpm -C apps/demo test:browser
 node .agents/skills/design-pass/scripts/check.mjs --base http://127.0.0.1:4821 --set apps/demo/tests/screens.mjs --widths 390,640,1280,1920 --theme light --focus
 ```
