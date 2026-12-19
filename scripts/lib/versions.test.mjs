@@ -11,12 +11,29 @@ import {
   SDK_VERSION_FILE,
   compareVersions,
   currentVersion,
+  isVersion,
   nextVersion,
   readVersions,
   writeVersion,
 } from "./versions.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+
+describe("isVersion", () => {
+  it("rejects leading zeroes and empty prerelease identifiers", () => {
+    for (const version of ["00.6.0", "0.06.0", "0.6.00", "0.6.0-rc.01", "0.6.0-rc..1", "0.6.0-.rc", "0.6.0-rc."]) {
+      assert.equal(isVersion(version), false, version);
+      assert.throws(() => nextVersion("0.5.0", version), /isn't patch, minor, major or a version/);
+      assert.throws(() => compareVersions(version, "0.5.0"), /not a version/);
+    }
+  });
+
+  it("accepts zero and identifiers that start with a digit but are not purely numeric", () => {
+    for (const version of ["0.6.0", "0.6.0-rc.0", "0.6.0-rc.01a", "0.6.0-rc.1"]) {
+      assert.equal(isVersion(version), true, version);
+    }
+  });
+});
 
 describe("nextVersion", () => {
   it("bumps patch, minor and major; a prerelease's patch is its release", () => {
