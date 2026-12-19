@@ -157,14 +157,7 @@ function Message() {
 export const Print = memo(function Print({
   id,
 }: {
-  id?:
-    | Starter["id"]
-    | "build"
-    | "billing"
-    | "store"
-    | "form"
-    | "support"
-    | "survey";
+  id?: Starter["id"] | "build" | "billing" | "form" | "support";
 }) {
   let strokes: ReactNode;
   switch (id) {
@@ -181,25 +174,6 @@ export const Print = memo(function Print({
           >
             {repeat(5, (i) => (
               <ellipse key={i} cx={3 * i} rx="22" ry="31" />
-            ))}
-          </g>
-        </>
-      );
-      break;
-    case "store":
-      strokes = (
-        <>
-          {repeat(9, (i) => (
-            <path key={i} d={`M-43 ${-20 + 5 * i}l43 21 43-21`} />
-          ))}
-          <path d="M-43 -20v40 M0 1v40 M43 -20v40" />
-          <g stroke={accent}>
-            <path d="M-43 -20 0 -41 43 -20" />
-            {repeat(8, (i) => (
-              <path
-                key={i}
-                d={`M${-43 + 5.375 * i} ${-20 - 2.625 * i}l43 21`}
-              />
             ))}
           </g>
         </>
@@ -287,20 +261,11 @@ export const Print = memo(function Print({
         </>
       );
       break;
-    case "survey":
     case "support":
       strokes = (
         <g transform="translate(-7 1) scale(1.18)">
           <Message />
-          {id === "survey" ? (
-            <path
-              d="M-5 -21h25M-5 -12h35M-5 -3h16"
-              stroke={accent}
-              strokeWidth="4"
-            />
-          ) : (
-            <path d="m-1 -12 9 9 18-18" stroke={accent} strokeWidth="4" />
-          )}
+          <path d="m-1 -12 9 9 18-18" stroke={accent} strokeWidth="4" />
         </g>
       );
       break;

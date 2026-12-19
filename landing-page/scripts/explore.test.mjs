@@ -217,42 +217,29 @@ test("The homepage leads with the demo and keeps setup, building and sharing wit
   assert.doesNotMatch(html, /gateway-demo[.-]/);
 });
 
-test("The homepage shows a custom dashboard and an open source alternative", () => {
+test("The homepage offers both build prompts without illustrated demos", () => {
   const html = readFileSync("dist/client/index.html", "utf8");
-  for (const [id, headline, labels] of [
+  for (const [id, headline, description, action] of [
     [
       "build",
       "Build powerful tools unique to you",
-      [
-        "How much renewal revenue is at risk?",
-        "Billing",
-        "Usage",
-        "Support",
-        "Next question",
-        "See the mission control prompt",
-      ],
+      "the operating system for your business",
+      "See the mission control prompt",
     ],
     [
       "alternative",
       "Replace a subscription",
-      [
-        "Form builder",
-        "Applicant tracker",
-        "Survey",
-        "Learn from your customers",
-        "See the replacement prompt",
-      ],
+      "Use AI to create an alternative",
+      "See the replacement prompt",
     ],
   ]) {
     const section = html.match(
       new RegExp(`<section id="${id}"[^>]*>([\\s\\S]*?)</section>`),
     )?.[1];
     assert.ok(section?.includes(headline));
-    if (id === "alternative") {
-      assert.ok(section.includes("open source alternative"));
-      assert.doesNotMatch(section, /<button|Typeform|Ashby/);
-    }
-    for (const label of labels) assert.ok(section.includes(label), label);
+    assert.ok(section.includes(description));
+    assert.ok(section.includes(action));
+    assert.doesNotMatch(section, /<button|<img|app-print|<ul/);
     assert.ok(section.includes('href="/docs/create-an-app"'));
   }
 });
