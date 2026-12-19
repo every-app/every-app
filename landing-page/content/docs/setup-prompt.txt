@@ -26,7 +26,8 @@ If I'd rather wait, stop there.
    --no-access unless I say so.
 3. When it is done, create and deploy one app:
    `everyapp create hello --json`, then from hello
-   `everyapp deploy --json`. Tell me its URL.
+   `everyapp deploy --json --trusted-project` (I trust this app: you
+   just created it). Tell me its URL.
 4. Then install four EveryApp apps unless I say which to skip. Ask me
    once: "I'll install OpenCRM, OpenSEO, OpenScribe and OpenAnalytics.
    Any you don't want?" For each one I keep, run

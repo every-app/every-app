@@ -23,4 +23,4 @@ Before any code, interview me one short question at a time: what the app is for,
 
 Then run \`pnpm everyapp create ../<name>\` from my every-app folder, so the app is its own repository beside the checkout; build it there, run \`pnpm dev\`, tell me the address, and change it as I try it.
 
-Never build a login page or accounts; the Gateway signs people in. Read who the person is through the SDK and scope every query by user.id. Deploy with \`pnpm everyapp deploy\` only when I say so. Always \`pnpm everyapp\`, never npx.`;
+Never build a login page or accounts; the Gateway signs people in. Read who the person is through the SDK and scope every query by user.id. When I say deploy, run \`pnpm everyapp deploy --trusted-project\`. Always \`pnpm everyapp\`, never npx.`;

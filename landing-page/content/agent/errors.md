@@ -148,7 +148,7 @@ The sign-in `provider link composio` started at Composio ran out (about 10 minut
 ### COMPOSIO_OFF
 `provider link composio` ran while Composio is off for the organization. Nothing was linked. An owner or admin turns it on with the `rerun` (`everyapp workspace composio on`): tell them first that requests to the accounts people use from Composio pass through Composio. Then link again.
 ### CONFIRMATION_REQUIRED
-A step needs approval. Show the person what the command requests and run the supplied `rerun` only if they agree. App tool permissions require `--approve-app-tools <digest>` and bundled providers require `--register-providers`. `--yes` covers neither.
+A step needs approval. Show the person what the command requests and run the supplied `rerun` only if they agree. Running local project code requires `--trusted-project`, app tool permissions require `--approve-app-tools <digest>` and bundled providers require `--register-providers`. `--yes` covers none of these.
 ### D1_NOT_FOUND
 The app has no production D1 database for that binding yet. Deploy it first.
 ### DATABASE_URL_INVALID
@@ -354,7 +354,7 @@ The project's pinned Node is older than 22.18. Raise the pin (`volta pin node@22
 ### NO_D1
 The app declares no `resources.d1`. Add one, then deploy.
 ### NO_RELEASE
-The GitHub repository has no release with `everyapp-release.tar.gz`. Ask the maintainer to [publish a release](/docs/agent/deploy#releases) with that file.
+The requested GitHub release has no public `everyapp-release.tar.gz`. Ask the maintainer to build and [publish a release](/docs/agent/deploy#releases) with `everyapp release`.
 ### NO_RESTORE_POINT
 No restore point recorded for that database; only a deploy that migrates makes one.
 ### OAUTH_GATEWAY_UNREACHABLE

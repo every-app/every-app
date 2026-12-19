@@ -83,14 +83,8 @@ payment comes in only at Add Funds.
    release on every push: `pnpm everyapp install
    https://github.com/every-app/open-seo --json` from this checkout installs
    it (any repository or tarball URL works; `NO_RELEASE` means that one
-   publishes none). From a clone instead: `pnpm install` there, then this
-   checkout's `pnpm everyapp deploy --json` from that directory (a clone's
-   own CLI copy can't deploy; its `pnpm everyapp` is for dev). The key can
-   be set before that deploy all the same (`pnpm everyapp configure` in
-   OpenSEO's directory reads its `everyapp.config.ts` instead of the
-   registry and asks for the Gateway's settings before the first deploy;
-   step 5's root list is then the check, and so is
-   `pnpm everyapp secret list --json` in that directory).
+   publishes none). If the release is missing, ask the maintainer to
+   [publish one](/docs/agent/deploy#releases).
 2. `pnpm everyapp status --json`: `data.installed` and `data.claimed` are
    true; `data.gatewayUrl` is `https://<gateway host>`; `data.appBaseDomain`
    is `<app base domain>`. The entry in `data.apps` with `"id": "openseo"`

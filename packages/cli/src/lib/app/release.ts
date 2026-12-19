@@ -31,7 +31,6 @@ import { cliVersion } from "@/lib/version";
 import { privateTempDir } from "@/lib/cf/privateDir";
 import { EveryAppError } from "@/lib/errors";
 import { isNotFoundError } from "@/lib/file-operations";
-import { CLI } from "@/lib/output/command";
 import {
   BaseReleaseSchema,
   checkReleaseWorkers,
@@ -51,6 +50,7 @@ import {
   type DrizzleMigration,
   type DrizzleMigrationsTable,
 } from "@/lib/migrations/drizzlePostgres";
+import { CLI } from "@/lib/output/command";
 import type { EventSink } from "@/lib/output/events";
 import { fetchReleaseTarball, githubRepository, isUrl } from "@/lib/release/fetch";
 import { readBundledProviderSpecs } from "./bundledProviders";
@@ -439,8 +439,10 @@ export async function fetchAppRelease(
     if (repo && error instanceof EveryAppError && error.code === "RELEASE_NOT_FOUND") {
       throw new EveryAppError(
         "NO_RELEASE",
-        `${repo.repo} publishes no everyapp release${repo.tag ? ` ${repo.tag}` : ""}\nIts GitHub releases have no ${APP_RELEASE_TARBALL}.`,
-        { fix: `ask the maintainer to attach ${APP_RELEASE_TARBALL} to a GitHub release` },
+        `Couldn't find a public ${APP_RELEASE_TARBALL} for ${repo.repo} ${repo.tag ? `release ${repo.tag}` : "(latest release)"}`,
+        {
+          fix: `ask the maintainer to run everyapp release and attach ${APP_RELEASE_TARBALL} to the GitHub release. In GitHub Actions, they can use everyapp release --publish.`,
+        },
       );
     }
     throw error;

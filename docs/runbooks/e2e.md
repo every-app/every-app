@@ -56,7 +56,7 @@ What to try depends on the change. The sandbox gives you:
 - **The Gateway and its owner:** `<stateDir>/<name>/sandbox.json` (mode 600) has the URL and the owner's email and password. Sign in at `<url>/sign-in` with a browser (Playwright is a root dev dependency). Access is off.
 - **The CLI:** `pnpm e2e exec <name> -- pnpm exec everyapp <command> --gateway <name>`.
 - **The Gateway's database:** `pnpm e2e exec <name> -- node <checkout>/packages/cli/node_modules/cf/bin/cf d1 query <database id> --sql "…"`; `cf d1 list --name every-app-gateway-<name>` gives the id. Seeding rows the old version wrote, then updating, is how a migration is tried on real data.
-- **Apps:** deploy any app with `pnpm e2e exec <name> -- pnpm -C <app dir> exec everyapp deploy --gateway <name> --yes`. The starter's `everyapp.config.ts` with another `id` deploys as another app.
+- **Apps:** deploy any app with `pnpm e2e exec <name> -- pnpm -C <app dir> exec everyapp deploy --gateway <name> --trusted-project --yes` (leave `--trusted-project` out only when that app's own CLI predates it). The starter's `everyapp.config.ts` with another `id` deploys as another app.
 
 ## A real provider's consent
 

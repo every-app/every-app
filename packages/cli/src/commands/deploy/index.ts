@@ -1,5 +1,8 @@
+import { EveryAppError } from "@/lib/errors";
 import { requestedGatewayUrl } from "@/lib/gateway/connect";
 import { loadEveryAppManifest } from "@/lib/manifest";
+import { thisCommand } from "@/lib/output/command";
+import { canPromptInTerminal, confirmAtTerminal, confirmOrCancel } from "@/lib/output/prompt";
 import { runCommand } from "@/lib/output/run";
 import { liveDone } from "../appGateway";
 import type { AppDeployFlags } from "../flags";
@@ -13,9 +16,34 @@ import { deployApp } from "./deployApp";
  * `everyapp install <source>` (commands/install), and packing one is
  * `everyapp release` (commands/release).
  */
-export async function deploy(flags: AppDeployFlags): Promise<void> {
+export async function deploy(flags: AppDeployFlags & { "trusted-project"?: boolean }): Promise<void> {
+  const cwd = process.cwd();
+  // The manifest itself is executable TypeScript. Ask before importing it,
+  // once per invocation even if runCommand retries after a Gateway update.
+  let trusted = flags["trusted-project"];
   await runCommand(flags, async (out) => {
-    const cwd = process.cwd();
+    if (!trusted) {
+      const context = [
+        `Project directory  ${JSON.stringify(cwd)}`,
+        "Deploy runs project code on your machine, including config and build scripts.",
+        "For a safer install, run this outside the project with a trusted CLI.",
+        "  everyapp install <repository-url>",
+      ];
+      if (!canPromptInTerminal(flags.json ?? false)) {
+        throw new EveryAppError(
+          "CONFIRMATION_REQUIRED",
+          ["Deploy stopped before running project code", ...context].join("\n"),
+          {
+            rerun: thisCommand(["--trusted-project"]),
+            rerunNote: "only if you trust this project",
+            authorize: true,
+            data: { cwd },
+          },
+        );
+      }
+      await confirmOrCancel(confirmAtTerminal, "Do you trust this project and want to deploy it?", { context });
+      trusted = true;
+    }
     const result = await deployApp({
       cwd,
       manifest: await loadEveryAppManifest(cwd),

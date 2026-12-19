@@ -123,8 +123,10 @@ tarball's HTTPS URL, or a downloaded everyapp-release.tar.gz. The release holds 
 tenant-neutral Build Output, migrations and manifest, checked against its SHA-256. Run it
 again later to update the app. Its secrets come from .everyapp/secrets.env in this directory.
 
-If a release is missing or uses unsupported migrations, ask the maintainer to
-publish a release with supported migrations. Releases can't apply Prisma migrations.
+If a release is missing, ask the maintainer to build it with everyapp release and
+attach everyapp-release.tar.gz to a GitHub release. In GitHub Actions, the maintainer
+can use everyapp release --publish. Install never builds the repository from source.
+Releases can't apply Prisma migrations.
 
 No Gateway in any account the login sees? At a terminal it offers to install one at
 apps.<zone> (what everyapp setup does, owner link included), then installs the app; otherwise
@@ -167,8 +169,13 @@ FLAGS
       --                       All subsequent inputs should be interpreted as arguments
 ===== deploy
 USAGE
-  everyapp deploy [--gateway value] [--account-id value] [--allow-delete-durable-object-data] [--allow-delete-workflows] [--enable-email-routing] [--no-wait] [--yes] [--json] [--verbose]
+  everyapp deploy [--gateway value] [--account-id value] [--allow-delete-durable-object-data] [--allow-delete-workflows] [--enable-email-routing] [--trusted-project] [--no-wait] [--yes] [--json] [--verbose]
   everyapp deploy --help
+
+Deploy runs project code on this machine. Confirm you trust the project each time,
+or pass --trusted-project for a trusted checkout in CI or with --json.
+For someone else's app, run this outside the project to install its published release.
+  everyapp install <repository-url>
 
 Deploys the app in this directory as a private Cloudflare Worker defined by cloudflare.config.ts,
 with cf and your Cloudflare login (or CLOUDFLARE_API_TOKEN), in the Gateway's account:
@@ -184,7 +191,7 @@ with cf and your Cloudflare login (or CLOUDFLARE_API_TOKEN), in the Gateway's ac
 
 No Gateway in any account the login sees? At a terminal it offers to install one at
 apps.<zone> (what everyapp setup does), then deploys; otherwise it stops with action_required
-install_gateway and the setup command to run. Nothing else asks first. Install and build
+install_gateway and the setup command to run. Install and build
 output goes to a log file, never to stdout. Safe to run again: a redeploy of an app the
 Gateway already serves never touches the Gateway.
 
@@ -198,6 +205,7 @@ FLAGS
      [--allow-delete-durable-object-data/--no-allow-delete-durable-object-data]  Deploy even though Durable Object classes were removed, deleting their data
      [--allow-delete-workflows/--no-allow-delete-workflows]                      Deploy even though Workflows were removed, deleting them and their instances
      [--enable-email-routing/--no-enable-email-routing]                          Turn on Email Routing for the domains the app's inbound addresses (everyapp email set --inbound) name that don't route mail yet (locks their MX and SPF records to Cloudflare)
+     [--trusted-project]                                                         Allow this project's config and build scripts to run locally for this deploy (--yes doesn't)
      [--no-wait/--no-no-wait]                                                    Don't wait for the app to go live (a new hostname's certificate included); it goes live on its first visit
   -y [--yes/--no-yes]                                                            With no Gateway yet, install one at apps.<zone> without asking (never cf's questions, or the one before replacing a Worker changed outside everyapp)
      [--json/--no-json]                                                          Print NDJSON events on stdout and never prompt (exit 0 done, 1 error, 2 action required, 251/252 bad command or arguments)

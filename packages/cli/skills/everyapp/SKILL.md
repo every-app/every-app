@@ -41,8 +41,11 @@ answer with the exact command, flag or field it gives, naming the page.
   pick the account or a workers.dev name, pay, buy a domain, or confirm at a
   terminal. Stop, tell them in one or two lines what to do, and resume with
   `data.rerun` when they say it's done.
-- **Deploy with `everyapp deploy`,** never `cf deploy` or `wrangler deploy`,
-  and never change a Worker in the dashboard.
+- **Install published apps** with `everyapp install <repository-url>` outside
+  the checkout. For `NO_RELEASE`, ask the maintainer to publish a release.
+- **Deploy trusted source** with `everyapp deploy`. Only pass
+  `--trusted-project` with approval to run that project's code locally.
+  Never use `cf deploy` or `wrangler deploy`, or change a Worker in the dashboard.
 - **The Gateway signs people in.** An app never builds its own login and
   never reads who the user is from a header, cookie or parameter a client
   sent. Building or changing an app: read the build-every-app skill.

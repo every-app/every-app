@@ -288,8 +288,9 @@ sender.
 
 - `NO_RELEASE`: the repository's latest GitHub release has no
   `everyapp-release.tar.gz` (or it has no releases, or it is private: the
-  Gateway sends no credentials). Clone it and deploy with a deploy key as
-  above.
+  Gateway sends no credentials). Ask the maintainer to attach the
+  `everyapp-release.tar.gz` that `everyapp release` builds to that release:
+  the latest one for a repository URL, the named tag for a tag URL.
 - `RELEASE_CORRUPT`, `RELEASE_INVALID`, `RELEASE_UNSUPPORTED`: the asset
   isn't an app release this Gateway reads (a file doesn't match the
   SHA-256, a link or a path outside the archive, a Gateway release, a Build

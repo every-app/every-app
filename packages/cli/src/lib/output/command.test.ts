@@ -48,6 +48,17 @@ describe("thisCommand", () => {
     );
   });
 
+  it("adds a flag where it is still read as one", () => {
+    expect(thisCommand(["--trusted-project"], { argv: ["deploy", "--json", "--"] })).toBe(
+      "pnpm everyapp deploy --json --trusted-project --",
+    );
+    for (const off of ["false", "FALSE", "0", "off"]) {
+      expect(thisCommand(["--trusted-project"], { argv: ["deploy", `--trusted-project=${off}`, "--json"] })).toBe(
+        "pnpm everyapp deploy --json --trusted-project",
+      );
+    }
+  });
+
   it("quotes an argument a POSIX shell would read differently", () => {
     expect(thisCommand([], { argv: ["email", "set", "--inbound", "*@example.com"] })).toBe(
       "pnpm everyapp email set --inbound '*@example.com'",

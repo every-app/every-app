@@ -696,7 +696,9 @@ describe("install from GitHub (SQLite, fake GitHub and Cloudflare)", () => {
     expect(response.status).toBe(404);
     const body = (await response.json()) as { error: string; message: string };
     expect(body.error).toBe("NO_RELEASE");
-    expect(body.message).toContain("Clone it and run `pnpm everyapp deploy`");
+    expect(body.message).toContain(
+      "Ask the maintainer to run everyapp release",
+    );
     await expectNothingRegistered();
   });
 

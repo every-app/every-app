@@ -34,11 +34,17 @@ export function thisCommand(
     argv = commandArgs(),
   }: { terminal?: boolean; argv?: readonly string[] } = {},
 ): string {
-  const args = terminal ? argv.filter((arg) => arg !== "--json") : [...argv];
+  const all = terminal ? argv.filter((arg) => arg !== "--json") : [...argv];
+  // Everything after a bare `--` is positional, so a flag added there wouldn't be one.
+  const end = all.indexOf("--");
+  const args = end === -1 ? all : all.slice(0, end);
   for (const flag of flags) {
+    // `--flag=false` (or `=0`, `=off`) beside the flag itself is a duplicate the parser refuses.
+    const valued = args.findIndex((arg) => arg.startsWith(`${flag}=`));
+    if (valued !== -1) args.splice(valued, 1);
     if (!args.includes(flag)) args.push(flag);
   }
-  return [CLI, ...args.map(quote)].join(" ");
+  return [CLI, ...[...args, ...(end === -1 ? [] : all.slice(end))].map(quote)].join(" ");
 }
 
 // An offered update or a safer retry (db query reads SQL again from stdin).

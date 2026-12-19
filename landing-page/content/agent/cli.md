@@ -123,6 +123,11 @@ everyapp dev unlink --gateway https://apps.example.com
 ### `everyapp deploy`
 Deploy the app in this directory.
 
+Deploy runs project code on this machine. Confirm you trust the project each time, or pass --trusted-project for a trusted checkout in CI or with --json. For someone else's app, run this outside the project to install its published release.
+```sh
+everyapp install <repository-url>
+```
+
 Deploys the app in this directory as a private Cloudflare Worker defined by cloudflare.config.ts, with cf and your Cloudflare login (or CLOUDFLARE_API_TOKEN), in the Gateway's account:
 1. Registers the app in the Gateway's database, which names its Worker, resources and hostname
 2. Creates or links the D1 databases and KV namespaces in everyapp.config.ts
@@ -137,7 +142,7 @@ A rename: change id in everyapp.config.ts and list the old one under previousIds
 
 Install and build output goes to a log file. Safe to run again.
 
-Someone else's published app: everyapp install <url>. To publish this one: everyapp release.
+To package this app for others, run everyapp release.
 
 - `--allow-delete-durable-object-data`: Deploy even though Durable Object classes were removed, deleting their data
 - `--allow-delete-workflows`: Deploy even though Workflows were removed, deleting them and their instances
@@ -145,6 +150,7 @@ Someone else's published app: everyapp install <url>. To publish this one: every
 - `--replace-mx`: Turn on Email Routing even for a domain whose MX records deliver its mail elsewhere (Google Workspace...): they are replaced, and that mail stops arriving there
 - `--register-providers`: Register the providers the app bundles, which tell the Gateway where to send their keys (--yes doesn't)
 - `--approve-app-tools <digest>`: Approve the app permissions reviewed in a previous run (--yes doesn't)
+- `--trusted-project`: Allow this project's config and build scripts to run locally for this deploy (--yes doesn't)
 - `--no-wait`: Don't wait for the app to go live; the Gateway makes it live within a minute, or on its first visit
 - `--yes`: With no Gateway yet, install one at apps.<zone> without asking, and rename the app previousIds names without asking (never Cloudflare's own questions, or replacing a Worker changed outside everyapp)
 
@@ -301,7 +307,7 @@ Install an app someone published, from GitHub or a release file.
 
 Installs an app release on your Gateway with no checkout of the app, as everyapp deploy would from the app's directory, with nothing to build: <source> is a GitHub repository URL (the everyapp-release.tar.gz on its latest release; …/releases/tag/<tag> for that one), a tarball's HTTPS URL, or a downloaded everyapp-release.tar.gz. The release holds the app's tenant-neutral Build Output, migrations and manifest, checked against its SHA-256. Run it again later to update the app. Its settings are set with everyapp configure <id>; .everyapp/secrets.env in this directory is the deploy's own file. It gives a Postgres app's migrations POSTGRES_DATABASE_URL; a Hyperdrive config <BINDING>_ORIGIN_URL, or else POSTGRES_DATABASE_URL when it is the app's only one; and a Secrets Store secret <BINDING>=. A drizzle app's Postgres migrations are applied as drizzle-kit migrate applies them.
 
-If a release is missing or uses unsupported migrations, ask the maintainer to publish a release with supported migrations. Releases can't apply Prisma migrations.
+If a release is missing, ask the maintainer to build it with everyapp release and attach everyapp-release.tar.gz to a GitHub release. In GitHub Actions, the maintainer can use everyapp release --publish. Install never builds the repository from source. Releases can't apply Prisma migrations.
 
 No Gateway in any account the login sees, and none named? At a terminal it offers to install one at apps.<zone> (what everyapp setup does, owner link included), then installs the app; otherwise it stops with action_required install_gateway and the setup command to run.
 

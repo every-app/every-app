@@ -455,9 +455,16 @@ describe("everyapp install <release>", () => {
       fetchAppRelease("https://github.com/acme/notes", { out: out(), fetch: github.fetch }),
     ).rejects.toMatchObject({
       code: "NO_RELEASE",
-      message:
-        "acme/notes publishes no everyapp release\nIts GitHub releases have no everyapp-release.tar.gz.",
-      fix: "ask the maintainer to attach everyapp-release.tar.gz to a GitHub release",
+      message: "Couldn't find a public everyapp-release.tar.gz for acme/notes (latest release)",
+      fix: "ask the maintainer to run everyapp release and attach everyapp-release.tar.gz to the GitHub release. In GitHub Actions, they can use everyapp release --publish.",
+      rerun: undefined,
+    });
+    await expect(
+      fetchAppRelease("https://github.com/acme/todo/releases/tag/v2", { out: out(), fetch: github.fetch }),
+    ).rejects.toMatchObject({
+      code: "NO_RELEASE",
+      message: "Couldn't find a public everyapp-release.tar.gz for acme/todo release v2",
+      fix: expect.stringContaining("everyapp release"),
     });
   });
 
@@ -521,6 +528,7 @@ describe("everyapp install <release>", () => {
         /^acme\/todo v1\.4\.0 \(built with everyapp 0\.3\.0-rc\.3\) is refused by this everyapp \(.+\): .*an OAuth provider takes scopes, not both/,
       ),
       fix: expect.stringContaining("ask the maintainers of https://github.com/acme/todo to rebuild and publish"),
+      rerun: undefined,
       data: { builtWith: "0.3.0-rc.3" },
     });
   });

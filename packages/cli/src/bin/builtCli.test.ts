@@ -557,6 +557,30 @@ describe.runIf(process.env["EVERYAPP_BUILT_CLI"] === "1")("the built CLI", { tim
       expectProtocol(unknown);
     }));
 
+  it("requires project trust before executing even the deploy manifest", async () => {
+    const cwd = path.join(tmp, "untrusted");
+    fs.mkdirSync(cwd);
+    const marker = path.join(cwd, "manifest-ran");
+    fs.writeFileSync(
+      path.join(cwd, "everyapp.config.ts"),
+      'import fs from "node:fs"; fs.writeFileSync("manifest-ran", "yes"); export default {};',
+    );
+    const args = ["deploy", "--yes", "--json"];
+    const refused = await everyapp(args, { cwd });
+    expect(refused.exitCode, describeRun(refused)).toBe(1);
+    expect(refused.events).toMatchObject([{
+      type: "error",
+      code: "CONFIRMATION_REQUIRED",
+      data: { authorize: true, rerun: expect.stringMatching(/deploy --yes --json --trusted-project$/) },
+    }]);
+    expect(fs.existsSync(marker)).toBe(false);
+
+    // The invalid manifest stops the authorized invocation before any Cloudflare call.
+    const trusted = await everyapp([...args, "--trusted-project"], { cwd });
+    expect(trusted.exitCode, describeRun(trusted)).toBe(1);
+    expect(fs.existsSync(marker)).toBe(true);
+  });
+
   it("creates an app from the starter in a directory outside the checkout", () =>
     timed("create", async () => {
       // This commit's SDK and CLI, linked from the checkout: the published

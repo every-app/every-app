@@ -242,9 +242,7 @@ recipient address (20 on a hosted Gateway) and 5,000 a day per Gateway.
    command in `data.next` ("send as your own domain") under "<app> sends
    as the Gateway's sender"; neither on a hosted Gateway, which takes no
    app senders. An app deployed from a release has no directory here:
-   clone its repository and run the command in that directory (only
-   `everyapp.config.ts` is read), or pass
-   `--manifest <path to its everyapp.config.ts>` from here.
+   pass `--app <id>`, which reads the manifest it was deployed with.
 
    **Inbound mail** (an app declaring `email: { inbound: true }`): in its
    directory, `pnpm everyapp email set --inbound "*@<your domain>" --json`

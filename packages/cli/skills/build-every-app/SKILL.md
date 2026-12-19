@@ -33,8 +33,9 @@ and the patterns table. They change without a CLI upgrade:
 4. **A value the app needs is declared, never pasted.** It never goes
    through the chat, into a committed file or onto a command line.
 5. **`pnpm dev` to try, `pnpm test` and `pnpm types:check` before a pull
-   request, `pnpm run deploy` to ship.** Never `cf deploy` or
-   `wrangler deploy`.
+   request, `pnpm run deploy` to ship.** Deploy stops for the person's
+   yes to run the app's code; with it, add `--trusted-project`. Never
+   `cf deploy` or `wrangler deploy`.
 6. **Never edit this skill** (it's a link into the CLI package) **and never
    vendor the SDK or CLI** into the app.
 

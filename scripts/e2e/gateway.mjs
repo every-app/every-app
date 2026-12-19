@@ -94,8 +94,14 @@ export async function deployStarter({ config, checkout, sandbox, log = "deploy-s
     config,
     cwd: path.join(checkout, STARTER_DIR),
     log: path.join(sandbox.dir, log),
-    args: ["deploy", "--gateway", sandbox.name, "--yes"],
+    args: ["deploy", "--gateway", sandbox.name, ...trustFlag(checkout), "--yes"],
   });
+}
+
+/** A baseline checkout (`--from <ref>`) can predate --trusted-project, and its CLI refuses a flag it doesn't know. */
+function trustFlag(checkout) {
+  const command = fs.readFileSync(path.join(checkout, "packages/cli/src/commands/deploy/command.ts"), "utf8");
+  return command.includes('"trusted-project"') ? ["--trusted-project"] : [];
 }
 
 /** The starter config's lines a test app's id, name and provider replace or follow. */

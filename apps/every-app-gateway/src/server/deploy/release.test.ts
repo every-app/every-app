@@ -270,7 +270,10 @@ describe("fetchAppRelease", () => {
     stubGitHub(null);
     const error = await refusal(fetchAppRelease(repo));
     expect(error.code).toBe("NO_RELEASE");
-    expect(error.message).toContain("pnpm everyapp deploy");
+    expect(error.message).toContain(
+      "Ask the maintainer to run everyapp release",
+    );
+    expect(error.message).not.toContain("everyapp deploy");
   });
 
   it("refuses an oversize release, by its length or once unpacked", async () => {

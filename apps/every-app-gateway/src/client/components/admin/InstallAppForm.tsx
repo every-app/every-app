@@ -556,17 +556,6 @@ function Refusal({ error }: { error: Error }) {
         </AlertDescription>
       </Alert>
     );
-  if (error instanceof AppInstallError && error.code === "NO_RELEASE") {
-    return (
-      <Alert variant="destructive">
-        <CircleAlert />
-        <AlertDescription className="flex min-w-0 flex-col gap-2">
-          <span>This repository has no release. Clone it, then run:</span>
-          <CodeBlock code="pnpm everyapp deploy" />
-        </AlertDescription>
-      </Alert>
-    );
-  }
   return (
     <Alert variant="destructive">
       <CircleAlert />

@@ -45,7 +45,7 @@ Then offer, one at a time: an AI key (`everyapp provider add openrouter`), email
 
 - **Create**: `everyapp create my-app` makes `./my-app`, its own git repository, with dependencies installed and a local database. Then build it with the `build-every-app` skill ([Build an app](/docs/agent/build)).
 - **Run**: `pnpm dev` in its directory (in the background), then `http://my-app.localhost:8787`. [dev](/docs/agent/dev)
-- **Deploy**: `everyapp deploy --json` in its directory. With no Gateway yet it offers to install one. A takeover (`authorize: true`) needs the person's yes. [deploy](/docs/agent/deploy)
+- **Deploy**: Run `everyapp deploy --json` in its directory. Only pass `--trusted-project` after the person approves running project code on their machine. A takeover (`authorize: true`) needs the person's yes. [deploy](/docs/agent/deploy)
 - **After a deploy**, tell the person the URL, who can open it (new apps are private to owners and admins until shared in Settings → Installed apps), and anything it needs set (`APP_NEEDS_SETUP`: they run `everyapp configure <app>`).
 - **Install an open app**: `everyapp install <GitHub URL>`, then `everyapp configure <id>`. [apps](/docs/agent/apps)
 - **Invite people**: Settings → Members, or `everyapp workspace invite <email>` (mailed when the Gateway sends email; otherwise `everyapp workspace invite-link <email>` prints a link to hand over). [workspace](/docs/agent/workspace)

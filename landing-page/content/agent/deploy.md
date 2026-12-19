@@ -5,6 +5,10 @@ description: What everyapp deploy does from its first line to Live, what can sto
 
 `everyapp deploy` (the app's `pnpm run deploy`) puts the app in the current directory online as a private Worker behind the Gateway. `cf`, Cloudflare's CLI, does every Cloudflare call under the person's own login. The Gateway's database is the registry, written directly by the CLI: there's no deploy API on a self-hosted Gateway, and no deploy token. Anyone who can sign in to the Cloudflare account can deploy.
 
+**Before running project code**, `deploy` asks whether you trust the current directory. The project's config, dependencies and build scripts can run code with your permissions. Approval lasts for one invocation. In CI or with `--json`, use `--trusted-project` only for a checkout the operator trusts. Without it, unattended runs stop with `CONFIRMATION_REQUIRED`. `--yes` never grants project trust.
+
+For someone else's app, use a trusted CLI outside the checkout and run `everyapp install <repository-url>`. A project's own package scripts or local CLI can run before EveryApp starts.
+
 The credential is the Cloudflare login (`everyapp login`), or `CLOUDFLARE_API_TOKEN` with `CLOUDFLARE_ACCOUNT_ID` for unattended runs. The Gateway is found through that login; `--gateway` or `--account-id` pick when there are several. With no Gateway yet, `deploy` offers to install one (`--yes` does without asking).
 
 ## App tool permissions
@@ -56,7 +60,7 @@ The app's `id` names its hostname, Worker and resources, so changing `id` alone 
 export default defineConfig({ id: "scribe", previousIds: ["talk"], name: "Scribe", /* … */ });
 ```
 
-`everyapp deploy` sees that `scribe` isn't registered and `talk` is. It checks the new hostname for a conflicting record (`DNS_NAME_TAKEN`). The existing binding stays in place. It then shows the plan (`app.rename`) and asks; `--yes` answers for CI. Then:
+`everyapp deploy` sees that `scribe` isn't registered and `talk` is. It checks the new hostname for a conflicting record (`DNS_NAME_TAKEN`). The existing binding stays in place. It then shows the plan (`app.rename`) and asks; `--yes` answers for CI (beside `--trusted-project`). Then:
 
 - The registry row takes the new id and the hostname `scribe.<app base domain>`. It keeps its Worker name (`every-<orgKey>-talk`), so the D1, KV, R2 and other resources named after it, the Worker's secrets, and its data stay as they are. Nothing is copied.
 - Everything the Gateway holds for the app stays with it: who can open it, groups, tokens bound to it, AI connections, its access to people's OAuth connections, native sign-ins, caps, usage, events, email setup.
@@ -72,6 +76,8 @@ The old id stays the app's for good: its Worker carries it, so no new app can ta
 ## Releases
 
 `everyapp release` packs the built app into `everyapp-release.tar.gz` (`--out`): the Build Output, the migrations and `release.json`. It refuses local state and secrets (`RELEASE_LOCAL_STATE`), Prisma migrations (`RELEASE_MIGRATIONS_UNSUPPORTED`), Postgres migrations that `install` can't apply (the same check as `install`), and a drizzle config whose `out` isn't `migrations.dir` (`RELEASE_PACK_FAILED`). In GitHub Actions, `release --publish` makes the GitHub release; `--dry-run` shows what it would do. The starter ships a Release workflow that does this on every push.
+
+If `install` reports `NO_RELEASE`, ask the publisher to run `everyapp release` in their trusted checkout and attach `everyapp-release.tar.gz` to a public GitHub release. The repository URL uses the latest release. A tag URL needs the asset on that tag. For automatic publishing, the publisher can run `everyapp release --publish` in GitHub Actions with `contents: write` and `GITHUB_TOKEN`.
 
 `everyapp install <source>` deploys a release with no checkout. `<source>` is a GitHub repository URL (its latest release), a release tag URL, a tarball URL or a local file. Downloads are anonymous, HTTPS-only, at most 200 MB and checked by SHA-256. The pipeline is the same minus install and build. The hash proves the file is whole, not who built it: installing a release trusts its publisher like running their code.
 

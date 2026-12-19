@@ -173,8 +173,8 @@ names it. An app that can run without mail marks it `optional: true`
   (`email_provider_limited`, 429, when it runs out).
 
   An app deployed from a release (`everyapp install <github url>`) has no
-  directory here: clone its repository (only `everyapp.config.ts` is read)
-  and run `everyapp email set` in it, or pass `--manifest <path>`.
+  directory here: pass `--app <id>`, which reads the manifest it was
+  deployed with.
 - **Budgets.** App mail has its own daily budgets: 100 mails per recipient
   address and 5,000 for the whole gateway when self-hosted, 20 and 5,000 when
   hosted, counted once per distinct recipient. A hosted gateway sends app

@@ -383,7 +383,7 @@ async function download(
     new DeployError(
       "NO_RELEASE",
       404,
-      `${owner}/${repo} publishes no everyapp release (its latest GitHub release has no ${APP_RELEASE_ASSET}). Clone it and run \`pnpm everyapp deploy\` with a deploy key (Settings → Access tokens → Deploy key).`,
+      `${owner}/${repo} publishes no everyapp release (its ${requested ? `GitHub release ${requested}` : "latest GitHub release"} has no public ${APP_RELEASE_ASSET}). Ask the maintainer to run everyapp release and attach ${APP_RELEASE_ASSET} to that release.`,
     );
   const path = requested ? "download/" + requested : "latest/download";
   let url = new URL(

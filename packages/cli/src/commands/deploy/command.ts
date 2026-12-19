@@ -13,6 +13,11 @@ export const deployCommand = buildCommand({
       gateway: gatewayFlag,
       "account-id": accountFlag,
       ...appTakeoverFlags,
+      "trusted-project": {
+        kind: "boolean",
+        brief: "Allow this project's config and build scripts to run locally for this deploy (--yes doesn't)",
+        optional: true,
+      },
       "no-wait": {
         kind: "boolean",
         brief:
@@ -33,6 +38,11 @@ export const deployCommand = buildCommand({
   docs: {
     brief: "Deploy the app in this directory",
     fullDescription: [
+      "Deploy runs project code on this machine. Confirm you trust the project each time,",
+      "or pass --trusted-project for a trusted checkout in CI or with --json.",
+      "For someone else's app, run this outside the project to install its published release.",
+      "  everyapp install <repository-url>",
+      "",
       "Deploys the app in this directory as a private Cloudflare Worker defined by cloudflare.config.ts,",
       "with cf and your Cloudflare login (or CLOUDFLARE_API_TOKEN), in the Gateway's account:",
       "  1. Registers the app in the Gateway's database, which names its Worker, resources and hostname",
@@ -56,7 +66,7 @@ export const deployCommand = buildCommand({
       "",
       "Install and build output goes to a log file. Safe to run again.",
       "",
-      `Someone else's published app: ${CLI} install <url>. To publish this one: ${CLI} release.`,
+      `To package this app for others, run ${CLI} release.`,
     ].join("\n"),
   },
 });
