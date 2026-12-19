@@ -1,3 +1,4 @@
+import { track } from "@/lib/analytics";
 import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -28,7 +29,15 @@ import {
 } from "./catalog";
 import "./browse.css";
 
-function Copy({ value, label }: { value: string; label: string }) {
+function Copy({
+  value,
+  label,
+  installApp,
+}: {
+  value: string;
+  label: string;
+  installApp?: string;
+}) {
   const [status, set] = useState<"idle" | "copied" | "manual">("idle");
   const link = label === "Copy link";
   function content() {
@@ -72,6 +81,12 @@ function Copy({ value, label }: { value: string; label: string }) {
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(content());
+          if (installApp)
+            track("prompt_or_command_copied", {
+              type: "install",
+              source: "listing",
+              app: installApp,
+            });
           set("copied");
           setTimeout(() => set("idle"), 2500);
         } catch {
@@ -101,7 +116,10 @@ function Install({ item }: { item: Listing }) {
         <button
           type="button"
           className="outline-button"
-          onClick={() => toggle(!open)}
+          onClick={() => {
+            if (!open) track("workspace_install_opened", { app: item.repo });
+            toggle(!open);
+          }}
           aria-expanded={open}
         >
           Install in my workspace <ArrowRight size={16} />
@@ -130,6 +148,7 @@ function Install({ item }: { item: Listing }) {
                 throw Error();
               const dest = new URL("/install", target.origin);
               dest.searchParams.set("source", release(item));
+              track("workspace_review_clicked", { app: item.repo });
               window.location.assign(dest.href);
             } catch {
               warn(true);
@@ -169,7 +188,13 @@ function Install({ item }: { item: Listing }) {
         </form>
       )}
       {item.kind === "apps" ? (
-        <details className="market-terminal">
+        <details
+          className="market-terminal"
+          onToggle={(e) => {
+            if (e.currentTarget.open)
+              track("terminal_install_opened", { app: item.repo });
+          }}
+        >
           <summary>
             Install from your terminal <Plus size={16} />
           </summary>
@@ -211,7 +236,11 @@ function Command({ item }: { item: Listing }) {
   return (
     <div className="market-code">
       <code>{install(item)}</code>
-      <Copy label="Copy command" value={install(item)} />
+      <Copy
+        label="Copy command"
+        value={install(item)}
+        installApp={item.kind === "apps" ? item.repo : undefined}
+      />
     </div>
   );
 }
@@ -555,6 +584,7 @@ function Directory({
                 onClick={() =>
                   open({
                     screen: "build",
+                    source: "directory",
                     brief: q.trim()
                       ? `Create a shared app in EveryApp for our team to manage ${q.trim()}.`
                       : "I want a custom tool for my team in EveryApp. Ask me what we do by hand today and suggest a simple first version.",

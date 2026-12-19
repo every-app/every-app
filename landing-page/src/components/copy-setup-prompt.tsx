@@ -1,3 +1,4 @@
+import { track } from "@/lib/analytics";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import setupPrompt from "../../content/docs/setup-prompt.txt?raw";
@@ -11,6 +12,16 @@ export function CopySetupPrompt() {
   const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
 
   useEffect(() => {
+    // The deferred analytics script may still be loading during hydration.
+    const opened = () => track("setup_opened", { source: "quickstart" });
+    if (window.openAnalytics || document.readyState === "complete") opened();
+    else {
+      window.addEventListener("load", opened);
+      return () => window.removeEventListener("load", opened);
+    }
+  }, []);
+
+  useEffect(() => {
     if (status === "idle") return;
     const timer = setTimeout(() => setStatus("idle"), 2500);
     return () => clearTimeout(timer);
@@ -19,6 +30,10 @@ export function CopySetupPrompt() {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(setupPrompt);
+      track("prompt_or_command_copied", {
+        type: "setup",
+        source: "quickstart",
+      });
       setStatus("copied");
     } catch {
       setStatus("error");

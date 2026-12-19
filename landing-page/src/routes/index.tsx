@@ -1,3 +1,4 @@
+import { track } from "@/lib/analytics";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { getDirectory } from "@/explore/public.functions";
@@ -29,6 +30,7 @@ function Updates() {
     setStatus("submitting");
     try {
       await joinWaitlist({ data: email });
+      track("updates_subscribed");
       setStatus("success");
     } catch {
       setStatus("error");

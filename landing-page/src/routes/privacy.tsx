@@ -11,19 +11,24 @@ export const Route = createFileRoute("/privacy")({
       titleSuffix: "EveryApp",
       path: "/privacy",
       description:
-        "What everyapp.com collects: self-hosted page view analytics and the email addresses people leave to hear about releases. And the short daily usage report a Gateway sends us.",
+        "What everyapp.com collects: self-hosted site analytics and the email addresses people leave to hear about releases. And the short daily usage report a Gateway sends us.",
     }),
 });
 
 function PrivacyPolicy() {
   return (
-    <ReadingPage title="Privacy" intro="Effective date: November 16, 2026">
+    <ReadingPage title="Privacy" intro="Effective date: December 19, 2026">
       <Section title="Analytics">
         <p>
           This site loads its own analytics script from analytics.everyapp.team:
           our own OpenAnalytics, running behind our own Gateway at
-          everyapp.team. It records page views without cookies; nothing is
-          shared with a third-party tracker or ad network.
+          everyapp.team. It counts page views, clicks on links to the demo and
+          GitHub, app previews, steps toward setup, copies of prompts and
+          commands, and successful signups for updates. These events can include
+          the public app name and which button you used. We don’t send your
+          email address, workspace address or prompt text with them. We use no
+          tracking cookies and share nothing with third-party trackers or ad
+          networks.
         </p>
       </Section>
 

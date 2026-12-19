@@ -1,3 +1,4 @@
+import { track } from "@/lib/analytics";
 import type { ReactNode } from "react";
 import { ArrowRight, ArrowUpRight, Plus, Star } from "lucide-react";
 import { url } from "../explore/catalog";
@@ -21,7 +22,11 @@ function Intro({ open }: { open: Open }) {
           your agent once to use them all.
         </p>
         <div className="intro-actions">
-          <a className="solid" href="https://demo.everyapp.com/">
+          <a
+            className="solid"
+            href="https://demo.everyapp.com/"
+            onClick={() => track("demo_clicked")}
+          >
             Try the demo <ArrowRight size={17} aria-hidden="true" />
           </a>
           <GatewayLink open={open} placement="hero" />

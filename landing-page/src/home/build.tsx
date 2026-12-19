@@ -215,7 +215,14 @@ export function BuildExamples({ open }: { open: Open }) {
                 className="text-link"
                 href="/docs/create-an-app"
                 onClick={(e) => {
-                  if (intercept(e)) open({ screen: "build", title, brief });
+                  if (intercept(e))
+                    open({
+                      screen: "build",
+                      title,
+                      brief,
+                      source:
+                        id === "build" ? "mission_control" : "replacement",
+                    });
                 }}
               >
                 {action}

@@ -1,3 +1,4 @@
+import { track } from "@/lib/analytics";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -78,6 +79,16 @@ function CopyCommand({ command }: { command: string }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(command);
+      track("prompt_or_command_copied", {
+        source: "openscribe",
+        app: "every-app/open-scribe",
+        type:
+          command === SETUP_COMMANDS.cli
+            ? "cli"
+            : command === SETUP_COMMANDS.gateway
+              ? "gateway"
+              : "install",
+      });
       setCopied(true);
     } catch {
       // The command is on the page to select by hand.

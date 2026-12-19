@@ -77,7 +77,12 @@ export function GatewayLink({
       href="/docs/quickstart"
       aria-haspopup="dialog"
       onClick={(event) => {
-        if (intercept(event)) open({ screen: "setup", app });
+        if (intercept(event))
+          open({
+            screen: "setup",
+            app,
+            source: placement ?? (app ? "listing" : "footer"),
+          });
       }}
     >
       {placement === "header"

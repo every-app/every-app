@@ -1,3 +1,4 @@
+import { track, type CopyDetails, type PromptSource } from "@/lib/analytics";
 import {
   ArrowLeft,
   ArrowRight,
@@ -16,14 +17,16 @@ import { AppPreview } from "./previews";
 export type PreviewApp = HomeApp & { starter: Starter };
 export type DialogRequest =
   | { screen: "app"; app: PreviewApp }
-  | { screen: "build"; title?: string; brief: string }
-  | { screen: "setup"; app?: HomeApp };
+  | { screen: "build"; title?: string; brief: string; source: PromptSource }
+  | { screen: "setup"; app?: HomeApp; source: PromptSource };
 
 function CopyButton({
   text,
   source,
   label,
+  details,
 }: {
+  details: CopyDetails;
   text: string;
   source: React.RefObject<HTMLTextAreaElement | null>;
   label: string;
@@ -33,12 +36,13 @@ function CopyButton({
   async function copy() {
     try {
       await navigator.clipboard.writeText(text.trim());
+      track("prompt_or_command_copied", details);
       setStatus("copied");
     } catch {
       const field = source.current;
       if (!field) return;
-      const details = field.closest("details");
-      if (details) details.open = true;
+      const disclosure = field.closest("details");
+      if (disclosure) disclosure.open = true;
       field.focus();
       field.select();
       setStatus("manual");
@@ -70,7 +74,15 @@ function CopyButton({
   );
 }
 
-function Brief({ initial }: { initial: string }) {
+function Brief({
+  initial,
+  source,
+  app,
+}: {
+  initial: string;
+  source: PromptSource;
+  app?: string;
+}) {
   const [text, setText] = useState(initial);
   const input = useRef<HTMLTextAreaElement>(null);
   return (
@@ -88,7 +100,12 @@ function Brief({ initial }: { initial: string }) {
         onChange={(e) => setText(e.target.value)}
       />
       <div className="dialog-actions">
-        <CopyButton text={text} source={input} label="Copy prompt" />
+        <CopyButton
+          text={text}
+          source={input}
+          label="Copy prompt"
+          details={{ type: "build", source, app }}
+        />
         <a href="/docs/create-an-app" className="text-link">
           Open the guide <ArrowRight size={16} />
         </a>
@@ -97,7 +114,7 @@ function Brief({ initial }: { initial: string }) {
   );
 }
 
-function Setup({ app }: { app?: HomeApp }) {
+function Setup({ app, source }: { app?: HomeApp; source: PromptSource }) {
   const offered =
     app?.starter &&
     ["crm", "seo", "scribe", "analytics"].includes(app.starter.id);
@@ -142,6 +159,7 @@ function Setup({ app }: { app?: HomeApp }) {
           text={setupPrompt}
           source={instructions}
           label="Copy setup prompt"
+          details={{ type: "setup", source, app: app?.item.repo }}
         />
         <a href="/docs/quickstart" className="text-link">
           Open setup guide <ArrowRight size={16} />
@@ -184,6 +202,14 @@ export function HomeDialog({
   const backTo = useRef<HTMLButtonElement | null>(null);
   const app = request.screen === "app" ? request.app : undefined;
   const showBack = !!app && screen !== "app";
+  const source = request.screen === "app" ? "preview" : request.source;
+  const repo = request.screen === "build" ? undefined : request.app?.item.repo;
+  useEffect(() => {
+    if (screen === "setup") track("setup_opened", { source, app: repo });
+    else if (screen === "build" || screen === "edit")
+      track("build_opened", { source, app: repo });
+    else if (repo) track("app_previewed", { app: repo });
+  }, [screen, source, repo]);
   useEffect(() => {
     const dialog = box.current!;
     if (!dialog.open) dialog.showModal();
@@ -274,14 +300,21 @@ export function HomeDialog({
         {app && (
           <div hidden={screen !== "edit"}>
             <Brief
+              source="preview"
+              app={app.item.repo}
               initial={`Customize our copy of ${app.item.name} in EveryApp. ${app.starter.request}`}
             />
           </div>
         )}
         {screen === "setup" && (
-          <Setup app={request.screen === "setup" ? request.app : app} />
+          <Setup
+            source={source}
+            app={request.screen === "setup" ? request.app : app}
+          />
         )}
-        {request.screen === "build" && <Brief initial={request.brief} />}
+        {request.screen === "build" && (
+          <Brief source={source} initial={request.brief} />
+        )}
       </div>
     </dialog>
   );
