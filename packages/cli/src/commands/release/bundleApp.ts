@@ -12,7 +12,7 @@ import path from "node:path";
 import { helperWorkerName, sentinelDeployTarget } from "@every-app/sdk/cloudflare";
 import { buildApp } from "@/lib/app/buildApp";
 import { prepareAppBuildOutput } from "@/lib/app/policy";
-import { packAppRelease } from "@/lib/app/release";
+import { checkReleaseDrizzleConfig, packAppRelease } from "@/lib/app/release";
 import { warnSdkVersion } from "@/lib/app/sdkVersion";
 import { resolveCfBinary } from "@/lib/cf/bin";
 import { createCfRunner, type CfRunner } from "@/lib/cf/runner";
@@ -65,6 +65,7 @@ export async function bundleApp({
     },
   });
   out.emit({ type: "step", step: "app.build", status: "ok", message: "Built the app and checked its Build Output." });
+  const drizzleMigrationsTable = await checkReleaseDrizzleConfig(cwd, manifest);
   await checkSchemaDrift({ cwd, manifest, out });
 
   const tarball = path.resolve(cwd, outFile);
@@ -74,7 +75,7 @@ export async function bundleApp({
     (cf) => cf.version,
     () => "unknown",
   );
-  const release = await packAppRelease({ cwd, manifest, outFile: tarball, cfVersion });
+  const release = await packAppRelease({ cwd, manifest, outFile: tarball, cfVersion, drizzleMigrationsTable });
   out.emit({
     type: "step",
     step: "app.release",

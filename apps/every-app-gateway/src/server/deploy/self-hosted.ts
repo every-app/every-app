@@ -234,7 +234,7 @@ export function selfHostedBundleProblems(
     manifest.migrations?.engine === "prisma"
   )
     problems.push(
-      "Postgres/Prisma migrations need source and cannot be installed from a release",
+      "The Gateway can't apply Postgres or Prisma migrations. For Drizzle on Postgres, use everyapp install. For Prisma, ask the maintainer to publish a release with supported migrations.",
     );
   let build: { buildContext?: { mode?: string; isPreview?: boolean } };
   try {

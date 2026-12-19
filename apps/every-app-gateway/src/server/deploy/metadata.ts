@@ -188,7 +188,7 @@ export function manifestProblems(
     (manifest.migrations?.engine && manifest.migrations.engine !== "drizzle")
   ) {
     problems.push(
-      "its migrations require a source checkout; Gateway app installs support D1 SQL migrations only",
+      "Gateway app installs support D1 SQL migrations only. For Drizzle on Postgres, use everyapp install. For other migrations, ask the maintainer to publish a release with supported migrations.",
     );
   }
   if (manifest.secrets?.length) {

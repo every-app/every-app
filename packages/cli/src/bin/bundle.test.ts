@@ -9,6 +9,7 @@
  * package shares with the CLI must be declared with the identical range.
  */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -20,8 +21,12 @@ interface PackageJson {
   name: string;
   dependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
   tsup?: { noExternal?: string[] };
 }
+
+const DRIZZLE_KIT_POSTGRES_DRIVERS = ["pg", "postgres", "@vercel/postgres", "@neondatabase/serverless", "gel", "@planetscale/database"];
+const INLINED_DRIVERS = ["pg"];
 
 const readPackage = (dir: string): PackageJson =>
   JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as PackageJson;
@@ -37,12 +42,26 @@ describe("the packages tsup inlines into dist/", () => {
       .map((dir) => [readPackage(dir).name, dir] as const),
   );
 
-  it("are workspace packages", () => {
-    expect(inlined).toEqual(expect.arrayContaining(["@every-app/perimeter", "@every-app/sdk", "@every-app/toolbus"]));
-    for (const name of inlined) expect(workspace.has(name), `${name} is not under packages/`).toBe(true);
+  it("are workspace packages, and the Postgres driver", () => {
+    expect(inlined).toEqual(expect.arrayContaining(["@every-app/perimeter", "@every-app/sdk", "@every-app/toolbus", ...INLINED_DRIVERS]));
+    for (const name of inlined) {
+      if (INLINED_DRIVERS.includes(name)) continue;
+      expect(workspace.has(name), `${name} is not under packages/`).toBe(true);
+    }
   });
 
-  it.each(inlined)("%s declares every dependency it shares with the CLI at the CLI's range", (name) => {
+  it("leave an app's drizzle-kit no Postgres driver of the CLI's to find", () => {
+    const declared = { ...cli.dependencies, ...cli.peerDependencies };
+    expect(DRIZZLE_KIT_POSTGRES_DRIVERS.filter((driver) => driver in declared)).toEqual([]);
+    const require = createRequire(path.join(CLI_DIR, "package.json"));
+    for (const driver of INLINED_DRIVERS) {
+      expect(cli.devDependencies?.[driver], `${driver} is a devDependency`).toBeDefined();
+      const pkg = readPackage(path.dirname(require.resolve(`${driver}/package.json`)));
+      expect(Object.keys(pkg.dependencies ?? {}).filter((dep) => dep in declared)).toEqual([]);
+    }
+  });
+
+  it.each(inlined.filter((name) => !INLINED_DRIVERS.includes(name)))("%s declares every dependency it shares with the CLI at the CLI's range", (name) => {
     const pkg = readPackage(workspace.get(name)!);
     const cliRanges = cli.dependencies ?? {};
     const drift: string[] = [];

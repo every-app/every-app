@@ -46,10 +46,14 @@
     "clean": true,
     "splitting": true,
     "minify": true,
+    "banner": {
+      "js": "import { createRequire as __everyappRequire } from \"node:module\"; const require = __everyappRequire(import.meta.url);"
+    },
     "noExternal": [
       "@every-app/perimeter",
       "@every-app/sdk",
-      "@every-app/toolbus"
+      "@every-app/toolbus",
+      "pg"
     ]
   },
   "dependencies": {
@@ -69,7 +73,10 @@
     "@every-app/sdk": "workspace:*",
     "@every-app/toolbus": "workspace:*",
     "@types/node": "^22.18.13",
+    "@types/pg": "^8.16.0",
+    "drizzle-orm": "^0.45.3",
     "knip": "^5.66.4",
+    "pg": "^8.16.3",
     "tsup": "^6.7.0",
     "typescript": "5.9.3",
     "vitest": "^3.2.4"

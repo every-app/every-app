@@ -44,9 +44,7 @@
  * lib/app/release.ts) the pipeline is the same with the extracted release
  * as the Build Output root and its manifest as the app's: nothing is
  * installed or built, and the schema check is left to the publisher's
- * build, which ran it when it packed the release. Its D1 migrations come
- * from the release's migrations/; Postgres migrations need the app's
- * source (drizzle-kit, Prisma), so a release with them is refused.
+ * build, which ran it when it packed the release.
  *
  * A new hostname is checked (DNS records that answer it, the zone's room)
  * right after registering, before anything is created or uploaded.
@@ -95,7 +93,12 @@ import {
 } from "@/lib/app/deploySecrets";
 import { readBuildOutput, writeBuildOutput } from "@/lib/app/policy";
 import { publicRoutesOf, type PublicRouteSummary } from "@/lib/app/publicRoutes";
-import { describeAppOrigin, type AppRelease } from "@/lib/app/release";
+import {
+  checkReleaseMigrations,
+  describeAppOrigin,
+  releaseDrizzleMigrationsTable,
+  type AppRelease,
+} from "@/lib/app/release";
 import { recordUploadedVersion } from "@/lib/app/ownership";
 import { resourceInstaller } from "@/lib/app/resources";
 import {
@@ -144,6 +147,13 @@ import {
   resolveMigrationBinding,
   type EveryAppCliManifest,
 } from "@/lib/manifest";
+import {
+  applyDrizzlePostgresMigrations,
+  postgresConnectionUrl,
+  type DrizzleMigration,
+  type DrizzleMigrationsTable,
+  type PostgresConnector,
+} from "@/lib/migrations/drizzlePostgres";
 import type { MigrationCliRunner } from "@/lib/migrations/localCli";
 import { migratePostgres } from "@/lib/migrations/postgres";
 import { migratePrismaPostgres } from "@/lib/migrations/prisma";
@@ -227,6 +237,7 @@ interface DeployAppOptions {
   installDeps?: typeof installDependencies;
   /** Runs drizzle-kit for Postgres migrations (default: the app's own). */
   drizzleKit?: MigrationCliRunner;
+  postgres?: PostgresConnector;
   /** Runs the Prisma CLI for migrations.engine "prisma" (default: the app's own). */
   prisma?: MigrationCliRunner;
   reconcile?: ReconcileSeams;
@@ -282,7 +293,13 @@ async function deploySteps(
     release?.manifest ?? options.manifest ?? (await loadEveryAppManifest(cwd));
   // Where the Build Output and the migrations are.
   const root = release?.dir ?? cwd;
-  if (release) refuseReleaseMigrations(manifest);
+  const releaseFiles = release
+    ? await checkReleaseMigrations(manifest, path.resolve(root, migrationsDir(manifest)), () => releasePrismaRefused(manifest))
+    : null;
+  const releaseMigrations =
+    release && releaseFiles
+      ? { migrations: releaseFiles, migrationsTable: releaseDrizzleMigrationsTable(release) }
+      : null;
   // What reaches the app's Postgres database, checked before anything is created.
   const postgresMigrations = manifest.migrations?.dialect === "postgresql";
   const appSecrets: AppSecrets =
@@ -295,9 +312,15 @@ async function deploySteps(
     throw new EveryAppError(
       "POSTGRES_URL_MISSING",
       `${manifest.id} needs a Postgres URL to migrate its database\nFormat: postgres://<user>:<password>@<host>:<port>/<database>`,
-      { fix: `set ${POSTGRES_URL_VARIABLE} in ${APP_SECRETS_FILE}, then deploy again` },
+      release
+        ? {
+            fix: `set ${POSTGRES_URL_VARIABLE} in ${APP_SECRETS_FILE} in this directory`,
+            rerun: thisCommand(),
+          }
+        : { fix: `set ${POSTGRES_URL_VARIABLE} in ${APP_SECRETS_FILE}, then deploy again` },
     );
   }
+  if (releaseMigrations) postgresConnectionUrl(appSecrets[POSTGRES_URL_VARIABLE]!);
   // A release's Build Output is checked against the policy all the same.
   const cloudflareConfig = release ? null : await readCloudflareConfig(cwd);
   if (!release && !cloudflareConfig) {
@@ -678,7 +701,9 @@ async function deploySteps(
             // A release isn't deployed from the app's directory.
             restoreCommand: `${CLI} db restore${release ? ` ${manifest.id}` : ""}`,
             appSecrets,
+            releaseMigrations,
             drizzleKit: options.drizzleKit,
+            postgres: options.postgres,
             prisma: options.prisma,
           });
         },
@@ -1105,17 +1130,11 @@ function checkCapabilitiesOffered(
   validateManifestStrict(manifest, { capabilities: providers });
 }
 
-/**
- * A release carries SQL migration files, which only the D1 migration
- * applies by itself: Postgres migrations run the app's own drizzle-kit or
- * Prisma CLI with its config, which a release doesn't have.
- */
-function refuseReleaseMigrations(manifest: EveryAppCliManifest): void {
-  if (manifest.migrations?.dialect !== "postgresql") return;
-  throw new EveryAppError(
+function releasePrismaRefused(manifest: EveryAppCliManifest): EveryAppError {
+  return new EveryAppError(
     "RELEASE_MIGRATIONS_UNSUPPORTED",
-    `${manifest.id} can't deploy from a release: its Postgres migrations need the source`,
-    { fix: `clone it, run pnpm install in it, then ${CLI} deploy from its directory` },
+    `${manifest.id} can't be installed from this release because it uses Prisma migrations`,
+    { fix: "ask the maintainer to publish a release with supported migrations" },
   );
 }
 
@@ -1131,7 +1150,9 @@ async function migrate({
   workerName,
   restoreCommand,
   appSecrets,
+  releaseMigrations,
   drizzleKit,
+  postgres,
   prisma,
 }: {
   cf: CfRunner;
@@ -1146,11 +1167,13 @@ async function migrate({
   /** How a person restores it. */
   restoreCommand: string;
   appSecrets: AppSecrets;
+  releaseMigrations: { migrations: readonly DrizzleMigration[]; migrationsTable: DrizzleMigrationsTable } | null;
   drizzleKit?: MigrationCliRunner;
+  postgres?: PostgresConnector;
   prisma?: MigrationCliRunner;
 }): Promise<Rollback | null> {
   if (manifest.migrations?.dialect === "postgresql") {
-    await migratePostgresDatabase({ out, cwd, manifest, appSecrets, drizzleKit, prisma });
+    await migratePostgresDatabase({ out, cwd, manifest, appSecrets, releaseMigrations, drizzleKit, postgres, prisma });
     return null;
   }
   const bindings = manifest.resources?.d1 ?? [];
@@ -1200,14 +1223,18 @@ async function migratePostgresDatabase({
   cwd,
   manifest,
   appSecrets,
+  releaseMigrations,
   drizzleKit,
+  postgres,
   prisma,
 }: {
   out: EventSink;
   cwd: string;
   manifest: EveryAppCliManifest;
   appSecrets: AppSecrets;
+  releaseMigrations: { migrations: readonly DrizzleMigration[]; migrationsTable: DrizzleMigrationsTable } | null;
   drizzleKit?: MigrationCliRunner;
+  postgres?: PostgresConnector;
   prisma?: MigrationCliRunner;
 }): Promise<void> {
   const engine = manifest.migrations?.engine === "prisma" ? "prisma" : "drizzle";
@@ -1229,6 +1256,23 @@ async function migratePostgresDatabase({
     databaseUrl: appSecrets[POSTGRES_URL_VARIABLE]!,
     config: manifest.migrations?.config,
   };
+  if (releaseMigrations) {
+    const { applied } = await applyDrizzlePostgresMigrations({
+      ...releaseMigrations,
+      databaseUrl: migration.databaseUrl,
+      ...(postgres ? { connect: postgres } : {}),
+    });
+    out.emit({
+      type: "step",
+      step: "app.migrations",
+      status: "ok",
+      message: applied.length > 0
+        ? `Applied ${applied.join(", ")} to the app's Postgres database.`
+        : "The app's Postgres database is up to date.",
+      data: { dialect: "postgresql", engine, applied },
+    });
+    return;
+  }
   // Prisma names the migrations it applied; drizzle-kit doesn't say.
   let applied: string[] | undefined;
   if (engine === "prisma") {
