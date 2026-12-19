@@ -39,7 +39,9 @@ export function buildDiagnostics(d: DiagnosticsInput): string {
     `Electron ${d.versions.electron ?? "?"}, Chrome ${d.versions.chrome ?? "?"}, Node ${d.versions.node ?? "?"}, ${d.versions.os} (${d.versions.arch})`,
     `Helper: ${s.helper.status}${s.helper.version ? ` ${s.helper.version}` : ""}${s.helper.macos ? ` (macOS ${s.helper.macos})` : ""}, restarts ${s.helper.restarts}, crashes ${s.helper.crashes}, recordings cut short ${d.recordingCrashes}${s.helper.lastError ? `, last error: ${s.helper.lastError}` : ""}`,
     `Connection: ${s.connection}`,
-    `Sign-in: ${s.auth.status}${s.auth.method ? ` (${s.auth.method})` : ""}, app ${host(s.auth.appUrl)}${s.auth.expired ? ", expired" : ""}${s.auth.needsEveryAppSignIn ? ", needs Sign in with Every App" : ""}`,
+    s.auth.method === "local"
+      ? `Sign-in: none, the library on this Mac (no Gateway)${s.auth.connecting ? `, connecting to ${host(s.auth.connecting)}` : ""}`
+      : `Sign-in: ${s.auth.status}${s.auth.method ? ` (${s.auth.method})` : ""}, app ${host(s.auth.appUrl)}${s.auth.expired ? ", expired" : ""}${s.auth.needsEveryAppSignIn ? ", needs Sign in with Every App" : ""}`,
     `Recording: ${s.recording.state}${s.recording.mic ? `, mic ${s.recording.mic}` : ""}${s.recording.system ? `, system ${s.recording.system}` : ""}${s.recording.transcription ? `, transcription ${s.recording.transcription}` : ""}`,
     `Pending uploads: ${d.pendingUploads}`,
     // Dictation: never its text.

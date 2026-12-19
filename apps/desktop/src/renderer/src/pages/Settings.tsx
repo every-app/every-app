@@ -14,6 +14,7 @@ import { allowMic, micOf, openAccessibility, useAccessibility } from "../dictati
 import { dictationStatus, keyLabel } from "@shared/dictation";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { localModelsView, useLocalModels } from "../local-models";
+import { onThisMac, openGateway } from "../gateway";
 
 const granted: Record<PermissionKind, string> = {
   mic: "Microphone is on.",
@@ -93,6 +94,7 @@ export function SettingsPage() {
       version={state?.version}
       launchAtLoginHint={loginItemHint(state?.loginItem?.status, settings?.launchAtLogin ?? false)}
       onSignOut={() => void bridge["auth:signOut"]()}
+      gateway={onThisMac(state) ? { onConnect: openGateway } : undefined}
       onGrant={(kind) =>
         void grantPermission(bridge, kind, permissions[kind]).then(
           ({ status, hint }) => {

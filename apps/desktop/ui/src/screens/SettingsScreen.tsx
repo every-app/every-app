@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { BellIcon, CalendarBlankIcon, KeyboardIcon, MicrophoneIcon, MonitorIcon, MoonIcon, PaletteIcon, PersonArmsSpreadIcon, PhoneIncomingIcon, PictureInPictureIcon, PowerIcon, SpeakerHighIcon, SunIcon, TimerIcon } from "@phosphor-icons/react";
+import { BellIcon, CalendarBlankIcon, KeyboardIcon, MicrophoneIcon, MonitorIcon, MoonIcon, PaletteIcon, PersonArmsSpreadIcon, PhoneIncomingIcon, PictureInPictureIcon, PlugsIcon, PowerIcon, SpeakerHighIcon, SunIcon, TimerIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { Button } from "../components/ui/button";
@@ -46,6 +46,11 @@ export interface SettingsScreenProps {
   /** Under "Open at login", e.g. when macOS wants it approved. */
   launchAtLoginHint?: string;
   onSignOut?: () => void;
+  /**
+   * No Gateway is connected: the app keeps everything on this Mac. Given instead of an account,
+   * with the way to connect one (optional: it adds sharing, a calendar and written notes).
+   */
+  gateway?: { onConnect: () => void };
   onGrant?: (kind: PermissionKind) => void;
   /** Open that permission's pane in System Settings. */
   onOpenSystemSettings?: (kind: PermissionKind) => void;
@@ -160,14 +165,29 @@ export function SettingsScreen(props: SettingsScreenProps) {
           <Row
             icon={PowerIcon}
             title="Open at login"
-            detail={props.launchAtLoginHint ? <span className="o-mac-warn-text">{props.launchAtLoginHint}</span> : "Keeps calendar reminders coming."}
+            detail={props.launchAtLoginHint ? <span className="o-mac-warn-text">{props.launchAtLoginHint}</span> : props.gateway ? "Keeps dictation and call prompts ready." : "Keeps calendar reminders coming."}
             control={<Switch aria-label="Open at login" checked={props.launchAtLogin} onCheckedChange={(on) => props.onLaunchAtLoginChange?.(on)} />}
           />
           <Row icon={PaletteIcon} title="Appearance" control={<ThemePicker value={props.theme} onChange={props.onThemeChange} />} />
         </Section>
-        <Section title="Account">
-          <AccountRow {...props} />
-        </Section>
+        {props.gateway ? (
+          <Section id="settings-gateway" title="Every App Gateway" hint="Optional. Your meetings and dictation stay on this Mac without one.">
+            <Row
+              icon={PlugsIcon}
+              title="Not connected"
+              detail="Connect a Gateway to share meetings with your team, see your calendar, and have notes written from the transcript."
+              control={
+                <Button variant="outline" size="sm" onClick={props.gateway.onConnect}>
+                  Connect a Gateway
+                </Button>
+              }
+            />
+          </Section>
+        ) : (
+          <Section title="Account">
+            <AccountRow {...props} />
+          </Section>
+        )}
         {props.version && <p className="o-mac-version">Every App {props.version}</p>}
       </div>
     </ScreenBody>
@@ -288,6 +308,11 @@ export const permissionInfo: Record<
   },
 };
 
+/** A permission's one line. `thisMac`: no Gateway, so no calendar to be reminded from. */
+export function permissionDetail(kind: PermissionKind, thisMac: boolean): string | undefined {
+  return kind === "notifications" && thisMac ? "Get asked to record when a call starts." : permissionInfo[kind].detail;
+}
+
 export function PermissionControl({
   status,
   onGrant,
@@ -371,6 +396,7 @@ function Permissions(props: SettingsScreenProps) {
     <>
       {(Object.keys(permissionInfo) as PermissionKind[]).map((kind) => {
         const info = permissionInfo[kind];
+        const detail = permissionDetail(kind, !!props.gateway);
         return (
           <Row
             key={kind}
@@ -380,13 +406,13 @@ function Permissions(props: SettingsScreenProps) {
               permissionHints?.[kind] &&
               permissions.data[kind] !== "granted" ? (
                 <>
-                  {info.detail}
+                  {detail}
                   <span role="status" className="o-mac-warn-text o-mac-block">
                     {permissionHints[kind]}
                   </span>
                 </>
               ) : (
-                info.detail
+                detail
               )
             }
             control={
@@ -410,7 +436,10 @@ function CalendarRow({
   calendar,
   onConnectCalendar,
   onOpenCalendarSetup,
+  gateway,
 }: SettingsScreenProps) {
+  // With no Gateway there is no calendar to connect, and the Gateway section below says so.
+  if (gateway) return null;
   if (calendar.status === "loading") return <SkeletonRow />;
   if (calendar.status === "error") {
     return (

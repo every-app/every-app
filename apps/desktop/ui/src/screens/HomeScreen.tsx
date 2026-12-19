@@ -31,6 +31,8 @@ export interface HomeScreenProps {
   onConnectCalendar?: () => void;
   /** For an admin: open the Gateway page where Google is added. */
   onOpenCalendarSetup?: () => void;
+  /** No Gateway is connected to this Mac: where to connect one. */
+  onConnectGateway?: () => void;
   onNewNote?: () => void;
   onRetry?: () => void;
   /** Fixed "now" for stable rendering in tests and the playground. */
@@ -217,8 +219,9 @@ function CalendarMessage({
   copy,
   onConnectCalendar,
   onOpenCalendarSetup,
+  onConnectGateway,
 }: HomeScreenProps & { copy: CalendarCopy }) {
-  const run = copy.action === "setup" ? onOpenCalendarSetup : onConnectCalendar;
+  const run = copy.action === "setup" ? onOpenCalendarSetup : copy.action === "gateway" ? onConnectGateway : onConnectCalendar;
   // The status holds the reason and its detail together (not the button), so both are read
   // when it changes.
   return (
@@ -237,7 +240,8 @@ function CalendarMessage({
         run && (
           <Button
             size="sm"
-            variant={copy.waiting ? "outline" : "default"}
+            // Connecting a Gateway is optional: never the page's one loud button.
+            variant={copy.waiting || copy.action === "gateway" ? "outline" : "default"}
             onClick={run}
           >
             {actionLabel(copy.action)}

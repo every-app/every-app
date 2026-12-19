@@ -92,8 +92,13 @@ export interface LoginItemSnapshot {
 
 export interface AuthSnapshot {
   status: "signedOut" | "signingIn" | "signedIn";
-  method?: "oauth" | "token";
+  /** "local": no Gateway is connected and the app uses the library on this Mac. That counts as
+   * signed in (`appUrl` is then the library's name, not an address). */
+  method?: "oauth" | "token" | "local";
   appUrl?: string;
+  /** With method "local": the app URL a browser sign-in to a Gateway is under way for. The
+   * library stays in use (and `status` "signedIn") until that sign-in is in place. */
+  connecting?: string;
   email?: string;
   orgName?: string;
   /** Why the last sign-in or API call failed, in words for a person. */
@@ -215,6 +220,9 @@ export interface AppSnapshot {
   permissions: PermissionsSnapshot;
   loginItem: LoginItemSnapshot;
   dictation: DictationSnapshot;
+  /** The library on this Mac opened, so the app works with no Gateway: a signed-out window (a
+   * sign-in that expired, or that this build can't read) offers it as "Not now". */
+  thisMac?: boolean;
 }
 
 export interface StartRecordingRequest {

@@ -65,6 +65,12 @@ export interface SidebarProps {
   moreSections?: ReactNode;
   /** Show the Dictation row (its page: history and setup). */
   dictation?: boolean;
+  /**
+   * False when no Gateway is connected and everything is on this Mac: there is no team, so
+   * "Shared with me" and team folders aren't offered, nor "Templates" (nothing writes notes from
+   * one). Default true.
+   */
+  team?: boolean;
 }
 
 function same(a: NavTarget | null, b: NavTarget): boolean {
@@ -162,10 +168,26 @@ function FolderGroup({
 function NewFolder({
   orgName,
   onNewFolder,
+  team,
 }: {
   orgName: string;
   onNewFolder: (space: Space) => void;
+  team: boolean;
 }) {
+  // Nobody to share a folder with: one kind of folder, so nothing to ask.
+  if (!team) {
+    return (
+      <button
+        type="button"
+        data-slot="sidebar-menu-button"
+        className={cn(ROW, "o-mac-row-quiet")}
+        onClick={() => onNewFolder("private")}
+      >
+        <PlusIcon className={ROW_ICON} />
+        <span className="truncate">New folder</span>
+      </button>
+    );
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -221,7 +243,7 @@ function Folders(props: SidebarProps) {
         props={props}
       />
       {props.onNewFolder && folders.status !== "loading" && (
-        <NewFolder orgName={props.orgName} onNewFolder={props.onNewFolder} />
+        <NewFolder orgName={props.orgName} onNewFolder={props.onNewFolder} team={props.team !== false} />
       )}
     </div>
   );
@@ -331,20 +353,24 @@ export function Sidebar(props: SidebarProps) {
               current={current}
               onNavigate={onNavigate}
             />
-            <SidebarItem
-              icon={UsersIcon}
-              label="Shared with me"
-              target={{ to: "shared" }}
-              current={current}
-              onNavigate={onNavigate}
-            />
-            <SidebarItem
-              icon={LayoutIcon}
-              label="Templates"
-              target={{ to: "templates" }}
-              current={current}
-              onNavigate={onNavigate}
-            />
+            {props.team !== false && (
+              <>
+                <SidebarItem
+                  icon={UsersIcon}
+                  label="Shared with me"
+                  target={{ to: "shared" }}
+                  current={current}
+                  onNavigate={onNavigate}
+                />
+                <SidebarItem
+                  icon={LayoutIcon}
+                  label="Templates"
+                  target={{ to: "templates" }}
+                  current={current}
+                  onNavigate={onNavigate}
+                />
+              </>
+            )}
             {/* Dictation's history and setup: voice typing into any app (DictationScreen). */}
             {props.dictation && (
               <SidebarItem

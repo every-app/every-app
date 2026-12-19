@@ -7,13 +7,17 @@ import { Notice } from "./notice";
 import { router } from "./router";
 import { navigateTarget } from "./navigate";
 import { connectBridge } from "./bridge";
+import { closeGateway } from "./gateway";
 import "./styles.css";
 
 // The theme before the first paint (the inline init script can't run under the CSP).
 applyStoredTheme();
 connectBridge((request) => {
   const target = navigateTarget(request);
-  if (target) void router.navigate(target);
+  if (!target) return;
+  // The app menu or the tray asked for a page: it is shown, not left under "Connect a Gateway".
+  closeGateway();
+  void router.navigate(target);
 });
 
 // A window behind another app stays "visible", so refetch when it gets focus back too: after

@@ -1,5 +1,7 @@
-// The window: sign-in and first-run permissions until they're done, then the app frame around
-// the routed page, with "Enjoy Every App" over it while the window is out of sight (splash.ts).
+// The window: first-run permissions (and, when a Gateway must come first, its sign-in) until
+// they're done, then the app frame around the routed page, with "Enjoy Every App" over it while
+// the window is out of sight (splash.ts). With no Gateway the app uses the library on this Mac,
+// and "Connect a Gateway" is a page opened over it (gateway.ts).
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { confirmSpeech, DICTATION_CARD_KEY, dictationSetupProps, speechModelProps, useAccessibility } from "../dictation-setup";
@@ -31,6 +33,7 @@ import { useWindowAway } from "../useSplash";
 import { accountFrom } from "../map";
 import { notify } from "../notice";
 import { bridge, useAppState } from "../bridge";
+import { closeGateway, onThisMac, useGatewayOpen } from "../gateway";
 
 const ONBOARDED_KEY = "everyapp.onboarded";
 /** Permissions were taken before the sign-in: speech and dictation follow it. */
@@ -49,6 +52,29 @@ export function Root() {
   const gateRef = useRef<Gate>("loading");
   const gate = gateOf(state, gateRef.current);
   gateRef.current = gate;
+  const local = onThisMac(state);
+  const gatewayOpen = useGatewayOpen();
+  const recordingNow = !!state && state.recording.state !== "idle";
+  // The recording's bar and its Stop are on the app's pages, and connecting would end it.
+  const connecting = gatewayOpen && local && !recordingNow;
+  useEffect(() => {
+    if (!gatewayOpen || !local || !recordingNow) return;
+    closeGateway();
+    notify("Stop the recording first. Then connect a Gateway.");
+  }, [gatewayOpen, local, recordingNow]);
+  const place = local ? "this-mac" : state?.auth.status === "signedIn" || state?.auth.expired ? "gateway" : "none";
+  const placeBefore = useRef(place);
+  useEffect(() => {
+    // Connected: the page that asked is done. On this Mac there is no calendar, so no before-call
+    // drafts of its own: any left are a Gateway account's, and that account is gone.
+    if (local) clearDrafts();
+    else closeGateway();
+  }, [local]);
+  useEffect(() => {
+    // The Gateway's meetings just left the window: say what took their place.
+    if (place === "this-mac" && placeBefore.current === "gateway") notify("Signed out. Showing the meetings kept on this Mac.");
+    placeBefore.current = place;
+  }, [place]);
   if (!state) return <div className="o-mac-window"><TitleBar className="w-full" /></div>;
   const finishOnboarding = () => {
     localStorage.setItem(ONBOARDED_KEY, "1");
@@ -66,18 +92,34 @@ export function Root() {
     localStorage.removeItem(FIRST_RUN_REST_KEY);
     setRest(false);
   };
-  if (gate === "welcome") return <Welcome state={state} onboarded={onboarded} onPermissionsDone={permissionsFirst} />;
-  // Signed in for the first time: permissions, speech to text, dictation, then the home page.
-  if (!onboarded) return <FirstRun state={state} onDone={finishOnboarding} />;
+  // Signed out of a Gateway that can't be used now (its sign-in expired before the app was opened,
+  // or this build can't read it): "Not now" goes on with the library on this Mac.
+  if (gate === "welcome") {
+    return (
+      <Welcome
+        state={state}
+        onboarded={onboarded}
+        onPermissionsDone={permissionsFirst}
+        onNotNow={state.thisMac ? () => void bridge["auth:signOut"]().catch((e: unknown) => notify(cleanError(e), "error")) : undefined}
+      />
+    );
+  }
+  // The first time: permissions, speech to text, dictation, then the home page.
+  if (!onboarded) return <FirstRun state={state} optionalGateway={local} onDone={finishOnboarding} />;
   if (rest) return <FirstRun state={state} from="speech" onDone={finishRest} />;
   // The local copy belongs to one sign-in on one Scribe: it is made here and dropped on the way
   // out. Signing in again (after an expiry, perhaps as someone else) starts a new, empty one. Main
   // counts the sign-ins, so two that follow each other with no sign-out between are two as well.
   return (
-    <LocalCopy key={`${state.auth.appUrl ?? ""}|${state.auth.signIn ?? 0}`} fallback={<TitleBar />}>
-      <Layout state={state} />
-      <Splash state={state} />
-    </LocalCopy>
+    <>
+      <LocalCopy key={`${state.auth.appUrl ?? ""}|${state.auth.signIn ?? 0}`} fallback={connecting ? null : <TitleBar />}>
+        {!connecting && <Layout state={state} />}
+        <Splash state={state} />
+      </LocalCopy>
+      {/* Not inside the copy: a sign-in that couldn't be kept gives the library a new copy, and
+          this page stays as it was, with the address and why it failed. */}
+      {connecting && <Welcome state={state} onboarded onPermissionsDone={() => {}} onNotNow={closeGateway} over />}
+    </>
   );
 }
 
@@ -134,37 +176,71 @@ function usePermissionsStep(state: AppSnapshot) {
   return { permissions, systemAudioAsked, onGrant };
 }
 
+/**
+ * The Gateway's address and its sign-in. `onNotNow`: the library on this Mac can be used instead,
+ * so the Gateway is optional. `over`: opened over the app while it uses that library ("Connect a
+ * Gateway"), which stays in use until the sign-in lands.
+ */
 function Welcome({
   state,
   onboarded,
   onPermissionsDone,
+  onNotNow,
+  over = false,
 }: {
   state: AppSnapshot;
   onboarded: boolean;
   onPermissionsDone: () => void;
+  onNotNow?: () => void;
+  over?: boolean;
 }) {
+  const optional = onNotNow !== undefined;
   // Signed out: before-call drafts and cached query data belong to the account that wrote them.
   const client = useQueryClient();
   useEffect(() => {
+    if (over) return;
     clearDrafts();
     client.clear();
-  }, [client]);
+  }, [client, over]);
+  // The page is left with a browser sign-in under way: that sign-in is called off with it.
+  useEffect(() => {
+    if (!over) return;
+    return () => void bridge["auth:cancelSignIn"]();
+  }, [over]);
+  // Each thing asked of this page (Continue, Check again, a token, Not now) has a number, and
+  // only the last one goes on after a wait: an address still being looked up when the person
+  // chose Not now, or when the page was left for a recording, starts no sign-in.
+  const asked = useRef(0);
+  useEffect(() => () => void asked.current++, []);
+  const notNow =
+    onNotNow &&
+    (() => {
+      asked.current++;
+      onNotNow();
+    });
   const [step, setStep] = useState<"gateway" | "permissions" | "add-app">("gateway");
-  const [address, setAddress] = useState(() => addressFrom(state.auth.appUrl));
+  const [address, setAddress] = useState(() => (over ? "" : addressFrom(state.auth.appUrl)));
+  // Over the app, main's last sign-in error may be from an earlier visit: only this one's is shown.
+  const [tried, setTried] = useState(false);
   const [missing, setMissing] = useState<Extract<Located, { kind: "missing" }> | null>(null);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { copied, copy } = useCopyCommand();
   const grant = usePermissionsStep(state);
-  const signingIn = state.auth.status === "signingIn";
+  const signingIn = state.auth.status === "signingIn" || !!state.auth.connecting;
 
-  const signIn = (appUrl: string) => bridge["auth:signIn"](appUrl).catch((e: unknown) => setError(cleanError(e)));
+  const signIn = async (appUrl: string) => {
+    setTried(true);
+    await bridge["auth:signIn"](appUrl).catch((e: unknown) => setError(cleanError(e)));
+  };
 
   const connect = async () => {
+    const mine = ++asked.current;
     setError(null);
     setChecking(true);
     try {
       const found = await bridge["auth:locate"](address.trim());
+      if (asked.current !== mine) return;
       if (found.kind === "app") {
         setChecking(false);
         await signIn(found.appUrl);
@@ -181,10 +257,12 @@ function Welcome({
 
   const checkAgain = async () => {
     if (!missing) return;
+    const mine = ++asked.current;
     setError(null);
     setChecking(true);
     try {
       const found = await bridge["auth:locate"](missing.gatewayUrl);
+      if (asked.current !== mine) return;
       if (found.kind === "app") {
         setChecking(false);
         await signIn(found.appUrl);
@@ -198,7 +276,7 @@ function Welcome({
     }
   };
 
-  const shownError = error ?? state.auth.error ?? null;
+  const shownError = error ?? (over && !tried ? null : state.auth.error) ?? null;
   return (
     <OnboardingScreen
       step={step}
@@ -212,12 +290,17 @@ function Welcome({
       connecting={checking ? "checking" : signingIn ? "browser" : null}
       onCancelConnect={() => void bridge["auth:cancelSignIn"]()}
       error={shownError}
-      onSubmitToken={(token) =>
+      optionalGateway={optional}
+      signInAgain={optional && !over}
+      onNotNow={notNow}
+      onSubmitToken={(token) => {
+        const mine = ++asked.current;
+        setTried(true);
         void bridge["auth:locate"](address.trim())
           .then((found) => found.appUrl, () => address.trim())
-          .then((appUrl) => bridge["auth:signInWithToken"](appUrl, token))
-          .catch((e: unknown) => setError(cleanError(e)))
-      }
+          .then((appUrl) => (asked.current === mine ? bridge["auth:signInWithToken"](appUrl, token) : undefined))
+          .catch((e: unknown) => setError(cleanError(e)));
+      }}
       setupCommands={SETUP_COMMANDS}
       onCopyCommand={copy}
       copiedCommand={copied}
@@ -234,10 +317,20 @@ function Welcome({
   );
 }
 
-/** Signed in for the first time: permissions, the speech model, then dictation
- * (skippable), then the home page. `from` "speech": permissions were taken before the sign-in
- * (the Gateway hadn't got the app yet). */
-function FirstRun({ state, from = "permissions", onDone }: { state: AppSnapshot; from?: "permissions" | "speech"; onDone: () => void }) {
+/** The first time: permissions, the speech model, then dictation (skippable), then the home
+ * page. `from` "speech": permissions were taken before the sign-in (the Gateway hadn't got the
+ * app yet). `optionalGateway`: no Gateway came first, and none is needed. */
+function FirstRun({
+  state,
+  from = "permissions",
+  optionalGateway = false,
+  onDone,
+}: {
+  state: AppSnapshot;
+  from?: "permissions" | "speech";
+  optionalGateway?: boolean;
+  onDone: () => void;
+}) {
   const grant = usePermissionsStep(state);
   const [step, setStep] = useState<"permissions" | "speech" | "dictation">(from);
   const models = useLocalModels();
@@ -253,6 +346,7 @@ function FirstRun({ state, from = "permissions", onDone }: { state: AppSnapshot;
     <OnboardingScreen
       step={step}
       appName={SCRIBE.label}
+      optionalGateway={optionalGateway}
       {...grant}
       onContinue={() => setStep("speech")}
       speech={{
@@ -340,6 +434,7 @@ function Layout({ state }: { state: AppSnapshot }) {
   const deferredRef = useRef(false);
   deferredRef.current = rememberDeferred(deferredRef.current, state);
   const pill = updatePillOf(state, deferredRef.current);
+  const local = onThisMac(state);
   const account = accountFrom(me.data, state.auth);
   const orgName = account?.orgName ?? "Team";
 
@@ -418,6 +513,7 @@ function Layout({ state }: { state: AppSnapshot }) {
           folders,
           orgName,
           account,
+          team: !local,
           onNewFolder: setAdding,
           onNewNote: () => void start({}),
           newNoteDisabledReason: newNoteBlockedReason(state),

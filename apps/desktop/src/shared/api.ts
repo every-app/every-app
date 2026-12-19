@@ -34,7 +34,8 @@ export interface CalendarEvent {
 /**
  * Why Google Calendar can't be used, as Scribe says it. Nothing to connect: `not_configured` (the
  * Gateway holds no Google client), `not_listed` (the workspace's Scribe doesn't list Google),
- * `no_gateway` (Scribe runs without a Gateway), `unavailable` (a backend that doesn't say which).
+ * `no_gateway` (Scribe runs without a Gateway), `this_mac` (no Gateway is connected: the app uses
+ * the library on this Mac, which has no calendar), `unavailable` (a backend that doesn't say which).
  * Connected, but the events can't be read: `reconnect` and `scope` (connect again), `api_disabled`
  * (the Calendar API is off in the client's Google Cloud project), `unreachable` (try again).
  */
@@ -42,6 +43,7 @@ export type CalendarIssueReason =
   | "not_configured"
   | "not_listed"
   | "no_gateway"
+  | "this_mac"
   | "unavailable"
   | "reconnect"
   | "scope"
@@ -151,7 +153,7 @@ export function decodeMe(json: unknown): Me {
   };
 }
 
-const UNAVAILABLE_REASONS: readonly CalendarIssueReason[] = ["not_configured", "not_listed", "no_gateway"];
+const UNAVAILABLE_REASONS: readonly CalendarIssueReason[] = ["not_configured", "not_listed", "no_gateway", "this_mac"];
 const PROBLEM_REASONS: readonly CalendarIssueReason[] = ["reconnect", "scope", "not_configured", "not_listed", "api_disabled", "unreachable"];
 
 /** One line of someone else's words, short enough to show. */

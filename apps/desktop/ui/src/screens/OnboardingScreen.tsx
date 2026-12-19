@@ -4,14 +4,20 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../components/ui/button";
 import type { PermissionKind, Permissions, PermissionStatus } from "../types";
 import { TITLE_BAR_HEIGHT, TitleBar } from "./AppFrame";
-import { permissionInfo } from "./SettingsScreen";
+import { permissionDetail, permissionInfo } from "./SettingsScreen";
 import { DictationSetup, SpeechSetup, type DictationSetupProps, type SpeechSetupProps } from "./DictationSetup";
 
 /**
- * First run, one job per screen: 1 connect your Gateway, 2 let Scribe listen (permissions),
- * 3 get the speech model (meetings and dictation), 4 type with your voice (dictation,
- * skippable). When the Gateway answers but hasn't got the app yet, one more step asks to install
- * it (sign-in waits for it: a desktop sign-in is for one app). The app's home page follows.
+ * First run, one job per screen: 1 let Scribe listen (permissions), 2 get the speech model
+ * (meetings and dictation), 3 type with your voice (dictation, skippable). The app's home page
+ * follows: everything is kept on this Mac, and a Gateway is optional (`optionalGateway`).
+ *
+ * "Connect a Gateway" (from Settings, or where a feature needs one) is the `gateway` step on its
+ * own, with a way back. When the Gateway answers but hasn't got the app yet, one more step asks
+ * to install it (sign-in waits for it: a desktop sign-in is for one app).
+ *
+ * Without `optionalGateway` (the library on this Mac couldn't be opened), the Gateway comes
+ * first, as step 1 of 4.
  *
  * The window is two halves: Every App's brand panel on the left (always the brand's dark forest,
  * in both themes) and one job per screen on the right. The panel's headline and the right side's
@@ -26,6 +32,20 @@ export interface OnboardingScreenProps {
   step: OnboardingStep;
   /** The feature onboarding is for, e.g. "Scribe". */
   appName: string;
+  /**
+   * The app works on this Mac without a Gateway: first run is three steps with no Gateway step,
+   * and the `gateway` and `add-app` steps are an optional extra opened later.
+   */
+  optionalGateway?: boolean;
+  /** With `optionalGateway`, on the `gateway` and `add-app` steps: on with the library on this Mac. */
+  onNotNow?: () => void;
+  /**
+   * With `optionalGateway`, on the `gateway` step: a Gateway was connected and its sign-in ended
+   * (it expired, or this build can't read it). The `gateway` step asks for it again and doesn't
+   * pitch one or explain how to set one up, and `onNotNow` reads "Use this Mac without a Gateway",
+   * on `add-app` too. The person has a Gateway, so permissions read as with one.
+   */
+  signInAgain?: boolean;
 
   /* gateway */
   address?: string;
@@ -91,8 +111,10 @@ const H2 = "o-ob-h";
 const LEAD = "o-ob-lead";
 
 export function OnboardingScreen(props: OnboardingScreenProps) {
-  const number = { gateway: 1, permissions: 2, speech: 3, dictation: 4 } as const;
-  const eyebrow = props.step === "add-app" ? "One more thing" : `Step ${number[props.step]} of 4`;
+  const order: OnboardingStep[] = props.optionalGateway ? ["permissions", "speech", "dictation"] : ["gateway", "permissions", "speech", "dictation"];
+  const at = order.indexOf(props.step);
+  const eyebrow =
+    props.step === "add-app" ? "One more thing" : at >= 0 ? `Step ${at + 1} of ${order.length}` : props.signInAgain ? "Signed out" : "Optional";
   return (
     <div className="o-area-auth o-mac-ob">
       <BrandPanel appName={props.appName} />
@@ -219,6 +241,9 @@ function Connect({
   copiedCommand,
   guideUrl,
   defaultShowSetup,
+  optionalGateway,
+  onNotNow,
+  signInAgain,
 }: OnboardingScreenProps) {
   const [showToken, setShowToken] = useState(defaultShowToken ?? false);
   const [showSetup, setShowSetup] = useState(defaultShowSetup ?? false);
@@ -240,8 +265,12 @@ function Connect({
   ];
   return (
     <>
-      <h1 className={H2}>Connect your Gateway</h1>
-      <p className={LEAD}>The address you sign in to Every App with.</p>
+      <h1 className={H2}>{signInAgain ? "Sign in to your Gateway again" : optionalGateway ? "Connect a Gateway" : "Connect your Gateway"}</h1>
+      <p className={LEAD}>
+        {optionalGateway && !signInAgain
+          ? "Share meetings with your team, see your calendar, and have notes written for you. Enter the address you sign in to Every App with."
+          : "The address you sign in to Every App with."}
+      </p>
       <form
         className="o-mac-ob-form"
         onSubmit={(event) => {
@@ -273,8 +302,15 @@ function Connect({
         </div>
         {error && <ErrorLine>{error}</ErrorLine>}
       </form>
+      {optionalGateway && (
+        <p className="o-mac-ob-small">
+          {signInAgain
+            ? "Your Gateway's meetings are there when you sign in. Without it, you see the meetings kept on this Mac."
+            : "The meetings already on this Mac stay on this Mac. While a Gateway is connected you see the Gateway's meetings; sign out of it and these are back."}
+        </p>
+      )}
 
-      {setupCommands && (
+      {setupCommands && !signInAgain && (
         <section ref={setup} className="o-mac-ob-setup">
           <button
             type="button"
@@ -358,7 +394,22 @@ function Connect({
           )}
         </div>
       )}
+      {onNotNow && <NotNow onNotNow={onNotNow} label={signInAgain ? USE_THIS_MAC : undefined} />}
     </>
+  );
+}
+
+/** What "Not now" reads where it gives up a Gateway that was connected (`signInAgain`). */
+const USE_THIS_MAC = "Use this Mac without a Gateway";
+
+/** The way back to the app from the optional Gateway steps. */
+function NotNow({ onNotNow, label = "Not now" }: { onNotNow: () => void; label?: string }) {
+  return (
+    <div className="o-mac-ob-foot">
+      <button type="button" onClick={onNotNow} className="o-auth-link o-auth-link-quiet">
+        {label}
+      </button>
+    </div>
   );
 }
 
@@ -404,6 +455,8 @@ function Grant({
   onGrant,
   onContinue,
   onLater,
+  optionalGateway,
+  signInAgain,
 }: OnboardingScreenProps) {
   const statuses = Object.fromEntries(
     permissionKinds.map((r) => [r.kind, rowStatus(r.kind, permissions, systemAudioAsked)]),
@@ -417,6 +470,7 @@ function Grant({
         {permissionKinds.map((row) => {
           const status = statuses[row.kind];
           const info = permissionInfo[row.kind];
+          const detail = permissionDetail(row.kind, !!optionalGateway && !signInAgain);
           return (
             <li key={row.kind} className="o-mac-ob-perm" data-granted={status === "granted" || undefined}>
               <info.icon aria-hidden className="o-mac-ob-perm-ic" />
@@ -425,7 +479,7 @@ function Grant({
                   {info.title}
                   {row.optional && <span className="o-mac-ob-quiet"> · recommended</span>}
                 </span>
-                {info.detail && <span className="o-mac-ob-perm-desc">{info.detail}</span>}
+                {detail && <span className="o-mac-ob-perm-desc">{detail}</span>}
               </span>
               <PermissionAction status={status} isNext={!ready && row.kind === next} onGrant={() => onGrant?.(row.kind)} />
             </li>
@@ -492,6 +546,8 @@ function AddApp({
   checking,
   error,
   guideUrl,
+  onNotNow,
+  signInAgain,
 }: OnboardingScreenProps) {
   return (
     <>
@@ -521,6 +577,7 @@ function AddApp({
           </>
         )}
       </Button>
+      {onNotNow && <NotNow onNotNow={onNotNow} label={signInAgain ? USE_THIS_MAC : undefined} />}
     </>
   );
 }

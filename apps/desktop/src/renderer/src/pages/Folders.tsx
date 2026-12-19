@@ -8,6 +8,7 @@ import { meOptions } from "../api";
 import { ConfirmDialog, NameDialog } from "../dialogs";
 import { accountFrom } from "../map";
 import { useAppState } from "../bridge";
+import { onThisMac } from "../gateway";
 import { useEdits, useFolders, useMeetingsWhere, useSyncNow, useTemplates } from "../store/react";
 import type { StoredMeeting } from "../store/tables";
 
@@ -42,6 +43,8 @@ export function FolderPage({ id }: { id: string }) {
   const folders = useFolders();
   const meetings = useMeetingsWhere(useCallback((meeting: StoredMeeting) => meeting.folderIds.includes(id), [id]));
   const templates = useTemplates();
+  // On this Mac nothing writes notes from a template: a folder has none to choose.
+  const local = onThisMac(useAppState());
 
   const found = folders.status === "ready" ? folders.data.find((f) => f.id === id) : undefined;
   const folder: Loadable<Folder> =
@@ -61,7 +64,7 @@ export function FolderPage({ id }: { id: string }) {
         meetings={meetings}
         orgName={orgName}
         templates={
-          templates.status === "ready"
+          templates.status === "ready" && !local
             ? templates.data.templates.filter((t) => found?.space !== "team" || t.builtIn || t.visibility === "team")
             : undefined
         }

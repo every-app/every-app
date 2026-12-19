@@ -129,6 +129,14 @@ export interface MeetingScreenProps {
    * when it rejects, the error's message is shown in the dialog, which stays open.
    */
   onDelete?: () => Promise<void>;
+  /**
+   * False when nothing writes notes from the transcript: no Gateway is connected and the meeting
+   * is in the library on this Mac. The Notes tab is then the person's own notes (what they jotted
+   * down, theirs to edit), so "Your jottings" isn't a tab of its own and there is no template.
+   */
+  writtenNotes?: boolean;
+  /** False when there is nobody to share with (no Gateway is connected): Share isn't offered. */
+  sharing?: boolean;
   /** Uncontrolled starting values, mostly for the playground. */
   defaultTab?: MeetingTab;
   /**
@@ -156,9 +164,11 @@ export function MeetingScreen(props: MeetingScreenProps) {
   const controlled = props.tab !== undefined && !!props.onTabChange;
   const setTab = (next: MeetingTab) =>
     controlled ? props.onTabChange!(next) : setOwnTab(next);
-  const shown = meeting.mine ? tabs : tabs.filter((t) => t.id !== "jottings");
+  const written = props.writtenNotes !== false;
+  const shown = meeting.mine && written ? tabs : tabs.filter((t) => t.id !== "jottings");
   const asked = controlled ? props.tab! : ownTab;
-  // Someone else's meeting has no jottings tab: a link to it opens Notes.
+  // Someone else's meeting has no jottings tab (nor has one whose notes are the person's own): a
+  // link to it opens Notes.
   const tab = shown.some((t) => t.id === asked) ? asked : "notes";
   const drawer = phase === "during" && transcriptOpen;
   return (
@@ -171,7 +181,7 @@ export function MeetingScreen(props: MeetingScreenProps) {
               <div className="o-mtg-bar">
                 <DateChip meeting={meeting} />
                 <FolderChip {...props} />
-                <TemplateChip {...props} />
+                {written && <TemplateChip {...props} />}
                 {meeting.visibility === "team" && (
                   <span className="o-mtg-chip" title="Shared with the team">
                     <UsersIcon aria-hidden />
@@ -203,7 +213,9 @@ export function MeetingScreen(props: MeetingScreenProps) {
                     placeholder={
                       phase === "before"
                         ? "Jot down an agenda or questions to ask…"
-                        : "Write notes as you go. Scribe fills in the rest from the transcript."
+                        : written
+                          ? "Write notes as you go. Scribe fills in the rest from the transcript."
+                          : "Write notes as you go. They are kept with the transcript."
                     }
                     className="o-mtg-notepad"
                   />
@@ -292,7 +304,7 @@ function Header(props: MeetingScreenProps) {
     phase === "after" ? (
       meeting.mine ? (
         <>
-          <SharePopover {...props} />
+          {props.sharing !== false && <SharePopover {...props} />}
           {props.onDelete && (
             <MeetingMenu meeting={meeting} onDelete={props.onDelete} />
           )}
@@ -774,7 +786,9 @@ function NotesPanel({
   onFinish,
   finishing,
   defaultEditing,
+  writtenNotes,
 }: MeetingScreenProps) {
+  const written = writtenNotes !== false;
   const [draft, setDraft] = useState<string | null>(
     defaultEditing ? (meeting.notes?.markdown ?? "") : null,
   );
@@ -785,6 +799,7 @@ function NotesPanel({
           meeting={meeting}
           onFinish={onFinish}
           finishing={finishing}
+          written={written}
         />
       </Panel>
     );
@@ -812,7 +827,29 @@ function NotesPanel({
       </Panel>
     );
   }
-  if (!meeting.notes) {
+  if (!meeting.notes && draft === null) {
+    // Nothing writes notes here, and none were jotted down: the person can write their own.
+    if (!written && meeting.status !== "failed") {
+      return (
+        <Panel as="article" className="o-mtg-doc">
+          <SectionMessage
+            compact
+            icon={NotePencilIcon}
+            title="No notes for this meeting."
+            actions={
+              meeting.mine &&
+              onSaveNotes && (
+                <Button size="sm" onClick={() => setDraft("")}>
+                  Write notes
+                </Button>
+              )
+            }
+          >
+            What was said is under Transcript.
+          </SectionMessage>
+        </Panel>
+      );
+    }
     return (
       <Panel as="article" className="o-mtg-doc">
         {meeting.status === "failed" ? (
@@ -835,7 +872,6 @@ function NotesPanel({
       </Panel>
     );
   }
-  const notes = meeting.notes;
   if (draft !== null) {
     return (
       <Panel as="article" className="o-mtg-doc o-mtg-editing">
@@ -863,6 +899,8 @@ function NotesPanel({
       </Panel>
     );
   }
+  const notes = meeting.notes;
+  if (!notes) return null;
   return (
     <Panel as="article" className="o-mtg-doc o-mtg-pad o-mtg-reading">
       {meeting.status === "failed" && (
@@ -1029,11 +1067,15 @@ function StillRecording({
   meeting,
   onFinish,
   finishing,
+  written = true,
 }: {
   meeting: MeetingDetail;
   onFinish?: () => void;
   finishing?: boolean;
+  /** Notes are written from the transcript when it ends (false: they are the person's own). */
+  written?: boolean;
 }) {
+  const whenItEnds = written ? "The notes are written when it ends." : "Your notes and the transcript are kept as you go.";
   if (!meeting.mine || !onFinish) {
     return (
       <div role="status">
@@ -1043,8 +1085,8 @@ function StillRecording({
           title="Recording in progress"
         >
           {meeting.mine
-            ? "Scribe is recording this meeting. The notes are written when it ends."
-            : `${ownerLabel(meeting)} is recording this meeting. The notes are written when it ends.`}
+            ? `Scribe is recording this meeting. ${whenItEnds}`
+            : `${ownerLabel(meeting)} is recording this meeting. ${whenItEnds}`}
         </SectionMessage>
       </div>
     );
@@ -1057,13 +1099,19 @@ function StillRecording({
         title="This meeting was still recording when it stopped"
         actions={
           <Button size="sm" onClick={onFinish} pending={finishing}>
-            Finish and write notes
+            {written ? "Finish and write notes" : "Finish"}
           </Button>
         }
       >
-        Finish it to write notes from{" "}
-        {meeting.segments.length > 0 ? "what was transcribed" : "your jottings"}
-        . If it's still recording on another Mac, stop it there instead.
+        {written ? (
+          <>
+            Finish it to write notes from{" "}
+            {meeting.segments.length > 0 ? "what was transcribed" : "your jottings"}
+            . If it's still recording on another Mac, stop it there instead.
+          </>
+        ) : (
+          "Finish it to keep what was transcribed and your notes."
+        )}
       </SectionMessage>
     </div>
   );

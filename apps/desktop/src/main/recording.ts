@@ -1,11 +1,13 @@
-// Starting and stopping a recording: create the meeting on the Worker, hand the helper the meeting
-// id and a token, and follow the helper's state and transcript. Electron-free, for the tests.
+// Starting and stopping a recording: create the meeting (on the Scribe signed in to, or in the
+// library on this Mac), hand the helper the meeting id and a token, and follow the helper's state
+// and transcript. Electron-free, for the tests.
 
 import { EventEmitter } from "node:events";
 import type { Attendee, CalendarEvent } from "@shared/api";
 import type { RecordingSnapshot } from "@shared/ipc";
 import type { HelperEvent, TranscriptSegment } from "@shared/protocol";
 import type { TranscriptionServerParams } from "@shared/transcriptionServer";
+import type { ApiClient } from "./api/client";
 import type { AuthService } from "./auth/service";
 import { errorMessage } from "./auth/oauth";
 import { HelperRequestError, type HelperSupervisor } from "./helper/supervisor";
@@ -39,6 +41,8 @@ export interface RecordingEvents {
   unsaved: [{ meetingId: string; appUrl: string; segments: TranscriptSegment[]; needsFinish: boolean }];
 }
 
+const NO_LIBRARY = "Every App couldn't open its library on this Mac. Quit Every App and open it again.";
+
 export class RecordingController extends EventEmitter<RecordingEvents> {
   private snapshot: RecordingSnapshot = { state: "idle" };
   /** Recordings cut short by a helper crash since launch (for diagnostics). */
@@ -54,7 +58,14 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
   transcription: () => Promise<TranscriptionServerParams> = async () => {
     throw new Error("No speech model is set up.");
   };
+  /** What must be up before a recording starts (the library's server for the recorder, when the
+   * library on this Mac is in use). Rejects when it can't be: the recording then doesn't start. */
+  prepare: () => Promise<void> = async () => {};
   private model: string | undefined;
+  /** Where the recording under way keeps its meeting (`ApiClient.appUrl`): what it couldn't save
+   * is kept for there, also when the app has moved to another place since (a Gateway connected
+   * or disconnected while it stopped). */
+  private appUrl: string | undefined;
 
   constructor(
     private readonly auth: AuthService,
@@ -74,7 +85,7 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
         this.emit("crashed", { meetingId });
       }
       // The helper didn't get to /finish: do it, so notes are written from what was posted.
-      if (meetingId) void this.auth.api?.finish(meetingId).catch((e) => this.log(`finish after crash failed: ${errorMessage(e)}`));
+      if (meetingId) void this.sameApi()?.finish(meetingId).catch((e) => this.log(`finish after crash failed: ${errorMessage(e)}`));
     });
   }
 
@@ -91,6 +102,25 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
     return this.isActive ? this.model : undefined;
   }
 
+  /** Where the recording under way keeps its meeting (the `appUrl` of the place it started on). */
+  get place(): string | undefined {
+    return this.isActive ? this.appUrl : undefined;
+  }
+
+  /**
+   * A token for the recorder to go on posting with, from the app's sign-in now. Undefined when the
+   * app has moved to another place since the recording started (a Gateway connected or
+   * disconnected, another Gateway signed in to): that place's token is not this recording's to
+   * have, and is never sent to the server it posts to. `fresh`: refreshed first (the last was refused).
+   */
+  async recorderToken(fresh = false): Promise<string | undefined> {
+    const api = this.sameApi();
+    if (!this.isActive || !api) return undefined;
+    const token = fresh ? await this.auth.freshAccessToken() : await this.auth.accessToken();
+    // The sign-in can change while the token is fetched.
+    return this.isActive && this.sameApi() === api ? token : undefined;
+  }
+
   static titleFor(event: CalendarEvent): StartOptions {
     return { title: event.title, startsAt: event.start, calendarEventId: event.id, attendees: event.attendees };
   }
@@ -103,15 +133,26 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
     if (this.isActive) throw new Error(`Scribe is already taking notes for “${this.snapshot.title}”.`);
     const blocked = this.startBlocked();
     if (blocked) throw new Error(blocked);
+    // One sign-in for the whole start: the meeting is made, and the recorder posts, where the app
+    // was when it was asked. If a Gateway is connected or disconnected meanwhile, nothing starts.
     const api = this.auth.api;
     if (!api) throw new Error("Sign in to Scribe first.");
+    const stillThere = () => {
+      if (!this.auth.api) throw new Error("You're signed out. Sign in again.");
+      if (this.auth.api !== api) throw new Error("Every App changed where it keeps your meetings while this one was starting. Start it again.");
+    };
+    await this.prepare();
     const transcription = await this.transcription();
     if (this.isActive) throw new Error(`Scribe is already taking notes for “${this.snapshot.title}”.`);
+    stillThere();
     this.model = transcription.model;
+    this.appUrl = api.appUrl;
     this.set({ state: "starting", title: options.title, calendarEventId: options.calendarEventId, error: undefined }, true);
     let meetingId: string | undefined;
     try {
       await this.ensureMic();
+      stillThere();
+      if (!this.auth.recorderBase) throw new Error(NO_LIBRARY);
       meetingId = await api.createMeeting({
         title: options.title,
         startsAt: options.startsAt ?? new Date().toISOString(),
@@ -121,9 +162,13 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
       this.set({ meetingId });
       const accessToken = await this.auth.accessToken();
       if (!accessToken) throw new Error("You're signed out. Sign in again.");
+      // Read together, with nothing awaited between: the token and the address are one sign-in's.
+      stillThere();
+      const apiBase = this.auth.recorderBase;
+      if (!apiBase) throw new Error(NO_LIBRARY);
       const { startedAt } = await this.helper.request("record.start", {
         meetingId,
-        apiBase: api.appUrl,
+        apiBase,
         accessToken,
         transcription,
       });
@@ -133,7 +178,7 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
       // Cancelled (stopped while still starting: a normal outcome, nothing captured, no /finish) or
       // failed: either way the meeting has no recording behind it. Delete it, so it doesn't sit in
       // the list as "recording" or as an empty meeting.
-      if (meetingId) void this.discard(meetingId);
+      if (meetingId) void this.discard(api, meetingId);
       if (error instanceof HelperRequestError && error.code === "cancelled") {
         this.log(`start of ${meetingId ?? "a meeting"} cancelled by a stop`);
         this.set({ state: "idle" }, true);
@@ -158,7 +203,7 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
       const { segments, cancelled, finished, unsaved } = await this.helper.request("record.stop");
       this.log(cancelled ? "stopped before the recording started (cancelled)" : `stopped; ${segments} segments${unsaved?.length ? `, ${unsaved.length} unsaved` : ""}${finished === false ? ", not finished" : ""}`);
       const leftovers = Array.isArray(unsaved) ? unsaved : [];
-      const appUrl = this.auth.api?.appUrl ?? this.auth.state.appUrl;
+      const appUrl = this.appUrl ?? this.auth.api?.appUrl ?? this.auth.state.appUrl;
       if (!cancelled && meetingId && appUrl && (leftovers.length || finished === false)) {
         // The helper skips /finish whenever it hands segments back, so those always need it.
         this.emit("unsaved", { meetingId, appUrl, segments: leftovers, needsFinish: finished === false || leftovers.length > 0 });
@@ -174,13 +219,20 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
     }
   }
 
-  private async discard(meetingId: string): Promise<void> {
+  /** `api`: where the meeting was made (the app may have moved on since). */
+  private async discard(api: ApiClient, meetingId: string): Promise<void> {
     try {
-      await this.auth.api?.deleteMeeting(meetingId);
+      await api.deleteMeeting(meetingId);
       this.log(`deleted meeting ${meetingId}: its recording never started`);
     } catch (error) {
       this.log(`couldn't delete meeting ${meetingId} after a failed start: ${errorMessage(error)}`);
     }
+  }
+
+  /** The API of the place the recording started on, if the app is still there. */
+  private sameApi() {
+    const api = this.auth.api;
+    return api && api.appUrl === this.appUrl ? api : undefined;
   }
 
   /** Asks for the mic before the first recording (never from inside capture). */

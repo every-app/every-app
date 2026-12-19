@@ -17,6 +17,7 @@ import { mergeSegments, partialOf, useLevels, useLiveTranscript } from "../live"
 import { accountFrom } from "../map";
 import { notify } from "../notice";
 import { useAppState } from "../bridge";
+import { onThisMac } from "../gateway";
 
 export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
   const state = useAppState();
@@ -79,7 +80,9 @@ export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
     recordingHere && transcript.meetingId === id
       ? { ...meeting, segments: mergeSegments(meeting.segments, transcript.segments) }
       : meeting;
-  const appUrl = state?.auth.appUrl?.replace(/\/$/, "") ?? "";
+  // On this Mac: nobody to share with, no page in a browser, and the notes are the person's own.
+  const local = onThisMac(state);
+  const appUrl = local ? "" : (state?.auth.appUrl?.replace(/\/$/, "") ?? "");
   const shareUrl = (linkId: string) => `${appUrl}/s/${linkId}`;
   // The meeting's page in the web app, which signs the reader in and checks they may read it.
   const teamUrl = appUrl ? `${appUrl}/meetings/${id}` : undefined;
@@ -93,6 +96,8 @@ export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
         void navigate({ to: "/meetings/$id", params: { id }, search: next === "notes" ? {} : { tab: next }, replace: true })
       }
       meeting={shown}
+      writtenNotes={!local}
+      sharing={!local}
       phase={recordingHere ? "during" : "after"}
       jottings={jottings}
       onJottingsChange={setJottings}

@@ -8,6 +8,7 @@ import { comingUpFrom } from "../map";
 import { useMeetingsWhere, useSyncNow } from "../store/react";
 import { bridge, useAppState } from "../bridge";
 import { connectCalendar, openCalendarSetup } from "../connectCalendar";
+import { openGateway } from "../gateway";
 import { coordinatedRecent, HOME_HYDRATION_TIMEOUT_MS, shouldStartReleased, shouldStartReserved } from "../homeHydration";
 
 /** Start right away from this long before an event; earlier, open its notepad first. */
@@ -71,6 +72,7 @@ export function HomePage() {
       }}
       onConnectCalendar={connectCalendar}
       onOpenCalendarSetup={openCalendarSetup}
+      onConnectGateway={openGateway}
       onNewNote={() => void start({})}
       onRetry={() => {
         void bridge["calendar:refresh"]();

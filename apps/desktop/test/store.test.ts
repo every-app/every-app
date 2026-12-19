@@ -33,3 +33,44 @@ describe("SecretStore, memory only (dev without the Keychain)", () => {
     expect(existsSync(path)).toBe(true); // left alone
   });
 });
+
+describe("SecretStore, a sign-in that expired", () => {
+  const cipher: Cipher = { isAvailable: () => true, encrypt: (plain) => Buffer.from(plain), decrypt: (data) => data.toString() };
+  const open = (path: string) => {
+    const store = new SecretStore(path, cipher);
+    store.load();
+    return store;
+  };
+
+  it("remembers where, across launches, until a sign-in or a sign-out", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "everyapp-store-")), "signin.bin");
+    const store = open(path);
+    store.setCredentials({ kind: "token", appUrl: "https://scribe.example", token: "t" });
+    store.expire("https://scribe.example");
+    expect(store.credentials).toBeUndefined();
+    expect(open(path).expiredAppUrl).toBe("https://scribe.example");
+    expect(open(path).credentials).toBeUndefined();
+
+    // A new sign-in.
+    store.replaceCredentials({ kind: "token", appUrl: "https://scribe.example", token: "t2" });
+    expect(store.expiredAppUrl).toBeUndefined();
+    expect(open(path).expiredAppUrl).toBeUndefined();
+
+    // A sign-out: nothing is left, so no file either.
+    store.expire("https://scribe.example");
+    store.setCredentials(undefined);
+    expect(store.expiredAppUrl).toBeUndefined();
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it("keeps it when the new sign-in can't be written", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "everyapp-store-")), "signin.bin");
+    let available = true;
+    const store = new SecretStore(path, { ...cipher, isAvailable: () => available });
+    store.expire("https://scribe.example");
+    available = false;
+    expect(() => store.replaceCredentials({ kind: "token", appUrl: "https://scribe.example", token: "t" })).toThrow();
+    expect(store.credentials).toBeUndefined();
+    expect(store.expiredAppUrl).toBe("https://scribe.example");
+  });
+});

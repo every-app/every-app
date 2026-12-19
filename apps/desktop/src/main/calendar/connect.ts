@@ -13,7 +13,7 @@ export const CONNECT_GIVE_UP_MS = 5 * 60_000;
 /** The window getting focus this soon after the browser opened isn't the person coming back. */
 export const CONNECT_SETTLE_MS = 5_000;
 
-const NOTHING_TO_CONNECT: readonly CalendarIssueReason[] = ["not_configured", "not_listed", "no_gateway", "unavailable"];
+const NOTHING_TO_CONNECT: readonly CalendarIssueReason[] = ["not_configured", "not_listed", "no_gateway", "this_mac", "unavailable"];
 const CONNECT_AGAIN: readonly CalendarIssueReason[] = ["reconnect", "scope"];
 
 /** There is no Google to connect on this workspace: only an admin changes that. */

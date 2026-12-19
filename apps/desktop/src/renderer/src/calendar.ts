@@ -22,7 +22,7 @@ interface CalendarHelp {
   canOpenSetup?: boolean;
 }
 
-type CalendarUnavailable = { state: "unavailable"; reason?: "not_configured" | "not_listed" | "no_gateway" | "api_disabled"; help?: CalendarHelp };
+type CalendarUnavailable = { state: "unavailable"; reason?: "not_configured" | "not_listed" | "no_gateway" | "this_mac" | "api_disabled"; help?: CalendarHelp };
 type CalendarDisconnected = { state: "disconnected"; reconnect: boolean; attempt?: "waiting" | "unfinished"; scope?: boolean; help?: CalendarHelp };
 
 type ComingUp = CalendarUnavailable | CalendarDisconnected | { state: "error"; message: string } | { state: "ok"; events: CalendarEvent[] };
@@ -43,6 +43,7 @@ export function calendarTrouble(calendar: CalendarSnapshot, orgName?: string): C
     case "not_configured":
     case "not_listed":
     case "no_gateway":
+    case "this_mac":
     case "api_disabled":
       return { state: "unavailable", reason: issue.reason, help };
     case "unavailable":

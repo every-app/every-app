@@ -129,13 +129,15 @@ export interface CalendarHelp {
 /**
  * Why there is no calendar to connect: the Gateway holds no Google client (`not_configured`, also
  * what an unnamed reason reads as), the workspace's Scribe doesn't list Google (`not_listed`),
- * Scribe runs without a Gateway (`no_gateway`), or the Calendar API is off in the client's Google
- * Cloud project (`api_disabled`).
+ * Scribe runs without a Gateway (`no_gateway`), no Gateway is connected to this Mac (`this_mac`:
+ * the one reason the person can act on, by connecting one), or the Calendar API is off in the
+ * client's Google Cloud project (`api_disabled`).
  */
 export type CalendarUnavailableReason =
   | "not_configured"
   | "not_listed"
   | "no_gateway"
+  | "this_mac"
   | "api_disabled";
 
 /** Nothing to connect until an admin acts. */

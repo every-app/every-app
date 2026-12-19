@@ -152,9 +152,12 @@ function Frame({
   update,
   moreSections,
   account = mock.account,
+  team,
 }: {
   moreSections?: ReactNode;
   account?: typeof mock.account | null;
+  /** False: no Gateway is connected, so no team (the sidebar's `team`). */
+  team?: boolean;
   current: NavTarget | null;
   children: ReactNode;
   titleBar?: ReactNode;
@@ -183,6 +186,7 @@ function Frame({
     onSearch: noop,
     update,
     moreSections,
+    team,
   };
   return (
     <AppFrame
@@ -232,7 +236,10 @@ function MeetingScene({
   extra,
   elsewhere,
   crumb,
+  local,
 }: {
+  /** No Gateway: the meeting is kept on this Mac, with the person's own notes. */
+  local?: boolean;
   phase: MeetingPhase;
   meeting?: MeetingDetail;
   animate: boolean;
@@ -276,8 +283,9 @@ function MeetingScene({
     <Frame
       current={null}
       recording={recording}
+      {...(local ? { team: false, account: null, folders: ready(PRIVATE_FOLDERS) } : {})}
       titleBar={
-        crumb ? undefined : <Breadcrumb>{phase === "after" ? "Customer calls" : "Home"}</Breadcrumb>
+        crumb ? undefined : <Breadcrumb>{phase === "after" && !local ? "Customer calls" : "Home"}</Breadcrumb>
       }
     >
       <MeetingScreen
@@ -293,7 +301,7 @@ function MeetingScene({
         jottings={jottings}
         onJottingsChange={setJottings}
         live={phase === "during" ? live : null}
-        folders={mock.folders}
+        folders={local ? PRIVATE_FOLDERS : mock.folders}
         templates={mock.templates}
         orgName={mock.account.orgName}
         onRetitle={noop}
@@ -311,11 +319,31 @@ function MeetingScene({
         teamUrl="https://talk.every.app/meetings/5f0c2a9e-7b31-4d6a-9e58-2c41d0b7a913"
         onCopyTeamLink={() => true}
         onDelete={async () => {}}
+        {...(local ? { writtenNotes: false, sharing: false } : {})}
         {...extra}
       />
     </Frame>
   );
 }
+
+/** On this Mac every folder is the person's own. */
+const PRIVATE_FOLDERS = mock.folders.filter((folder) => folder.space === "private");
+
+/** A meeting kept on this Mac: nobody else's, and its notes are what the person typed. */
+const LOCAL_MEETING: MeetingDetail = {
+  ...mock.meeting,
+  visibility: "private",
+  ownerEmail: null,
+  folders: [],
+  shareLinks: [],
+  template: { id: "general", name: "General", chosen: false },
+  notes: {
+    markdown: "- pilot went well, inbound team uses it daily\n- SFDC sync: ask eng about the timeline\n- pricing for 40 seats, they want annual\n- security review: Dana owns it, due the 14th",
+    model: "manual",
+    generatedAt: mock.NOW.toISOString(),
+    editedAt: null,
+  },
+};
 
 /* Templates --------------------------------------------------------------- */
 
@@ -450,7 +478,10 @@ type LocalStage = "none" | "downloading" | "ready";
 function SettingsScene({
   local = "none",
   dictation = "notSetUp",
+  gateway,
 }: {
+  /** No Gateway is connected: the Gateway section stands in for the account. */
+  gateway?: boolean;
   /** Dictation: not set up yet, set up and working, or set up and Accessibility turned off. */
   dictation?: "notSetUp" | "on" | "broken";
   /** The suggested speech model: not downloaded, downloading, or ready. */
@@ -544,7 +575,8 @@ function SettingsScene({
       }}
       account={ready(mock.account)}
       permissions={ready({ ...mock.permissionsMixed, systemAudio: "unknown" })}
-      calendar={ready({ state: "connected", email: "ben@every.to" })}
+      calendar={ready(gateway ? { state: "unavailable", reason: "this_mac" } : { state: "connected", email: "ben@every.to" })}
+      gateway={gateway ? { onConnect: noop } : undefined}
       launchAtLogin={launch}
       detectCalls={detect}
       theme={theme}
@@ -1942,6 +1974,94 @@ export const scenes: Scene[] = [
         />
       </Frame>
     ),
+  },
+
+  // No Gateway connected: everything is on this Mac.
+  {
+    id: "this-mac-first-run",
+    group: "This Mac",
+    label: "First run: step 1 of 3",
+    render: () => <Onboarding step="permissions" optionalGateway permissions={mock.permissionsFresh} />,
+  },
+  {
+    id: "this-mac-home",
+    group: "This Mac",
+    label: "Home",
+    render: () => (
+      <Frame current={{ to: "home" }} team={false} account={null} folders={ready(PRIVATE_FOLDERS)}>
+        {home({
+          comingUp: ready({ state: "unavailable", reason: "this_mac" }),
+          recent: ready(mock.recent.map((m) => ({ ...m, visibility: "private" as const, mine: true, status: "done" as const }))),
+          onConnectGateway: noop,
+        })}
+      </Frame>
+    ),
+  },
+  {
+    id: "this-mac-home-empty",
+    group: "This Mac",
+    label: "Home, nothing recorded yet",
+    render: () => (
+      <Frame current={{ to: "home" }} team={false} account={null} folders={ready([])}>
+        {home({ comingUp: ready({ state: "unavailable", reason: "this_mac" }), recent: ready([]), onConnectGateway: noop })}
+      </Frame>
+    ),
+  },
+  {
+    id: "this-mac-meeting-during",
+    group: "This Mac",
+    label: "Meeting: recording",
+    render: (ctx) => <MeetingScene phase="during" local {...ctx} />,
+  },
+  {
+    id: "this-mac-meeting-notes",
+    group: "This Mac",
+    label: "Meeting: the person's own notes",
+    render: (ctx) => <MeetingScene phase="after" local meeting={LOCAL_MEETING} {...ctx} />,
+  },
+  {
+    id: "this-mac-meeting-no-notes",
+    group: "This Mac",
+    label: "Meeting: nothing was written",
+    render: (ctx) => <MeetingScene phase="after" local meeting={{ ...LOCAL_MEETING, notes: null, jottings: null }} {...ctx} />,
+  },
+  {
+    id: "this-mac-meeting-write",
+    group: "This Mac",
+    label: "Meeting: writing notes afterwards",
+    render: (ctx) => (
+      <MeetingScene phase="after" local meeting={{ ...LOCAL_MEETING, notes: null, jottings: null }} extra={{ defaultEditing: true }} {...ctx} />
+    ),
+  },
+  {
+    id: "this-mac-settings",
+    group: "This Mac",
+    label: "Settings: no Gateway",
+    render: () => (
+      <Frame current={{ to: "settings" }} team={false} account={null} folders={ready(PRIVATE_FOLDERS)}>
+        <SettingsScene gateway local="ready" />
+      </Frame>
+    ),
+  },
+  {
+    id: "this-mac-connect",
+    group: "This Mac",
+    label: "Connect a Gateway (optional)",
+    render: () => <Onboarding step="gateway" optionalGateway onNotNow={noop} />,
+  },
+  {
+    id: "this-mac-connect-expired",
+    group: "This Mac",
+    label: "Sign in to your Gateway again (it expired before this launch)",
+    render: () => (
+      <Onboarding step="gateway" optionalGateway signInAgain onNotNow={noop} address="apps.acme.com" error="Your sign-in expired. Sign in again." />
+    ),
+  },
+  {
+    id: "this-mac-connect-add-app",
+    group: "This Mac",
+    label: "Connect a Gateway: add Scribe",
+    render: () => <Onboarding step="add-app" optionalGateway onNotNow={noop} gatewayHost="apps.acme.com" />,
   },
 
   {

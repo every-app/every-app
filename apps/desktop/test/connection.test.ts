@@ -55,6 +55,14 @@ describe("connection", () => {
     expect(signInAgainOf(with_({ auth: { status: "signingIn" } }))).toMatchObject({ kind: "oauth", signingIn: true });
   });
 
+  it("asks for no sign-in while the library on this Mac is in use, also when a Gateway's failed", () => {
+    const local = { status: "signedIn", method: "local", appUrl: "http://this-mac.invalid", email: undefined };
+    expect(gateOf(with_({ auth: local }))).toBe("app");
+    expect(signInAgainOf(with_({ auth: local }))).toBeNull();
+    expect(signInAgainOf(with_({ auth: { ...local, connecting: "https://talk.example.com" } }))).toBeNull();
+    expect(signInAgainOf(with_({ auth: { ...local, error: "Scribe refused that token." } }))).toBeNull();
+  });
+
   it("says when the speech model on this Mac isn't answering", () => {
     expect(transcriptionNoteOf(base)).toBeNull();
     expect(transcriptionNoteOf(with_({ recording: { transcription: "live" } }))).toBeNull();

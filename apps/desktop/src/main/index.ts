@@ -22,6 +22,7 @@ import { log, logPath, logTail } from "./log";
 import { Connectivity } from "./connectivity";
 import { PendingUploads } from "./pending";
 import { LocalStore } from "./localStore";
+import { LocalLibrary } from "./library";
 import type { StoreRequest } from "./localStore/request";
 import { buildDiagnostics } from "./diagnostics";
 import { RecordingController } from "./recording";
@@ -117,9 +118,36 @@ async function main(): Promise<void> {
     },
     noKeychain,
   );
+  // The library on this Mac: what the app uses while no Gateway is connected (src/main/library).
+  // If it can't be opened the app still starts, and asks for a Gateway as it did before there was
+  // one. Either way the person is told: their meetings are missing from the app, not gone.
+  let library: LocalLibrary | undefined;
+  try {
+    library = new LocalLibrary(join(app.getPath("userData"), "library", "library.sqlite"), log);
+    if (library.setAside) {
+      void dialog.showMessageBox({
+        type: "warning",
+        message: "Every App started a new library on this Mac",
+        detail: `It couldn't read the meetings kept on this Mac, so it started again with none. The old file is kept at ${library.setAside}.`,
+        buttons: ["OK"],
+      });
+    }
+  } catch (error) {
+    log(`library: couldn't open it: ${errorMessage(error)}`);
+    void dialog.showMessageBox({
+      type: "warning",
+      message: "Every App couldn't open its meetings on this Mac",
+      detail: `${errorMessage(error)}\n\nThe meetings are still on this Mac. Quit Every App and open it again. Until it can open them, it needs a Gateway.`,
+      buttons: ["OK"],
+    });
+  }
+  // Its server for the recorder. Without it the meetings are still there to read: a recording
+  // tries once more to start it, and says so if it can't (`recording.prepare`).
+  await library?.start().catch((error) => log(`library: couldn't start the recorder's server: ${errorMessage(error)}`));
   let connectivity: Connectivity | undefined;
   const auth = new AuthService({
     store,
+    local: library,
     // Only ever a Gateway's authorize URL; discovery already refuses other schemes (auth/url.ts).
     openBrowser: async (url) => {
       if (!isSignInEndpoint(url)) throw new Error("Refused to open a sign-in page that isn't https.");
@@ -127,9 +155,9 @@ async function main(): Promise<void> {
     },
     log,
     onApiOutcome: (error) => connectivity?.report(error),
-    // The local copy belongs to the sign-in it was made under: it is gone before the next one is kept.
+    // The window's copy belongs to the sign-in it was made under: it is gone before the next one is kept.
     // If it can't be deleted, nobody new is signed in over it (the next launch must not find one
-    // person's sign-in beside another's notes).
+    // person's sign-in beside another's notes). The library on this Mac isn't that copy and stays.
     beforeNewSignIn: async () => {
       if (!(await localStore.wipe())) throw new Error("Couldn't remove the last sign-in's notes from this Mac. Quit Every App, open it again and sign in.");
     },
@@ -156,10 +184,19 @@ async function main(): Promise<void> {
 
   const helper = new HelperSupervisor({
     path: helperPath(),
-    freshToken: () => auth.freshAccessToken(),
+    // Only for the place the recording posts to: never another sign-in's token (recording.ts).
+    freshToken: (): Promise<string | undefined> => recording.recorderToken(true),
     log,
   });
-  const recording = new RecordingController(auth, helper, log);
+  const recording: RecordingController = new RecordingController(auth, helper, log);
+  const theLibrary = library;
+  recording.prepare = async () => {
+    if (!auth.onThisMac || !theLibrary || theLibrary.recorderUrl) return;
+    await theLibrary.start().catch((error) => {
+      log(`library: couldn't start the recorder's server: ${errorMessage(error)}`);
+      throw new Error("Every App couldn't open its library on this Mac. Quit Every App and open it again.");
+    });
+  };
   recording.saveFailuresExpected = () => online.state !== "online";
   // Speech to text on this Mac: the models, their downloads, the engine and its local server.
   const localModels = createLocalModels(log);
@@ -501,6 +538,7 @@ async function main(): Promise<void> {
       permissions: probe.snapshot(helper.state.permissions),
       loginItem,
       dictation: { ...dictation.snapshot, hasLast: dictation.snapshot.hasLast || !!history.newest, history: { count: history.list().length, revision: history.revision } },
+      thisMac: !!library,
     };
     return { ...s, tray: trayStateFor(s) };
   };
@@ -519,7 +557,9 @@ async function main(): Promise<void> {
 
   let wasSignedIn = false;
   let restoredPrompts = false;
-  /** Call detection runs while signed in, if the setting is on. */
+  /** The OS's network state matters only for a Gateway: the library on this Mac is always there. */
+  const syncOsOnline = () => online.setOsOnline(auth.onThisMac || net.isOnline());
+  /** Call detection runs while signed in (to a Gateway, or with the library on this Mac), if the setting is on. */
   const syncDetection = () => void helper.setDetection(wasSignedIn && settings.value.callDetection).catch(() => {});
   /** The sign-in (`AuthSnapshot.signIn`) the local copy last opened for. */
   let admitted: number | undefined;
@@ -528,17 +568,37 @@ async function main(): Promise<void> {
     // A sign-in was put in place: the window's stores from here on are its own. A later change of
     // the same sign-in opens nothing, so a store begun while its copy is being removed for the
     // next one stays closed.
-    if (signedIn && a.signIn !== admitted) {
+    const another = signedIn && a.signIn !== admitted;
+    if (another) {
       admitted = a.signIn;
+      // Back on the library (a Gateway was signed out of, or the app just started): the copy on
+      // disk goes first, a Gateway's with it. The library's own is made again from the library.
+      if (auth.onThisMac) void localStore.wipe();
       localStore.admit();
     } else if (a.status === "signedOut" && !a.expired) admitted = undefined;
-    online.setSignInNeeded(!!a.expired || !!a.needsEveryAppSignIn);
+    // A Gateway sign-in that failed while the library is in use asks for nothing in the app itself.
+    online.setSignInNeeded(!auth.onThisMac && (!!a.expired || !!a.needsEveryAppSignIn));
+    syncOsOnline();
+    // A recording belongs to where it started: when the app is put somewhere else (the library to
+    // a Gateway or back, another Gateway, also after an expiry) it ends there, saved.
+    if (another && recording.isActive && recording.place !== auth.api?.appUrl) {
+      void recording.stop().catch((e) => log(`stop after a change of sign-in failed: ${errorMessage(e)}`));
+    }
+    if (another && wasSignedIn) {
+      // From the library to a Gateway or back, or to another Gateway, with no sign-out between.
+      online.reset();
+      calendar.stop();
+      calendar.start();
+      void auth.loadMe();
+      void replayPending();
+    }
     if (signedIn && !wasSignedIn) {
       void auth.loadMe();
       // Signed in again during a recording (after an expiry): unblock the helper's posts now.
       if (recording.isActive) {
-        void auth
-          .accessToken()
+        // Nothing for a recording that posts somewhere else (it is being stopped, above).
+        void recording
+          .recorderToken()
           .then(async (accessToken) => {
             if (accessToken) await helper.request("token.update", { accessToken });
           })
@@ -660,7 +720,7 @@ async function main(): Promise<void> {
     // Back from a connect in the browser: finished, or not (the card says which).
     if (!calendar.state.connected || calendar.state.issue || calendar.state.connect) void calendar.refresh(true);
   });
-  setInterval(() => online.setOsOnline(net.isOnline()), 15_000).unref();
+  setInterval(syncOsOnline, 15_000).unref();
   calendar.on("change", (c) => {
     // The meeting being recorded was moved or extended: its end time follows.
     const recorded = recording.isActive ? c.events.find((e) => e.id === recording.state.calendarEventId) : undefined;
@@ -722,9 +782,10 @@ async function main(): Promise<void> {
     "auth:cancelSignIn": () => auth.cancelSignIn(),
     "auth:signInWithToken": (appUrl, token) => auth.signInWithToken(appUrl, token),
     "auth:signOut": async () => {
-      // Signed out first (the store then refuses the window), then the local copy goes.
+      // Signed out first (the store then refuses the window), then the local copy goes. Back on
+      // the library on this Mac, the change of sign-in above has removed it already.
       const signedOut = auth.signOut();
-      await localStore.wipe();
+      if (!auth.onThisMac) await localStore.wipe();
       await signedOut;
     },
     "recording:start": (req) => startRecording(req),
@@ -839,14 +900,15 @@ async function main(): Promise<void> {
       log(`local models: ${id} deleted`);
     },
     "clipboard:writeText": (text) => {
-      if (!isCopyableUrl(text, auth.api?.appUrl)) throw new Error("Refused: only https links or this Scribe's own links can be copied.");
+      if (!isCopyableUrl(text, auth.onThisMac ? undefined : auth.api?.appUrl)) throw new Error("Refused: only https links or this Scribe's own links can be copied.");
       clipboard.writeText(normalizedLink(text));
     },
     "clipboard:copySetup": (id) => {
       clipboard.writeText(SETUP_COMMANDS[id]);
     },
     "app:openInBrowser": async (meetingId) => {
-      const base = auth.api?.appUrl;
+      // The library on this Mac has no page in a browser.
+      const base = auth.onThisMac ? undefined : auth.api?.appUrl;
       if (!base) return;
       await shell.openExternal(meetingId ? `${base}/meetings/${encodeURIComponent(meetingId)}` : base);
     },
@@ -907,6 +969,7 @@ async function main(): Promise<void> {
       await helper.stop();
       await localModels.dispose().catch((error) => log(`local models: ${errorMessage(error)}`));
       await localStore.close();
+      await library?.close().catch((error) => log(`library: ${errorMessage(error)}`));
       tray.destroy();
       quitReady = true;
       app.quit();
@@ -921,20 +984,17 @@ async function main(): Promise<void> {
   app.on("window-all-closed", () => {});
 
   tray.create();
-  auth.restore();
-  if (auth.state.status !== "signedIn") {
-    // Nobody is signed in (a sign-in that expired before the app quit, or a sign-out the app
-    // didn't finish): a copy left on disk is nobody's to read.
-    void localStore.wipe();
-    const dev = devSignIn();
-    if (dev) {
-      const appUrl = typedAppUrl(dev.appUrl);
-      if (appUrl) {
-        log(`dev sign-in with a token for ${new URL(appUrl).host}`);
-        auth.useEphemeral({ kind: "token", appUrl, token: dev.token });
-      }
-    }
-  }
+  // The dev sign-in (a token in the environment) is used when no sign-in is stored.
+  const dev = devSignIn();
+  const devUrl = dev ? typedAppUrl(dev.appUrl) : undefined;
+  const devCredentials = dev && devUrl ? ({ kind: "token", appUrl: devUrl, token: dev.token } as const) : undefined;
+  // No sign-in is stored (never signed in, one that expired before the app quit, or a sign-out
+  // the app didn't finish): a Gateway's copy left on disk is nobody's to read. It goes before
+  // anything is put in place.
+  store.load();
+  if (!store.credentials) void localStore.wipe();
+  auth.restore(devCredentials);
+  if (devCredentials && auth.state.method === "token" && !store.credentials) log(`dev sign-in with a token for ${new URL(devCredentials.appUrl).host}`);
   helper.start();
   window.show();
   launched();
@@ -946,7 +1006,8 @@ async function main(): Promise<void> {
       appUrl: () => auth.api?.appUrl,
       accessToken: () => auth.accessToken(),
       freshAccessToken: () => auth.freshAccessToken(),
-      canCheck: () => auth.state.status === "signedIn" && online.state === "online",
+      // The feed is public: with the library on this Mac in use, being online is enough.
+      canCheck: () => (auth.onThisMac ? net.isOnline() : auth.state.status === "signedIn" && online.state === "online"),
       isRecording: () => recording.isActive,
       log,
     });

@@ -4,13 +4,15 @@
 
 import type { CalendarHelp, CalendarUnavailableReason } from "../types";
 
-/** `connect`, `reconnect`, `again`: open the connect link. `setup`: open the Gateway's Providers page. */
+/** `connect`, `reconnect`, `again`: open the connect link. `setup`: open the Gateway's Providers
+ * page. `gateway`: connect an Every App Gateway to this Mac (there is none yet). */
 export type CalendarAction =
   | "connect"
   | "reconnect"
   | "again"
   | "reopen"
-  | "setup";
+  | "setup"
+  | "gateway";
 
 export interface CalendarCopy {
   text: string;
@@ -33,6 +35,12 @@ export function unavailableCopy(
 ): CalendarCopy {
   const org = workspace(help);
   const admin = help?.admin;
+  if (reason === "this_mac") {
+    return {
+      text: "Your calendar shows here once an Every App Gateway is connected. Until then, start a note whenever a meeting begins.",
+      action: "gateway",
+    };
+  }
   if (reason === "no_gateway") {
     return {
       text: "This Scribe isn't running behind an Every App Gateway, so there is no Google to connect.",
@@ -127,5 +135,7 @@ export function actionLabel(action: CalendarAction, short = false): string {
       return short ? "Open again" : "Open the browser again";
     case "setup":
       return "Open Providers";
+    case "gateway":
+      return short ? "Connect" : "Connect a Gateway";
   }
 }

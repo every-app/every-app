@@ -27,6 +27,18 @@ const scenes = [
   "sidebar-empty",
   "sidebar-loading",
   "sidebar-two-apps",
+  // No Gateway connected: everything on this Mac
+  "this-mac-first-run",
+  "this-mac-home",
+  "this-mac-home-empty",
+  "this-mac-meeting-during",
+  "this-mac-meeting-notes",
+  "this-mac-meeting-no-notes",
+  "this-mac-meeting-write",
+  "this-mac-settings",
+  "this-mac-connect",
+  "this-mac-connect-expired",
+  "this-mac-connect-add-app",
   // Home's Coming up when the calendar can't show
   "calendar-not-set-up-admin",
   "calendar-not-set-up-member",

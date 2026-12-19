@@ -35,6 +35,8 @@ export type SignInAgain =
 /** How to sign back in: Every App's sign-in, or a fresh token for a token sign-in. */
 export function signInAgainOf(state: Snapshot | undefined): SignInAgain | null {
   if (!state) return null;
+  // The library on this Mac has no sign-in; a Gateway's is asked for on its own page.
+  if (state.auth.method === "local") return null;
   // Inside the app, any state short of signed in needs it, whatever `connection` says.
   if (connectionOf(state) !== "signin-needed" && state.auth.status === "signedIn") return null;
   const { auth } = state;
