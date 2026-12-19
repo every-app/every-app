@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { connectionOf, gateOf, ownServerBarNotes, signInAgainOf, transcriptionNoteOf, type Snapshot } from "../src/renderer/src/connection";
+import { connectionOf, gateOf, recorderBarNotes, signInAgainOf, transcriptionNoteOf, type Snapshot } from "../src/renderer/src/connection";
 
 const base = {
   version: "0.1.0",
@@ -55,28 +55,20 @@ describe("connection", () => {
     expect(signInAgainOf(with_({ auth: { status: "signingIn" } }))).toMatchObject({ kind: "oauth", signingIn: true });
   });
 
-  it("says when transcription is reconnecting or catching up", () => {
+  it("says when the speech model on this Mac isn't answering", () => {
     expect(transcriptionNoteOf(base)).toBeNull();
-    expect(transcriptionNoteOf(with_({ recording: { transcription: "reconnecting" } }))).toBe("reconnecting");
-    expect(transcriptionNoteOf(with_({ recording: { transcription: "catching_up" } }))).toBe("catching_up");
     expect(transcriptionNoteOf(with_({ recording: { transcription: "live" } }))).toBeNull();
-    expect(transcriptionNoteOf(with_({ recording: { transcription: "reconnecting", mode: "custom" } }))).toBe("own_server_down");
-    expect(transcriptionNoteOf(with_({ recording: { transcription: "reconnecting", mode: "local" } }))).toBe("local_down");
+    expect(transcriptionNoteOf(with_({ recording: { transcription: "reconnecting" } }))).toBe("local_down");
   });
 
-  it("the recording bar on other pages says when the person's own server is in trouble, and only then", () => {
-    expect(ownServerBarNotes(base)).toEqual({ status: null, warning: null });
-    // Scribe's own transcription reconnecting: the bar stays as it was.
-    expect(ownServerBarNotes(with_({ recording: { state: "recording", transcription: "reconnecting", mode: "realtime", warning: "slow" } }))).toEqual({ status: null, warning: null });
-    expect(ownServerBarNotes(with_({ recording: { state: "recording", transcription: "reconnecting", mode: "custom" } }))).toEqual({
-      status: "Your transcription server isn't answering. Audio is kept for up to 5 minutes.",
+  it("the recording bar on other pages says when the speech model is in trouble, and only while recording", () => {
+    expect(recorderBarNotes(base)).toEqual({ status: null, warning: null });
+    expect(recorderBarNotes(with_({ recording: { state: "idle", transcription: "reconnecting", warning: "old" } }))).toEqual({ status: null, warning: null });
+    expect(recorderBarNotes(with_({ recording: { state: "recording", transcription: "reconnecting" } }))).toEqual({
+      status: "The speech model on this Mac isn't answering. Audio is kept for up to 5 minutes.",
       warning: null,
     });
-    expect(ownServerBarNotes(with_({ recording: { state: "recording", transcription: "reconnecting", mode: "local" } }))).toEqual({
-      status: "Transcription on this Mac isn't answering. Audio is kept for up to 5 minutes.",
-      warning: null,
-    });
-    expect(ownServerBarNotes(with_({ recording: { state: "recording", transcription: "live", mode: "custom", warning: "60 s of audio couldn't be transcribed." } }))).toEqual({
+    expect(recorderBarNotes(with_({ recording: { state: "recording", transcription: "live", warning: "60 s of audio couldn't be transcribed." } }))).toEqual({
       status: null,
       warning: "60 s of audio couldn't be transcribed.",
     });

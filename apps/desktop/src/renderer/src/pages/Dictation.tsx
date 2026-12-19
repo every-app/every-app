@@ -29,7 +29,8 @@ export function DictationPage() {
         text: r.text,
         app: r.target.app,
         delivered: r.delivered,
-        engine: ENGINE_LABELS[r.engine],
+        // An entry from 0.2.2 or earlier may name a way to transcribe that is gone: no label then.
+        engine: ENGINE_LABELS[r.engine] ?? "",
       }))}
       keep={settings?.dictationHistory ?? true}
       enabled={setUp}

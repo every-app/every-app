@@ -33,7 +33,6 @@ export function preferences() {
       dictation: true,
       keyChoice: "rightCommand" as DictationKeyChoice,
       customKey: null as RecordedKey | null,
-      transcriber: "openai" as "openai" | "local",
       modelReady: true,
     },
     analytics: {

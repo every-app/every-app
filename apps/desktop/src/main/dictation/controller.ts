@@ -1,7 +1,7 @@
 // Dictation in main: the key (helper `dictation.key` events) through the tap-or-hold machine, a
 // recording in the helper's memory, the engine, the clipboard and ⌘V. One dictation at a time;
-// refused during a meeting recording. A failed transcription never switches engine by itself:
-// it says so, and the clip stays in the helper's memory for "Try again" until quit.
+// refused during a meeting recording. A failed transcription says so, and the clip stays in the
+// helper's memory for "Try again" until quit.
 // No Electron import (tested): the clipboard and the helper come in as functions.
 
 import { EventEmitter } from "node:events";
@@ -19,19 +19,14 @@ import {
 } from "@shared/dictation";
 import type { Settings } from "@shared/ipc";
 import type { DictationKeyParam, HelperCommand, HelperCommands, HelperEvent } from "@shared/protocol";
-import { dictationError, engineServer, resolveEngine, type LocalSpeechModels, type ResolvedEngine, type ScribeAccess } from "./engine";
+import { dictationError, engineServer, resolveEngine, type LocalSpeechModels, type ResolvedEngine } from "./engine";
 import { IDLE, isHolding, nextKeyState, type KeyInput, type KeyState } from "./keyMachine";
 
 export interface DictationDeps {
   request<C extends HelperCommand>(cmd: C, params?: HelperCommands[C]["params"]): Promise<HelperCommands[C]["result"]>;
   settings(): Settings;
-  /** The person's own server's API key (encrypted store). */
-  apiKey(): string | undefined;
   /** The speech models on this Mac (src/main/localModels). */
   models?: LocalSpeechModels;
-  /** Scribe's app and a fresh token, for OpenAI through the Gateway. */
-  scribe?: ScribeAccess;
-  signedIn?: () => boolean;
   /** A meeting is being recorded: dictation is refused. */
   meetingActive(): boolean;
   writeClipboard(text: string): void;
@@ -79,7 +74,7 @@ export class DictationController extends EventEmitter<{ change: []; level: [numb
   private now: () => number;
   private log: (line: string) => void;
   private sentKey = "";
-  /** The last dictation failed, with the engine it used (by label: another model or engine clears it). */
+  /** The last dictation failed, with the model it used (by label: another model clears it). */
   private lastFailure?: { label: string; message: string };
 
   constructor(private readonly deps: DictationDeps) {
@@ -90,7 +85,7 @@ export class DictationController extends EventEmitter<{ change: []; level: [numb
 
   get snapshot(): DictationSnapshot {
     const settings = this.deps.settings();
-    const engine = resolveEngine(settings, this.deps.models, this.deps.apiKey(), this.engineContext());
+    const engine = resolveEngine(settings, this.deps.models);
     return {
       enabled: settings.dictation,
       tap: this.tap,
@@ -106,10 +101,6 @@ export class DictationController extends EventEmitter<{ change: []; level: [numb
       hasLast: this.last !== undefined,
       history: { count: 0, revision: 0 },
     };
-  }
-
-  private engineContext() {
-    return { signedIn: this.deps.signedIn?.() ?? false };
   }
 
   get view(): DictationView {
@@ -186,7 +177,7 @@ export class DictationController extends EventEmitter<{ change: []; level: [numb
     const settings = this.deps.settings();
     if (!settings.dictation) return this.refuse(NOT_ON);
     if (this.deps.meetingActive()) return this.refuse(MEETING_NOTE);
-    const engine = resolveEngine(settings, this.deps.models, this.deps.apiKey(), this.engineContext());
+    const engine = resolveEngine(settings, this.deps.models);
     if ("problem" in engine) {
       this.key = IDLE;
       this.setSession({ phase: "error", message: engine.problem, canRetry: false });
@@ -197,8 +188,8 @@ export class DictationController extends EventEmitter<{ change: []; level: [numb
     this.startedAt = new Date(this.now()).toISOString();
     this.target = { bundleId: "", app: "" };
     this.setSession({ phase: "recording", startedAt: this.startedAt, hold: false });
-    // A local model starts loading while you talk.
-    this.server = engineServer(engine, this.deps.models, this.deps.scribe);
+    // The model starts loading while you talk.
+    this.server = engineServer(engine, this.deps.models);
     this.server.catch(() => {});
     this.clearTimers();
     this.timer = setTimeout(() => void this.finish(false), MAX_DICTATION_MS);
@@ -271,12 +262,12 @@ export class DictationController extends EventEmitter<{ change: []; level: [numb
     }
   }
 
-  /** "Try again": the kept clip, the same engine. */
+  /** "Try again": the kept clip, the same model. */
   async retry(): Promise<void> {
     const job = this.failed;
     if (!job || this.active) return;
     const gen = ++this.gen;
-    this.server = engineServer(job.engine, this.deps.models, this.deps.scribe);
+    this.server = engineServer(job.engine, this.deps.models);
     this.server.catch(() => {});
     this.setSession({ phase: "processing", startedAt: job.startedAt, durationMs: job.durationMs });
     await this.transcribe(job, gen);
@@ -317,7 +308,7 @@ export class DictationController extends EventEmitter<{ change: []; level: [numb
       // The helper's own words (an HTTP status, the server's text) go to the log, not the person.
       this.log(`dictation: transcription failed (${job.engine.id}, ${e.code ?? "error"}): ${e.message}`);
       this.record(job, "", "failed");
-      const message = dictationError(job.engine.id, e.message);
+      const message = dictationError(e.message);
       this.lastFailure = { label: job.engine.label, message };
       this.setSession({ phase: "error", message, canRetry: !gone });
       this.timer = setTimeout(() => this.dismiss(), ERROR_MS);

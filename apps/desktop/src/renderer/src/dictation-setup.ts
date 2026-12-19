@@ -1,12 +1,12 @@
-// Setting speech and dictation up from the window: Accessibility, read live; how speech becomes
-// text (shared with meetings, Settings → Speech to text); and the props for first run's steps 3
-// and 4 and the "Set up dictation" page, which are the same components.
+// Setting speech and dictation up from the window: Accessibility, read live; the speech model
+// (shared with meetings, Settings → Speech to text); and the props for first run's speech and
+// dictation steps and the "Set up dictation" page, which are the same components.
 
 import { useEffect, useState } from "react";
-import type { DictationSetupProps, SpeechChoiceProps, TrySessionView } from "@every-app/desktop-ui";
+import type { DictationSetupProps, SpeechModelProps, TrySessionView } from "@every-app/desktop-ui";
 import { modelProgress } from "@every-app/desktop-ui";
 import { keyLabel, type DictationSession } from "@shared/dictation";
-import type { AppSnapshot, SettingsPatch, Transcriber } from "@shared/ipc";
+import type { AppSnapshot, SettingsPatch } from "@shared/ipc";
 import type { LocalModelsSnapshot } from "@shared/localModels";
 import { cleanError } from "./api";
 import { bridge } from "./bridge";
@@ -57,32 +57,21 @@ export function allowMic(state: AppSnapshot): void {
   void grantPermission(bridge, "mic", uiPermissions(state.permissions).mic).then(({ hint }) => hint && notify(hint), failed);
 }
 
-/** The setup's first pick: what's chosen now (On this Mac with Cohere unless the person changed
- * it), or OpenAI when this Mac has no model it can run. */
-export function initialTranscriber(state: AppSnapshot, models: LocalModelsSnapshot | undefined): Transcriber {
-  const t = state.settings.transcriber;
-  return t === "local" && models && !models.models.length ? "openai" : t;
-}
-
-/** How speech becomes text, as the setup draws it, for the choice `value` (not saved yet). */
-export function speechChoiceProps(state: AppSnapshot, models: LocalModelsSnapshot | undefined, value: Transcriber, onChange: (t: Transcriber) => void): SpeechChoiceProps {
+/** The speech model as the setup draws it: the chosen one, else the suggested one. */
+export function speechModelProps(state: AppSnapshot, models: LocalModelsSnapshot | undefined): SpeechModelProps {
   const id = chosenModelId(models, state.settings.localModel);
   const model = models?.models.find((m) => m.id === id);
   return {
-    value,
-    onChange,
     ...(model ? { model } : {}),
+    ...(models ? {} : { loading: true }),
     onCancelDownload: (modelId) => void bridge["localModels:cancel"](modelId).catch(failed),
-    openai: state.auth.status === "signedIn",
-    server: !!state.settings.transcriptionBaseUrl && !!state.settings.transcriptionModel,
   };
 }
 
-/** Save the choice; for On this Mac, start the model's download if it isn't here or under way. */
-export function confirmSpeech(choice: SpeechChoiceProps, set: (patch: SettingsPatch) => Promise<unknown>): void {
-  void set({ transcriber: choice.value }).catch(failed);
-  const model = choice.model;
-  if (choice.value === "local" && model && model.status.state !== "ready" && model.status.state !== "downloading" && model.status.state !== "verifying") {
+/** Leaving the speech step: start the model's download if it isn't here or under way. */
+export function confirmSpeech(speech: SpeechModelProps): void {
+  const model = speech.model;
+  if (model && model.status.state !== "ready" && model.status.state !== "downloading" && model.status.state !== "verifying") {
     void bridge["localModels:download"](model.id).catch(failed);
   }
 }
@@ -96,14 +85,12 @@ function trySession(session: DictationSession): TrySessionView {
  * the engine's own reason. */
 function speechWaiting(state: AppSnapshot, models: LocalModelsSnapshot | undefined): string | undefined {
   if (state.dictation.engine.id) return undefined;
-  if (state.settings.transcriber === "local") {
-    const id = chosenModelId(models, state.settings.localModel);
-    const model = models?.models.find((m) => m.id === id);
-    if (model) {
-      const p = modelProgress(model);
-      if (p.failed) return `The download of ${model.name} stopped: ${p.failed}`;
-      if (p.percent !== undefined) return `Downloading ${model.name}… ${p.percent}%. Try it when it's done.`;
-    }
+  const id = chosenModelId(models, state.settings.localModel);
+  const model = models?.models.find((m) => m.id === id);
+  if (model) {
+    const p = modelProgress(model);
+    if (p.failed) return `The download of ${model.name} stopped: ${p.failed}`;
+    if (p.percent !== undefined) return `Downloading ${model.name}… ${p.percent}%. Try it when it's done.`;
   }
   return state.dictation.engine.problem;
 }
@@ -114,8 +101,8 @@ export function dictationSetupProps(args: {
   models: LocalModelsSnapshot | undefined;
   accessibility: "granted" | "denied" | "unknown";
   set: (patch: SettingsPatch) => Promise<unknown>;
-  /** Ask how speech becomes text (not in first run, which asked a step earlier). */
-  speech?: SpeechChoiceProps;
+  /** Show the speech model's step (not in first run, which had it a step earlier). */
+  speech?: SpeechModelProps;
   numbered?: boolean;
   done: () => void;
 }): DictationSetupProps {
@@ -126,7 +113,7 @@ export function dictationSetupProps(args: {
     mic,
     keyChoice: state.settings.dictationKey,
     keyLabel: keyLabel(state.settings.dictationKey, state.settings.dictationCustomKey),
-    ...(args.speech ? { speech: args.speech, onSpeechContinue: () => confirmSpeech(args.speech!, set) } : {}),
+    ...(args.speech ? { speech: args.speech, onSpeechContinue: () => confirmSpeech(args.speech!) } : {}),
     speechReady: !!state.dictation.engine.id,
     speechWaiting: speechWaiting(state, args.models),
     listening: state.settings.dictation && state.dictation.tap === "live",

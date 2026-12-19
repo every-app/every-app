@@ -46,32 +46,25 @@ export function signInAgainOf(state: Snapshot | undefined): SignInAgain | null {
 }
 
 /**
- * What the live view says about transcription: "reconnecting" (can't reach it; the helper keeps
- * the audio), then "catching_up" (that audio is transcribed and lands in place), then nothing.
+ * What the live view says about transcription: "local_down" while the speech model on this Mac
+ * isn't answering (the helper keeps the audio and sends it again), else nothing.
  */
-export function transcriptionNoteOf(state: Snapshot | undefined): "reconnecting" | "catching_up" | "own_server_down" | "local_down" | null {
-  const t = state?.recording.transcription;
-  // With the person's own server, or this Mac, there is nothing to reconnect to: say which it is.
-  if (t === "reconnecting" && state?.recording.mode === "custom") return "own_server_down";
-  if (t === "reconnecting" && state?.recording.mode === "local") return "local_down";
-  return t === "reconnecting" || t === "catching_up" ? t : null;
+export function transcriptionNoteOf(state: Snapshot | undefined): "local_down" | null {
+  return state?.recording.transcription === "reconnecting" ? "local_down" : null;
 }
 
-/** With the person's own server, what its trouble is called on the meeting page: the same words
- * go above the recording bar on every other page (`AppFrame`'s recorder). */
-export const OWN_SERVER_DOWN = "Your transcription server isn't answering. Audio is kept for up to 5 minutes.";
-export const LOCAL_DOWN = "Transcription on this Mac isn't answering. Audio is kept for up to 5 minutes.";
+/** What that trouble is called on the meeting page: the same words go above the recording bar on
+ * every other page (`AppFrame`'s recorder). */
+export const LOCAL_DOWN = "The speech model on this Mac isn't answering. Audio is kept for up to 5 minutes.";
 
 /**
- * What the recording bar says above itself away from the meeting's page. Only for a recording
- * on the person's own transcription server: that its server isn't answering, and the helper's
- * words when audio was dropped or left untranscribed.
+ * What the recording bar says above itself away from the meeting's page: that the speech model
+ * isn't answering, and the helper's words when audio was left untranscribed.
  */
-export function ownServerBarNotes(state: Snapshot | undefined): { status: string | null; warning: string | null } {
+export function recorderBarNotes(state: Snapshot | undefined): { status: string | null; warning: string | null } {
   const rec = state?.recording;
-  if (!rec || (rec.mode !== "custom" && rec.mode !== "local") || rec.state === "idle") return { status: null, warning: null };
-  const down = rec.mode === "local" ? LOCAL_DOWN : OWN_SERVER_DOWN;
-  return { status: rec.transcription === "reconnecting" ? down : null, warning: rec.warning ?? null };
+  if (!rec || rec.state === "idle") return { status: null, warning: null };
+  return { status: rec.transcription === "reconnecting" ? LOCAL_DOWN : null, warning: rec.warning ?? null };
 }
 
 /** Offline or signed out, now online: time to refetch what failed (lists, calendar, unsaved notes). */

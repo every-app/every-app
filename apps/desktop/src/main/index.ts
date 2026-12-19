@@ -39,7 +39,7 @@ import { isSignInEndpoint, typedAppUrl } from "./auth/url";
 import { guardNavigation, type AppOrigin } from "./navigation";
 import { helperIdentity, PermissionProbe } from "./permissions";
 import { SettingsStore } from "./settings";
-import { recordingTranscription, testTranscriptionServer } from "./transcription";
+import { fetchSpeechModelAfterUpdate, recordingTranscription, standInSpeechServer, stopsFetchAfterUpdate } from "./transcription";
 import { createLocalModels } from "./localModels/electron";
 import { freshProfileDir, removeFreshProfile } from "./devProfile";
 import { SelfTestController } from "./selftest";
@@ -161,9 +161,36 @@ async function main(): Promise<void> {
   });
   const recording = new RecordingController(auth, helper, log);
   recording.saveFailuresExpected = () => online.state !== "online";
-  // Transcription on this Mac: the models, their downloads, the engine and its local server.
+  // Speech to text on this Mac: the models, their downloads, the engine and its local server.
   const localModels = createLocalModels(log);
-  recording.transcription = () => recordingTranscription(settings.value, store.transcriptionKey, localModels);
+  const standInSpeech = standInSpeechServer(process.env, { devBuild: isDevFlavor(), fakeHelper: helperPath().endsWith("fake-helper.mjs") });
+  // Not for a run that never uses a model (the stand-in), whatever its profile's settings say.
+  let launched = () => {};
+  const afterLaunch = new Promise<void>((resolve) => (launched = resolve));
+  const fetchingSpeechModel = fetchSpeechModelAfterUpdate({
+    moved: settings.movedToThisMac && !standInSpeech,
+    settings: settings.value,
+    models: localModels,
+    settle: () => settings.settleSpeech(),
+    useSuggested: () => settings.useSuggestedModel(),
+    // Asked once the window is up, so the question isn't the first thing on screen.
+    ask: async (id) => {
+      await afterLaunch;
+      const bytes = localModels.snapshot().models.find((m) => m.id === id)?.sizeBytes;
+      const { response } = await dialog.showMessageBox({
+        type: "question",
+        message: "Download the speech model to record and dictate",
+        detail: `Every App now turns speech into text on this Mac, so your audio stays here. That needs a one-time download${bytes ? ` (${Math.round(bytes / 1_000_000)} MB)` : ""}. Until it is here, recording and dictation don't work. You can also get it later in Settings → Speech to text.`,
+        buttons: ["Download", "Not now"],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      return response === 0;
+    },
+    log,
+  });
+  if (standInSpeech) log(`dev: recordings use a stand-in speech server (EVERYAPP_DESKTOP_E2E_SPEECH_URL=${standInSpeech.baseUrl})`);
+  recording.transcription = async () => standInSpeech ?? recordingTranscription(settings.value, localModels);
   /** Sends what earlier recordings couldn't save, when the app is reachable and signed in. */
   const replayPending = async () => {
     try {
@@ -202,8 +229,8 @@ async function main(): Promise<void> {
     else pillReturn = setTimeout(syncPill, PILL_RETURN_MS).unref();
   };
   // Dictation (voice typing): the key, the mic in the helper's memory, the engine, ⌘V.
-  // src/main/dictation/. It transcribes with the same choice as meetings (Settings → Speech to
-  // text), including the models on this Mac.
+  // src/main/dictation/. It transcribes with the same speech model as meetings (Settings →
+  // Speech to text).
   /** The last 50 dictations' text, encrypted like the sign-in. */
   const history = new DictationHistory(
     join(app.getPath("userData"), "dictations.bin"),
@@ -225,14 +252,7 @@ async function main(): Promise<void> {
   const dictation = new DictationController({
     request: (cmd, params) => helper.request(cmd, params),
     settings: () => settings.value,
-    apiKey: () => store.transcriptionKey,
     models: localModels,
-    signedIn: () => auth.state.status === "signedIn",
-    scribe: async () => {
-      const appUrl = auth.api?.appUrl;
-      const accessToken = appUrl ? await auth.accessToken() : undefined;
-      return appUrl && accessToken ? { appUrl, accessToken } : undefined;
-    },
     meetingActive: () => recording.isActive,
     writeClipboard: (text) => clipboard.writeText(text),
     log,
@@ -477,7 +497,6 @@ async function main(): Promise<void> {
       recordShortcut: shortcut.status,
       selfTest: selfTest.state,
       settings: settings.value,
-      transcriptionKey: { saved: !!store.transcriptionKey },
       connection: online.state,
       permissions: probe.snapshot(helper.state.permissions),
       loginItem,
@@ -615,6 +634,7 @@ async function main(): Promise<void> {
     syncCapsule();
     broadcast();
   });
+  recording.on("audioDropped", (message) => calendar.notify("Part of the meeting wasn't written down", message));
   recording.on("crashed", () => {
     calendar.notify("Recording stopped unexpectedly", "Notes are being written from what was captured. Every App is restarting its recorder.");
   });
@@ -801,33 +821,22 @@ async function main(): Promise<void> {
     "dictation:clearHistory": () => history.clear(),
     "selftest:run": () => selfTest.run(),
     "selftest:stop": () => selfTest.stop(),
-    "transcription:setKey": (key) => {
-      store.setTranscriptionKey(key.trim() || undefined);
-      log(key.trim() ? "transcription server: API key saved" : "transcription server: API key removed");
-      broadcast();
-    },
     "localModels:get": () => localModels.snapshot(),
     "localModels:download": (id) => {
       // Answers once it's started; how it goes arrives on the "localModels" channel.
       localModels.download(id).catch((error) => log(`local models: ${errorMessage(error)}`));
     },
-    "localModels:cancel": (id) => localModels.cancel(id),
+    "localModels:cancel": (id) => {
+      // Stopping the download that followed an update is the person's answer: don't start it again.
+      const state = localModels.snapshot().models.find((m) => m.id === id)?.status.state;
+      if (stopsFetchAfterUpdate(id, fetchingSpeechModel, state)) settings.settleSpeech();
+      return localModels.cancel(id);
+    },
     "localModels:delete": async (id) => {
-      if (recording.state.mode === "local" && recording.isActive && localModels.resolveModelId(settings.value.localModel) === id) {
-        throw new Error("This recording is using that model. Stop it first, then delete the model.");
-      }
+      // The model the recording started with, which may no longer be the one chosen in Settings.
+      if (recording.speechModel === id) throw new Error("This recording is using that model. Stop it first, then delete the model.");
       await localModels.delete(id);
       log(`local models: ${id} deleted`);
-    },
-    "transcription:test": async () => {
-      try {
-        const result = await testTranscriptionServer(helper, settings.value, store.transcriptionKey);
-        log(`transcription server: test passed in ${result.ms} ms`);
-        return result;
-      } catch (error) {
-        log(`transcription server: test failed: ${errorMessage(error)}`);
-        throw error;
-      }
     },
     "clipboard:writeText": (text) => {
       if (!isCopyableUrl(text, auth.api?.appUrl)) throw new Error("Refused: only https links or this Scribe's own links can be copied.");
@@ -928,6 +937,7 @@ async function main(): Promise<void> {
   }
   helper.start();
   window.show();
+  launched();
   broadcast();
   shortcut.set(settings.value.recordShortcut);
   // A failed start must not stop the rest of launch: the app runs without updates and says why.

@@ -314,7 +314,7 @@ describe("API client", () => {
     expect((await auth.loadMe())?.email).toBe("ben@example.com");
     // A later write of something else doesn't keep the sign-in that was refused.
     locked = false;
-    store.setTranscriptionKey("sk-test");
+    store.save("client-1", "https://gateway.example.com", 1);
     const reopened = new SecretStore(path, fakeCipher);
     reopened.load();
     expect(reopened.credentials).toEqual(hers);

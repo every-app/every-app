@@ -30,6 +30,7 @@ import { isDrag } from "../ui/src/lib/drag";
 import { validArgs } from "../src/main/ipcValidation";
 import { parseSettingsPatch, readSettings } from "../src/main/settings";
 import { pillNotice } from "../src/renderer/src/pill/view";
+import { FakeServer } from "./fakeServer";
 
 const state = (meetingId: string): HelperEvent => ({ event: "state", recording: true, meetingId, mode: "realtime", mic: "ok", system: "ok" });
 const segment = (seq: number, text = `line ${seq}`, speaker: "me" | "them" = "them"): HelperEvent => ({
@@ -362,14 +363,10 @@ describe("floating recorder: live transcript buffer", () => {
 });
 
 describe("floating recorder: notice", () => {
-  it("says when the transcript is finishing or reconnecting", () => {
+  it("says when the transcript is finishing, or the speech model isn't answering", () => {
     expect(pillNotice({ state: "recording", transcription: "live" })).toBeUndefined();
     expect(pillNotice({ state: "stopping" })).toMatch(/Finishing/);
-    expect(pillNotice({ state: "recording", transcription: "reconnecting" })).toMatch(/Reconnecting/);
-    expect(pillNotice({ state: "recording", transcription: "catching_up" })).toMatch(/Catching up/);
-    // Their own server: there's nothing of ours to reconnect to.
-    expect(pillNotice({ state: "recording", transcription: "reconnecting", mode: "custom" })).toBe("Your transcription server isn't answering. Your audio is kept.");
-    expect(pillNotice({ state: "recording", transcription: "reconnecting", mode: "local" })).toBe("Transcription on this Mac isn't answering. Your audio is kept.");
+    expect(pillNotice({ state: "recording", transcription: "reconnecting" })).toBe("The speech model on this Mac isn't answering. Audio is kept for up to 5 minutes.");
   });
 });
 
@@ -395,8 +392,11 @@ describe("floating recorder: with the fake helper", () => {
     });
     supervisor.start();
     await new Promise<void>((resolve) => supervisor!.on("status", (h) => h.status === "ready" && resolve()));
-    // Nothing listens on port 9: the posts fail, which doesn't matter here.
-    await supervisor.request("record.start", { meetingId: "m1", apiBase: "http://127.0.0.1:9", accessToken: "t" });
+    // Nothing listens on port 9: the posts fail, which doesn't matter here. The speech server
+    // must answer, though, or the recording doesn't start.
+    const speech = await new FakeServer().start();
+    await supervisor.request("record.start", { meetingId: "m1", apiBase: "http://127.0.0.1:9", accessToken: "t", transcription: speech.speech });
+    await speech.stop();
     const t0 = Date.now();
     while (buffer.view().segments.length < 2 && Date.now() - t0 < 8000) await new Promise((r) => setTimeout(r, 20));
     expect(buffer.value.meetingId).toBe("m1");

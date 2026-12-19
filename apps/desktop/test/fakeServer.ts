@@ -1,6 +1,8 @@
 // A fake Scribe app + Every App Gateway on 127.0.0.1, for the sign-in and API tests. One origin
 // plays both: the app (`/.well-known/oauth-protected-resource`, `/api/v1/*`) and the Gateway
-// (`/gw` issuer: metadata, register, authorize, token, revoke).
+// (`/gw` issuer: metadata, register, authorize, token, revoke). It also stands in for the speech
+// model's server on this Mac (`/v1/audio/transcriptions`), which a recording checks before it
+// starts: `speech` is what to hand the helper.
 
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -70,6 +72,11 @@ export class FakeServer {
     await new Promise<void>((r) => this.server.close(() => r()));
   }
 
+  /** A recording's `transcription`: this server, standing in for the speech model on this Mac. */
+  get speech(): { baseUrl: string; model: string } {
+    return { baseUrl: `${this.origin}/v1`, model: "fake-speech-model" };
+  }
+
   issueAccess(): string {
     const t = `at_${++this.n}`;
     this.accessTokens.add(t);
@@ -108,6 +115,7 @@ export class FakeServer {
   private route(req: IncomingMessage, res: ServerResponse, url: URL, body: string) {
     const p = url.pathname;
     const form = new URLSearchParams(body);
+    if (p === "/v1/audio/transcriptions") return this.json(res, 200, { text: "" });
     if (p === "/.well-known/oauth-protected-resource") {
       return this.json(res, 200, { resource: this.resourceOverride ?? this.origin, authorization_servers: [this.issuer] });
     }

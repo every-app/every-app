@@ -37,7 +37,7 @@ const report: SelfTestReport = {
 export function ScribeSettings() {
   const s = useDemo(),
     p = s.preferences.scribe;
-  const [dialog, setDialog] = useState<"server" | "model" | "logout">();
+  const [dialog, setDialog] = useState<"model" | "logout">();
   const screen = useRef<HTMLDivElement>(null);
   const [hints, setHints] = useState<{
     speech?: Element | null;
@@ -153,41 +153,30 @@ export function ScribeSettings() {
             set({ keyChoice, customKey: customKey ?? null }),
         }}
         transcription={{
-          transcriber: p.transcriber,
-          baseUrl: "",
-          model: "",
-          keySaved: false,
-          test: { kind: "idle" },
-          onTranscriberChange: (choice) =>
-            choice === "server"
-              ? setDialog("server")
-              : set({ transcriber: choice }),
-          local: {
-            chosenId: "demo",
-            engine: { state: p.modelReady ? "ready" : "off", modelId: "demo" },
-            models: [
-              {
-                id: "demo",
-                name: "Demo English",
-                description: "Speech model for this simulated Mac",
-                pageUrl: "#/scribe/settings?model=demo",
-                license: "other",
-                languages: ["en"],
-                recommended: true,
-                picks: ["best"],
-                sizeBytes: 152000000,
-                hints: ["English only"],
-                status: p.modelReady ? { state: "ready" } : { state: "absent" },
-              },
-            ],
-            onDownload: () => {
-              set({ modelReady: true });
-              toast("Simulated download complete");
+          chosenId: "demo",
+          engine: { state: p.modelReady ? "ready" : "off", modelId: "demo" },
+          models: [
+            {
+              id: "demo",
+              name: "Demo English",
+              description: "Speech model for this simulated Mac",
+              pageUrl: "#/scribe/settings?model=demo",
+              license: "other",
+              languages: ["en"],
+              recommended: true,
+              picks: ["best"],
+              sizeBytes: 152000000,
+              hints: ["English only"],
+              status: p.modelReady ? { state: "ready" } : { state: "absent" },
             },
-            onDelete: () => {
-              set({ modelReady: false });
-              toast("Demo model removed");
-            },
+          ],
+          onDownload: () => {
+            set({ modelReady: true });
+            toast("Simulated download complete");
+          },
+          onDelete: () => {
+            set({ modelReady: false });
+            toast("Demo model removed");
           },
         }}
         selfTest={{
@@ -202,9 +191,8 @@ export function ScribeSettings() {
       {hints.speech &&
         createPortal(
           <p className="demo-mac-hint">
-            {p.transcriber === "local"
-              ? "Try a simulated on-device speech model. No download is needed."
-              : "The Mac app can use OpenAI. This demo reads a sample transcript and sends no audio."}
+            Try a simulated on-device speech model. The demo reads a sample
+            transcript and downloads nothing.
           </p>,
           hints.speech,
         )}
@@ -248,14 +236,10 @@ export function ScribeSettings() {
           simulated Mac again in Devices.
         </ConfirmAction>
       )}
-      {(dialog === "server" || dialog === "model") && (
+      {dialog === "model" && (
         <GlassDialog
-          title={dialog === "server" ? "My own server" : "Demo English"}
-          description={
-            dialog === "server"
-              ? "The Mac app can use a private speech server. The demo uses a sample transcript and never asks for a server address or key."
-              : "This is a fictional speech model. It runs no code, and the demo never downloads a file."
-          }
+          title="Demo English"
+          description="This is a fictional speech model. It runs no code, and the demo never downloads a file."
           onClose={close}
           actions={<Btn onClick={close}>Done</Btn>}
         />

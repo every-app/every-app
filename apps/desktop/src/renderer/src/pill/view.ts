@@ -5,12 +5,7 @@ import type { PillView } from "@shared/ipc";
 export function pillNotice(recording: PillView["recording"]): string | undefined {
   if (recording.state === "stopping") return "Finishing the transcript…";
   if (recording.state === "starting") return "Starting…";
-  if (recording.transcription === "reconnecting") {
-    if (recording.mode === "custom") return "Your transcription server isn't answering. Your audio is kept.";
-    if (recording.mode === "local") return "Transcription on this Mac isn't answering. Your audio is kept.";
-    return "Reconnecting to transcription. Your audio is kept.";
-  }
-  if (recording.transcription === "catching_up") return "Catching up on the transcript…";
+  if (recording.transcription === "reconnecting") return "The speech model on this Mac isn't answering. Audio is kept for up to 5 minutes.";
   return undefined;
 }
 

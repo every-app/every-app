@@ -89,6 +89,7 @@ describe("self-test", () => {
     const auth = new AuthService({ store: tempStore().store, openBrowser: () => {} });
     await auth.signInWithToken(fake.origin, "epat_good");
     const recording = new RecordingController(auth, s);
+    recording.transcription = async () => fake.speech;
     const t = new SelfTestController(s, () => recording.isActive);
     recording.startBlocked = () => (t.state.running ? "A microphone and system audio test is running." : undefined);
     const test = t.run(4);
@@ -105,6 +106,7 @@ describe("self-test", () => {
     const auth = new AuthService({ store: tempStore().store, openBrowser: () => {} });
     await auth.signInWithToken(fake.origin, "epat_good");
     const recording = new RecordingController(auth, s);
+    recording.transcription = async () => fake.speech;
     const test = new SelfTestController(s, () => false).run(4);
     await expect(recording.start({ title: "Racing a test" })).rejects.toThrow(/self-test is running/);
     await test;

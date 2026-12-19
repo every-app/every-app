@@ -208,13 +208,13 @@ export class LocalModels extends EventEmitter<{ change: [LocalModelsSnapshot] }>
     const status = this.store.status(entry);
     if (status.state === "downloading" || status.state === "verifying") {
       const pct = status.state === "downloading" && status.totalBytes ? ` (${Math.floor((status.receivedBytes / status.totalBytes) * 100)}%)` : "";
-      throw new LocalModelNotReadyError(`${entry.name} is still downloading${pct}. Wait for it to finish, or choose another way to transcribe in Settings → Speech to text.`);
+      throw new LocalModelNotReadyError(`${entry.name} is still downloading${pct}. Wait for it to finish, or choose another model in Settings → Speech to text.`);
     }
-    throw new LocalModelNotReadyError(`${entry.name} isn't downloaded yet. Download it in Settings → Speech to text, or choose another way to transcribe.`);
+    throw new LocalModelNotReadyError(`${entry.name} isn't downloaded yet. Download it in Settings → Speech to text.`);
   }
 
   /**
-   * The local server for `modelId`, as a person's own server is handed to the helper: `{ baseUrl,
+   * The local server for `modelId`, as it is handed to the helper: `{ baseUrl,
    * model, apiKey }`, with the model loading in the background. Throws LocalModelNotReadyError when
    * the model isn't on this Mac yet.
    */

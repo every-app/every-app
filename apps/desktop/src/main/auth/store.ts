@@ -18,9 +18,6 @@ interface Contents {
   version: 1;
   credentials?: Credentials;
   clients: Record<string, { clientId: string; lastUsed: number; name?: string }>;
-  /** The API key for the person's own transcription server (Settings → Speech to text). Not part
-   * of the sign-in: signing out keeps it. */
-  transcriptionKey?: string;
 }
 
 export type LoadProblem = "unreadable" | undefined;
@@ -48,7 +45,16 @@ export class SecretStore implements ClientIdCache {
       const parsed = JSON.parse(plain) as Contents;
       if (parsed && parsed.version === 1) {
         this.contents = { version: 1, clients: parsed.clients ?? {}, credentials: parsed.credentials };
-        if (typeof parsed.transcriptionKey === "string" && parsed.transcriptionKey) this.contents.transcriptionKey = parsed.transcriptionKey;
+        // A file from 0.2.2 or earlier may also hold the key for the person's own transcription
+        // server, which is gone: write the file again without it. If that can't be done now, the
+        // next write drops it.
+        if ("transcriptionKey" in parsed) {
+          try {
+            this.write();
+          } catch {
+            // The sign-in was read; only the tidying waits.
+          }
+        }
       }
     } catch {
       this.loadProblem = "unreadable";
@@ -67,8 +73,8 @@ export class SecretStore implements ClientIdCache {
 
   /**
    * Keep a new sign-in in place of the one before. If it can't be written, the one before stays,
-   * in memory too: it is the one still in use, and a later write of anything else (a client id,
-   * the transcription key) must not keep the sign-in that was refused.
+   * in memory too: it is the one still in use, and a later write of anything else (a client id)
+   * must not keep the sign-in that was refused.
    */
   replaceCredentials(credentials: Credentials): void {
     const before = this.contents.credentials;
@@ -79,17 +85,6 @@ export class SecretStore implements ClientIdCache {
       this.contents.credentials = before;
       throw error;
     }
-  }
-
-  get transcriptionKey(): string | undefined {
-    return this.contents.transcriptionKey;
-  }
-
-  /** Empty or undefined forgets it. */
-  setTranscriptionKey(key: string | undefined): void {
-    if (key) this.contents.transcriptionKey = key;
-    else delete this.contents.transcriptionKey;
-    this.write();
   }
 
   entry(issuer: string): { clientId: string; lastUsed: number; name?: string } | undefined {
@@ -110,7 +105,7 @@ export class SecretStore implements ClientIdCache {
   private write(): void {
     if (this.memoryOnly) return;
     if (!this.cipher.isAvailable()) throw new Error("The Keychain isn't available, so Every App can't keep a sign-in.");
-    const empty = !this.contents.credentials && !this.contents.transcriptionKey && Object.keys(this.contents.clients).length === 0;
+    const empty = !this.contents.credentials && Object.keys(this.contents.clients).length === 0;
     if (empty) {
       rmSync(this.path, { force: true });
       return;

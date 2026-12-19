@@ -617,7 +617,7 @@ describe("LocalModels", () => {
 
   it("hands out the local server only once the model is here", async () => {
     await expect(models.localTranscriptionServer("tiny-asr")).rejects.toThrow(LocalModelNotReadyError);
-    await expect(models.localTranscriptionServer("tiny-asr")).rejects.toThrow("Tiny ASR isn't downloaded yet. Download it in Settings → Speech to text, or choose another way to transcribe.");
+    await expect(models.localTranscriptionServer("tiny-asr")).rejects.toThrow("Tiny ASR isn't downloaded yet. Download it in Settings → Speech to text.");
     await models.download("tiny-asr");
     const server = await models.localTranscriptionServer("tiny-asr");
     expect(server).toMatchObject({ model: "tiny-asr", baseUrl: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+\/v1$/) });

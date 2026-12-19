@@ -240,7 +240,6 @@ describe("MeetingScreen", () => {
             meetingId: "m-1",
             title: "Pricing call",
             startedAt: "",
-            mode: "realtime",
             mic: "ok",
             system: "ok",
           },
@@ -262,7 +261,6 @@ describe("MeetingScreen", () => {
       meetingId: "m-1",
       title: "Pricing call",
       startedAt: "",
-      mode: "realtime" as const,
       mic: "ok" as const,
       system: "ok" as const,
     },
@@ -271,28 +269,17 @@ describe("MeetingScreen", () => {
     elapsedMs: 0,
   };
 
-  it("during: says when transcription is reconnecting, then catching up", () => {
+  it("during: says when the speech model isn't answering, and stops saying it once it is", () => {
     const { rerender } = render(
       <MeetingScreen
         {...base}
         phase="during"
-        transcription="reconnecting"
+        transcription="local_down"
         live={live}
       />,
     );
     expect(screen.getByRole("status").textContent).toBe(
-      "Reconnecting to transcription…",
-    );
-    rerender(
-      <MeetingScreen
-        {...base}
-        phase="during"
-        transcription="catching_up"
-        live={live}
-      />,
-    );
-    expect(screen.getByRole("status").textContent).toBe(
-      "Catching up on the transcript…",
+      "The speech model on this Mac isn't answering. Audio is kept for up to 5 minutes.",
     );
     rerender(
       <MeetingScreen
@@ -305,35 +292,24 @@ describe("MeetingScreen", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("during: a long Stop shows Finishing, and says it's catching up when it is", () => {
+  it("during: a long Stop shows Finishing, with the time once it's taking a while", () => {
     const onStop = vi.fn();
     const { rerender } = render(
       <MeetingScreen
         {...base}
         phase="during"
         stopping
-        transcription="catching_up"
-        live={live}
-        onStop={onStop}
-      />,
-    );
-    expect(screen.getByText("Catching up on the transcript…")).toBeTruthy();
-    const finishing = screen.getByRole("button", {
-      name: /Finishing/,
-    }) as HTMLButtonElement;
-    expect(finishing.disabled).toBe(true);
-    expect(screen.queryByRole("button", { name: /^Stop$/ })).toBeNull();
-    rerender(
-      <MeetingScreen
-        {...base}
-        phase="during"
-        stopping
+        transcription="local_down"
         live={live}
         onStop={onStop}
       />,
     );
     expect(screen.getByText("Finishing the transcript…")).toBeTruthy();
-    // The elapsed time shows once it's taking a while.
+    const finishing = screen.getByRole("button", {
+      name: /Finishing/,
+    }) as HTMLButtonElement;
+    expect(finishing.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Stop$/ })).toBeNull();
     rerender(
       <MeetingScreen
         {...base}
@@ -363,14 +339,12 @@ describe("MeetingScreen", () => {
       <MeetingScreen
         {...base}
         phase="during"
-        warning="Connection is slow, some audio may be skipped."
-        warningDetail="Their side: 3 chunks waiting"
+        warning="The speech model on this Mac fell more than 5 minutes behind, so the oldest audio wasn't written down."
         live={{
           recording: {
             meetingId: "m-1",
             title: "Pricing call",
             startedAt: "",
-            mode: "fallback",
             mic: "ok",
             system: "ok",
           },
@@ -380,11 +354,9 @@ describe("MeetingScreen", () => {
         }}
       />,
     );
-    const status = screen.getByRole("status");
-    expect(status.textContent).toBe(
-      "Connection is slow, some audio may be skipped.",
+    expect(screen.getByRole("status").textContent).toBe(
+      "The speech model on this Mac fell more than 5 minutes behind, so the oldest audio wasn't written down.",
     );
-    expect(status.getAttribute("title")).toBe("Their side: 3 chunks waiting");
   });
 
   it("after: a meeting left recording offers Finish to its owner", () => {
@@ -438,7 +410,6 @@ describe("AppFrame while recording", () => {
       meetingId: "m-1",
       title: "Pricing call",
       startedAt: "",
-      mode: "realtime",
       mic: "ok",
       system: "ok",
     },
@@ -872,135 +843,7 @@ describe("SettingsScreen record shortcut", () => {
   });
 });
 
-describe("SettingsScreen transcription", () => {
-  const settings = {
-    account: { status: "loading" },
-    permissions: { status: "loading" },
-    calendar: { status: "loading" },
-    launchAtLogin: false,
-    detectCalls: true,
-    theme: "system",
-  } as const;
-  const server = {
-    transcriber: "server",
-    baseUrl: "http://localhost:50060/v1",
-    model: "large-v3",
-    keySaved: false,
-    test: { kind: "idle" },
-  } as const;
-
-  it("offers three ways, and says where audio and text go for each", () => {
-    (window as unknown as { PointerEvent?: unknown }).PointerEvent ??=
-      window.MouseEvent;
-    const onTranscriberChange = vi.fn();
-    const { rerender } = render(
-      <SettingsScreen
-        {...settings}
-        transcription={{
-          ...server,
-          transcriber: "openai",
-          baseUrl: "",
-          model: "",
-          onTranscriberChange,
-        }}
-      />,
-    );
-    expect(
-      screen
-        .getByRole("radio", { name: "OpenAI through your Gateway" })
-        .getAttribute("aria-checked"),
-    ).toBe("true");
-    expect(
-      screen.getByText(/For meetings and dictation\. Audio goes to OpenAI through your Gateway/),
-    ).toBeTruthy();
-    expect(screen.queryByLabelText("Server address")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "My own server" }));
-    expect(onTranscriberChange).toHaveBeenLastCalledWith("server");
-    fireEvent.click(screen.getByRole("radio", { name: "On this Mac" }));
-    expect(onTranscriberChange).toHaveBeenLastCalledWith("local");
-    rerender(
-      <SettingsScreen
-        {...settings}
-        transcription={{ ...server, baseUrl: "", model: "" }}
-      />,
-    );
-    expect(
-      screen.getByText(
-        "For meetings and dictation. Audio goes only to your server. Scribe receives meeting transcripts and uses AI to write notes.",
-      ),
-    ).toBeTruthy();
-    // On, but nothing filled in: Test is off and the person is told a recording won't start.
-    rerender(
-      <SettingsScreen
-        {...settings}
-        transcription={{ ...server, baseUrl: "", model: "" }}
-      />,
-    );
-    expect(
-      screen.getByText(/Until then a recording\s+won't start\./),
-    ).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Test" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    rerender(<SettingsScreen {...settings} />);
-    expect(screen.queryByText("Transcription")).toBeNull();
-  });
-
-  it("saves a field when it's left, never shows the key, and reports the test", () => {
-    const onBaseUrlChange = vi.fn();
-    const onModelChange = vi.fn();
-    const onKeyChange = vi.fn();
-    const onTest = vi.fn();
-    const props = { ...server, onBaseUrlChange, onModelChange, onKeyChange, onTest };
-    const { rerender } = render(
-      <SettingsScreen {...settings} transcription={props} />,
-    );
-    const address = screen.getByLabelText("Server address") as HTMLInputElement;
-    expect(address.value).toBe("http://localhost:50060/v1");
-    fireEvent.change(address, { target: { value: " localhost:8000/v1 " } });
-    expect(onBaseUrlChange).not.toHaveBeenCalled();
-    fireEvent.blur(address);
-    expect(onBaseUrlChange).toHaveBeenCalledWith("localhost:8000/v1");
-    fireEvent.blur(screen.getByLabelText("Model")); // unchanged: nothing to save
-    expect(onModelChange).not.toHaveBeenCalled();
-
-    const key = screen.getByLabelText("API key") as HTMLInputElement;
-    expect(key.type).toBe("password");
-    fireEvent.change(key, { target: { value: "sk-local" } });
-    fireEvent.blur(key);
-    expect(onKeyChange).toHaveBeenCalledWith("sk-local");
-    expect(key.value).toBe("");
-    expect(screen.queryByRole("button", { name: "Remove API key" })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Test" }));
-    expect(onTest).toHaveBeenCalledTimes(1);
-    rerender(
-      <SettingsScreen
-        {...settings}
-        transcription={{ ...props, keySaved: true, test: { kind: "ok", ms: 420 } }}
-      />,
-    );
-    expect(screen.getByText("Your server answered in 0.4 s.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remove API key" }));
-    expect(onKeyChange).toHaveBeenLastCalledWith("");
-    rerender(
-      <SettingsScreen
-        {...settings}
-        transcription={{
-          ...props,
-          baseUrlError: "Use an https address, or http for a server on this Mac or your local network.",
-          test: { kind: "error", message: "Your transcription server at localhost:50060 isn't answering." },
-        }}
-      />,
-    );
-    expect(screen.getByRole("alert").textContent).toMatch(/Use an https address/);
-    expect(
-      screen.getByText("Your transcription server at localhost:50060 isn't answering."),
-    ).toBeTruthy();
-  });
-});
-
-describe("SettingsScreen transcription on this Mac", () => {
+describe("SettingsScreen speech to text", () => {
   const settings = {
     account: { status: "loading" },
     permissions: { status: "loading" },
@@ -1058,13 +901,20 @@ describe("SettingsScreen transcription on this Mac", () => {
     hints: ["Too slow for meetings on this Mac"],
     sizeBytes: 4_731_791_648,
   });
-  const transcription = (local: LocalModelsProps) => ({
-    transcriber: "local" as const,
-    baseUrl: "",
-    model: "",
-    keySaved: false,
-    test: { kind: "idle" } as const,
-    local,
+  const transcription = (local: LocalModelsProps) => local;
+
+  it("is one list of models: no OpenAI, no server address, no key", () => {
+    render(
+      <SettingsScreen
+        {...settings}
+        transcription={transcription({ models: [nano], chosenId: nano.id })}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Speech to text" })).toBeTruthy();
+    expect(screen.getByText(/Audio never leaves it/)).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /OpenAI|server/i })).toBeNull();
+    expect(screen.queryByLabelText(/API key|Server address|Model name/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Test" })).toBeNull();
   });
 
   it("suggests Cohere Transcribe 2 Nano, shows each licence, and folds the rest away", () => {
@@ -1081,9 +931,6 @@ describe("SettingsScreen transcription on this Mac", () => {
         })}
       />,
     );
-    expect(
-      screen.getByText(/Audio never leaves this Mac/),
-    ).toBeTruthy();
     expect(screen.getByText("Recommended")).toBeTruthy();
     expect(screen.queryByText("Best for your languages")).toBeNull();
     expect(screen.getByText(/528 MB/)).toBeTruthy();

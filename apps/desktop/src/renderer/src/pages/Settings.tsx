@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { PermissionKind } from "@shared/ipc";
-import { SettingsScreen, useThemePreference, type SelfTestState, type ThemePreference, type TranscriptionTest } from "@every-app/desktop-ui";
-import { BASE_URL_HINT, parseTranscriptionBaseUrl } from "@shared/transcriptionServer";
+import { SettingsScreen, useThemePreference, type SelfTestState, type ThemePreference } from "@every-app/desktop-ui";
 import { cleanError, meOptions } from "../api";
 import { useDeviceSettings } from "../device-settings";
 import { accountFrom, calendarConnectionFrom, calendarConnectionOf, loadable } from "../map";
@@ -22,7 +21,7 @@ const granted: Record<PermissionKind, string> = {
   notifications: "Notifications are on.",
 };
 
-/** "Set up my own server": the Transcription section, further down. */
+/** A section further down the page (Speech to text, from a dictation problem's fix). */
 const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
 export function SettingsPage() {
@@ -32,8 +31,6 @@ export function SettingsPage() {
   const { settings, set } = useDeviceSettings();
   const [hints, setHints] = useState<Partial<Record<PermissionKind, string>>>({});
   const [test, setTest] = useState<SelfTestState>({ kind: "idle" });
-  const [serverTest, setServerTest] = useState<TranscriptionTest>({ kind: "idle" });
-  const [baseUrlError, setBaseUrlError] = useState<string>();
   const levels = useLevels(); // the helper's levels, live while the check runs
   const localModels = useLocalModels();
   const progress = useSelfTestProgress();
@@ -142,41 +139,11 @@ export function SettingsPage() {
       transcription={
         settings && state
           ? {
-              transcriber: settings.transcriber,
-              onTranscriberChange: (transcriber) => change({ transcriber }),
-              local: {
-                ...localModelsView(localModels, settings.localModel),
-                onChoose: (localModel) => change({ localModel }),
-                onDownload: (id) => void bridge["localModels:download"](id).catch((e: unknown) => notify(cleanError(e), "error")),
-                onCancel: (id) => void bridge["localModels:cancel"](id).catch((e: unknown) => notify(cleanError(e), "error")),
-                onDelete: (id) => void bridge["localModels:delete"](id).catch((e: unknown) => notify(cleanError(e), "error")),
-              },
-              baseUrl: settings.transcriptionBaseUrl,
-              model: settings.transcriptionModel,
-              keySaved: state.transcriptionKey?.saved ?? false,
-              baseUrlError,
-              test: serverTest,
-              onBaseUrlChange: (text) => {
-                const parsed = text ? parseTranscriptionBaseUrl(text) : "";
-                setBaseUrlError(parsed === null ? BASE_URL_HINT : undefined);
-                setServerTest({ kind: "idle" });
-                if (parsed !== null) change({ transcriptionBaseUrl: parsed });
-              },
-              onModelChange: (transcriptionModel) => {
-                setServerTest({ kind: "idle" });
-                change({ transcriptionModel });
-              },
-              onKeyChange: (key) => {
-                setServerTest({ kind: "idle" });
-                void bridge["transcription:setKey"](key).catch((e: unknown) => notify(`Couldn't save that. ${cleanError(e)}`, "error"));
-              },
-              onTest: () => {
-                setServerTest({ kind: "testing" });
-                void bridge["transcription:test"]().then(
-                  (result) => setServerTest({ kind: "ok", ms: result.ms }),
-                  (e: unknown) => setServerTest({ kind: "error", message: cleanError(e) }),
-                );
-              },
+              ...localModelsView(localModels, settings.localModel),
+              onChoose: (localModel) => change({ localModel }),
+              onDownload: (id) => void bridge["localModels:download"](id).catch((e: unknown) => notify(cleanError(e), "error")),
+              onCancel: (id) => void bridge["localModels:cancel"](id).catch((e: unknown) => notify(cleanError(e), "error")),
+              onDelete: (id) => void bridge["localModels:delete"](id).catch((e: unknown) => notify(cleanError(e), "error")),
             }
           : undefined
       }

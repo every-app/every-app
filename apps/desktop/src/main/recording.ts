@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import type { Attendee, CalendarEvent } from "@shared/api";
 import type { RecordingSnapshot } from "@shared/ipc";
 import type { HelperEvent, TranscriptSegment } from "@shared/protocol";
-import type { RecordingTranscription } from "./transcription";
+import type { TranscriptionServerParams } from "@shared/transcriptionServer";
 import type { AuthService } from "./auth/service";
 import { errorMessage } from "./auth/oauth";
 import { HelperRequestError, type HelperSupervisor } from "./helper/supervisor";
@@ -17,8 +17,22 @@ export interface StartOptions {
   attendees?: Attendee[];
 }
 
+/**
+ * What the recording says when the helper gave up on some audio (error `fallback_backlog`). The
+ * helper's own words are for a person's own server, which this app no longer offers, so they are
+ * said again here: the audio that waited past 5 minutes, or the seconds the model wouldn't take.
+ */
+export function droppedAudioWarning(helperMessage: string): string {
+  const seconds = /(\d+) s of audio couldn't be transcribed/.exec(helperMessage)?.[1];
+  if (seconds) return `The speech model on this Mac couldn't write down ${seconds} ${seconds === "1" ? "second" : "seconds"} of audio.`;
+  return "The speech model on this Mac fell more than 5 minutes behind, so the oldest audio wasn't written down.";
+}
+
 export interface RecordingEvents {
   change: [RecordingSnapshot];
+  /** A recording ended with audio the speech model never wrote down (`droppedAudioWarning`):
+   * main notifies the person, since the recording's own warning goes with it. */
+  audioDropped: [string];
   /** The helper died mid-recording; main notifies the person. `meetingId` is being finished. */
   crashed: [{ meetingId?: string }];
   /** A stop couldn't save everything: keep it and replay it later (pending.ts). */
@@ -34,13 +48,13 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
   saveFailuresExpected: () => boolean = () => false;
   /** Why a recording can't start right now (a microphone test is running), or undefined. */
   startBlocked: () => string | undefined = () => undefined;
-  /** Where the audio goes when it isn't for Scribe's OpenAI key: this Mac's server or the
-   * person's own (transcription.ts). It rejects when that isn't ready (a model not downloaded,
-   * an address missing): the recording then doesn't start, since its audio must not go anywhere
-   * else. */
-  transcription: () => Promise<RecordingTranscription | undefined> = async () => undefined;
-  /** This recording's audio goes to the server on this Mac: the helper's "custom" is "local". */
-  private onThisMac = false;
+  /** Where the audio becomes text: the speech model's server on this Mac (transcription.ts). It
+   * rejects when that isn't ready (a model not downloaded): the recording then doesn't start,
+   * since its audio must not go anywhere else. */
+  transcription: () => Promise<TranscriptionServerParams> = async () => {
+    throw new Error("No speech model is set up.");
+  };
+  private model: string | undefined;
 
   constructor(
     private readonly auth: AuthService,
@@ -72,6 +86,11 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
     return this.snapshot.state !== "idle";
   }
 
+  /** The speech model the recording under way was started with (it mustn't be deleted meanwhile). */
+  get speechModel(): string | undefined {
+    return this.isActive ? this.model : undefined;
+  }
+
   static titleFor(event: CalendarEvent): StartOptions {
     return { title: event.title, startsAt: event.start, calendarEventId: event.id, attendees: event.attendees };
   }
@@ -88,7 +107,7 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
     if (!api) throw new Error("Sign in to Scribe first.");
     const transcription = await this.transcription();
     if (this.isActive) throw new Error(`Scribe is already taking notes for “${this.snapshot.title}”.`);
-    this.onThisMac = transcription?.local ?? false;
+    this.model = transcription.model;
     this.set({ state: "starting", title: options.title, calendarEventId: options.calendarEventId, error: undefined }, true);
     let meetingId: string | undefined;
     try {
@@ -106,7 +125,7 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
         meetingId,
         apiBase: api.appUrl,
         accessToken,
-        ...(transcription ? { transcription: transcription.server } : {}),
+        transcription,
       });
       this.set({ state: "recording", startedAt });
       this.log(`recording ${meetingId}`);
@@ -120,10 +139,10 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
         this.set({ state: "idle" }, true);
         return;
       }
-      // The helper's words are for the person's own server; on this Mac, say whose it is.
-      if (this.onThisMac && error instanceof HelperRequestError && error.code === "transcription_server") {
+      // The helper speaks of "your transcription server": say it is the model on this Mac.
+      if (error instanceof HelperRequestError && error.code === "transcription_server") {
         this.log(`local transcription server refused at start: ${errorMessage(error)}`);
-        error = new Error("Transcription on this Mac didn't answer. Try again, or choose another way to transcribe in Settings → Speech to text.");
+        error = new Error("The speech model on this Mac didn't answer. Try again, or choose another model in Settings → Speech to text.");
       }
       this.auth.handleError(error, api);
       this.set({ state: "idle", error: errorMessage(error) }, true);
@@ -144,7 +163,9 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
         // The helper skips /finish whenever it hands segments back, so those always need it.
         this.emit("unsaved", { meetingId, appUrl, segments: leftovers, needsFinish: finished === false || leftovers.length > 0 });
       }
+      const dropped = this.snapshot.warning;
       this.set({ state: "idle", error: undefined }, true);
+      if (dropped && !cancelled) this.emit("audioDropped", dropped);
     } catch (error) {
       // Already stopped on its own: nothing to do.
       if (error instanceof HelperRequestError && error.code === "not_recording") return this.set({ state: "idle" }, true);
@@ -175,8 +196,7 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
     switch (event.event) {
       case "state":
         if (event.recording) {
-          const mode = event.mode === "custom" && this.onThisMac ? "local" : event.mode;
-          this.set({ state: this.snapshot.state === "stopping" ? "stopping" : "recording", mode, mic: event.mic, system: event.system, transcription: event.transcription });
+          this.set({ state: this.snapshot.state === "stopping" ? "stopping" : "recording", mic: event.mic, system: event.system, transcription: event.transcription });
         } else if (this.snapshot.state === "recording") {
           this.set({ state: "idle" }, true);
         }
@@ -187,9 +207,12 @@ export class RecordingController extends EventEmitter<RecordingEvents> {
       case "error":
         // save_failed: segments didn't reach the Worker (the helper retries); say so.
         if (event.fatal || (event.code === "save_failed" && !this.saveFailuresExpected())) this.set({ error: event.message });
-        // fallback_backlog: the chunked fallback fell behind and dropped some audio (or the
-        // person's own server left some untranscribed); keep going.
-        else if (event.code === "fallback_backlog") this.set({ warning: event.message });
+        // fallback_backlog: the speech model left some audio untranscribed; keep going. The helper
+        // speaks of "your transcription server", so the words are ours.
+        else if (event.code === "fallback_backlog") {
+          this.log(`audio left untranscribed: ${event.message}`);
+          this.set({ warning: droppedAudioWarning(event.message) });
+        }
         break;
     }
   }

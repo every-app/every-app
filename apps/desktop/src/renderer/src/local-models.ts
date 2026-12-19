@@ -1,4 +1,4 @@
-// Settings → Speech to text → On this Mac: the models on offer and their downloads, from main's
+// Settings → Speech to text: the models on offer and their downloads, from main's
 // localModels:* channels. Downloads report a few times a second on the "localModels" channel.
 
 import { useEffect, useState } from "react";

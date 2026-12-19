@@ -18,7 +18,7 @@ export interface DictationEntry {
   /** The app it went to ("" when unknown). */
   app: string;
   delivered: "pasted" | "clipboard" | "failed";
-  /** "On this Mac", "My own server"… */
+  /** "On this Mac". Empty for an entry made by a way of transcribing that is gone. */
   engine: string;
 }
 

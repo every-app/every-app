@@ -26,7 +26,7 @@ import {
   DictationCard,
   type DictationKeyChoice,
   type DictationSetupProps,
-  type SpeechChoiceProps,
+  type SpeechModelProps,
   type LiveState,
   type MeetingPhase,
   type MeetingScreenProps,
@@ -35,8 +35,6 @@ import {
   type CalendarConnection,
   type TemplatesScreenProps,
   type LocalModelView,
-  type Transcriber,
-  type TranscriptionTest,
 } from "../src/screens";
 import type {
   ComingUp,
@@ -132,7 +130,6 @@ function useLive(animate: boolean): LiveState {
       meetingId: "m-live",
       title: "Northwind onboarding call",
       startedAt: mock.liveStartedAt,
-      mode: "realtime",
       mic: "ok",
       system: "ok",
     },
@@ -233,7 +230,6 @@ function MeetingScene({
   meeting = mock.meeting,
   animate,
   extra,
-  mode,
   elsewhere,
   crumb,
 }: {
@@ -241,22 +237,14 @@ function MeetingScene({
   meeting?: MeetingDetail;
   animate: boolean;
   extra?: Partial<MeetingScreenProps>;
-  /** "custom": the person's own transcription server. */
-  mode?: LiveState["recording"]["mode"];
   /** This Mac is recording another meeting meanwhile. */
   elsewhere?: boolean;
   /** Optic's crumb leads the head instead of the title bar's Back: one of Ben's decisions. */
   crumb?: boolean;
 }) {
   const base = useLive(animate);
-  // Their own server sends finished text only: no turn still being typed out.
-  const live: LiveState = mode
-    ? {
-        ...base,
-        recording: { ...base.recording, mode },
-        partial: mode === "custom" ? { me: "", them: "" } : base.partial,
-      }
-    : base;
+  // The model on this Mac sends finished text only: no turn still being typed out.
+  const live: LiveState = { ...base, partial: { me: "", them: "" } };
   const [jottings, setJottings] = useState(
     phase === "before"
       ? "Agenda\n- recap the pilot\n- pricing for 40 seats\n- security review: who owns it?"
@@ -460,31 +448,17 @@ const LOCAL_MODELS: LocalModelView[] = [
 type LocalStage = "none" | "downloading" | "ready";
 
 function SettingsScene({
-  transcriber: initialTranscriber = "openai",
-  ownServer = false,
-  filled = ownServer,
-  savedKey = false,
-  serverTest = { kind: "idle" },
   local = "none",
   dictation = "notSetUp",
 }: {
   /** Dictation: not set up yet, set up and working, or set up and Accessibility turned off. */
   dictation?: "notSetUp" | "on" | "broken";
-  transcriber?: Transcriber;
-  ownServer?: boolean;
-  /** The address and model are saved. */
-  filled?: boolean;
-  savedKey?: boolean;
-  serverTest?: TranscriptionTest;
-  /** On this Mac: the suggested model not downloaded, downloading, or ready. */
+  /** The suggested speech model: not downloaded, downloading, or ready. */
   local?: LocalStage;
 }) {
   const [theme, setTheme] = useState<ThemePreference>("system");
   const [launch, setLaunch] = useState(true);
   const [detect, setDetect] = useState(true);
-  const [transcriber, setTranscriber] = useState<Transcriber>(
-    ownServer ? "server" : initialTranscriber,
-  );
   const [chosenId, setChosenId] = useState(LOCAL_MODELS[0]!.id);
   const [models, setModels] = useState<LocalModelView[]>(() =>
     LOCAL_MODELS.map((m, i) =>
@@ -506,13 +480,6 @@ function SettingsScene({
   );
   const setStatus = (id: string, status: LocalModelView["status"]) =>
     setModels((all) => all.map((m) => (m.id === id ? { ...m, status } : m)));
-  const [baseUrl, setBaseUrl] = useState(
-    filled ? "http://localhost:50060/v1" : "",
-  );
-  const [model, setModel] = useState(filled ? "large-v3" : "");
-  const [keySaved, setKeySaved] = useState(savedKey);
-  const [test, setTest] = useState<TranscriptionTest>(serverTest);
-  const [baseUrlError, setBaseUrlError] = useState<string>();
   const [dictationOn, setDictationOn] = useState(dictation !== "notSetUp");
   const [dictationKey, setDictationKey] = useState<DictationKeyChoice>("rightCommand");
   const [floating, setFloating] = useState(true);
@@ -541,64 +508,39 @@ function SettingsScene({
       recordShortcut={shortcut}
       onRecordShortcutChange={setShortcut}
       transcription={{
-        transcriber,
-        onTranscriberChange: setTranscriber,
-        local: {
-          models,
-          chosenId,
-          engine:
-            local === "ready"
+        models,
+        chosenId,
+        engine:
+          local === "ready"
+            ? {
+                state: "ready",
+                modelId: LOCAL_MODELS[0]!.id,
+                backend: "Metal",
+              }
+            : { state: "off" },
+        onChoose: setChosenId,
+        onDownload: (id) => {
+          const total = models.find((m) => m.id === id)!.sizeBytes;
+          setStatus(id, {
+            state: "downloading",
+            receivedBytes: total * 0.4,
+            totalBytes: total,
+          });
+        },
+        onCancel: (id) => {
+          const m = models.find((x) => x.id === id)!;
+          setStatus(
+            id,
+            m.status.state === "downloading"
               ? {
-                  state: "ready",
-                  modelId: LOCAL_MODELS[0]!.id,
-                  backend: "Metal",
+                  state: "partial",
+                  receivedBytes: m.status.receivedBytes,
+                  totalBytes: m.status.totalBytes,
                 }
-              : { state: "off" },
-          onChoose: setChosenId,
-          onDownload: (id) => {
-            const total = models.find((m) => m.id === id)!.sizeBytes;
-            setStatus(id, {
-              state: "downloading",
-              receivedBytes: total * 0.4,
-              totalBytes: total,
-            });
-          },
-          onCancel: (id) => {
-            const m = models.find((x) => x.id === id)!;
-            setStatus(
-              id,
-              m.status.state === "downloading"
-                ? {
-                    state: "partial",
-                    receivedBytes: m.status.receivedBytes,
-                    totalBytes: m.status.totalBytes,
-                  }
-                : { state: "absent" },
-            );
-          },
-          onDelete: (id) => setStatus(id, { state: "absent" }),
-        },
-        baseUrl,
-        model,
-        keySaved,
-        test,
-        baseUrlError,
-        // The app's rule, roughly: plain http only to this Mac or the local network.
-        onBaseUrlChange: (text) => {
-          const refused =
-            /^http:\/\/(?!localhost|127\.|10\.|192\.168\.|[^/]*\.local)/.test(
-              text,
-            );
-          setBaseUrlError(
-            refused
-              ? "Use an https address, or http for a server on this Mac or your local network."
-              : undefined,
+              : { state: "absent" },
           );
-          if (!refused) setBaseUrl(text);
         },
-        onModelChange: setModel,
-        onKeyChange: (key) => setKeySaved(!!key),
-        onTest: () => setTest({ kind: "ok", ms: 640 }),
+        onDelete: (id) => setStatus(id, { state: "absent" }),
       }}
       account={ready(mock.account)}
       permissions={ready({ ...mock.permissionsMixed, systemAudio: "unknown" })}
@@ -661,15 +603,14 @@ const dictationBase: DictationSetupProps = {
   onSkip: noop,
 };
 
-const speechBase: SpeechChoiceProps = { value: "local", model: LOCAL_MODELS[0]!, openai: true, server: false, onChange: noop };
+const speechBase: SpeechModelProps = { model: LOCAL_MODELS[0]!, onCancelDownload: noop };
 
-/** First run's step 3, with the choice live. */
+/** First run's step 3: the speech model. */
 function SpeechScene({ downloading = false }: { downloading?: boolean }) {
-  const [value, setValue] = useState<Transcriber>("local");
   const model: LocalModelView = downloading
     ? { ...LOCAL_MODELS[0]!, status: { state: "downloading", receivedBytes: 190e6, totalBytes: LOCAL_MODELS[0]!.sizeBytes } }
     : LOCAL_MODELS[0]!;
-  return <Onboarding step="speech" speech={{ ...speechBase, value, onChange: setValue, model, onContinue: noop }} />;
+  return <Onboarding step="speech" speech={{ ...speechBase, model, onContinue: noop }} />;
 }
 
 /* Search ------------------------------------------------------------------ */
@@ -850,23 +791,17 @@ function Recording({
   animate,
   current,
   stopping,
-  ownServer,
   status,
   warning,
   children,
 }: SceneContext & {
   current: NavTarget | null;
   stopping?: boolean;
-  /** The recording is on the person's own transcription server. */
-  ownServer?: boolean;
   status?: string;
   warning?: string;
   children: ReactNode;
 }) {
-  const base = useLive(animate);
-  const live = ownServer
-    ? { ...base, recording: { ...base.recording, mode: "custom" as const } }
-    : base;
+  const live = useLive(animate);
   return (
     <Frame current={current} recording={{ ...live, stopping, status, warning }}>
       {children}
@@ -1242,114 +1177,52 @@ export const scenes: Scene[] = [
     ),
   },
   {
-    id: "meeting-during-reconnecting",
-    group: "Meeting",
-    label: "During, transcription reconnecting",
-    render: (ctx) => (
-      <MeetingScene
-        phase="during"
-        {...ctx}
-        extra={{ transcription: "reconnecting", defaultTranscriptOpen: true }}
-      />
-    ),
-  },
-  {
-    id: "meeting-during-catching-up",
-    group: "Meeting",
-    label: "During, catching up",
-    render: (ctx) => (
-      <MeetingScene
-        phase="during"
-        {...ctx}
-        extra={{ transcription: "catching_up" }}
-      />
-    ),
-  },
-  {
     id: "meeting-stopping",
     group: "Meeting",
-    label: "Stopping after an outage",
+    label: "Stopping, writing down the last of it",
     render: (ctx) => (
       <MeetingScene
         phase="during"
         {...ctx}
-        extra={{
-          transcription: "catching_up",
-          stopping: true,
-          stoppingMs: 47_000,
-        }}
+        extra={{ stopping: true, stoppingMs: 47_000 }}
       />
     ),
   },
   {
-    id: "meeting-during-warning",
+    id: "meeting-speech-model-down",
     group: "Meeting",
-    label: "During, slow connection",
+    label: "During, the speech model isn't answering",
     render: (ctx) => (
       <MeetingScene
         phase="during"
         {...ctx}
-        extra={{
-          warning: "Connection is slow, some audio may be skipped.",
-          warningDetail: "Their side: 3 chunks waiting to upload",
-        }}
+        extra={{ transcription: "local_down" }}
       />
     ),
   },
   {
-    id: "meeting-own-server",
+    id: "meeting-speech-model-down-transcript",
     group: "Meeting",
-    label: "During, on your own transcription server",
+    label: "During, the speech model isn't answering + transcript",
     render: (ctx) => (
       <MeetingScene
         phase="during"
-        mode="custom"
         {...ctx}
-        extra={{ defaultTranscriptOpen: true }}
+        extra={{ transcription: "local_down", defaultTranscriptOpen: true }}
       />
     ),
   },
   {
-    id: "meeting-own-server-down",
+    id: "meeting-speech-model-dropped",
     group: "Meeting",
-    label: "During, your server isn't answering",
+    label: "During, the speech model fell over 5 minutes behind",
     render: (ctx) => (
       <MeetingScene
         phase="during"
-        mode="custom"
-        {...ctx}
-        extra={{ transcription: "own_server_down" }}
-      />
-    ),
-  },
-  {
-    id: "meeting-own-server-down-transcript",
-    group: "Meeting",
-    label: "During, your server isn't answering + transcript",
-    render: (ctx) => (
-      <MeetingScene
-        phase="during"
-        mode="custom"
-        {...ctx}
-        extra={{
-          transcription: "own_server_down",
-          defaultTranscriptOpen: true,
-        }}
-      />
-    ),
-  },
-  {
-    id: "meeting-own-server-dropped",
-    group: "Meeting",
-    label: "During, your server was down for over 5 minutes",
-    render: (ctx) => (
-      <MeetingScene
-        phase="during"
-        mode="custom"
         {...ctx}
         extra={{
           warning:
-            "Your transcription server didn't answer for over 5 minutes, so the oldest audio from the wait was dropped.",
+            "The speech model on this Mac fell more than 5 minutes behind, so the oldest audio wasn't written down.",
         }}
       />
     ),
@@ -1890,7 +1763,7 @@ export const scenes: Scene[] = [
     label: "Dictation set up and working",
     render: () => (
       <Frame current={{ to: "settings" }}>
-        <SettingsScene dictation="on" transcriber="local" local="ready" />
+        <SettingsScene dictation="on" local="ready" />
       </Frame>
     ),
   },
@@ -1900,145 +1773,74 @@ export const scenes: Scene[] = [
     label: "Dictation on, Accessibility turned off later",
     render: () => (
       <Frame current={{ to: "settings" }}>
-        <SettingsScene dictation="broken" transcriber="local" local="ready" />
+        <SettingsScene dictation="broken" local="ready" />
       </Frame>
     ),
   },
   {
     id: "settings-local-none",
     group: "Settings",
-    label: "On this Mac: nothing downloaded yet",
+    label: "Speech model: nothing downloaded yet",
     render: () => (
       <Frame current={{ to: "settings" }}>
-        <SettingsScene transcriber="local" />
+        <SettingsScene />
       </Frame>
     ),
   },
   {
     id: "settings-local-downloading",
     group: "Settings",
-    label: "On this Mac: downloading the suggested model",
+    label: "Speech model: downloading the suggested one",
     render: () => (
       <Frame current={{ to: "settings" }}>
-        <SettingsScene transcriber="local" local="downloading" />
+        <SettingsScene local="downloading" />
       </Frame>
     ),
   },
   {
     id: "settings-local-ready",
     group: "Settings",
-    label: "On this Mac: ready",
+    label: "Speech model: ready",
     render: () => (
       <Frame current={{ to: "settings" }}>
-        <SettingsScene transcriber="local" local="ready" />
+        <SettingsScene local="ready" />
       </Frame>
     ),
   },
   {
-    id: "settings-own-server-empty",
-    group: "Settings",
-    label: "Own transcription server: on, not filled in",
-    render: () => (
-      <Frame current={{ to: "settings" }}>
-        <SettingsScene ownServer filled={false} />
-      </Frame>
-    ),
-  },
-  {
-    id: "settings-own-server-filled",
-    group: "Settings",
-    label: "Own transcription server: filled in",
-    render: () => (
-      <Frame current={{ to: "settings" }}>
-        <SettingsScene ownServer />
-      </Frame>
-    ),
-  },
-  {
-    id: "settings-own-server-key",
-    group: "Settings",
-    label: "Own transcription server: API key saved",
-    render: () => (
-      <Frame current={{ to: "settings" }}>
-        <SettingsScene
-          ownServer
-          savedKey
-          serverTest={{ kind: "ok", ms: 640 }}
-        />
-      </Frame>
-    ),
-  },
-  {
-    id: "home-recording-own-server-down",
+    id: "home-recording-speech-model-down",
     group: "Home",
-    label: "Recording, your server isn't answering (bar on Home)",
+    label: "Recording, the speech model isn't answering (bar on Home)",
     render: (ctx) => (
       <Recording
         {...ctx}
         current={{ to: "home" }}
-        ownServer
-        status="Your transcription server isn't answering. Audio is kept for up to 5 minutes."
+        status="The speech model on this Mac isn't answering. Audio is kept for up to 5 minutes."
       >
         {home()}
       </Recording>
     ),
   },
   {
-    id: "home-recording-own-server-dropped",
+    id: "home-recording-speech-model-dropped",
     group: "Home",
-    label: "Recording, your server was down for over 5 minutes (bar on Home)",
+    label: "Recording, the speech model fell over 5 minutes behind (bar on Home)",
     render: (ctx) => (
       <Recording
         {...ctx}
         current={{ to: "home" }}
-        ownServer
-        warning="Your transcription server didn't answer for over 5 minutes, so the oldest audio from the wait was dropped."
+        warning="The speech model on this Mac fell more than 5 minutes behind, so the oldest audio wasn't written down."
       >
         {home()}
       </Recording>
     ),
   },
   {
-    id: "home-own-server-refused",
+    id: "home-speech-model-refused",
     group: "Home",
-    label: "A recording refused: your server isn't answering",
+    label: "A recording refused: the speech model didn't answer",
     render: () => (
-      <StartRefused text="Your transcription server at localhost:50060 isn't answering. Start it, or turn off your own server in Settings → Transcription." />
-    ),
-  },
-  {
-    id: "home-own-server-incomplete",
-    group: "Home",
-    label: "A recording refused: your server isn't set up",
-    render: () => (
-      <StartRefused text="Your own transcription server is on, but isn't set up. Add your transcription server's address in Settings → Transcription." />
-    ),
-  },
-  {
-    id: "settings-own-server",
-    group: "Settings",
-    label: "Own transcription server: tested",
-    render: () => (
-      <Frame current={{ to: "settings" }}>
-        <SettingsScene ownServer serverTest={{ kind: "ok", ms: 640 }} />
-      </Frame>
-    ),
-  },
-  {
-    id: "settings-own-server-down",
-    group: "Settings",
-    label: "Own transcription server: not answering",
-    render: () => (
-      <Frame current={{ to: "settings" }}>
-        <SettingsScene
-          ownServer
-          serverTest={{
-            kind: "error",
-            message:
-              "Your transcription server at localhost:50060 isn't answering.",
-          }}
-        />
-      </Frame>
+      <StartRefused text="The speech model on this Mac didn't answer. Try again, or choose another model in Settings → Speech to text." />
     ),
   },
   {
@@ -2282,7 +2084,7 @@ export const scenes: Scene[] = [
           keep
           enabled
           keyLabel="Right ⌘"
-          problem={{ message: "Your Gateway's Scribe can't take dictation yet. Choose On this Mac in Settings → Speech to text.", fix: "speech" }}
+          problem={{ message: "The speech model on this Mac couldn't write that down. Try again.", fix: "speech" }}
         />
       </Frame>
     ),
@@ -2337,7 +2139,7 @@ export const scenes: Scene[] = [
           <DictationCapsule
             keyLabel="Right ⌘"
             level={0}
-            session={{ phase: "error", message: "Your Gateway's Scribe can't take dictation yet. Choose On this Mac in Settings → Speech to text.", canRetry: true }}
+            session={{ phase: "error", message: "The speech model on this Mac couldn't write that down. Try again.", canRetry: true }}
             onRetry={() => {}}
             onDismiss={() => {}}
           />
@@ -2417,15 +2219,15 @@ export const scenes: Scene[] = [
     ),
   },
   {
-    id: "recorder-own-server-down",
+    id: "recorder-speech-model-down",
     group: "Floating recorder",
-    label: "Hovered: your transcription server isn't answering",
+    label: "Hovered: the speech model isn't answering",
     render: (ctx) => (
       <RecorderScene
         expanded
         animate={ctx.animate}
         pending={[]}
-        notice="Your transcription server isn't answering. Your audio is kept."
+        notice="The speech model on this Mac isn't answering. Audio is kept for up to 5 minutes."
       />
     ),
   },

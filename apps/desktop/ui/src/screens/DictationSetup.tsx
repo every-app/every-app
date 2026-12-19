@@ -3,34 +3,29 @@ import { CheckIcon, MicrophoneIcon, PersonArmsSpreadIcon, XIcon } from "@phospho
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components/ui/button";
 import { Progress } from "../components/ui/progress";
-import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
 import { Textarea } from "../components/ui/textarea";
 import { Segmented, type DictationKeyChoice } from "./DictationSettings";
 import { formatBytes, type LocalModelView } from "./LocalModels";
 import { ROW_LEAD, ScreenBody, SETUP_H2, SETUP_LEAD, SETUP_LINK, SETUP_LIST, SETUP_ROW } from "./parts";
-import type { Transcriber } from "./SettingsScreen";
 
 /*
  * Setting speech up, one job per screen:
- * - SpeechSetup: how speech becomes text, for meetings and dictation alike (first run's step 3).
+ * - SpeechSetup: the speech model, for meetings and dictation alike (a step of first run).
  * - DictationSetup: dictation, step by step: allow Accessibility (and the mic if it isn't yet),
- *   how speech becomes text (when it isn't settled yet), then try it. First run's step 4 and
+ *   the speech model (when it isn't here yet), then try it. First run's step 4 and
  *   "Set up dictation" from Settings, Home and the Dictation page are this one component.
  * An update never asks for Accessibility by itself: only these do, when the person clicks.
  */
 
-/* How speech becomes text ----------------------------------------------------------- */
+/* The speech model ------------------------------------------------------------------- */
 
-export interface SpeechChoiceProps {
-  value: Transcriber;
-  onChange?: (value: Transcriber) => void;
-  /** On this Mac's model (the chosen one, else the suggested one); absent: none on offer here. */
+export interface SpeechModelProps {
+  /** The model that writes down what is said (the chosen one, else the suggested one); absent:
+   * none can run on this Mac. */
   model?: LocalModelView;
+  /** The models aren't known yet (the window just opened): say nothing about them. */
+  loading?: boolean;
   onCancelDownload?: (id: string) => void;
-  /** OpenAI through your Gateway can be used (signed in). */
-  openai: boolean;
-  /** My own server has an address and a model (Settings → Speech to text). */
-  server: boolean;
 }
 
 /** The model's download, in a few words, and how far along it is (0–100), if it's under way. */
@@ -46,72 +41,79 @@ export function modelProgress(model: LocalModelView): { label: string; percent?:
   return { label: formatBytes(model.sizeBytes), ready: false };
 }
 
-/** The ways that apply here, one line each; the ones that can't be used aren't listed. */
-export function SpeechChoice(props: SpeechChoiceProps) {
-  const options: { value: Transcriber; title: string; detail: string }[] = [];
-  if (props.model) options.push({ value: "local", title: "On this Mac", detail: `Private: audio never leaves this Mac. ${props.model.name}.` });
-  if (props.openai || props.value === "openai") options.push({ value: "openai", title: "OpenAI through your Gateway", detail: "Live, word by word. Audio isn't kept." });
-  if (props.server || props.value === "server") options.push({ value: "server", title: "My own server", detail: "The server set up in Settings." });
-  const progress = props.model ? modelProgress(props.model) : undefined;
+/** The speech model in one row: its name, its size or how far its download is, and Pause. */
+export function SpeechModel(props: SpeechModelProps) {
+  const model = props.model;
+  if (props.loading) {
+    return (
+      <p role="status" className="o-mac-ob-row o-mac-ob-quiet">
+        Looking at the speech models…
+      </p>
+    );
+  }
+  if (!model) {
+    return (
+      <p role="status" className="o-mac-ob-row o-mac-warn-text">
+        No speech model can run on this Mac.
+      </p>
+    );
+  }
+  const progress = modelProgress(model);
   return (
-    <RadioGroup aria-label="How speech becomes text" value={props.value} onValueChange={(v) => props.onChange?.(v as Transcriber)} className={SETUP_LIST}>
-      {options.map((o) => (
-        <div key={o.value}>
-          <label className={SETUP_ROW}>
-            <RadioGroupItem value={o.value} aria-label={o.title} />
-            <span className="o-mac-ob-perm-text">
-              <span className="o-mac-ob-perm-title">
-                {o.title}
-                {o.value === "local" && <span className="o-badge o-mac-badge">Recommended</span>}
-              </span>
-              <span className="o-mac-ob-perm-desc">{o.detail}</span>
-            </span>
-            {o.value === "local" &&
-              progress &&
-              (progress.ready ? (
-                <span className="o-mac-ob-allowed">
-                  <CheckIcon aria-hidden /> Downloaded
-                </span>
-              ) : (
-                <span className="o-mac-ob-quiet o-mac-ob-state">{progress.label}</span>
-              ))}
-          </label>
-          {o.value === "local" && props.model && progress?.percent !== undefined && !progress.ready && (
-            <div className="o-mac-ob-row">
-              <Progress value={progress.percent} aria-label={`Downloading ${props.model.name}`} className="o-mac-ob-grow" />
-              {props.model.status.state === "downloading" && (
-                <Button size="sm" variant="ghost" onClick={() => props.onCancelDownload?.(props.model!.id)}>
-                  Pause
-                </Button>
-              )}
-            </div>
+    <div className={SETUP_LIST}>
+      <div className={SETUP_ROW}>
+        <span className="o-mac-ob-perm-text">
+          <span className="o-mac-ob-perm-title">{model.name}</span>
+          <span className="o-mac-ob-perm-desc">Runs on this Mac. Audio never leaves it.</span>
+        </span>
+        {progress.ready ? (
+          <span className="o-mac-ob-allowed">
+            <CheckIcon aria-hidden /> Downloaded
+          </span>
+        ) : (
+          <span className="o-mac-ob-quiet o-mac-ob-state">{progress.label}</span>
+        )}
+      </div>
+      {progress.percent !== undefined && !progress.ready && (
+        <div className="o-mac-ob-row">
+          <Progress value={progress.percent} aria-label={`Downloading ${model.name}`} className="o-mac-ob-grow" />
+          {model.status.state === "downloading" && (
+            <Button size="sm" variant="ghost" onClick={() => props.onCancelDownload?.(model.id)}>
+              Pause
+            </Button>
           )}
-          {o.value === "local" && progress?.failed && <p className="o-mac-ob-row o-mac-warn-text">{progress.failed}</p>}
         </div>
-      ))}
-    </RadioGroup>
+      )}
+      {progress.failed && <p className="o-mac-ob-row o-mac-warn-text">{progress.failed}</p>}
+    </div>
   );
 }
 
-export interface SpeechSetupProps extends SpeechChoiceProps {
-  /** Saves the choice (and starts On this Mac's download if it's needed). */
+/** "Download and continue" until the model is here or on its way. */
+function speechContinueLabel(model: LocalModelView | undefined): string {
+  if (!model) return "Continue";
+  const state = model.status.state;
+  return state === "ready" || state === "downloading" || state === "verifying" ? "Continue" : "Download and continue";
+}
+
+export interface SpeechSetupProps extends SpeechModelProps {
+  /** Starts the model's download if it's needed, and goes on. */
   onContinue?: () => void;
 }
 
-/** First run's step 3: how speech becomes text. */
+/** First run's speech step: the model that turns speech into text. */
 export function SpeechSetup(props: SpeechSetupProps) {
-  const local = props.value === "local" && props.model;
-  const downloading = local && !modelProgress(props.model!).ready;
+  const waiting = props.model && !modelProgress(props.model).ready;
   return (
     <>
-      <h1 className={SETUP_H2}>How should speech become text?</h1>
-      <p className={SETUP_LEAD}>For meeting notes and dictation. You can change it in Settings.</p>
-      <SpeechChoice {...props} />
+      <h1 className={SETUP_H2}>Get the speech model</h1>
+      <p className={SETUP_LEAD}>It turns what is said into text, for meeting notes and dictation. You download it once.</p>
+      <SpeechModel {...props} />
       <div className="o-mac-ob-foot">
-        <Button onClick={props.onContinue}>
-          {downloading && props.model!.status.state !== "downloading" ? `Download and continue` : "Continue"}
+        <Button disabled={props.loading} onClick={props.onContinue}>
+          {speechContinueLabel(props.model)}
         </Button>
-        {downloading && <span className="o-mac-ob-quiet">The download carries on while you continue.</span>}
+        {waiting && <span className="o-mac-ob-quiet">The download carries on while you continue.</span>}
       </div>
     </>
   );
@@ -133,8 +135,8 @@ export interface DictationSetupProps {
   keyChoice: DictationKeyChoice;
   /** "Right ⌘", or the recorded chord. */
   keyLabel: string;
-  /** Ask how speech becomes text (setting up from Settings). First run asked a step earlier. */
-  speech?: SpeechChoiceProps;
+  /** Show the speech model's step (setting up from Settings). First run had it a step earlier. */
+  speech?: SpeechModelProps;
   /** Something can write it down now. */
   speechReady: boolean;
   /** While it can't yet: why, e.g. "Downloading Cohere Transcribe 2 Nano… 45%". */
@@ -146,7 +148,7 @@ export interface DictationSetupProps {
   numbered?: boolean;
   onOpenAccessibility?: () => void;
   onAllowMic?: () => void;
-  /** Leaving the speech step: save the choice (and start a download if it's needed). */
+  /** Leaving the speech step: start the model's download if it's needed. */
   onSpeechContinue?: () => void;
   onKeyChange?: (choice: Exclude<DictationKeyChoice, "custom">) => void;
   /** Reaching "Try it": dictation turns on and counts as set up. */
@@ -175,11 +177,12 @@ export function DictationSetup(props: DictationSetupProps) {
       {step === "allow" && <Allow {...props} onContinue={next} />}
       {step === "speech" && props.speech && (
         <>
-          <h1 className={SETUP_H2}>How should speech become text?</h1>
-          <p className={SETUP_LEAD}>Used for dictation and meeting notes.</p>
-          <SpeechChoice {...props.speech} />
+          <h1 className={SETUP_H2}>Get the speech model</h1>
+          <p className={SETUP_LEAD}>It turns what you say into text, for dictation and meeting notes. You download it once.</p>
+          <SpeechModel {...props.speech} />
           <Footer
-            primary="Continue"
+            primary={speechContinueLabel(props.speech.model)}
+            primaryDisabled={props.speech.loading}
             onPrimary={() => {
               props.onSpeechContinue?.();
               next();

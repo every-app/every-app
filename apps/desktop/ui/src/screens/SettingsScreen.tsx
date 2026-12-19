@@ -1,10 +1,8 @@
 import { cn } from "cn";
 import { BellIcon, CalendarBlankIcon, KeyboardIcon, MicrophoneIcon, MonitorIcon, MoonIcon, PaletteIcon, PersonArmsSpreadIcon, PhoneIncomingIcon, PictureInPictureIcon, PowerIcon, SpeakerHighIcon, SunIcon, TimerIcon } from "@phosphor-icons/react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { Button } from "../components/ui/button";
-import { Input } from "../components/ui/input";
-import { RadioGroup, RadioGroupItem } from "../components/ui/radio-group";
 import { Switch } from "../components/ui/switch";
 import {
   actionLabel,
@@ -33,51 +31,9 @@ export type CalendarConnection =
   | CalendarDisconnected
   | CalendarUnavailable;
 
-/** Settings → Transcription → Test: the last answer from the person's own server. */
-export type TranscriptionTest =
-  | { kind: "idle" }
-  | { kind: "testing" }
-  | { kind: "ok"; ms: number }
-  | { kind: "error"; message: string };
-
-/** Settings → Speech to text's three ways: OpenAI through the Gateway, a model on this Mac, or
- * the person's own OpenAI-compatible server. Meetings and dictation share it. */
-export type Transcriber = "openai" | "local" | "server";
-
-/** Settings → Speech to text. */
-export interface TranscriptionSettingsProps {
-  transcriber: Transcriber;
-  onTranscriberChange?: (transcriber: Transcriber) => void;
-  /** "On this Mac": the models and their downloads. */
-  local?: LocalModelsProps;
-  /** The saved address and model ("" when not set). */
-  baseUrl: string;
-  model: string;
-  /** An API key is saved (it is never shown). */
-  keySaved: boolean;
-  /** Why the address just typed wasn't saved. */
-  baseUrlError?: string;
-  test: TranscriptionTest;
-  /** Called when a field is left or Enter is pressed, with the trimmed text. */
-  onBaseUrlChange?: (text: string) => void;
-  onModelChange?: (text: string) => void;
-  /** "" removes the saved key. */
-  onKeyChange?: (key: string) => void;
-  onTest?: () => void;
-}
-
-/** One line under Speech to text, for each way. */
-export const TRANSCRIPTION_HINTS: Record<Transcriber, string> = {
-  local: "Audio never leaves this Mac.",
-  openai: "Audio goes to OpenAI through your Gateway and isn't kept.",
-  server: "Audio goes only to your server. Scribe receives meeting transcripts and uses AI to write notes.",
-};
-
-const TRANSCRIBERS: { value: Transcriber; title: string; detail: string }[] = [
-  { value: "local", title: "On this Mac", detail: "Private. Uses a speech model you download." },
-  { value: "openai", title: "OpenAI through your Gateway", detail: "Live, word by word." },
-  { value: "server", title: "My own server", detail: "An OpenAI-compatible server you run." },
-];
+/** Settings → Speech to text: the speech models and their downloads. Meetings and dictation
+ * share the chosen one. */
+export type TranscriptionSettingsProps = LocalModelsProps;
 
 export interface SettingsScreenProps {
   account: Loadable<Account>;
@@ -115,7 +71,7 @@ export interface SettingsScreenProps {
   /** Accessibility for Every App (dictation's key and paste); the row shows when given. */
   accessibility?: "granted" | "denied" | "unknown";
   onOpenAccessibility?: () => void;
-  /** How meetings and dictation become text; the section shows when given. */
+  /** The speech models that turn meetings and dictation into text; the section shows when given. */
   transcription?: TranscriptionSettingsProps;
   onConnectCalendar?: () => void;
   /** For an admin: open the Gateway page where Google is added. */
@@ -178,8 +134,8 @@ export function SettingsScreen(props: SettingsScreenProps) {
           </Section>
         )}
         {props.transcription && (
-          <Section id="settings-speech" title="Speech to text" hint={`For meetings and dictation. ${TRANSCRIPTION_HINTS[props.transcription.transcriber]}`}>
-            <Transcription {...props.transcription} />
+          <Section id="settings-speech" title="Speech to text" hint="For meetings and dictation. A model on this Mac writes down what is said. Audio never leaves it.">
+            <LocalModels {...props.transcription} />
           </Section>
         )}
         <Section id="settings-permissions" title="Permissions" hint="Scribe records only after you click record. Audio is never stored.">
@@ -262,164 +218,6 @@ function Row({
       </div>
       {control && <div className="o-ws-row-ctl">{control}</div>}
     </div>
-  );
-}
-
-/** A text field that saves when it's left or Enter is pressed, and follows the saved value. */
-function SavedField({
-  label,
-  value,
-  placeholder,
-  type = "text",
-  error,
-  clearOnSave = false,
-  onSave,
-}: {
-  label: string;
-  value: string;
-  placeholder?: string;
-  type?: "text" | "password";
-  error?: string;
-  /** For a secret: once saved, the field empties instead of showing it. */
-  clearOnSave?: boolean;
-  onSave?: (text: string) => void;
-}) {
-  const id = useId();
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  const save = () => {
-    const text = draft.trim();
-    if (text !== value) onSave?.(text);
-    if (clearOnSave) setDraft("");
-  };
-  return (
-    <div className="o-mac-field">
-      <span className={ROW_LEAD} />
-      <label htmlFor={id} className="o-mac-field-label">
-        {label}
-      </label>
-      <div className="o-mac-field-ctl">
-        <Input
-          id={id}
-          type={type}
-          value={draft}
-          placeholder={placeholder}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          aria-invalid={error ? true : undefined}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={save}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur();
-          }}
-        />
-        {error && (
-          <p role="alert" className="o-ws-hint o-ws-error">
-            {error}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Transcription(props: TranscriptionSettingsProps) {
-  return (
-    <RadioGroup aria-label="How speech becomes text" value={props.transcriber} onValueChange={(value) => props.onTranscriberChange?.(value as Transcriber)} className="gap-0">
-      {TRANSCRIBERS.map((t) => (
-        <div key={t.value}>
-          <label className="o-ws-row o-mac-row">
-            <span className={ROW_LEAD}>
-              <RadioGroupItem value={t.value} aria-label={t.title} />
-            </span>
-            <div className="o-ws-row-text">
-              <div className="o-ws-row-label">{t.title}</div>
-              <div className="o-ws-row-desc">{t.detail}</div>
-            </div>
-          </label>
-          {t.value === "local" && props.transcriber === "local" && <LocalModels {...props.local} />}
-          {t.value === "server" && props.transcriber === "server" && <TranscriptionServer {...props} />}
-        </div>
-      ))}
-    </RadioGroup>
-  );
-}
-
-function TranscriptionServer(props: TranscriptionSettingsProps) {
-  const { test } = props;
-  const incomplete = !props.baseUrl || !props.model;
-  return (
-    <>
-        <div className="o-mac-fields">
-          <SavedField
-            label="Server address"
-            value={props.baseUrl}
-            placeholder="http://localhost:50060/v1"
-            error={props.baseUrlError}
-            onSave={props.onBaseUrlChange}
-          />
-          <SavedField
-            label="Model"
-            value={props.model}
-            placeholder="The model name your server expects"
-            onSave={props.onModelChange}
-          />
-          <SavedField
-            label="API key"
-            type="password"
-            value=""
-            clearOnSave
-            placeholder={
-              props.keySaved
-                ? "Saved. Type a new key to replace it"
-                : "Optional. Most local servers need none"
-            }
-            onSave={(key) => key && props.onKeyChange?.(key)}
-          />
-          <div className="o-mac-test">
-            <span className={ROW_LEAD} />
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={incomplete || test.kind === "testing"}
-              onClick={props.onTest}
-            >
-              {test.kind === "testing" ? "Testing…" : "Test"}
-            </Button>
-            {props.keySaved && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => props.onKeyChange?.("")}
-              >
-                Remove API key
-              </Button>
-            )}
-            <p
-              role="status"
-              className={cn(
-                "o-mac-test-status",
-                test.kind === "error" && "o-bad",
-              )}
-            >
-              {test.kind === "ok" && (
-                <span className="o-mac-ok">
-                  Your server answered in {(test.ms / 1000).toFixed(1)} s.
-                </span>
-              )}
-              {test.kind === "error" && test.message}
-              {test.kind === "idle" && incomplete && (
-                <span className="o-mac-warn-text">
-                  Add the server address and model. Until then a recording won't
-                  start.
-                </span>
-              )}
-            </p>
-          </div>
-        </div>
-    </>
   );
 }
 

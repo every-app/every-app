@@ -95,7 +95,7 @@ export function localModelNote(
   if (!props.models) return undefined;
   if (!chosen)
     return {
-      text: "No speech model can run on this Mac. Choose another way to transcribe.",
+      text: "No speech model can run on this Mac, so Every App can't write down what is said.",
       warn: true,
     };
   const s = chosen.status;

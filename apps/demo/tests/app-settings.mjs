@@ -120,11 +120,7 @@ export async function appSettingsJourney({
   await openSettings("scribe");
   await toggle("Floating recorder");
   await toggle("Record shortcut");
-  await click(by("radio", "My own server"));
-  await visible(dialog);
   assert.equal(await field("Server address").count(), 0);
-  await confirm("Done");
-  await click(by("radio", "On this Mac"));
   await click(page.locator('a[href="#/scribe/settings?model=demo"]'));
   await confirm("Done");
   await press("Delete");
@@ -145,7 +141,6 @@ export async function appSettingsJourney({
   assert.equal(mac.floating, false);
   assert.equal(mac.shortcut, true);
   assert.equal(mac.modelReady, true);
-  assert.equal(mac.transcriber, "local");
   step(
     "Mac preferences, simulated transcription model and audio test, no credentials or device access",
   );

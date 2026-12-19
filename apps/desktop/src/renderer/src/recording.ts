@@ -2,9 +2,6 @@
 
 import type { RecordingSnapshot } from "@shared/ipc";
 
-/** The wording for a `fallback_backlog` warning; the helper's own message goes in the tooltip. */
-export const SLOW_CONNECTION = "Connection is slow, some audio may be skipped.";
-
 /**
  * A stop while the recording was still starting: main goes back to idle without an error and
  * without the recording ever having started (no `startedAt`).

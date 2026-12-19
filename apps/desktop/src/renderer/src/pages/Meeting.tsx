@@ -11,7 +11,7 @@ import { useEdits, useFolders, useMeeting, useTemplates } from "../store/react";
 import { useJottings } from "../jottings";
 import { useRecordingElapsed } from "../useRecordingElapsed";
 import { meetingForView, recordingHereOf } from "../meeting-view";
-import { SLOW_CONNECTION, transcriptWantedFor, wantTranscript } from "../recording";
+import { transcriptWantedFor, wantTranscript } from "../recording";
 import { transcriptionNoteOf } from "../connection";
 import { mergeSegments, partialOf, useLevels, useLiveTranscript } from "../live";
 import { accountFrom } from "../map";
@@ -67,7 +67,6 @@ export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
           meetingId: id,
           title: meeting.title,
           startedAt: rec.startedAt ?? meeting.startsAt,
-          mode: rec.mode ?? "realtime",
           mic: rec.mic ?? "ok",
           system: rec.system ?? "ok",
         },
@@ -99,9 +98,8 @@ export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
       onJottingsChange={setJottings}
       live={live}
       defaultTranscriptOpen={recordingHere && openTranscript}
-      // With the person's own server, or this Mac, the helper's words are the warning (not the connection).
-      warning={recordingHere && rec.warning ? (rec.mode === "custom" || rec.mode === "local" ? rec.warning : SLOW_CONNECTION) : null}
-      warningDetail={recordingHere ? rec.warning : null}
+      // The helper's own words: audio the speech model never wrote down.
+      warning={recordingHere ? (rec.warning ?? null) : null}
       transcription={recordingHere ? transcriptionNoteOf(state) : null}
       stopping={stopping}
       stoppingMs={stopping ? stoppingMs : undefined}

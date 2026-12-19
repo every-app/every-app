@@ -1,6 +1,6 @@
-// An OpenAI-compatible transcription server on this Mac, for the helper (a meeting's audio, the
-// same way it talks to a person's own server) and for dictation: `POST /v1/audio/transcriptions`
-// and `GET /v1/models`, on 127.0.0.1 at a random port, with a bearer token made at each launch.
+// An OpenAI-compatible transcription server on this Mac, for the helper (a meeting's audio) and
+// for dictation: `POST /v1/audio/transcriptions` and `GET /v1/models`, on 127.0.0.1 at a random
+// port, with a bearer token made at each launch.
 // Nothing else can use it: no token, a browser (an Origin header) or another Host is refused.
 // The audio stays in memory and goes only to the engine. No Electron import (tested).
 
@@ -19,7 +19,7 @@ export interface ServerBackend {
   transcribe(modelId: string, pcm: Float32Array, options: TranscribeOptions): Promise<LocalTranscript>;
 }
 
-/** What the helper and dictation are given: the same shape as a person's own server. */
+/** What the helper and dictation are given. */
 export interface LocalServerAddress {
   /** `http://127.0.0.1:<port>/v1`. */
   baseUrl: string;

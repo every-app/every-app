@@ -56,25 +56,16 @@ import { ownerLabel } from "./parts";
 import { Elapsed, RecordDot, RecorderBar } from "./recording";
 import { Transcript } from "./Transcript";
 
-/** "own_server_down": the person's own transcription server isn't answering; "local_down": nor
- * is transcription on this Mac. */
-export type TranscriptionNote =
-  | "reconnecting"
-  | "catching_up"
-  | "own_server_down"
-  | "local_down";
+/** "local_down": the speech model on this Mac isn't answering. */
+export type TranscriptionNote = "local_down";
 
 /** What the live view says about transcription. */
 export const transcriptionText: Record<TranscriptionNote, string> = {
-  reconnecting: "Reconnecting to transcription…",
-  catching_up: "Catching up on the transcript…",
-  own_server_down:
-    "Your transcription server isn't answering. Audio is kept for up to 5 minutes.",
   local_down:
-    "Transcription on this Mac isn't answering. Audio is kept for up to 5 minutes.",
+    "The speech model on this Mac isn't answering. Audio is kept for up to 5 minutes.",
 };
 
-/** While a Stop finishes saving (after an outage it can take minutes). */
+/** While a Stop finishes saving (it can take a while when the speech model fell behind). */
 export const FINISHING_TEXT = "Finishing the transcript…";
 
 export type MeetingPhase = "before" | "during" | "after";
@@ -95,16 +86,11 @@ export interface MeetingScreenProps {
   jottings: string;
   onJottingsChange: (markdown: string) => void;
   live?: LiveState | null;
-  /** A quiet note above the controls while recording (e.g. the connection fell behind). */
+  /** A quiet note above the controls while recording (e.g. the speech model fell behind and audio was dropped). */
   warning?: string | null;
-  /** The helper's own words for the warning, shown on hover. */
-  warningDetail?: string | null;
-  /**
-   * Live transcription's state: "reconnecting" (it can't be reached; the audio is kept) or
-   * "catching_up" (that audio is being transcribed and lands in place). Null when live.
-   */
+  /** "local_down" while the speech model on this Mac isn't answering (the audio is kept). Null when live. */
   transcription?: TranscriptionNote | null;
-  /** Stop was pressed and the recording is finishing (a long outage's replay can take a while). */
+  /** Stop was pressed and the recording is finishing (audio still waiting for the speech model can take a while). */
   stopping?: boolean;
   /** How long it's been finishing; shown once it's more than a few seconds. */
   stoppingMs?: number;
@@ -919,7 +905,6 @@ const NOT_LIVE: LiveRecording = {
   meetingId: "",
   title: "",
   startedAt: "",
-  mode: "realtime",
   mic: "ok",
   system: "ok",
 };
@@ -932,7 +917,6 @@ function ControlBar({
   transcriptOpen,
   onToggleTranscript,
   warning,
-  warningDetail,
   transcription,
   stopping,
   stoppingMs,
@@ -948,9 +932,7 @@ function ControlBar({
           <span className="record-pulse o-mac-wait-dot" />
           {stopping ? (
             <>
-              {transcription === "catching_up"
-                ? transcriptionText.catching_up
-                : FINISHING_TEXT}
+              {FINISHING_TEXT}
               {stoppingMs !== undefined && stoppingMs >= 5_000 && (
                 <span className="o-tnum">
                   {" "}
@@ -964,11 +946,7 @@ function ControlBar({
         </p>
       )}
       {phase === "during" && warning && (
-        <p
-          role="status"
-          title={warningDetail ?? undefined}
-          className="o-mac-float-note"
-        >
+        <p role="status" className="o-mac-float-note">
           <WarningIcon aria-hidden className="o-mac-warn-ic" />
           {warning}
         </p>
@@ -1012,30 +990,12 @@ function TranscriptDrawer({
       <div className="o-mtg-drawer-head">
         <h2 className="o-panel-title">Live transcript</h2>
         <span className="o-grow" />
-        {live.recording.mode === "fallback" && (
-          <span
-            className="o-mtg-drawer-mode"
-            title="Live transcription dropped; Scribe is transcribing in chunks."
-          >
-            Delayed
-          </span>
-        )}
-        {live.recording.mode === "custom" && (
-          <span
-            className="o-mtg-drawer-mode"
-            title="Your own server is transcribing this meeting, 20 to 30 seconds at a time. The audio goes nowhere else."
-          >
-            Your server
-          </span>
-        )}
-        {live.recording.mode === "local" && (
-          <span
-            className="o-mtg-drawer-mode"
-            title="A model on this Mac is transcribing this meeting, 20 to 30 seconds at a time. The audio never leaves your Mac."
-          >
-            On this Mac
-          </span>
-        )}
+        <span
+          className="o-mtg-drawer-mode"
+          title="A model on this Mac is transcribing this meeting, 20 to 30 seconds at a time. The audio never leaves your Mac."
+        >
+          On this Mac
+        </span>
         <Button
           variant="ghost"
           size="icon-sm"

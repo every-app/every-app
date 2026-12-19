@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS, type Settings } from "@shared/ipc";
 import { dictationStatus, parseCustomKey, type DictationRecord } from "@shared/dictation";
 import type { HelperCommand, HelperCommands } from "@shared/protocol";
 import { IDLE, isHolding, nextKeyState, type KeyInput, type KeyState } from "../src/main/dictation/keyMachine";
-import { dictationError, engineServer, NO_LOCAL_MODEL, NO_OPENAI, NO_SERVER, OPENAI_NOT_ON_SCRIBE, resolveEngine, type LocalSpeechModels, type ResolvedEngine } from "../src/main/dictation/engine";
+import { dictationError, engineServer, NO_LOCAL_MODEL, resolveEngine, type LocalSpeechModels, type ResolvedEngine } from "../src/main/dictation/engine";
 import { DictationController, keyParam, MEETING_NOTE, NOTE_MS } from "../src/main/dictation/controller";
 import { capsuleBounds, CAPSULE } from "../src/main/dictation/capsule";
 import { parseSettingsPatch, readSettings } from "../src/main/settings";
@@ -60,7 +60,6 @@ describe("tap or hold", () => {
 
 const nano = { id: "cohere-transcribe-2-nano", name: "Cohere Transcribe 2 Nano" };
 const whisper = { id: "whisper-large-v3-turbo", name: "Whisper Large v3 Turbo" };
-const own: Partial<Settings> = { transcriptionBaseUrl: "http://localhost:50060/v1", transcriptionModel: "large-v3" };
 
 /** Models on this Mac: `ready` are downloaded; the first one listed is the suggested one. */
 function fakeModels(offered: { id: string; name: string }[], ready: string[]): LocalSpeechModels {
@@ -72,52 +71,31 @@ function fakeModels(offered: { id: string; name: string }[], ready: string[]): L
   };
 }
 
-describe("the engine (the same choice as meetings)", () => {
-  const s = (patch: Partial<Settings>): Settings => ({ ...DEFAULT_SETTINGS, ...patch });
-  const out = { signedIn: false };
-  const signedIn = { signedIn: true };
+describe("the engine (the same speech model as meetings)", () => {
+  const s = (patch: Partial<Settings> = {}): Settings => ({ ...DEFAULT_SETTINGS, ...patch });
 
-  it("On this Mac: the chosen model if it's on offer, else the suggested one, once downloaded", () => {
+  it("the chosen model if it's on offer, else the suggested one, once downloaded", () => {
     const models = fakeModels([nano, whisper], [nano.id, whisper.id]);
-    expect(resolveEngine(s({ transcriber: "local" }), models, undefined, out)).toMatchObject({ id: "local", modelId: nano.id, label: "On this Mac · Cohere Transcribe 2 Nano" });
-    expect(resolveEngine(s({ transcriber: "local", localModel: whisper.id }), models, undefined, out)).toMatchObject({ modelId: whisper.id });
-    expect(resolveEngine(s({ transcriber: "local", localModel: "gone" }), models, undefined, out)).toMatchObject({ modelId: nano.id });
-    expect(resolveEngine(s({ transcriber: "local" }), fakeModels([nano], []), undefined, out)).toEqual({ problem: NO_LOCAL_MODEL });
+    expect(resolveEngine(s(), models)).toMatchObject({ id: "local", modelId: nano.id, label: "On this Mac · Cohere Transcribe 2 Nano" });
+    expect(resolveEngine(s({ localModel: whisper.id }), models)).toMatchObject({ modelId: whisper.id });
+    expect(resolveEngine(s({ localModel: "gone" }), models)).toMatchObject({ modelId: nano.id });
+    expect(resolveEngine(s(), fakeModels([nano], []))).toEqual({ problem: NO_LOCAL_MODEL });
+    expect(resolveEngine(s(), undefined)).toEqual({ problem: NO_LOCAL_MODEL });
   });
 
-  it("never another engine than the one chosen", () => {
+  it("is served on this Mac, and nowhere else", async () => {
     const models = fakeModels([nano], [nano.id]);
-    expect(resolveEngine(s({ ...own, transcriber: "server" }), models, undefined, signedIn)).toMatchObject({ id: "ownServer", params: { baseUrl: "http://localhost:50060/v1", model: "large-v3" } });
-    expect(resolveEngine(s({ transcriber: "server" }), models, undefined, signedIn)).toEqual({ problem: NO_SERVER });
-    expect(resolveEngine(s({ transcriber: "openai" }), models, undefined, out)).toEqual({ problem: NO_OPENAI });
+    const engine = resolveEngine(s(), models) as ResolvedEngine;
+    await expect(engineServer(engine, models)).resolves.toEqual({ baseUrl: "http://127.0.0.1:50061/v1", model: nano.id });
+    await expect(engineServer(engine, undefined)).rejects.toThrow(NO_LOCAL_MODEL);
   });
 
-  it("OpenAI through the Gateway, at Scribe's dictation route", async () => {
-    const engine = resolveEngine(s({ transcriber: "openai" }), undefined, undefined, signedIn);
-    expect(engine).toMatchObject({ id: "openai" });
-    const scribe = async () => ({ appUrl: "https://scribe.example.com", accessToken: "at_1" });
-    await expect(engineServer(engine as ResolvedEngine, undefined, scribe)).resolves.toEqual({
-      baseUrl: "https://scribe.example.com/api/v1/dictation",
-      model: "gpt-4o-mini-transcribe",
-      apiKey: "at_1",
-    });
-    await expect(engineServer(engine as ResolvedEngine, undefined, async () => undefined)).rejects.toThrow();
-  });
-
-  it("failures name the engine in use and never show an HTTP status", () => {
-    // A Scribe without the dictation route: TanStack Start answers the API path as a page, 406.
-    const old406 = "Your transcription server answered HTTP 406: Only HTML requests are supported here.";
-    expect(dictationError("openai", old406)).toBe(OPENAI_NOT_ON_SCRIBE);
-    expect(dictationError("openai", "Your transcription server has no /audio/transcriptions at that address, or doesn't know the model (HTTP 404).")).toBe(OPENAI_NOT_ON_SCRIBE);
-    expect(dictationError("openai", "Your transcription server refused the API key (HTTP 401).")).toMatch(/Gateway refused the sign-in/);
-    expect(dictationError("openai", "Your transcription server at scribe.example.com isn't answering.")).toMatch(/Couldn't reach your Gateway/);
-    expect(dictationError("ownServer", "Your transcription server refused the API key (HTTP 403): no.")).toMatch(/^Your own server refused the API key/);
-    expect(dictationError("local", "Your transcription server answered HTTP 500.")).toMatch(/speech model on this Mac/);
-    for (const engine of ["openai", "ownServer", "local"] as const) {
-      for (const raw of [old406, "Your transcription server answered HTTP 500: boom."]) {
-        const said = dictationError(engine, raw);
-        expect(said).not.toMatch(/HTTP|\d{3}|transcription server|Only HTML/);
-      }
+  it("a failure never shows an HTTP status or the server's own words", () => {
+    expect(dictationError(NO_LOCAL_MODEL)).toBe(NO_LOCAL_MODEL);
+    for (const raw of ["Your transcription server answered HTTP 500: boom.", "Your transcription server answered HTTP 406: Only HTML requests are supported here.", "Your transcription server at 127.0.0.1 isn't answering."]) {
+      const said = dictationError(raw);
+      expect(said).toMatch(/speech model on this Mac/);
+      expect(said).not.toMatch(/HTTP|\d{3}|transcription server|Only HTML/);
     }
   });
 });
@@ -132,11 +110,11 @@ describe("dictation status (Settings and the setup)", () => {
 
   it("off says nothing; on and broken says the one thing and its fix", () => {
     expect(dictationStatus({ ...live, enabled: false }, "denied", "needed")).toEqual({ ready: false, prerequisites: false });
-    const failed = { ...live, engine: { ...live.engine, failed: "OpenAI couldn't write that down. Try again." } };
+    const failed = { ...live, engine: { ...live.engine, failed: "The speech model on this Mac couldn't write that down. Try again." } };
     expect(dictationStatus(failed, "granted", "granted")).toEqual({
       ready: false,
       prerequisites: true,
-      problem: { message: "OpenAI couldn't write that down. Try again.", fix: "speech" },
+      problem: { message: "The speech model on this Mac couldn't write that down. Try again.", fix: "speech" },
     });
     expect(dictationStatus(live, "denied", "granted").problem).toEqual({ message: "Accessibility is off, so Every App can't hear the key.", fix: "accessibility" });
     expect(dictationStatus(live, "granted", "needed").problem?.fix).toBe("mic");
@@ -228,7 +206,6 @@ describe("the controller", () => {
     new DictationController({
       request: helper.request,
       settings: () => settings,
-      apiKey: () => undefined,
       models,
       meetingActive: () => meeting,
       writeClipboard: (t) => clipboard.push(t),
@@ -239,7 +216,7 @@ describe("the controller", () => {
 
   beforeEach(() => {
     helper = new FakeHelper();
-    settings = { ...DEFAULT_SETTINGS, dictation: true, transcriber: "local" };
+    settings = { ...DEFAULT_SETTINGS, dictation: true };
     clipboard = [];
     records = [];
     meeting = false;
@@ -313,11 +290,10 @@ describe("the controller", () => {
     expect(d.view.session.phase).toBe("idle");
   });
 
-  it("with no engine it says how to set one up", async () => {
-    settings = { ...settings, transcriber: "server" };
-    const d = make();
+  it("with no model downloaded it says so, and records nothing", async () => {
+    const d = new DictationController({ request: helper.request, settings: () => settings, models: fakeModels([nano], []), meetingActive: () => false, writeClipboard: (t) => clipboard.push(t) });
     await d.start();
-    expect(d.view.session).toMatchObject({ phase: "error", canRetry: false });
+    expect(d.view.session).toEqual({ phase: "error", message: NO_LOCAL_MODEL, canRetry: false });
     expect(helper.cmds()).toEqual([]);
   });
 
@@ -337,7 +313,7 @@ describe("the controller", () => {
       if (cmd === "dictation.stop") return { clipId: "c1", durationMs: 2_000, peak: 0.001 };
       return cmd === "dictation.start" ? { startedAt: "" } : {};
     }) as FakeHelper["request"];
-    const quiet = new DictationController({ request: helper.request, settings: () => settings, apiKey: () => undefined, models, meetingActive: () => false, writeClipboard: (t) => clipboard.push(t) });
+    const quiet = new DictationController({ request: helper.request, settings: () => settings, models, meetingActive: () => false, writeClipboard: (t) => clipboard.push(t) });
     await quiet.start();
     await quiet.finish(false);
     expect(helper.cmds()).toEqual(["dictation.start", "dictation.stop", "dictation.discard"]);

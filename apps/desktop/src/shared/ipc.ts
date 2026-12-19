@@ -8,18 +8,12 @@ export type { SelfTestReport, SelfTestSide } from "./protocol";
 import type { CalendarEvent, CalendarIssue, Me, MeetingDetail, MeetingPatch, MeetingSummary } from "./api";
 import type { Segment } from "./contract";
 import type { Speaker } from "./protocol";
-import type { TranscriptionTestResult } from "./transcriptionServer";
 import type { CustomDictationKey, DictationKeyChoice, DictationRecord, DictationSnapshot, DictationView } from "./dictation";
 import type { LocalModelsSnapshot } from "./localModels";
-
-export type { TranscriptionTestResult } from "./transcriptionServer";
 
 export type TrayState = "idle" | "recording" | "attention";
 
 export type ThemePreference = "system" | "light" | "dark";
-
-/** Settings → Speech to text's three ways (`Settings.transcriber`). */
-export type Transcriber = "openai" | "local" | "server";
 
 /** The app's settings, kept by main in userData/settings.json. */
 export interface Settings {
@@ -36,19 +30,10 @@ export interface Settings {
   /** The floating recorder: a small pill in the screen's bottom-right corner while recording,
    * which shows the live transcript on hover. On by default. */
   floatingRecorder: boolean;
-  /** How meeting audio becomes text (Settings → Speech to text): "openai", Scribe's OpenAI key,
-   * word by word (the default); "local", a speech model on this Mac (`localModel`,
-   * src/main/localModels); "server", the person's own OpenAI-compatible server. With "local" or
-   * "server" the audio goes nowhere else: a recording that can't use it doesn't start. */
-  transcriber: Transcriber;
-  /** The model "On this Mac" uses: a catalog id, or "" for the one Every App suggests. */
+  /** The speech model that turns meeting and dictation audio into text, on this Mac
+   * (src/main/localModels): a catalog id, or "" for the one Every App suggests. The audio goes
+   * nowhere else: a recording whose model isn't downloaded doesn't start. */
   localModel: string;
-  /** The person's own server's address, e.g. `http://localhost:50060/v1`
-   * (src/shared/transcriptionServer.ts). Its optional API key is not here: it's kept encrypted
-   * with the sign-in (auth/store.ts) and never sent to the window. */
-  transcriptionBaseUrl: string;
-  /** The model name the server expects, e.g. `whisper-1` or `large-v3`. */
-  transcriptionModel: string;
   /** Ask "Still recording?" when a recording looks forgotten (the other side went quiet, the call
    * app let go of the microphone, the calendar meeting is over), and stop if nobody answers. On
    * by default. */
@@ -60,7 +45,7 @@ export interface Settings {
   dictationKey: DictationKeyChoice;
   dictationCustomKey: CustomDictationKey | null;
   /** Dictation was set up (or was on before setup existed): Settings shows its everyday
-   * controls instead of "Set up dictation". Dictation uses `transcriber`, like meetings. */
+   * controls instead of "Set up dictation". Dictation uses `localModel`, like meetings. */
   dictationSetUp: boolean;
   /** Keep the last 50 dictations' text on this Mac (encrypted). On by default; off deletes them. */
   dictationHistory: boolean;
@@ -75,10 +60,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
   recordShortcut: false,
   floatingRecorder: true,
-  transcriber: "local",
   localModel: "",
-  transcriptionBaseUrl: "",
-  transcriptionModel: "",
   autoStop: true,
   dictation: false,
   dictationKey: "rightCommand",
@@ -166,19 +148,16 @@ export interface RecordingSnapshot {
   calendarEventId?: string;
   title?: string;
   startedAt?: string;
-  /** "custom": the person's own transcription server; "local": a model on this Mac (Settings →
-   * Transcription). */
-  mode?: "realtime" | "fallback" | "custom" | "local";
   mic?: ChannelHealth;
   system?: ChannelHealth;
-  /** "reconnecting": transcription can't be reached (the audio is kept, up to 5 minutes);
-   * "catching_up": that kept audio is being transcribed now, live audio goes on. */
+  /** "reconnecting": the speech model on this Mac isn't answering (the audio is kept, up to
+   * 5 minutes, and sent again). */
   transcription?: TranscriptionState;
-  /** Something the person should know that doesn't stop the recording (e.g. the fallback upload
-   * fell behind and dropped some audio: helper error `fallback_backlog`). */
+  /** Something the person should know that doesn't stop the recording (audio the speech model
+   * never wrote down: helper error `fallback_backlog`). */
   warning?: string;
-  /** True from Stop until the helper has saved everything; can take minutes after an outage
-   * (it transcribes the audio kept meanwhile). `stoppingSince` (ISO) gives the elapsed time. */
+  /** True from Stop until the helper has saved everything; can take a while when the speech
+   * model fell behind. `stoppingSince` (ISO) gives the elapsed time. */
   stopping?: boolean;
   stoppingSince?: string;
   /** The live transcript's last finished line. */
@@ -232,8 +211,6 @@ export interface AppSnapshot {
   /** The optional global shortcut (⌃⌥⌘R): "conflict" when another app holds it. */
   recordShortcut: "off" | "on" | "conflict";
   settings: Settings;
-  /** Whether an API key is saved for the person's own transcription server (never the key). */
-  transcriptionKey: { saved: boolean };
   connection: Connection;
   permissions: PermissionsSnapshot;
   loginItem: LoginItemSnapshot;
@@ -262,7 +239,7 @@ export interface PillView {
   /** Where the panel and the pill sit, in the window's own coordinates. The window covers both
    * all the time; only the pill takes the mouse until the panel opens. */
   layout: { panel: Rect; pill: Rect; panelSide: "left" | "right" };
-  recording: Pick<RecordingSnapshot, "state" | "title" | "startedAt" | "stoppingSince" | "transcription" | "mode">;
+  recording: Pick<RecordingSnapshot, "state" | "title" | "startedAt" | "stoppingSince" | "transcription">;
   /** The newest turns (bounded) while expanded; empty while collapsed. In memory only. */
   transcript: { segments: Segment[]; pending: { speaker: Speaker; text: string }[] };
 }
@@ -323,13 +300,7 @@ export interface InvokeMap {
   "selftest:run": [[], SelfTestReport];
   /** Ends the running check, if any (selftest:run then answers). */
   "selftest:stop": [[], void];
-  /** Saves the API key for the person's own transcription server, encrypted like the sign-in;
-   * an empty string forgets it. The key never comes back to the window. */
-  "transcription:setKey": [[key: string], void];
-  /** Settings → Speech to text → Test: the helper sends one second of silence to the saved
-   * address with the saved model and key. Rejects with the reason when it doesn't answer. */
-  "transcription:test": [[], TranscriptionTestResult];
-  /** Settings → Speech to text → On this Mac: the models on offer, their downloads and the engine.
+  /** Settings → Speech to text: the models on offer, their downloads and the engine.
    * Changes arrive on the "localModels" channel. */
   "localModels:get": [[], LocalModelsSnapshot];
   /** Downloads a model (resuming what's there); answers when it's started. Progress, the end and
@@ -443,8 +414,6 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   "pill:dragStart",
   "pill:dragEnd",
   "selftest:stop",
-  "transcription:setKey",
-  "transcription:test",
   "dictation:get",
   "dictation:retry",
   "dictation:dismiss",

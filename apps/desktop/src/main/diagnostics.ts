@@ -40,13 +40,12 @@ export function buildDiagnostics(d: DiagnosticsInput): string {
     `Helper: ${s.helper.status}${s.helper.version ? ` ${s.helper.version}` : ""}${s.helper.macos ? ` (macOS ${s.helper.macos})` : ""}, restarts ${s.helper.restarts}, crashes ${s.helper.crashes}, recordings cut short ${d.recordingCrashes}${s.helper.lastError ? `, last error: ${s.helper.lastError}` : ""}`,
     `Connection: ${s.connection}`,
     `Sign-in: ${s.auth.status}${s.auth.method ? ` (${s.auth.method})` : ""}, app ${host(s.auth.appUrl)}${s.auth.expired ? ", expired" : ""}${s.auth.needsEveryAppSignIn ? ", needs Sign in with Every App" : ""}`,
-    `Recording: ${s.recording.state}${s.recording.mode ? `, ${s.recording.mode}` : ""}${s.recording.mic ? `, mic ${s.recording.mic}` : ""}${s.recording.system ? `, system ${s.recording.system}` : ""}${s.recording.transcription ? `, transcription ${s.recording.transcription}` : ""}`,
+    `Recording: ${s.recording.state}${s.recording.mic ? `, mic ${s.recording.mic}` : ""}${s.recording.system ? `, system ${s.recording.system}` : ""}${s.recording.transcription ? `, transcription ${s.recording.transcription}` : ""}`,
     `Pending uploads: ${d.pendingUploads}`,
     // Dictation: never its text.
     `Dictation: ${s.dictation.enabled ? "on" : "off"}, key tap ${s.dictation.tap}, engine ${s.dictation.engine.id ?? `none (${s.dictation.engine.problem ?? "?"})`}, ${s.dictation.session.phase}`,
     `Permissions: mic ${s.permissions.mic}, system audio ${s.permissions.systemAudio}, notifications ${s.permissions.notifications}`,
-    // The person's own transcription server: whether one is set, not where it is.
-    `Settings: ${JSON.stringify({ ...s.settings, transcriptionBaseUrl: s.settings.transcriptionBaseUrl ? "(set)" : "" })}`,
+    `Settings: ${JSON.stringify(s.settings)}`,
     ...(d.localModels ? [localModelsLine(d.localModels)] : []),
     `Login item: ${s.loginItem.status}; calendar connected ${s.calendar.connected}${s.calendar.issue ? ` (${s.calendar.issue.reason})` : ""}, ${s.calendar.events.length} upcoming; updater ${s.updater.enabled ? `${s.updater.state}${s.updater.version ? ` ${s.updater.version}` : ""}${s.updater.deferred ? " (deferred)" : ""}` : "off"}; record shortcut ${s.recordShortcut}`,
     "",

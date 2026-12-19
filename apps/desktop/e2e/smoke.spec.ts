@@ -90,15 +90,15 @@ test.beforeAll(async () => {
   mock = await Mock.start();
   userData = realpathSync(mkdtempSync(join(tmpdir(), "everyapp-e2e-")));
   burstFile = join(userData, "burst");
-  // A new profile transcribes on this Mac, with a model that isn't downloaded here: recording would
-  // be refused. The fake helper needs none, so this profile is one that chose OpenAI.
-  writeFileSync(join(userData, "settings.json"), JSON.stringify({ transcriber: "openai" }));
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
   delete env.ELECTRON_RUN_AS_NODE;
   Object.assign(env, {
     EVERYAPP_DESKTOP_DEV_APP_URL: mock.url,
     EVERYAPP_DESKTOP_DEV_TOKEN: "e2e-token",
+    // No speech model is downloaded here, and a recording doesn't start without one: the mock
+    // stands in for it (dev builds only). The fake helper makes the transcript's lines itself.
+    EVERYAPP_DESKTOP_E2E_SPEECH_URL: `${mock.url}/v1`,
     FAKE_HELPER_LINE_MS: "600",
     // A fake updater that finds and "downloads" this version at launch (dev builds only).
     EVERYAPP_DESKTOP_E2E_FAKE_UPDATE: "9.9.9",

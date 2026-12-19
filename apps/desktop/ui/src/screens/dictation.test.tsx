@@ -136,27 +136,44 @@ const model: LocalModelView = {
   status: { state: "absent" },
 };
 
-describe("first run: how speech becomes text", () => {
-  it("On this Mac first, with its download; options that can't be used aren't listed", () => {
-    (window as unknown as { PointerEvent?: unknown }).PointerEvent ??= window.MouseEvent;
+describe("first run: the speech model", () => {
+  it("one model to download, and nothing to choose", () => {
     const onContinue = vi.fn();
-    const onChange = vi.fn();
-    render(<OnboardingScreen step="speech" appName="Scribe" speech={{ value: "local", model, openai: true, server: false, onChange, onContinue }} />);
+    render(<OnboardingScreen step="speech" appName="Scribe" speech={{ model, onContinue }} />);
     expect(screen.getByText("Step 3 of 4")).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "On this Mac" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("heading", { name: "Get the speech model" })).toBeTruthy();
+    expect(screen.getByText(model.name)).toBeTruthy();
     expect(screen.getByText("420 MB")).toBeTruthy();
-    expect(screen.queryByRole("radio", { name: "My own server" })).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "OpenAI through your Gateway" }));
-    expect(onChange).toHaveBeenCalledWith("openai");
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByText(/OpenAI|server/i)).toBeNull();
     fireEvent.click(screen.getByText("Download and continue"));
     expect(onContinue).toHaveBeenCalledOnce();
   });
 
-  it("a download under way shows its real progress", () => {
+  it("a download under way shows its real progress and can be paused", () => {
+    const onCancelDownload = vi.fn();
     const downloading: LocalModelView = { ...model, status: { state: "downloading", receivedBytes: 210e6, totalBytes: 420e6 } };
-    render(<OnboardingScreen step="speech" appName="Scribe" speech={{ value: "local", model: downloading, openai: true, server: false }} />);
+    render(<OnboardingScreen step="speech" appName="Scribe" speech={{ model: downloading, onCancelDownload }} />);
     expect(screen.getByText("Downloading… 50%")).toBeTruthy();
     expect(screen.getByText(/carries on while you continue/)).toBeTruthy();
+    expect(screen.getByText("Continue")).toBeTruthy();
+    fireEvent.click(screen.getByText("Pause"));
+    expect(onCancelDownload).toHaveBeenCalledWith(model.id);
+  });
+
+  it("says nothing about the models until they are known, and can't be left meanwhile", () => {
+    const onContinue = vi.fn();
+    render(<OnboardingScreen step="speech" appName="Scribe" speech={{ loading: true, onContinue }} />);
+    expect(screen.queryByText("No speech model can run on this Mac.")).toBeNull();
+    const next = screen.getByText("Continue").closest("button") as HTMLButtonElement;
+    expect(next.disabled).toBe(true);
+    fireEvent.click(next);
+    expect(onContinue).not.toHaveBeenCalled();
+  });
+
+  it("a Mac that can't run any model says so", () => {
+    render(<OnboardingScreen step="speech" appName="Scribe" speech={{}} />);
+    expect(screen.getByRole("status").textContent).toBe("No speech model can run on this Mac.");
   });
 });
 
@@ -190,11 +207,11 @@ describe("DictationSetup (first run's step 4, and Set up dictation)", () => {
 
   it("from Settings: numbered, with speech to text when it isn't settled, and the download's progress while trying", () => {
     const onSpeechContinue = vi.fn();
-    const { rerender } = render(<DictationSetup {...base} accessibility="granted" numbered speech={{ value: "local", model, openai: true, server: false }} onSpeechContinue={onSpeechContinue} />);
+    const { rerender } = render(<DictationSetup {...base} accessibility="granted" numbered speech={{ model }} onSpeechContinue={onSpeechContinue} />);
     expect(screen.getByText("Step 2 of 3")).toBeTruthy();
-    fireEvent.click(screen.getByText("Continue"));
+    fireEvent.click(screen.getByText("Download and continue"));
     expect(onSpeechContinue).toHaveBeenCalledOnce();
-    rerender(<DictationSetup {...base} accessibility="granted" numbered speech={{ value: "local", model, openai: true, server: false }} speechReady={false} speechWaiting="Downloading Cohere Transcribe 2 Nano… 45%. Try it when it's done." />);
+    rerender(<DictationSetup {...base} accessibility="granted" numbered speech={{ model }} speechReady={false} speechWaiting="Downloading Cohere Transcribe 2 Nano… 45%. Try it when it's done." />);
     expect(screen.getByText(/45%/)).toBeTruthy();
   });
 

@@ -332,6 +332,11 @@ export function startMockApi({ port = 0, log = () => {} } = {}) {
       return json(res, 200, { hold });
     }
     if (url.pathname === "/__mock/requests" && req.method === "GET") return json(res, 200, { requests, segmentBatches });
+    // The stand-in speech model (EVERYAPP_DESKTOP_E2E_SPEECH_URL=<this server>/v1): it hears nothing.
+    if (url.pathname === "/v1/audio/transcriptions" && req.method === "POST") {
+      req.resume();
+      return json(res, 200, { text: "" });
+    }
     requests.push(`${req.method} ${url.pathname}`);
     if (parked && req.method === "GET" && !req.headers["x-mock-now"] && /^\/api\/v1\/meetings\/[^/]+$/.test(url.pathname)) await new Promise((go) => parked.push(go));
     if (mode === "offline") return req.socket.destroy();

@@ -1,13 +1,12 @@
 // "Set up dictation" (from Settings, Home's card and the Dictation page): the same steps as first
-// run's last one, plus how speech becomes text when it isn't settled yet.
+// run's last one, plus the speech model's step when it isn't downloaded yet.
 
 import { useRouter } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { DictationSetupScreen } from "@every-app/desktop-ui";
-import type { Transcriber } from "@shared/ipc";
 import { useAppState } from "../bridge";
 import { useDeviceSettings } from "../device-settings";
-import { DICTATION_CARD_KEY, dictationSetupProps, initialTranscriber, speechChoiceProps, useAccessibility } from "../dictation-setup";
+import { DICTATION_CARD_KEY, dictationSetupProps, speechModelProps, useAccessibility } from "../dictation-setup";
 import { useLocalModels } from "../local-models";
 
 export function DictationSetupPage() {
@@ -16,13 +15,11 @@ export function DictationSetupPage() {
   const accessibility = useAccessibility();
   const { set } = useDeviceSettings();
   const router = useRouter();
-  const [choice, setChoice] = useState<Transcriber>();
-  // Decided once, when the page opens: whether speech to text needs choosing (the step list
-  // mustn't change under the person once they pick something that works).
+  // Decided once, when the page opens: whether the speech model's step shows (the step list
+  // mustn't change under the person once the download finishes).
   const askSpeech = useRef<boolean | undefined>(undefined);
   if (!state) return null;
   askSpeech.current ??= !state.dictation.engine.id;
-  const value = choice ?? initialTranscriber(state, models);
   const done = () => {
     localStorage.setItem(DICTATION_CARD_KEY, "1");
     router.history.back();
@@ -34,8 +31,8 @@ export function DictationSetupPage() {
         models,
         accessibility,
         set,
-        // Already working (e.g. set up for meetings): no need to ask again.
-        ...(askSpeech.current ? { speech: speechChoiceProps(state, models, value, setChoice) } : {}),
+        // Already here (e.g. downloaded for meetings): no need for the step.
+        ...(askSpeech.current ? { speech: speechModelProps(state, models) } : {}),
         done,
       })}
     />

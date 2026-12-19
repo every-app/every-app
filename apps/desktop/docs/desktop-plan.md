@@ -11,7 +11,7 @@ Agreed with Ben on 2026-11-02. Talk becomes a real desktop app. The Mac comes fi
 | Framework | **Electron + a Swift helper.** The renderer is React and reuses web/'s components. The tested Swift capture and transcription code becomes a headless helper process. Granola is built the same way: Electron plus about 20 small native modules. On Windows, only the helper is replaced (WASAPI loopback). |
 | v1 means | **A private alpha** for Ben and the Every team: a signed, notarized DMG with auto-update. |
 | Backend | **Every App stays the backend.** The app uses Sign in with Every App, and the Worker + D1 is the source of truth. The web app stays for shared links and browser access. |
-| Transcription | **Cloud, as built:** two OpenAI Realtime streams (mic = `me`, system = `them`) using a key the Worker mints. A chunked fallback goes through the Worker. Audio is never stored. |
+| Transcription | **On the Mac after 0.2.2** (a speech model the app serves on 127.0.0.1; `scribe.md`, "Live transcription"). Before that, **cloud, as built:** two OpenAI Realtime streams (mic = `me`, system = `them`) using a key the Worker mints. A chunked fallback goes through the Worker. Audio is never stored. |
 | Main window | **Built-in UI.** The renderer ships in the app and calls `/api/v1` with the bearer token. It doesn't load the web app's URL. |
 | Notes | **Notepad + AI**, like Granola. You jot notes during the call. Afterwards the AI writes the notes from your jottings, the transcript and the template. The live transcript is one click away. |
 | Meeting detection | **Calendar reminders + call detection.** Talk asks "Record this call?" when Zoom, Meet, Teams or Slack starts using the mic. It never records without a click. |
@@ -55,13 +55,13 @@ Newline-delimited JSON on stdin/stdout, with logs on stderr. Requests carry an `
 | `hello` | `{ protocol: 1 }` | `{ protocol: 1, version, macos }` |
 | `permissions.status` | none | `{ mic, systemAudio }`, each `granted`, `denied` or `undetermined` (systemAudio may be `unknown`) |
 | `permissions.request` | `{ kind: "mic" \| "systemAudio" }` | the new status |
-| `record.start` | `{ meetingId, apiBase, accessToken, language?, transcription?: { baseUrl, model, apiKey? } }` (no voice processing on the mic; an old app's `echoCancellation` is ignored). With `transcription` (the person's own server, `scribe.md`), audio goes only to `<baseUrl>/audio/transcriptions`: no key is asked of Scribe and there is no fallback. The server is checked first; error `transcription_server` when it refuses or isn't there | `{ startedAt }` |
+| `record.start` | `{ meetingId, apiBase, accessToken, language?, transcription?: { baseUrl, model, apiKey? } }` (the app after 0.2.2 always sends `transcription`: the speech model's server on this Mac; no voice processing on the mic; an old app's `echoCancellation` is ignored). With `transcription` (once the person's own server; now the speech model's server on this Mac, `scribe.md`), audio goes only to `<baseUrl>/audio/transcriptions`: no key is asked of Scribe and there is no fallback. The server is checked first; error `transcription_server` when it refuses or isn't there | `{ startedAt }` |
 | `record.stop` | none | `{ segments, finished?, unsaved? }`: posts the last segments and calls `/finish`. Offline, `unsaved` hands back what never posted (`[{ seq, speaker, text, startedMs, endedMs }]`) and `finished` is `false`: the app posts them, then `/finish` |
 | `token.update` | `{ accessToken }` | `{}` |
 | `detect.set` | `{ enabled }` | `{}` |
 | `selftest.run` | `{ seconds?: 1–60 (60) }` | `{ seconds, passed, mic, system }`, each `{ status: "ok" \| "silent" \| "denied" \| "error", peak, sampleRate?, device?, clipping, clippedSamples, dropouts, message? }`. `seconds`: whole seconds heard. `device`: the mic's input device; for `system`, the default output device (where the Mac's sound plays). Captures both sides locally (no network, nothing saved) until `selftest.stop` or `seconds`, streaming `levels` at 10 Hz and `selftest.progress` meanwhile; `busy` while recording, and `record.start` is `busy` during it |
 | `selftest.stop` | none | `{ stopped }`: ends a running self-test, whose `selftest.run` then answers with the report so far (`stopped: false` when none ran) |
-| `transcribe.test` | `{ baseUrl, model, apiKey? }` | `{ ms, text, endpoint }`: one second of silence posted to the person's own transcription server as a recording would post it; error `transcription_server` with the reason when it doesn't answer with a transcript |
+| `transcribe.test` | `{ baseUrl, model, apiKey? }` | (The app after 0.2.2 no longer calls it.) `{ ms, text, endpoint }`: one second of silence posted to the person's own transcription server as a recording would post it; error `transcription_server` with the reason when it doesn't answer with a transcript |
 | `accessibility.status` / `accessibility.request` | none | `{ trusted }`: Accessibility for Every App (the helper's responsible app); `request` shows macOS's prompt if it was never answered |
 | `dictation.key.set` | `{ key: null \| { kind: "rightCommand" \| "rightOption" \| "fn" } \| { kind: "custom", keyCode, modifiers: ("cmd" \| "ctrl" \| "alt" \| "shift")[] } }` | `{ status: "off" \| "live" \| "noAccess" \| "failed" }`: the key the event tap watches (null removes the tap) |
 | `dictation.start` | none | `{ startedAt, target?: { bundleId, app } }`: the mic into memory (never disk), `dictation.level` meanwhile. Errors `meeting` (recording), `busy`, `mic_denied` |
@@ -73,7 +73,7 @@ Newline-delimited JSON on stdin/stdout, with logs on stderr. Requests carry an `
 
 | Event `event` | Fields |
 | --- | --- |
-| `state` | `{ recording, meetingId?, mode: "realtime" \| "fallback" \| "custom" (the person's own server), mic: "ok" \| "silent" \| "error", system: …, transcription?: "live" \| "reconnecting" \| "catching_up" }` (`catching_up`: audio kept during an outage is being transcribed) |
+| `state` | `{ recording, meetingId?, mode: "realtime" \| "fallback" \| "custom" (a server handed in `record.start`: the speech model on this Mac; the only mode the app starts), mic: "ok" \| "silent" \| "error", system: …, transcription?: "live" \| "reconnecting" \| "catching_up" }` (`catching_up`: audio kept during an outage is being transcribed) |
 | `levels` | `{ mic, system }`, 0–1, at most 10 Hz |
 | `selftest.progress` | the `selftest.run` report so far: once both captures have started (`seconds: 0`, so the devices show at once), then after each second |
 | `transcript.delta` | `{ speaker, text, itemId }` |

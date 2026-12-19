@@ -1,7 +1,7 @@
 // Helper protocol v1 (docs/desktop-plan.md, "Helper protocol (v1)"). Newline-delimited JSON on
 // the helper's stdin/stdout; logs on stderr. Change this only together with Lane H and the plan.
 
-import type { TranscriptionServerParams, TranscriptionTestResult } from "./transcriptionServer";
+import type { TranscriptionServerParams } from "./transcriptionServer";
 
 export const HELPER_PROTOCOL = 1;
 
@@ -58,11 +58,13 @@ export interface HelperCommands {
     params: { kind: "mic" | "systemAudio" };
     result: { mic: PermissionStatus; systemAudio: PermissionStatus };
   };
-  /** `transcription`: the person's own server. With it the helper sends audio only there (mode
-   * "custom"): it asks Scribe for no key and never uses the chunk fallback. It checks the server
-   * first; one that refuses or isn't there fails the start with error `transcription_server`. */
+  /** `transcription`: the speech model's server on this Mac. The helper sends the audio only
+   * there (it reports mode "custom"): it asks Scribe for no key and never uses its other ways. It
+   * checks the server first; one that refuses or isn't there fails the start with error
+   * `transcription_server`. (The helper still has Scribe's OpenAI path, used when `transcription`
+   * is absent: the app always sends it.) */
   "record.start": {
-    params: { meetingId: string; apiBase: string; accessToken: string; language?: string; transcription?: TranscriptionServerParams };
+    params: { meetingId: string; apiBase: string; accessToken: string; language?: string; transcription: TranscriptionServerParams };
     result: { startedAt: string };
   };
   /** `cancelled`: the stop came while record.start was still starting; nothing was captured and
@@ -78,9 +80,6 @@ export interface HelperCommands {
   "selftest.run": { params: SelfTestRequest; result: SelfTestReport };
   /** Ends a running self-test (its selftest.run then answers). `stopped: false` if none ran. */
   "selftest.stop": { params: undefined; result: { stopped: boolean } };
-  /** Settings → Speech to text → Test: one second of silence to the person's server, sent as a
-   * recording would send it. Error `transcription_server` says why it didn't answer. */
-  "transcribe.test": { params: TranscriptionServerParams; result: TranscriptionTestResult };
   /** Accessibility for Every App (the helper's responsible app): the dictation key and ⌘V need it. */
   "accessibility.status": { params: undefined; result: { trusted: boolean } };
   /** Shows macOS's Accessibility prompt if it was never answered. */
@@ -130,13 +129,12 @@ export interface HelperEvents {
   state: {
     recording: boolean;
     meetingId?: string;
-    /** "custom": the person's own transcription server. */
+    /** "custom": the server it was handed (the speech model on this Mac): always, from the app. */
     mode: "realtime" | "fallback" | "custom";
     mic: ChannelHealth;
     system: ChannelHealth;
-    /** "reconnecting": a speaker's Realtime channel is down (its audio is kept, up to 5 minutes).
-     * "catching_up": back, and the kept audio is being transcribed through the fallback while
-     * live audio goes on. Then "live" again. */
+    /** "reconnecting": the server isn't answering (the audio is kept, up to 5 minutes, and sent
+     * again). "catching_up" belongs to the helper's OpenAI path, which the app never starts. */
     transcription?: TranscriptionState;
   };
   levels: { mic: number; system: number };

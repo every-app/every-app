@@ -197,7 +197,7 @@ function start(s: ReturnType<typeof useDemo>, m: Meeting) {
     });
     return;
   }
-  if (prefs.transcriber === "local" && !prefs.modelReady) {
+  if (!prefs.modelReady) {
     toast("Choose a speech model before recording.", {
       action: { label: "Settings", onClick: () => go("scribe/settings") },
     });
@@ -355,7 +355,6 @@ function MeetingView({ saved, route }: { saved?: Meeting; route: Route }) {
                   meetingId: m.id,
                   title: m.title,
                   startedAt: m.startsAt,
-                  mode: "realtime",
                   mic: "ok",
                   system: "ok",
                 },

@@ -1356,44 +1356,6 @@ button.o-mtg-chip:focus-visible {
   width: 14px;
   height: 14px;
 }
-/* A saved text field under its setting: label, then the field. */
-.o-mac-fields {
-  padding: 0 0 8px;
-}
-.o-mac-field {
-  display: grid;
-  grid-template-columns: var(--o-lead-ic) 112px minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-  padding: 6px 0;
-}
-.o-mac-field-label {
-  padding-top: 6px;
-  color: var(--o-ink-2);
-}
-.o-mac-field-ctl {
-  min-width: 0;
-}
-.o-mac-field-ctl .o-ws-hint {
-  margin-top: 6px;
-}
-.o-mac-test {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 6px 0 4px;
-}
-.o-mac-test-status {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  color: var(--o-ink-2);
-  font-size: var(--o-t-xs);
-}
-.o-mac-test-status.o-bad {
-  color: var(--o-bad);
-}
 /* Check microphone & Mac audio: a setting, then a row per side. */
 .o-mac-selftest {
   display: flex;
@@ -1855,11 +1817,11 @@ button.o-mtg-chip:focus-visible {
   white-space: nowrap;
 }
 
-/* ═══════════════ Speech models (Settings → Speech to text → On this Mac) ═══════════════ */
-/* A list inset under "On this Mac", on its text edge: one row per model, the chosen one a flush
-   strip with a 2px leading edge, its state and one action on the right. */
+/* ═══════════════ Speech models (Settings → Speech to text) ═══════════════ */
+/* The section's one thing, on the panel's edge: one row per model, the chosen one a flush strip
+   with a 2px leading edge, its state and one action on the right. */
 .o-mac-models-wrap {
-  padding: 0 0 12px calc(var(--o-lead-ic) + 12px);
+  padding: 16px 0;
 }
 .o-mac-models {
   display: flex;
@@ -1969,10 +1931,4 @@ button.o-mtg-chip:focus-visible {
   color: var(--o-ink-2);
   font-size: var(--o-t-xs);
   line-height: 16px;
-}
-/* "Recommended" after a choice's name. */
-.o-badge.o-mac-badge {
-  margin-left: 8px;
-  font-weight: 500;
-  vertical-align: 1px;
 }

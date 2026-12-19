@@ -19,10 +19,9 @@ export interface CustomDictationKey {
   label: string;
 }
 
-/** What transcribes a dictation: the same choice as meetings (`Settings.transcriber`, Settings →
- * Speech to text), named for dictation: "local" (On this Mac), "ownServer" (My own server),
- * "openai" (OpenAI through the Gateway, Scribe's `/api/v1/dictation/audio/transcriptions`). */
-export type DictationEngineId = "local" | "ownServer" | "openai";
+/** What transcribes a dictation: the speech model on this Mac, the same one as meetings
+ * (`Settings.localModel`, Settings → Speech to text). */
+export type DictationEngineId = "local";
 
 export const DICTATION_KEY_LABELS: Record<Exclude<DictationKeyChoice, "custom">, string> = {
   rightCommand: "Right ⌘",
@@ -32,8 +31,6 @@ export const DICTATION_KEY_LABELS: Record<Exclude<DictationKeyChoice, "custom">,
 
 export const ENGINE_LABELS: Record<DictationEngineId, string> = {
   local: "On this Mac",
-  ownServer: "My own server",
-  openai: "OpenAI through your Gateway",
 };
 
 /** Released sooner than this, the press was a tap (dictation stays on until the next press);

@@ -70,14 +70,13 @@ describe("diagnostics", () => {
       version: "0.1.0",
       auth: { status: "signedOut", method: "oauth", appUrl: "https://talk.example.com", email: "ben@example.com", expired: true },
       helper: { status: "ready", version: "0.1.0", macos: "26.5", restarts: 2, crashes: 2 },
-      recording: { state: "recording", title: "Board meeting: layoffs", lastLine: "secret plans", meetingId: "m1", mode: "realtime", transcription: "reconnecting" },
+      recording: { state: "recording", title: "Board meeting: layoffs", lastLine: "secret plans", meetingId: "m1", transcription: "reconnecting" },
       calendar: { connected: true, events: [] },
       tray: "attention",
       updater: { enabled: false, state: "idle" },
       recordShortcut: "off",
       selfTest: { running: false },
-      settings: { ...DEFAULT_SETTINGS, transcriber: "server", transcriptionBaseUrl: "http://studio.local:9000/v1", transcriptionModel: "large-v3" },
-      transcriptionKey: { saved: true },
+      settings: { ...DEFAULT_SETTINGS, localModel: "whisper-small" },
       connection: "signin-needed",
       permissions: { mic: "granted", systemAudio: "verified", notifications: "unknown" },
       loginItem: { status: "unsupported" },
@@ -97,7 +96,7 @@ describe("diagnostics", () => {
     expect(text).toContain("app talk.example.com, expired");
     expect(text).toContain("transcription reconnecting");
     expect(text).toContain('"recordShortcut":false');
-    expect(text).toContain('"transcriber":"server","localModel":"","transcriptionBaseUrl":"(set)"'); // on, but not where
-    for (const privateBit of ["ben@example.com", "layoffs", "secret plans", "epat_leaked12345", "studio.local"]) expect(text).not.toContain(privateBit);
+    expect(text).toContain('"localModel":"whisper-small"');
+    for (const privateBit of ["ben@example.com", "layoffs", "secret plans", "epat_leaked12345"]) expect(text).not.toContain(privateBit);
   });
 });

@@ -2,14 +2,14 @@
 // the routed page, with "Enjoy Every App" over it while the window is out of sight (splash.ts).
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { confirmSpeech, DICTATION_CARD_KEY, dictationSetupProps, initialTranscriber, speechChoiceProps, useAccessibility } from "../dictation-setup";
+import { confirmSpeech, DICTATION_CARD_KEY, dictationSetupProps, speechModelProps, useAccessibility } from "../dictation-setup";
 import { useLocalModels } from "../local-models";
 import { useDeviceSettings } from "../device-settings";
 import { DictationBar } from "../DictationBar";
 import { Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "@phosphor-icons/react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import type { AppSnapshot, Located, Transcriber } from "@shared/ipc";
+import type { AppSnapshot, Located } from "@shared/ipc";
 import type { NavTarget, PermissionKind, SetupCommandId, Space } from "@every-app/desktop-ui";
 import { backendAppIds, SCRIBE } from "@shared/features";
 import { GATEWAY_GUIDE_URL, SETUP_COMMANDS } from "@shared/setup";
@@ -21,7 +21,7 @@ import { clearDrafts, useCancelledStart, useFollowRecording, useStartRecording, 
 import { cleanError, meOptions } from "../api";
 import { LocalCopy, useEdits, useFolders } from "../store/react";
 import { grantPermission, newNoteBlockedReason, uiPermissions } from "../settings-logic";
-import { cameBackOnline, connectionOf, gateOf, ownServerBarNotes, signInAgainOf, type Gate, type Snapshot } from "../connection";
+import { cameBackOnline, connectionOf, gateOf, recorderBarNotes, signInAgainOf, type Gate, type Snapshot } from "../connection";
 import { useUnsavedJottings } from "../jottings";
 import { retryUnsavedJottings } from "../unsavedJottings";
 import { installUpdate, rememberDeferred, updatePillOf } from "../update";
@@ -234,7 +234,7 @@ function Welcome({
   );
 }
 
-/** Signed in for the first time: permissions, how speech becomes text, then dictation
+/** Signed in for the first time: permissions, the speech model, then dictation
  * (skippable), then the home page. `from` "speech": permissions were taken before the sign-in
  * (the Gateway hadn't got the app yet). */
 function FirstRun({ state, from = "permissions", onDone }: { state: AppSnapshot; from?: "permissions" | "speech"; onDone: () => void }) {
@@ -243,13 +243,12 @@ function FirstRun({ state, from = "permissions", onDone }: { state: AppSnapshot;
   const models = useLocalModels();
   const accessibility = useAccessibility(step === "dictation");
   const { set } = useDeviceSettings();
-  const [choice, setChoice] = useState<Transcriber>();
   const finish = () => {
     // This was the setup: Home's dictation card isn't needed.
     localStorage.setItem(DICTATION_CARD_KEY, "1");
     onDone();
   };
-  const speech = speechChoiceProps(state, models, choice ?? initialTranscriber(state, models), setChoice);
+  const speech = speechModelProps(state, models);
   return (
     <OnboardingScreen
       step={step}
@@ -259,7 +258,7 @@ function FirstRun({ state, from = "permissions", onDone }: { state: AppSnapshot;
       speech={{
         ...speech,
         onContinue: () => {
-          confirmSpeech(speech, set);
+          confirmSpeech(speech);
           setStep("dictation");
         },
       }}
@@ -396,7 +395,6 @@ function Layout({ state }: { state: AppSnapshot }) {
                   meetingId: recordingId,
                   title: rec.title ?? "Meeting",
                   startedAt: rec.startedAt ?? new Date().toISOString(),
-                  mode: rec.mode ?? "realtime",
                   mic: rec.mic ?? "ok",
                   system: rec.system ?? "ok",
                 },
@@ -404,7 +402,7 @@ function Layout({ state }: { state: AppSnapshot }) {
                 elapsedMs,
                 stopping: rec.stopping === true || rec.state === "stopping",
                 here: onRecordingPage(pathname, recordingId),
-                ...ownServerBarNotes(state),
+                ...recorderBarNotes(state),
                 onOpen: () => void navigate({ to: "/meetings/$id", params: { id: recordingId } }),
                 onTranscript: () => {
                   wantTranscript(recordingId);

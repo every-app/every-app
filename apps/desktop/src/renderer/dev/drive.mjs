@@ -16,7 +16,8 @@ const out = process.argv[2] ?? join(tmpdir(), "everyapp-desktop-shots");
 const apiUrl = process.env.EVERYAPP_DESKTOP_DEV_APP_URL ?? "http://127.0.0.1:8788";
 await mkdir(out, { recursive: true });
 
-const env = { ...process.env, EVERYAPP_DESKTOP_DEV_APP_URL: apiUrl, EVERYAPP_DESKTOP_DEV_TOKEN: "dev", FAKE_HELPER_LINE_MS: "1500" };
+// No speech model is downloaded here: the mock stands in for it, so the recording shot can start.
+const env = { ...process.env, EVERYAPP_DESKTOP_DEV_APP_URL: apiUrl, EVERYAPP_DESKTOP_DEV_TOKEN: "dev", EVERYAPP_DESKTOP_E2E_SPEECH_URL: `${apiUrl}/v1`, FAKE_HELPER_LINE_MS: "1500" };
 delete env.ELECTRON_RUN_AS_NODE;
 // Its own userData, so it never takes the "Every App Dev" single-instance lock or touches the
 // installed Every App Dev's settings.

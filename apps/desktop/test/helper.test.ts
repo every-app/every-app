@@ -71,7 +71,7 @@ describe("helper supervisor", () => {
     const { s } = make();
     s.start();
     await ready(s);
-    await expect(s.request("record.start", { meetingId: "", apiBase: "", accessToken: "" })).rejects.toMatchObject({ code: "bad_params" });
+    await expect(s.request("record.start", { meetingId: "", apiBase: "", accessToken: "", transcription: fake.speech })).rejects.toMatchObject({ code: "bad_params" });
   });
 
   it("answers token.needed with token.update carrying a fresh token", async () => {
@@ -84,7 +84,7 @@ describe("helper supervisor", () => {
       if (cmd === "token.update") tokens.push(1);
       return req(cmd, params);
     }) as typeof s.request;
-    await s.request("record.start", { meetingId: "m1", apiBase: fake.origin, accessToken: "old" });
+    await s.request("record.start", { meetingId: "m1", apiBase: fake.origin, accessToken: "old", transcription: fake.speech });
     await until(() => tokens.length >= 2);
     await s.request("record.stop");
   });
@@ -135,6 +135,7 @@ describe("recording against the fake helper and fake server", () => {
     await auth.signInWithToken(fake.origin, "epat_good");
     const { s } = make();
     const recording = new RecordingController(auth, s);
+    recording.transcription = async () => fake.speech;
     s.start();
     await ready(s);
     await recording.start({ title: "Sync", calendarEventId: "ev1" });
@@ -154,6 +155,7 @@ describe("recording against the fake helper and fake server", () => {
     await auth.signInWithToken(fake.origin, "epat_good");
     const { s } = make({ FAKE_HELPER_MIC: "denied" });
     const recording = new RecordingController(auth, s);
+    recording.transcription = async () => fake.speech;
     s.start();
     await ready(s);
     await expect(recording.start({ title: "x" })).rejects.toThrow(/Microphone access is off/);
@@ -166,6 +168,7 @@ describe("recording against the fake helper and fake server", () => {
     await auth.signInWithToken(fake.origin, "epat_good");
     const { s } = make({ FAKE_HELPER_STOP_UNSAVED: "1", FAKE_HELPER_LINE_MS: "40" });
     const recording = new RecordingController(auth, s);
+    recording.transcription = async () => fake.speech;
     const handed: { meetingId: string; segments: unknown[]; needsFinish: boolean; appUrl: string }[] = [];
     recording.on("unsaved", (u) => handed.push(u));
     s.start();
@@ -185,6 +188,7 @@ describe("recording against the fake helper and fake server", () => {
     await auth.signInWithToken(fake.origin, "epat_good");
     const { s } = make();
     const recording = new RecordingController(auth, s);
+    recording.transcription = async () => fake.speech;
     let expected = true;
     recording.saveFailuresExpected = () => expected;
     s.start();
@@ -206,6 +210,7 @@ describe("recording against the fake helper and fake server", () => {
     await auth.signInWithToken(fake.origin, "epat_good");
     const { s } = make({ FAKE_HELPER_START_ERROR: "capture_failed" });
     const recording = new RecordingController(auth, s);
+    recording.transcription = async () => fake.speech;
     s.start();
     await ready(s);
     await expect(recording.start({ title: "Broken" })).rejects.toThrow(/told to fail/);
@@ -221,6 +226,7 @@ describe("recording against the fake helper and fake server", () => {
     const { s } = make({ FAKE_HELPER_START_DELAY_MS: "1000" });
     const logs: string[] = [];
     const recording = new RecordingController(auth, s, (...p) => logs.push(p.join(" ")));
+    recording.transcription = async () => fake.speech;
     s.start();
     await ready(s);
     const starting = recording.start({ title: "Quick" });
@@ -241,6 +247,7 @@ describe("recording against the fake helper and fake server", () => {
     await auth.signInWithToken(fake.origin, "epat_good");
     const { s } = make();
     const recording = new RecordingController(auth, s);
+    recording.transcription = async () => fake.speech;
     s.start();
     await ready(s);
     await recording.start({ title: "Flaky Wi-Fi" });
@@ -258,6 +265,7 @@ describe("recording against the fake helper and fake server", () => {
     await auth.signInWithToken(fake.origin, "epat_good");
     const { s } = make({ FAKE_HELPER_STOP_DELAY_MS: "400" });
     const recording = new RecordingController(auth, s);
+    recording.transcription = async () => fake.speech;
     s.start();
     await ready(s);
     await recording.start({ title: "Long stop" });
@@ -280,6 +288,7 @@ describe("recording against the fake helper and fake server", () => {
     const events: HelperEvent[] = [];
     s.on("event", (e) => events.push(e));
     const recording = new RecordingController(auth, s, (...p) => logs.push(p.join(" ")));
+    recording.transcription = async () => fake.speech;
     s.start();
     await ready(s);
     await recording.start({ title: "Cut mid-sentence" });
@@ -306,6 +315,7 @@ describe("recording against the fake helper and fake server", () => {
     const events: HelperEvent[] = [];
     s.on("event", (e) => events.push(e));
     const recording = new RecordingController(auth, s);
+    recording.transcription = async () => fake.speech;
     s.start();
     await ready(s);
     await recording.start({ title: "Silent" });
@@ -318,22 +328,34 @@ describe("recording against the fake helper and fake server", () => {
     await auth.signInWithToken(fake.origin, "epat_good");
     const { s } = make();
     const recording = new RecordingController(auth, s);
+    recording.transcription = async () => fake.speech;
     s.start();
     await ready(s);
     await recording.start({ title: "Slow network" });
-    await s.request("debug.emit" as never, { event: "error", code: "fallback_backlog", message: "Dropped 40 s of audio.", fatal: false } as never);
+    // In our words: the helper's speak of "your transcription server".
+    await s.request("debug.emit" as never, { event: "error", code: "fallback_backlog", message: "Their side: Your transcription server didn't answer for over 5 minutes, so the oldest audio from the wait was dropped.", fatal: false } as never);
     await until(() => recording.state.warning);
-    expect(recording.state).toMatchObject({ state: "recording", warning: "Dropped 40 s of audio." });
+    expect(recording.state).toMatchObject({ state: "recording", warning: "The speech model on this Mac fell more than 5 minutes behind, so the oldest audio wasn't written down." });
+    // Audio the model wouldn't take: how much, as the helper counted it.
+    await s.request("debug.emit" as never, { event: "error", code: "fallback_backlog", message: "Your mic: 12 s of audio couldn't be transcribed. Your transcription server answered HTTP 400.", fatal: false } as never);
+    await until(() => recording.state.warning?.includes("12 seconds"));
+    expect(recording.state.warning).toBe("The speech model on this Mac couldn't write down 12 seconds of audio.");
     expect(recording.state.error).toBeUndefined();
+    // The warning goes with the recording, so the stop says it once more (main notifies).
+    const dropped: string[] = [];
+    recording.on("audioDropped", (message) => dropped.push(message));
     await recording.stop();
     expect(recording.state.warning).toBeUndefined();
+    expect(dropped).toEqual(["The speech model on this Mac couldn't write down 12 seconds of audio."]);
   });
 
   it("finishes the meeting when the helper crashes mid-recording", async () => {
     const auth = new AuthService({ store: tempStore().store, openBrowser: () => {} });
     await auth.signInWithToken(fake.origin, "epat_good");
-    const { s } = make({ FAKE_HELPER_CRASH_AFTER_MS: "400" });
+    // Timed from the start of the recording, not of the helper: a slow start can't lose the race.
+    const { s } = make({ FAKE_HELPER_CRASH_RECORDING_MS: "150" });
     const recording = new RecordingController(auth, s);
+    recording.transcription = async () => fake.speech;
     s.start();
     await ready(s);
     const crashes: unknown[] = [];

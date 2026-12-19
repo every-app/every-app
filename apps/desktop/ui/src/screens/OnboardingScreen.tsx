@@ -9,7 +9,7 @@ import { DictationSetup, SpeechSetup, type DictationSetupProps, type SpeechSetup
 
 /**
  * First run, one job per screen: 1 connect your Gateway, 2 let Scribe listen (permissions),
- * 3 how speech becomes text (meetings and dictation), 4 type with your voice (dictation,
+ * 3 get the speech model (meetings and dictation), 4 type with your voice (dictation,
  * skippable). When the Gateway answers but hasn't got the app yet, one more step asks to install
  * it (sign-in waits for it: a desktop sign-in is for one app). The app's home page follows.
  *

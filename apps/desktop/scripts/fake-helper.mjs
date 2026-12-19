@@ -14,6 +14,8 @@
 // Knobs (env):
 //   FAKE_HELPER_PROTOCOL=n        answer hello with another protocol number
 //   FAKE_HELPER_CRASH_AFTER_MS=n  exit(3) n ms after start (tests restart/backoff)
+//   FAKE_HELPER_CRASH_RECORDING_MS=n  exit(3) n ms after a recording starts (a crash mid-recording,
+//                                 however long the start took)
 //   FAKE_HELPER_CALL_AFTER_MS=n   with detection on, emit call.started after n ms (call.ended 2n)
 //   FAKE_HELPER_TOKEN_NEEDED_MS=n while recording, emit token.needed every n ms
 //   FAKE_HELPER_LINE_MS=n         a transcript line every n ms (default 4000)
@@ -35,11 +37,12 @@
 //   FAKE_HELPER_START_DELAY_MS=n  record.start takes n ms; a record.stop meanwhile cancels it (stop
 //                                 answers { segments: 0, cancelled: true }, start errors `cancelled`)
 //
-// The person's own transcription server (record.start's `transcription`, transcribe.test): like
+// The speech server the app hands it (record.start's `transcription`: the model on this Mac; the
+// real helper calls it "the person's own transcription server", from when that was a choice): like
 // the real helper, it really posts one second of silence to `<baseUrl>/audio/transcriptions`
-// (multipart `file`, `model`, `response_format`; a bearer only with an apiKey), so Settings → Test
-// works without the Swift build. A recording with `transcription` checks the server first, says
-// mode "custom", and (having no audio) sends it nothing more.
+// (multipart `file`, `model`, `response_format`; a bearer only with an apiKey). A recording checks
+// the server first, says mode "custom", and (having no audio) sends it nothing more.
+// `transcribe.test` is the same check on its own; the app no longer calls it.
 // Non-protocol extra, for tests only: {"id", "cmd": "debug.emit", "params": {event...}} echoes an event.
 
 import { existsSync } from "node:fs";
@@ -164,6 +167,8 @@ function startRecording(params) {
   const quiet = () => quietAfter > 0 && !!rec && Date.now() - rec.t0 >= quietAfter;
   const state = () => ({ recording: !!rec, meetingId: rec?.meetingId, mode, mic: "ok", system: "ok" });
   event("state", state());
+  const crashRecording = num("FAKE_HELPER_CRASH_RECORDING_MS", 0);
+  if (crashRecording > 0) setTimeout(() => process.exit(3), crashRecording);
   rec.timers.push(
     setInterval(() => event("levels", { mic: Math.random() * 0.6, system: quiet() ? 0 : Math.random() * 0.4 }), 100),
   );
@@ -337,7 +342,8 @@ const handlers = {
       starting = undefined;
       if (cancelled) throw { code: "cancelled", message: "Stopped before the recording started." };
     }
-    // Their own server must answer (a busy one, 5xx, is let through), or the recording doesn't start.
+    // The server must answer (a busy one, 5xx, is let through), or the recording doesn't start. The
+    // words are the real helper's; the app says its own (src/main/recording.ts).
     if (p.transcription) {
       await checkTranscriptionServer(p.transcription).catch((e) => {
         if (e.status >= 500) return;

@@ -46,7 +46,6 @@ describe("settings patches", () => {
       ...DEFAULT_SETTINGS,
       theme: "light",
       launchAtLogin: true,
-      transcriber: "openai", // a file without it is from before On this Mac
     });
   });
 });
@@ -54,7 +53,7 @@ describe("settings patches", () => {
 describe("SettingsStore", () => {
   it("starts with the defaults: no login item, call detection on, 1 minute, system theme", () => {
     const store = new SettingsStore(tempPath());
-    expect(store.load()).toEqual({ launchAtLogin: false, callDetection: true, reminderLeadMinutes: 1, theme: "system", recordShortcut: false, floatingRecorder: true, transcriber: "local", localModel: "", transcriptionBaseUrl: "", transcriptionModel: "", autoStop: true, dictation: false, dictationKey: "rightCommand", dictationCustomKey: null, dictationSetUp: false, dictationHistory: true });
+    expect(store.load()).toEqual({ launchAtLogin: false, callDetection: true, reminderLeadMinutes: 1, theme: "system", recordShortcut: false, floatingRecorder: true, localModel: "", autoStop: true, dictation: false, dictationKey: "rightCommand", dictationCustomKey: null, dictationSetUp: false, dictationHistory: true });
   });
 
   it("saves a patch, emits only what changed, and reloads it", () => {

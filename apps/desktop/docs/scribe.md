@@ -1,12 +1,12 @@
 # Scribe: the meeting-notes feature and its backend
 
-Scribe is the desktop app's first feature: it reminds you when a meeting starts, records it (system audio plus the microphone), transcribes it live, and its backend turns the transcript into notes with a template you pick. This page is the part of Scribe's spec (from every-app/open-scribe's `docs/SPEC.md`, written when Scribe was called Talk) that the desktop app depends on. The backend's data model, web app, folders, templates and sharing are documented in its own repository.
+Scribe is the desktop app's first feature: it reminds you when a meeting starts, records it (system audio plus the microphone), transcribes it on the Mac as it goes, and its backend turns the transcript into notes with a template you pick. This page is the part of Scribe's spec (from every-app/open-scribe's `docs/SPEC.md`, written when Scribe was called Talk) that the desktop app depends on. The backend's data model, web app, folders, templates and sharing are documented in its own repository.
 
 ## Architecture
 
 ```
 Google Calendar ──(held token)──┐
-OpenAI (Realtime, chat) ──(key)─┤
+OpenAI (chat, for notes) ──(key)┤
                                 ▼
                      ┌────────────────────┐
                      │  Every App Gateway  │  sign-in, identity, keys, OAuth
@@ -17,22 +17,23 @@ OpenAI (Realtime, chat) ──(key)─┤
                      │  (Worker + D1)      │  /api/v1 for the desktop app, update feed
                      │  app id: scribe     │
                      └─────────▲──────────┘
-       HTTPS, bearer token     │                    ▲  WebSocket, ephemeral key
-      ┌────────────────────────┴───────────────┐    │
-      │ Every App.app (Electron, apps/desktop)  │    │
-      │  renderer: window, notepad, transcript  │    │
-      │  main: sign-in, tray, reminders, updates│    │
-      │        │ JSON lines over stdio          │    │
-      │  everyapp-helper (Swift, mac/): mic +   │────┘ audio straight to OpenAI
-      │  system audio, Realtime, segments, call │
-      │  detection                              │
+       HTTPS, bearer token     │
+      ┌────────────────────────┴───────────────┐
+      │ Every App.app (Electron, apps/desktop)  │
+      │  renderer: window, notepad, transcript  │
+      │  main: sign-in, tray, reminders, updates│
+      │        the speech model (127.0.0.1) ◀─┐ │
+      │        │ JSON lines over stdio        │ │
+      │  everyapp-helper (Swift, mac/): mic + │ │
+      │  system audio ──── audio, on the Mac ─┘ │
+      │  segments, call detection               │
       └─────────────────────────────────────────┘
 ```
 
 - **The Scribe backend** is an Every App app (app id `scribe`, which was `talk`; TanStack Start on a Worker, D1) in every-app/open-scribe's `web/`. It holds all data and every key-bearing call. It serves the browser and `/api/v1`, which the desktop app calls, plus (for now) the private update feed. The desktop names the app id it calls in one place, `src/shared/features.ts`, and that is still `talk`.
 - **The desktop app** owns sign-in (tokens encrypted with safeStorage), the tray, calendar reminders, call prompts and updates. It never holds an API key. It keeps a copy of the meetings, folders and templates you can read, so the window opens without waiting for the backend ("The local copy" below).
-- **`everyapp-helper`** (`mac/`) is a headless Swift process inside the app (`Contents/MacOS/everyapp-helper`), driven over stdin/stdout (`desktop-plan.md`, "Helper protocol (v1)"). It captures the mic and system audio, streams them to OpenAI with a short-lived key the backend mints, posts transcript segments to the backend, and watches which apps use the mic to detect calls. TCC charges its capture to the app.
-- Audio is never stored. It goes to OpenAI for transcription (or, in the fallback, through the backend to OpenAI), unless the person points the app at their own server ("Your own transcription server" below): then it goes only there.
+- **`everyapp-helper`** (`mac/`) is a headless Swift process inside the app (`Contents/MacOS/everyapp-helper`), driven over stdin/stdout (`desktop-plan.md`, "Helper protocol (v1)"). It captures the mic and system audio, sends them to the speech model on this Mac (a server on `127.0.0.1` that main hands it), posts the transcript segments to the backend, and watches which apps use the mic to detect calls. TCC charges its capture to the app.
+- Audio is never stored and never leaves the Mac: a speech model on the Mac writes down what is said ("Speech to text on this Mac" below). The transcript text goes to the backend, which writes the notes.
 
 ## Signing in: Sign in with Every App
 
@@ -62,8 +63,8 @@ The window and the helper call only `/api/v1` (no server functions). The contrac
 | `GET /api/v1/search?q&limit&cursor` | full-text search over titles, notes, transcripts and your own jottings |
 | `GET /api/v1/sync?have` | everything the local copy holds, in one answer: `{ version, viewer: { id }, meetings, folders, templates, settings }`. Each meeting row carries its `folderIds` and a `version` that changes when its page (`GET /meetings/:id`) would. Sent back as `have`, an unchanged `version` answers `{ version, unchanged: true }`. 404 from a Scribe before 2026-12 |
 | `PUT /api/v1/meetings/:id/jottings`, `PUT …/notes` | the notepad (last write wins by `updatedAt`) and edited notes |
-| `POST /api/v1/meetings/:id/transcription-token` | `{ value, expiresAt, model, sampleRate }`: an ephemeral OpenAI Realtime key |
-| `POST /api/v1/meetings/:id/audio-chunk` | the fallback: a ≤ 30 s WAV, transcribed by the backend, audio dropped |
+| `POST /api/v1/meetings/:id/transcription-token` | `{ value, expiresAt, model, sampleRate }`: an ephemeral OpenAI Realtime key. The desktop app no longer calls it (0.2.2 was the last to) |
+| `POST /api/v1/meetings/:id/audio-chunk` | a ≤ 30 s WAV, transcribed by the backend, audio dropped. The desktop app no longer calls it |
 | `POST /api/v1/meetings/:id/segments` | transcript segments, at most 500 per post; a `seq` already stored is skipped |
 | `POST /api/v1/meetings/:id/finish` | stop; the backend writes the notes in the background |
 | `POST/DELETE /api/v1/meetings/:id/share…` | public links |
@@ -123,65 +124,32 @@ Otherwise Scribe asks **Still recording?** when a recording looks forgotten, and
 - While a call app Every App knows holds the microphone, it never asks: you presenting to a muted room, or a break in a workshop, is still a call. This needs "Ask to record calls" on; without it (or in an app Every App doesn't know) only the quiet and calendar rules apply.
 - "Sound from the other side" is 3 seconds with sound out of 10, so a message ding doesn't count as a meeting. Music or a video playing after the meeting does count, so such a recording is caught only by the 10-minute rule once the room is silent.
 - A meeting in the room with no call has no other side: only the calendar end and the 10-minute rule apply to it.
-- While transcription is reconnecting, "nobody has spoken" can't be told and isn't counted. If the system audio tap failed, the quiet rules are off.
+- While the speech model isn't answering, "nobody has spoken" can't be told and isn't counted. If the system audio tap failed, the quiet rules are off.
 
 The rules are `StillRecordingWatch` in `src/main/stillRecording.ts` (pure, the time is passed in; `test/stillRecording.test.ts`). To try it without waiting, a dev build takes `EVERYAPP_DESKTOP_STILL_RECORDING_SPEEDUP=10` (every wait ten times shorter), and the fake helper takes `FAKE_HELPER_QUIET_AFTER_MS=20000` (the other side goes quiet 20 seconds in).
 
 ## Live transcription
 
-1. On start, the app asks the backend for a transcription token; the backend mints an ephemeral OpenAI Realtime key through the Gateway (`gpt-live-transcribe`, PCM 24 kHz, two hours).
-2. The helper opens `wss://api.openai.com/v1/realtime?intent=transcription` with that key. Client-side voice detection commits a turn after 600 ms of silence or at 30 s.
-3. Two sessions: the microphone (speaker `me`) and system audio (speaker `them`).
-4. Segments are posted every ten seconds and on stop. Past 2 hours the helper asks for a new key and reconnects.
-5. Finish: the backend writes the notes from the jottings, the transcript and the template.
+1. On start, main hands the helper the speech model's server on this Mac (`record.start`'s `transcription`: `{ baseUrl, model, apiKey }`). A model that isn't downloaded, or a server that refuses the helper's check, stops the recording before it starts, with the reason.
+2. Two sides: the microphone (speaker `me`) and system audio (speaker `them`). Each side's audio is cut into chunks (up to 30 s, at a turn's end once 20 s have gathered, silence dropped) and each chunk is posted as a 16 kHz WAV to `<baseUrl>/audio/transcriptions`.
+3. The text that comes back goes through the echo check and is posted to `/segments` every ten seconds and on stop. So the transcript arrives every 20 to 30 seconds; there is no word-by-word preview.
+4. Finish: the backend writes the notes from the jottings, the transcript and the template.
 
-**Fallback:** when the token route answers `ai_route_not_allowed`, the helper sends 30-second WAV chunks to `/audio-chunk` instead. Near-live, no key on the Mac.
+If the model stops answering mid-meeting, the audio waits in memory (about 5 minutes of speech per side) and the same chunk is sent again until it answers. The meeting page, the recording bar on every other page and the floating recorder say "The speech model on this Mac isn't answering. Audio is kept for up to 5 minutes." Past that, the oldest waiting audio is dropped, with a warning. On stop, audio the model still won't take after two more tries is given up, and the stop says how much.
 
-## Settings → Transcription
+A version up to 0.2.2 could also send audio to OpenAI (a Realtime key the backend minted, with a chunked fallback through the backend) or to an OpenAI-compatible server the person ran. Both are gone from the app: a settings file that chose either now uses the model on this Mac: the suggested one, which the app asks to download at its next launch ("Download the speech model to record and dictate": Download, or Not now, which asks again at the next launch), unless a model chosen before is already there (until a model is here a recording doesn't start, and says why), and the saved server key is removed. The helper still has that code, which the app never starts; removing it is a follow-up for a Mac build.
 
-Three ways, one chosen at a time (setting `transcriber`):
+## Speech to text on this Mac
 
-| Choice | Setting | Where the audio goes | Transcript |
-| --- | --- | --- | --- |
-| **OpenAI through Scribe** (default) | `openai` | OpenAI, through the Realtime key Scribe's backend mints (above) | word by word |
-| **On this Mac** | `local` | nowhere: a model downloaded to the Mac transcribes it (below) | every 20 to 30 s |
-| **My own server** | `server` | the person's OpenAI-compatible server (below) | every 20 to 30 s |
-
-A settings file from before "On this Mac" had a switch, `ownTranscription`; `true` reads as `server`.
-
-## Transcription on this Mac
-
-Settings → Transcription → **On this Mac** transcribes meetings with a speech model on the Mac, through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), the engine Handy uses. The person picks a model and downloads it once; **Cohere Transcribe 2 Nano** (Apache 2.0, 528 MB, 14 languages) is suggested. The list is the [Handy model catalog](https://models.handy.computer) (`@handy-computer/models`): speech-to-text models it curates, that the bundled engine can run, minus non-commercial licences (`cc-by-nc-*`). Each shows its size, languages, the catalog's accuracy grade for the Mac's first language, its licence (linking to its page on Hugging Face) and hints such as "English only" or "Too slow for meetings on this Mac".
+Settings → **Speech to text** is one list of speech models, for meetings and dictation. They run on the Mac through [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), the engine Handy uses. The person downloads one once; **Cohere Transcribe 2 Nano** (Apache 2.0, 528 MB, 14 languages) is suggested, and first run offers it with nothing to choose. The list is the [Handy model catalog](https://models.handy.computer) (`@handy-computer/models`): speech-to-text models it curates, that the bundled engine can run, minus non-commercial licences (`cc-by-nc-*`). Each shows its size, languages, the catalog's accuracy grade for the Mac's first language, its licence (linking to its page on Hugging Face) and hints such as "English only" or "Too slow for meetings on this Mac". The chosen model is the setting `localModel` (empty: the suggested one).
 
 1. **Download**: from Hugging Face at the revision the catalog pins, the catalog's default quantization, into `~/Library/Application Support/<app>/models/<id>/<revision>/`. It resumes after a cancel, a quit or a dropped connection, retries a failure that may pass (three times), checks there's room first (the file plus 512 MB), and is accepted only when its size and SHA-256 match the catalog. Delete removes the folder.
-2. **A recording**: main starts a server on `127.0.0.1` (a random port and an API key made at each launch) and hands it to the helper exactly as it would the person's own server (below). So everything there applies: the start check, 20 to 30 s chunks, audio kept and retried for about 5 minutes per side if transcription stops answering. The meeting page says "On this Mac" instead of "Your server".
+2. **A recording**: main starts a server on `127.0.0.1` (a random port and an API key made at each launch) and hands it to the helper ("Live transcription" above).
 3. **The engine**: one model loaded at a time, in its own process (an Electron utility process), loaded when a recording starts, kept for 5 minutes after the last request, then unloaded. Requests queue: the two sides' chunks take turns. Apple silicon runs the model on the GPU (Metal), an Intel Mac on the CPU; a model the GPU won't load is loaded again on the CPU. Silence is answered without the model, which would make words up from it.
 
-**The audio never leaves the Mac.** As with the person's own server there is no fallback to OpenAI or to `/audio-chunk`, and a recording whose model isn't downloaded doesn't start ("Cohere Transcribe 2 Nano isn't downloaded yet. Download it in Settings → Transcription, or choose another way to transcribe."). **The transcript text still goes to Scribe's backend, which writes the notes from it**, and Settings says so.
+**The audio never leaves the Mac.** A recording whose model isn't downloaded doesn't start ("Cohere Transcribe 2 Nano isn't downloaded yet. Download it in Settings → Speech to text."). **The transcript text still goes to Scribe's backend, and the backend's AI model (OpenAI, through the Gateway) writes the notes from it.**
 
 Dictation (voice typing) uses the same models, downloads and engine (`src/main/localModels/index.ts`: `LocalModels`).
-
-## Your own transcription server
-
-Settings → Transcription → **My own server** sends meeting audio to an OpenAI-compatible server the person runs (a Whisper server on the Mac, on the local network, or anywhere over https) instead of to OpenAI.
-
-| Field | Holds |
-| --- | --- |
-| Server address | the base URL, usually ending in `/v1`, e.g. `http://localhost:50060/v1`. https to anywhere; plain http only to this Mac or the local network (localhost, `*.local`, private and Tailscale IPv4 ranges) |
-| Model | the model name the server expects, sent as `model` |
-| API key | optional; sent as `Authorization: Bearer` only when set. Kept encrypted with the sign-in (`signin.bin`, safeStorage, its key in the Keychain), never in `settings.json`, and never sent back to the window |
-| Test | the helper posts one second of silence to the server, exactly as a recording would, and says how long the answer took or why there was none |
-
-What happens in a recording:
-
-1. The helper checks the server first. If it refuses the request (a bad key, a wrong address or model) or nothing is listening, the recording doesn't start and says why. A server that is only slow (a model still loading) is let through.
-2. No Realtime key is asked for. Each side's audio is cut as the fallback cuts it (up to 30 s, at a turn's end once 20 s have gathered, silence dropped) and each chunk is posted as a 16 kHz WAV to `<address>/audio/transcriptions` with `file`, `model`, `response_format=json` and `language`. Redirects aren't followed.
-3. The text that comes back is posted to `/segments` like any live turn (through the echo check), and `/finish` writes the notes. So the transcript arrives every 20 to 30 seconds, and there's no word-by-word preview.
-4. If the server stops answering mid-meeting, the audio waits in memory (about 5 minutes of speech per side) and the same chunk is retried until it answers; the meeting page, and the recording bar on every other page, say "Your transcription server isn't answering. Audio is kept for up to 5 minutes." (the floating recorder says it too) Past that, the oldest waiting audio is dropped, with a warning. On stop, audio the server still won't take after two more tries is given up, and the stop says how much.
-
-**The audio never goes anywhere else.** With this choice there is no fallback to OpenAI or to the backend's `/audio-chunk`: not when the server is down, and not when the setting is incomplete (the recording then refuses to start). **The transcript text still goes to Scribe's backend, and the backend's AI model (OpenAI, through the Gateway) writes the notes from it.** Settings says so under the choices.
-
-Servers known to serve this endpoint: WhisperKit's local server (`argmax-cli serve`, `/v1/audio/transcriptions`) and speaches (`/v1/audio/transcriptions`). whisper.cpp's `whisper-server` serves `/inference` unless started with `--inference-path`. Ollama and LM Studio don't transcribe.
 
 ## Permissions (macOS)
 
