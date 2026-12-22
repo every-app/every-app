@@ -168,7 +168,7 @@ function skill(
       : "Connect OpenSEO to your agent.",
     compatible: platform ? "" : "every-app/open-seo",
     version: platform
-      ? "126e1a0fcb1b977f4d423907aedbe16b1113a8e6"
+      ? "a0a61564f54e3eb1c69dd23c0397cc3643fdc669"
       : "609e1d55f7702074c669e25251ba3afb7cdff9f6",
     published: 0,
   };
@@ -215,10 +215,17 @@ export const seeds: Listing[] = [
     "A mail domain on Cloudflare and an AI provider",
   ),
   skill(
-    "port-to-every-app",
-    "Port to EveryApp",
-    "Turn a product or public repository into a self-hosted app.",
+    "every-app-mvp",
+    "EveryApp MVP",
+    "Turn a product’s website into a small app of your own with its core features.",
     "Make a booking calendar for my team based on this website.",
+    true,
+  ),
+  skill(
+    "port-oss",
+    "Port an open source app",
+    "Bring an open source app, or one you already have, to EveryApp. You approve anything left out.",
+    "Port this GitHub repository to EveryApp and show me what would change.",
     true,
   ),
   skill(

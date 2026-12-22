@@ -5,6 +5,7 @@ import {
   BookOpen,
   Boxes,
   Files,
+  GitFork,
   MessagesSquare,
   Radar,
   ScanSearch,
@@ -16,7 +17,8 @@ export function byline(item: Listing) {
     : "Community · " + item.repo.split("/")[0];
 }
 const skillIcons: Record<string, typeof BookOpen> = {
-  "skills/port-to-every-app": Boxes,
+  "skills/every-app-mvp": Boxes,
+  "skills/port-oss": GitFork,
   "skills/reverse-engineer-seo": Radar,
   "skills/keyword-gap": ScanSearch,
   "skills/free-tool": Wrench,

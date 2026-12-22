@@ -1,4 +1,4 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import { getDirectory } from "@/explore/public.functions";
 import { directoryImage, listingImage } from "@/explore/cards";
 import { byEveryApp, key, seeds, type Listing } from "@/explore/catalog";
@@ -11,6 +11,12 @@ const titles: Record<string, string> = {
   skills: "Explore skills",
   submit: "Share your work",
   status: "Submission status",
+};
+
+// Listings that were renamed, by their old address.
+const movedPages: Record<string, string> = {
+  "skills/every-app/every-app/skills/port-to-every-app":
+    "skills/every-app/every-app/skills/every-app-mvp",
 };
 
 function shareImage(
@@ -40,6 +46,11 @@ export const Route = createFileRoute("/explore/$")({
   loaderDeps: ({ search }) => ({ type: search.type }),
   loader: async ({ params, deps }) => {
     const path = (params._splat ?? "").replace(/\/$/, "");
+    if (Object.hasOwn(movedPages, path))
+      throw redirect({
+        href: "/explore/" + movedPages[path],
+        statusCode: 301,
+      });
     const { items, canSubmit } = await getDirectory();
     const selected = items.find((i) => key(i) === path);
     if (!selected && !Object.hasOwn(titles, path)) throw notFound();

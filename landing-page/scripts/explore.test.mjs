@@ -397,6 +397,13 @@ test("Explore public directory and private publishing", async (t) => {
     checkSiteLayout(text, path);
     checkCard(text, "explore/" + card);
   }
+  const platform = "/explore/skills/every-app/every-app/skills/";
+  const moved = await get(platform + "port-to-every-app");
+  assert.equal(moved.status, 301);
+  assert.equal(
+    new URL(moved.headers.get("location"), site).pathname,
+    platform + "every-app-mvp",
+  );
   const inbox = "/api/explore/reviews";
   const post = (body, path = "/api/explore/listing", origin = site) =>
     mf.dispatchFetch(site + path, {
