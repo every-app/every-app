@@ -54,7 +54,7 @@ Every step looks before it acts, so rerun the same command after any stop. Resou
 
 ## What a redeploy keeps
 
-The Worker name, hostname and resource names; who can open the app; D1, KV, R2, Hyperdrive and Vectorize data; Durable Object data (unless a class is dropped with the flag); the app's secrets and settings. Settings with a `default` the Worker doesn't hold yet are written. The Gateway re-reads the app's tools when the version changes.
+The Worker name, hostname and resource names; who can open the app; D1, KV, R2, Hyperdrive and Vectorize data; Durable Object data (unless a class is dropped with the flag); the app's secrets and settings. Settings with a `default` the Worker doesn't hold yet are written. The Gateway re-reads the app's tools when the version changes. All of this holds for a second `everyapp install` too, which is how an installed app is updated.
 
 ## Renaming an app
 
@@ -79,7 +79,7 @@ The old id stays the app's for good: its Worker carries it, so no new app can ta
 
 ## Releases
 
-`everyapp release` packs the built app into `everyapp-release.tar.gz` (`--out`): the Build Output, the migrations and `release.json`. It refuses local state and secrets (`RELEASE_LOCAL_STATE`), Prisma migrations (`RELEASE_MIGRATIONS_UNSUPPORTED`), Postgres migrations that `install` can't apply (the same check as `install`), and a drizzle config whose `out` isn't `migrations.dir` (`RELEASE_PACK_FAILED`). In GitHub Actions, `release --publish` makes the GitHub release; `--dry-run` shows what it would do. The starter ships a Release workflow that does this on every push.
+`everyapp release` packs the built app into `everyapp-release.tar.gz` (`--out`): the Build Output, the migrations and `release.json`. It refuses local state and secrets (`RELEASE_LOCAL_STATE`), Prisma migrations (`RELEASE_MIGRATIONS_UNSUPPORTED`), Postgres migrations that `install` can't apply (the same check as `install`), and a drizzle config whose `out` isn't `migrations.dir` (`RELEASE_PACK_FAILED`). In GitHub Actions, `release --publish` makes the GitHub release; `--dry-run` shows what it would do. The starter ships a Release workflow that does this on every push. To try the file as a new user before publishing it, install it on [a second Gateway](/docs/agent/gateway#a-second-gateway).
 
 If `install` reports `NO_RELEASE`, ask the publisher to run `everyapp release` in their trusted checkout and attach `everyapp-release.tar.gz` to a public GitHub release. The repository URL uses the latest release. A tag URL needs the asset on that tag. For automatic publishing, the publisher can run `everyapp release --publish` in GitHub Actions with `contents: write` and `GITHUB_TOKEN`.
 

@@ -93,7 +93,7 @@ Keep the original's git history and an `upstream` remote. Record the commit you 
 4. **Data.** Move the schema and queries. Scope every row by user or organization. If the app already holds real data, never point `everyapp dev` or a deploy at the live database: a deploy migrates it, and Postgres gets no restore point. Work on a copy. Match old users to Gateway user ids by verified email, list anyone unmatched, and compare row counts. Keep the old app and its whole database until the person confirms the import.
 5. **Services.** Jobs, files, email, AI and other services, one at a time.
 6. **Agent tools.** Turn the original's API or MCP server into `defineTools()`, with an honest `risk` on each tool.
-7. **Name and look.** The new name and icon, a link back to EveryApp, and the shared light or dark theme. Leave the rest of the interface alone: a redesign is separate work.
+7. **Name and look.** The new name and icon, and a visible way back to EveryApp, the one thing every app needs. If the app has light and dark, follow the shared pick ("Light, dark or system" in patterns). Leave the rest of the interface alone: the app keeps its own look, and a redesign is separate work.
 
 Things that have caught earlier ports:
 

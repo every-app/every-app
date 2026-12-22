@@ -1,6 +1,6 @@
 ---
 title: Create an app
-description: Start from the starter, tell your coding agent what you want, and put it online.
+description: Start from the starter, tell your coding agent what you want, put it online, and test it before others install it.
 ---
 
 You need pnpm (`npm install -g pnpm`) and git.
@@ -31,6 +31,8 @@ added what.
 ```
 
 You don't need a login page. The Gateway handles sign-in, and the app includes notes that explain EveryApp to your agent.
+
+The app starts with EveryApp's look. Change it as much as you like. Just keep a visible way back to EveryApp, like the **All apps** link at the top.
 
 </Step>
 <Step>
@@ -66,4 +68,93 @@ To ship a change later, run `pnpm run deploy` again. [Update and remove](/docs/u
 - **AI.** Ask your agent for the feature. The app calls a model through your Gateway and never holds a key. Add the key once with `everyapp provider add openrouter`. [AI models](/docs/ai)
 - **A key of its own.** Your agent lists it in `everyapp.config.ts`. After you deploy, run `everyapp configure my-app` and paste the key. For `pnpm dev`, put it in the app's `.dev.vars` file.
 - **A database, files or queues.** [Cloudflare resources](/docs/resources)
-- **Other people installing it.** Run `everyapp release` in its folder and attach the file to a GitHub release. They run `everyapp install https://github.com/owner/repo`.
+- **Other people installing it.** Run `everyapp release` in its folder and attach the file to a GitHub release. They run `everyapp install https://github.com/owner/repo`. [Test the install first](#test-your-install-before-you-publish).
+
+## Test your install before you publish
+
+Your own Gateway already has your keys and your data, and installing the app there replaces the copy you use. To see what a new user sees, install it on a second, empty Gateway.
+
+The second Gateway can use the same Cloudflare account and the same domain. There is no second monthly fee: what it uses counts toward the $5 plan you already pay for. You need another domain only if your Gateway is at the bare domain, `yourcompany.com`.
+
+<Steps>
+<Step>
+
+### Set up a second Gateway
+
+If a script or GitHub Action deploys to your Gateway, first add `--gateway https://apps.yourcompany.com` to its deploy and install commands. With two Gateways, it has to say which one it means.
+
+Then make a new, empty folder outside any git repository:
+
+```bash
+mkdir install-test
+cd install-test
+everyapp setup --name staging --domain staging.yourcompany.com
+```
+
+It takes 5 to 10 minutes. This Gateway has its own owner account, people and keys, so you create an owner again. Pick an address beside your real Gateway's, not below it.
+
+</Step>
+<Step>
+
+### Pack your app
+
+In your app's folder:
+
+```bash
+everyapp release
+```
+
+This makes `everyapp-release.tar.gz`, the file other people install. It publishes nothing.
+
+</Step>
+<Step>
+
+### Install it like a new user
+
+Back in the empty folder, with the path to your app:
+
+```bash
+everyapp install ../my-app/everyapp-release.tar.gz --gateway staging
+```
+
+An app that uses Postgres needs a database of its own for the test. Make a new, empty one and put `POSTGRES_DATABASE_URL=<its address>` in the file `.everyapp/secrets.env` in this folder. Never use your real one: the install changes it.
+
+Open `https://my-app.staging.yourcompany.com`. Check that the install asked for every key the app needs, and that the app works with no data in it.
+
+To try an update, change the app, run `everyapp release` and install the file again. What you saved in the app should still be there.
+
+</Step>
+<Step>
+
+### Publish it
+
+Attach the file to a GitHub release. If your app still has the starter's Release workflow, a push to `main` on GitHub publishes one for you, so test before you push.
+
+</Step>
+</Steps>
+
+While you have two Gateways, `everyapp` asks which one you mean and remembers your answer for that folder.
+
+### Remove the second Gateway
+
+You can keep it for your next release. To remove it, with every app and all the data on it:
+
+1. Create a Cloudflare API token with [these permissions](/docs/agent/gateway#remove-a-second-gateway), and find your account ID. It's the long code in the address of your Cloudflare dashboard.
+2. Open a new terminal. Run this, paste the token and press Enter. Nothing shows as you paste.
+
+   ```bash
+   read -rs CLOUDFLARE_API_TOKEN && export CLOUDFLARE_API_TOKEN
+   ```
+
+   In the fish shell, run `read -s -x CLOUDFLARE_API_TOKEN` instead.
+
+3. See what would be deleted. This changes nothing. A warning that it can't list something is fine if your app doesn't use it.
+
+   ```bash
+   everyapp teardown --account-id <account id> --gateway staging --dry-run
+   ```
+
+4. If the list is right, run it again without `--dry-run`. It asks you to type `every-app-gateway-staging`. If an app saved files, their storage bucket stays and is listed: empty it in Cloudflare, then run the command again.
+5. Close that terminal and delete the token in Cloudflare.
+
+Always keep `--gateway staging` in the command. It limits the removal to that Gateway, so your real one and its apps stay as they are.

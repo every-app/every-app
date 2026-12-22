@@ -80,14 +80,12 @@ repository beside it.
   tools), `src/db/index.ts`, `src/env.d.ts`, `vite.config.ts`,
   `drizzle.config.ts`, `vitest.config.ts`, `src/routes/__root.tsx`,
   `src/router.tsx`.
-- The look, keep and build with: `src/client/components/ui/` (shadcn's
-  `base-nova` components on Base UI, copied in as files, the ones the open
-  apps use), `src/client/components/AppShell.tsx` (the frame every page sits
-  in) and `PageHeader.tsx`, `src/client/styles/app.css` (the colour tokens,
-  light and dark), `src/client/lib/theme.ts` (the light, dark or system
-  pick). Add a component with `pnpm dlx shadcn@4.21.4 add <name>`
-  (`components.json` keeps the style). No hand-written `.card` or `.button`
-  classes, no raw colours, no font of the app's own.
+- The look, a starting point ([below](#the-look)): `src/client/components/ui/`
+  (shadcn's `base-nova` components on Base UI, copied in as files, the ones
+  the open apps use), `src/client/components/AppShell.tsx` (the frame every
+  page sits in) and `PageHeader.tsx`, `src/client/styles/app.css` (the colour
+  tokens, light and dark), `src/client/lib/theme.ts` (the light, dark or
+  system pick).
 - The example, which the app outgrows: `src/routes/index.tsx` (the page),
   `src/serverFunctions/` (what it calls), `src/server/todos.ts` and
   `src/server/todos.test.ts` (the queries and a test that two people's rows
@@ -98,6 +96,27 @@ Add means add: a new feature goes beside the todo list until the person asks
 for a different app. When it stops being a todo list, change `name` and
 `description` in `everyapp.config.ts` (the app library's one line). After
 editing `everyapp.config.ts`, restart `pnpm dev`.
+
+## The look
+
+A new app starts with EveryApp's look. Build with it until the person wants
+another, then change what they like: colours, font, components, layout.
+
+**One thing is required: a visible way back to EveryApp.** `AppShell` has it,
+the "All apps" link to `gatewayUrl(env)`. If you replace `AppShell`, put that
+link in the new frame.
+
+What saves work, whatever the look:
+
+- **Change colours in `app.css`, not in components.** Each token there has a
+  light and a dark value. A raw colour in a component, such as `bg-white`,
+  stays white in dark mode.
+- **Use the components in `src/client/components/ui/`** and restyle them
+  there. One edit then reaches every screen, which a hand-written `.card` or
+  `.button` class doesn't. `pnpm dlx shadcn@4.21.4 add <name>` adds one in the
+  same style (`components.json`).
+- **Set a font once, in `app.css`.** The starter uses the system font, so
+  there is nothing to download.
 
 ## Working with the person
 

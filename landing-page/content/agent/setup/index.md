@@ -76,7 +76,7 @@ Then offer, one at a time: an AI key (`everyapp provider add openrouter`), email
 - Never add a takeover flag (`--allow-delete-*`, `--yes`, `--enable-email-routing`, `--register-providers`) without the person's yes to that exact thing.
 - Never add `--yes` to delete, or to a production write (`CONFIRMATION_REQUIRED`), without the person's yes.
 - Never `delete --purge` or `db restore` unless the person asked.
-- Never run `teardown` on a person's account; it's for a dedicated test account the person names. Run it with `--dry-run --json` first, and never add `--confirm` unless they explicitly asked.
+- Never run `teardown` on a person's account; it's for a dedicated test account the person names. The one exception is [a second Gateway](/docs/agent/gateway#remove-a-second-gateway) they ask you to remove: they run it themselves, always with `--gateway <name>`. On a test account, run it with `--dry-run --json` first, and never add `--confirm` unless they explicitly asked.
 - Never add `--no-access` unless the person says so. On `ACCESS_TEAM_REQUIRED`, ask them for the team name (it's permanent), then rerun with `--team <name>`.
 - Don't suggest Gateway app installs from the browser (off by default). Only when the person asks, they run `everyapp deploy-token add` at a terminal themselves.
 - Never vendor the SDK or CLI into an app (no tarballs, no committed `file:` or `link:` specifiers): pin a published version. To try unreleased platform code, `pnpm link` it locally without committing; a published rc ships it (`docs/runbooks/app-releases.md` in the EveryApp repository).

@@ -61,9 +61,44 @@ All run as `everyapp …` (with `--json` for an agent); every flag is on [cli](/
 | Sign-in providers | `everyapp signin add <id>`, `everyapp signin list`, `everyapp signin show <id>`, `everyapp signin remove <id>` |
 | The workspace | `everyapp workspace …` ([workspace](/docs/agent/workspace)); any Gateway tool by name: `everyapp call <tool> [json]`, `everyapp call --list` |
 | Read an agent docs page, online or off | `everyapp docs <page>` (`everyapp docs` lists them) |
+| Try a release as a new user would, before publishing it | A second Gateway: `everyapp setup --name <name>`, then `everyapp install <file> --gateway <name>` ([below](#a-second-gateway)) |
+| Remove a second Gateway | `everyapp teardown --account-id <id> --gateway <name> --dry-run`, only when the person asks ([below](#remove-a-second-gateway)) |
 | Empty a dedicated test account | `everyapp teardown --account-id <id> --dry-run`: refuses any account not on `EVERYAPP_TEST_ACCOUNTS`; never a person's Gateway |
 
 Not a command: making a personal access token (Settings → Access tokens), and connecting an AI client (the client's own `mcp add`; [mcp](/docs/agent/mcp#connecting-clients)).
+
+## A second Gateway
+
+A Cloudflare account can hold several Gateways, each with its own Worker, database, owner, members, keys and apps. Builders use a second one to install their app as a new user would before they publish it. On their own Gateway, `install` replaces the copy they already run under that id, and their keys and data hide what a new user would hit.
+
+What it needs: no second plan (Workers Paid is $5 a month per account, and its usage counts toward the same one), and no second domain. Any free hostname under one of the account's domains works if it isn't below the first Gateway: `staging.example.com` beside `apps.example.com`. A first Gateway at the bare domain already answers every name under it (`DNS_RECORD_CONFLICT`), so then use another domain.
+
+1. In CI and scripts that already deploy, add `--gateway https://<first gateway host>` or set `EVERYAPP_GATEWAY_URL` first. With two Gateways, a `--json` or unattended run that names neither stops on `choose_account`. At a terminal the person is asked once per folder.
+2. Ask the person, then in a new, empty directory outside any git checkout (the Gateway picked at a terminal is remembered for the whole checkout) run `everyapp setup --name staging --domain staging.example.com --json`. The name is 1 to 16 lowercase letters or digits, and not `app`, `gateway` or `activate`. It hands off like [the first setup](/docs/agent/setup#the-setup), owner link included.
+3. In the app's directory, `everyapp release` writes `everyapp-release.tar.gz` and publishes nothing. `everyapp install <file> --dry-run` checks it with no Gateway and no login.
+4. Back in the empty directory, `everyapp install <file> --gateway staging --json`. Not in the app's directory: `install` reads `.everyapp/secrets.env` from where it runs, and the developer's own values there would hide a missing one. A Postgres app needs `POSTGRES_DATABASE_URL` in that file in the empty directory, and `install` migrates that database: the person puts in a new, empty one, never the live one.
+5. The person runs `everyapp configure <id> --gateway staging` in that directory. Then check that the app leaves **Needs setup** and works with an empty database. To try an update, pack a new version and install it over this one.
+
+The first Gateway's name for `--gateway` is `every-app-gateway`.
+
+### Remove a second Gateway
+
+It can stay for the next release. When the person asks to remove it, `teardown --gateway <name>` deletes that Gateway, its apps and their data, and nothing of another Gateway's in the account. It takes an API token, never the Cloudflare login. The person creates the token and sets `CLOUDFLARE_API_TOKEN` in their own terminal (bash and zsh: `read -rs CLOUDFLARE_API_TOKEN && export CLOUDFLARE_API_TOKEN`; fish: `read -s -x CLOUDFLARE_API_TOKEN`).
+
+The token's permissions, limited to that account and the second Gateway's domain:
+
+- Account: Account Settings (Read), Workers Scripts, D1, Workers KV Storage, Workers R2 Storage, Queues, Access: Apps and Policies (Edit), and Access: Organizations, Identity Providers, and Groups (Read).
+- Account, only for what the app uses: Hyperdrive, Vectorize, AI Gateway, Secrets Store, Workers Pipelines (Edit).
+- An app with Basin or Pipelines also has API tokens that `everyapp` made for it, and the dry run doesn't warn that the token can't remove them. Either add Account API Tokens (Edit), which can change every token in the account, or leave it out and the person finishes in the dashboard: they revoke the tokens the run lists as kept (Account API tokens), then delete the app's bucket and the `every-app-gateway-staging` D1 database, which it keeps with them.
+- Zone: Zone and Zone Settings (Read), DNS, Workers Routes, SSL and Certificates, Email Routing Rules (Edit).
+
+They run it in that terminal, first with `--dry-run`, which only reads:
+
+```sh
+everyapp teardown --account-id <id> --gateway staging --dry-run
+```
+
+The list should name `every-app-gateway-staging` and that Gateway's apps. `TEARDOWN_READ_FAILED` names a kind the token can't list. That kind is left in the account, so add the permission if the app uses it. Then the same command without `--dry-run` asks them to type `every-app-gateway-staging`. An app's R2 bucket that still holds files is kept and listed: they empty it in the dashboard and run it again. Keep `--gateway` on every run: without it, `teardown` means the default Gateway. Never pass `--confirm` yourself unless they explicitly asked.
 
 ## What to suggest next
 

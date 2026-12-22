@@ -75,7 +75,7 @@ On `error` and `action_required` events, `data` may carry:
 
 ## Prompts under `--json`
 
-Nothing prompts. A yes/no question is `CONFIRMATION_REQUIRED` (use the supplied `rerun` once the person agrees). A choice is `choose_account`, or `DOMAIN_REQUIRED` for `setup` without `--domain`. A secret's value comes from `--from-env <VAR>` or stdin, never the command line (`SECRET_VALUE_REQUIRED`). `configure <app>` reads `NAME=value` lines on stdin or `--from-env`. `teardown` needs `--confirm <account id>`.
+Nothing prompts. A yes/no question is `CONFIRMATION_REQUIRED` (use the supplied `rerun` once the person agrees). A choice is `choose_account`, or `DOMAIN_REQUIRED` for `setup` without `--domain`. A secret's value comes from `--from-env <VAR>` or stdin, never the command line (`SECRET_VALUE_REQUIRED`). `configure <app>` reads `NAME=value` lines on stdin or `--from-env`. `teardown` needs `--confirm <account id>`, or with `--gateway <name>` the Worker's name, `every-app-gateway-<name>`.
 
 ## Results in `done.data`
 

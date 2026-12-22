@@ -1,6 +1,6 @@
 ---
 title: Update and remove
-description: Ship changes to an app, update your Gateway, remove an app, or remove everything.
+description: Ship changes to an app, update an app you installed, update your Gateway, remove an app, or remove everything.
 ---
 
 ## Ship a change
@@ -13,15 +13,30 @@ everyapp deploy
 
 If the change adds to what the app stores, like a new field, it needs a database migration. Your coding agent usually writes it; if not, run `pnpm run db:generate`. Without one, the deploy stops with **The schema has changes no migration covers** before changing anything.
 
+## Update an app you installed
+
+Install it again from its GitHub address. You get the latest release.
+
+```bash
+everyapp install https://github.com/owner/repo
+```
+
+The app keeps its address, data, settings and keys, and the same people can open it. If the new version needs another key, the install asks for it.
+
+- **If your install command ends in `/releases/tag/...`,** leave that part out, and read what's new in the latest release first. With it, you get that same version again.
+- **If you changed the app's code,** installing replaces your version without asking. Merge the new release into your copy and deploy that instead.
+
 ## Undo a database change
 
-A deploy saves a restore point before it changes an app's database. To go back to it, run this in the app's folder:
+When a new version changes an app's Cloudflare database (D1), the deploy or install saves a restore point first. To go back to it, run this in the app's folder:
 
 ```bash
 everyapp db restore
 ```
 
-It asks first. Anything saved since that deploy is lost.
+For an app you installed, add its name: `everyapp db restore crm`.
+
+It asks first. Anything saved since that deploy is lost. An app on Postgres has no restore point here: use your database provider's backups.
 
 ## Update your Gateway
 
