@@ -34,8 +34,10 @@ import { appAddressUpdateRequired, readInstall } from "@/lib/gateway/install";
 import { reconcileGateway } from "@/lib/gateway/reconcile";
 import { publicSurfaceKey } from "@/lib/access/settings";
 import { updateAccessIfOn } from "@/commands/access";
+import { acquireAppLease, LeasePurpose } from "@/lib/gateway/lease";
 import {
   deleteApp as deleteFromRegistry,
+  findAppIn,
   type RegisteredAppInfo,
 } from "@/lib/gateway/registry";
 import { loadEveryAppManifestFile } from "@/lib/manifest";
@@ -134,6 +136,30 @@ export async function removeApp({
   // registry changes when it can't be had (GATEWAY_RELEASE_UNAVAILABLE).
   const newGateway = gatewayFor(reconcile, connection.install, out, undefined, { cf, names: connection.names });
   await newGateway.source();
+  // One run at a time on the app, until its last resource is gone.
+  const found = await findAppIn(registry, appId);
+  const workerName = found?.app.workerName;
+  const lease = workerName
+    ? await acquireAppLease(
+        { db: registry, out },
+        { workerName, appId, purpose: purge ? LeasePurpose.AppPurge : LeasePurpose.AppDelete },
+      )
+    : null;
+  try {
+    return await removeUnderLease({ appId, out, interactive, purge, createCf, reconcile }, connection, newGateway, lease ? undefined : found);
+  } finally {
+    await lease?.release();
+  }
+}
+
+async function removeUnderLease(
+  { appId, out, interactive, purge, createCf, reconcile }: Omit<Parameters<typeof removeApp>[0], "gateway" | "accountId" | "json">,
+  connection: Awaited<ReturnType<typeof connectToGateway>>,
+  newGateway: ReturnType<typeof gatewayFor>,
+  /** Without a lease, the app as it was read: one registered since isn't this run's to delete. */
+  found: Awaited<ReturnType<typeof findAppIn>> | undefined,
+): Promise<RemovedApp> {
+  const { cf, db: registry } = connection;
   out.emit({
     type: "step",
     step: "app.delete",
@@ -141,7 +167,7 @@ export async function removeApp({
     message: `Removing ${appId} from the Gateway...`,
     data: { appId },
   });
-  const deleted = await deleteFromRegistry(registry, appId, connection.deployer, Date.now(), { purge });
+  const deleted = await deleteFromRegistry(registry, appId, connection.deployer, Date.now(), { purge, found });
   const live = connection.install;
   const stillServed =
     live.liveAppWorkers.includes(deleted.workerName) || live.liveDomains.includes(deleted.hostname);

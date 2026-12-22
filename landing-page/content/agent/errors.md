@@ -312,7 +312,7 @@ No pending invitation matches, or it expired or was used. `everyapp workspace us
 ### LEASE_HEARTBEAT
 The run couldn't renew its lease; another run may take over.
 ### LEASE_HELD
-Another deploy holds the lease (`data.holder`, and `everyapp status` shows it). Retry once it's done.
+Another deploy or delete holds the lease (`data.holder`, and `everyapp status` shows it). Retry once it's done.
 ### LEASE_LOST
 The run lost its lease before a step it can't undo. Retryable.
 ### LINKED_DEV_GATEWAY_REQUIRED

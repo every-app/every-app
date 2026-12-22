@@ -31,7 +31,7 @@ Each is a `step` event ([json](/docs/agent/json)):
 4. `app.rename`: only when `previousIds` names the app this one was ([below](#renaming-an-app)): what moves, then a confirmation (`--yes` gives it; unattended without it, `CONFIRMATION_REQUIRED`).
 5. `app.register`: the registry row. The Worker name, hostname and resource names are assigned once and kept. A new app grants nobody: owners and admins open every app, and with `access: "everyone"` it is available to every member.
 6. A new hostname must have no DNS record of its own (`DNS_NAME_TAKEN`). With no DNS read permission, `APP_DNS_UNCHECKED` warns that the name was not checked. Ask the zone owner to check it.
-7. `app.lease`: one deploy per app at a time (`LEASE_HELD` waits up to 5 minutes).
+7. `app.lease`: one deploy or delete per app at a time (`LEASE_HELD` waits up to 5 minutes).
 8. Dropped Durable Object classes or Workflows stop the deploy until the person agrees (`--allow-delete-durable-object-data`, `--allow-delete-workflows`).
 9. `app.resources`: creates or reuses every resource the manifest declares, R2 buckets included, recorded as the app's (`RESOURCE_NAME_TAKEN` when a same-named one isn't). The install engine here is the same one a Gateway's browser installs run.
 10. `app.install` and `app.build`: dependencies (with `SDK_VERSION_MISMATCH` when the app's `@every-app/sdk` isn't this everyapp's version), then the production build with `EVERYAPP_BUILD=1`. The build fills in the real names, ids and keys, then the **policy check** (`APP_POLICY`) refuses a Worker that isn't built by `everyAppWorker()`: wrong name, missing identity keys, `EVERYAPP_DEV` set, undeclared helpers or bindings to other Workers.
@@ -97,7 +97,7 @@ Only owners and admins install, from a sign-in in the last 10 minutes. The appro
 
 ## `everyapp delete [<app>]`
 
-Takes the app off the Gateway: it can't be opened, and the Gateway drops its binding and hostname. Its Worker and data are kept (crons, Workflows and mail routes keep running) unless `--purge`, which deletes the Worker and every resource the app recorded, after the person types the app's id. Deleting an app that had public routes, behind Access, takes them out of Access (`app.access`; `ACCESS_UPDATE_FAILED` if that fails: run `everyapp access on`). Resources the app didn't record are kept (`RESOURCES_KEPT`). Unattended, it needs `--yes`, so ask first. The app's id stays reserved, so deploying it again brings it back with the same names.
+Takes the app off the Gateway: it can't be opened, and the Gateway drops its binding and hostname. Its Worker and data are kept (crons, Workflows and mail routes keep running) unless `--purge`, which deletes the Worker and every resource the app recorded, after the person types the app's id. Deleting an app that had public routes, behind Access, takes them out of Access (`app.access`; `ACCESS_UPDATE_FAILED` if that fails: run `everyapp access on`). Resources the app didn't record are kept (`RESOURCES_KEPT`). Unattended, it needs `--yes`, so ask first. The app's id stays reserved, so deploying it again brings it back with the same names. A delete and a deploy of one app wait for each other. A deploy that was already waiting when the app was deleted stops with `APP_NOT_FOUND`; deploy again to bring the app back.
 
 ## `everyapp db`
 

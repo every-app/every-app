@@ -6,6 +6,7 @@
  * deployed gateway Worker answers the live wait and activates apps it binds
  * (test/gatewayWorker.ts).
  */
+import { bodyJson } from "@/test/cfBody";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -35,7 +36,7 @@ import { withoutCliVersion } from "@/test/version";
 import { openRelease, type GatewayRelease } from "@/lib/gateway/release";
 import { ensureGatewayResources } from "@/lib/gateway/resources";
 import type { EveryAppCliManifest } from "@/lib/manifest";
-import { CLI } from "@/lib/output/command";
+import { CLI, thisCommand } from "@/lib/output/command";
 import { createHumanSink, createNdjsonSink } from "@/lib/output/events";
 import { ACCOUNT_ID, FakeCloudflare } from "@/test/fakeCloudflare";
 import { buildGatewayRelease, releaseSource } from "@/test/gatewayRelease";
@@ -2297,6 +2298,123 @@ describe("delete", () => {
     expect(account.namespaceId("every-acme-todo")).toBeUndefined();
     await expect(readOwnedResources(registry(), "every-acme-todo")).resolves.toEqual([]);
     expect(deletionSummary("todo", result).data).toMatchObject({ purged: true, kept: [] });
+  });
+});
+
+describe("a deploy and a delete of one app take turns", () => {
+  const waitingFor = (activity: string) =>
+    vi.waitFor(() =>
+      expect(events).toContainEqual(
+        expect.objectContaining({ step: "app.lease", message: expect.stringContaining(`Waiting for ${activity} to finish`) }),
+      ),
+    );
+
+  beforeEach(async () => {
+    await deploy();
+    events = [];
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("doesn't delete while a deploy holds the app, then deletes once it is done", async () => {
+    const deploying = await holdLease(registry(), "app:every-acme-todo", LeasePurpose.AppDeploy, "todo");
+    const removing = remove("todo");
+    await waitingFor("a deploy of todo");
+    expect(appRow("todo")).toMatchObject({ status: "active" });
+    expect(account.gatewayBindings()).toEqual(["every-acme-todo"]);
+
+    await deploying.release();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await removing;
+    expect(appRow("todo")).toMatchObject({ status: "deleted" });
+    expect(account.gatewayBindings()).toEqual([]);
+  });
+
+  it.each([
+    { purge: false, purpose: LeasePurpose.AppDelete },
+    { purge: true, purpose: LeasePurpose.AppPurge },
+  ])("holds the app until the delete is done, so a deploy waits, and frees it after (purge: $purge)", async ({ purge, purpose }) => {
+    const held: unknown[] = [];
+    account.cf.override(["d1", "query"], async (call) => {
+      const databaseId = call.args[2]!;
+      const result = await sqliteD1Script({ [databaseId]: account.databases.get(databaseId)!.db })(call);
+      if (appRow("todo")?.["status"] === "deleted") {
+        held.push(
+          account.database("every-app-gateway").all("SELECT purpose FROM _everyapp_deploy_lease WHERE id = 'app:every-acme-todo'")[0]?.["purpose"],
+        );
+      }
+      return result;
+    });
+    await remove("todo", purge);
+    // The last call is the one that frees it.
+    expect(held.pop()).toBeUndefined();
+    expect(new Set(held)).toEqual(new Set([purpose]));
+  });
+
+  it("stops a deploy that waited while the app was deleted, and uploads nothing", async () => {
+    const versions = account.workers.get("every-acme-todo")!.versions.length;
+    const deleting = await holdLease(registry(), "app:every-acme-todo", LeasePurpose.AppDelete, "todo");
+    const deploying = deploy().catch((caught: unknown) => caught);
+    await waitingFor("a delete of todo");
+    await deleteFromRegistry(registry(), "todo", { actor: "dev@example.com", email: "dev@example.com" });
+    await deleting.release();
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(await deploying).toMatchObject({
+      code: "APP_NOT_FOUND",
+      message: "todo was deleted or renamed while this deploy waited for it",
+      rerun: thisCommand(),
+      rerunNote: "to deploy it again",
+    });
+    expect(account.workers.get("every-acme-todo")!.versions).toHaveLength(versions);
+    expect(appRow("todo")).toMatchObject({ status: "deleted" });
+    await expect(readLease(registry(), "app:every-acme-todo")).resolves.toBeNull();
+  });
+
+  it("holds the app until a first deploy is bound on the Gateway", async () => {
+    await remove("todo");
+    const leases: string[] = [];
+    account.cf.override(["d1", "query"], async (call) => {
+      const databaseId = call.args[2]!;
+      const result = await sqliteD1Script({ [databaseId]: account.databases.get(databaseId)!.db })(call);
+      leases.push(
+        account.database("every-app-gateway").all("SELECT id FROM _everyapp_deploy_lease ORDER BY id").map((row) => row["id"]).join(" and "),
+      );
+      return result;
+    });
+    await deploy();
+    expect(account.gatewayBindings()).toEqual(["every-acme-todo"]);
+    // Never the Gateway's alone, which is when it binds the app.
+    expect(new Set(leases)).toEqual(new Set(["", "app:every-acme-todo", "app:every-acme-todo and gateway"]));
+  });
+
+  it("deletes nothing of an app first registered after it looked for it", async () => {
+    let looked = false;
+    account.cf.override(["d1", "query"], async (call) => {
+      const databaseId = call.args[2]!;
+      const result = await sqliteD1Script({ [databaseId]: account.databases.get(databaseId)!.db })(call);
+      if (!looked && JSON.stringify(bodyJson(call)).includes("notes")) {
+        looked = true;
+        account.database("every-app-gateway").sqlite.exec("UPDATE apps SET app_slug = 'notes' WHERE app_slug = 'todo'");
+      }
+      return result;
+    });
+    await expect(remove("notes", true)).rejects.toMatchObject({ code: "APP_NOT_FOUND" });
+    expect(looked).toBe(true);
+    expect(appRow("notes")).toMatchObject({ status: "active" });
+    expect(account.workers.has("every-acme-todo")).toBe(true);
+  });
+
+  it("frees the app when the delete fails, and running it again finishes", async () => {
+    const upgrade = await holdLease(registry(), "gateway", LeasePurpose.GatewayUpgrade);
+    await expect(remove("todo")).rejects.toMatchObject({ code: "LEASE_HELD" });
+    await expect(readLease(registry(), "app:every-acme-todo")).resolves.toBeNull();
+
+    await upgrade.release();
+    await remove("todo");
+    expect(account.gatewayBindings()).toEqual([]);
   });
 });
 

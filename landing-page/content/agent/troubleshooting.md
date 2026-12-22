@@ -40,7 +40,7 @@ Every app of a Gateway shares one address: a DNS record `*.<gateway host>` and t
 - **`RESOURCE_NAME_TAKEN`, `WORKER_NAME_TAKEN`, `HOSTNAME_TAKEN`**: something else holds the app's names. Delete it, or give the app another id.
 - **`DURABLE_OBJECT_REMOVED`, `WORKFLOW_REMOVED`**: the manifest dropped one. Restore it, or rerun with the flag after the person agrees to delete its data.
 - **`APP_NOT_LIVE`**: run `everyapp status`, then deploy again.
-- **`LEASE_HELD`**: another deploy is running (`status` shows whose); retry when it's done.
+- **`LEASE_HELD`**: another deploy or delete is running (`status` shows whose); retry when it's done.
 - **`R2_NOT_ENABLED`**, **`SECRETS_STORE_MISSING`**: a one-time step in the Cloudflare dashboard, then rerun.
 - **`HYPERDRIVE_ORIGIN_MISSING`**, **`POSTGRES_URL_MISSING`**: put the database URL in `.everyapp/secrets.env`.
 - **A Worker was changed in the dashboard**: the deploy stops on `rerun_interactive`; the person confirms in a terminal.

@@ -23,12 +23,14 @@ import { applyGateway } from "@/lib/gateway/apply";
 import { readInstall, writeInstall } from "@/lib/gateway/install";
 import { addProvider, removeProvider } from "@/lib/gateway/providers";
 import { readApp, register } from "@/lib/gateway/registry";
+import { LeasePurpose, readLease } from "@/lib/gateway/lease";
 import { openRelease, type GatewayRelease } from "@/lib/gateway/release";
 import { ensureGatewayResources } from "@/lib/gateway/resources";
 import type { EveryAppCliManifest } from "@/lib/manifest";
 import { createNdjsonSink } from "@/lib/output/events";
 import { ACCOUNT_ID, FakeCloudflare } from "@/test/fakeCloudflare";
 import { buildGatewayRelease, releaseSource } from "@/test/gatewayRelease";
+import { holdLease } from "@/test/holdLease";
 import { GatewayWorker } from "@/test/gatewayWorker";
 import { makeTestHome } from "@/test/home";
 import { deployApp } from "../deploy/deployApp";
@@ -316,6 +318,29 @@ describe("secret set routes each name by what it is", () => {
       `GITHUB_TOKEN is todo's secret → Worker ${workerName}`,
       `STRIPE_KEY is todo's secret → Worker ${workerName}`,
     ]);
+  });
+
+  it("doesn't hold the Gateway while it waits for the app, which a delete holds as it waits for the Gateway", async () => {
+    const dir = appDir(TODO);
+    const workerName = await deploy(dir, TODO);
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      const deleting = await holdLease(db(), `app:${workerName}`, LeasePurpose.AppDelete, "todo");
+      const setting = set(dir, "GITHUB_TOKEN", "OPENAI_API_KEY");
+      await vi.waitFor(() =>
+        expect(events).toContainEqual(
+          expect.objectContaining({ step: "app.lease", message: expect.stringContaining("Waiting for a delete of todo to finish") }),
+        ),
+      );
+      await expect(readLease(db(), "gateway")).resolves.toBeNull();
+      await deleting.release();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await setting;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(gatewayWorker().secrets["OPENAI_API_KEY"]).toBe("sk-openai");
+    expect(account.workers.get(workerName)!.secrets["GITHUB_TOKEN"]).toBe("ghp_token");
   });
 
   it("names only what is left when a later Worker fails, so no value is asked twice", async () => {

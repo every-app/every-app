@@ -857,7 +857,7 @@ function declaresInbound(stored: string | null): boolean {
 }
 
 /** The install organization's row for an app id, tombstones included. */
-async function findAppIn(
+export async function findAppIn(
   db: D1Database,
   appSlug: string,
 ): Promise<{ app: StoredAppRow; organization: Organization } | null> {
@@ -1100,9 +1100,9 @@ export async function deleteApp(
   deployer: Deployer,
   now = Date.now(),
   /** The delete goes on to delete the app's Worker and data (`--purge`), for `app.removed`. */
-  { purge = false }: { purge?: boolean } = {},
+  { purge = false, found: read }: { purge?: boolean; found?: Awaited<ReturnType<typeof findAppIn>> } = {},
 ): Promise<RegisteredAppInfo & { alreadyDeleted: boolean }> {
-  const found = await findAppIn(db, appSlug);
+  const found = read === undefined ? await findAppIn(db, appSlug) : read;
   if (found && found.app.tier === PROVIDER_APP_TIER && found.app.status !== DELETED_APP_STATUS) {
     // An MCP app (built in, or a remote server added by URL) has no Worker to delete.
     throw new EveryAppError("APP_NOT_FOUND", `${appSlug} is an MCP app, not an app deployed to this Gateway`, {

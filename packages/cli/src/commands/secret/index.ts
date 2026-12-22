@@ -1092,7 +1092,7 @@ interface Destination {
 
 /**
  * Apply the changes where each name goes, every check before the first
- * change: take the Gateway's lease and then the app's, find the app's
+ * change: take the app's lease and then the Gateway's, find the app's
  * Workers, run the replace check on every target (and for `unset`, keep the
  * names each target holds), then patch each destination in turn, the
  * Gateway's first, a step each. A failure after a patch landed says what
@@ -1112,15 +1112,15 @@ async function apply(
     Object.fromEntries(names.map((name) => [name, changes[name] ?? null]));
   const removing = action === SecretAction.Unset;
 
-  const gatewayLease =
-    route.gateway.length > 0 ? await acquireGatewayLease({ db, out }, LeasePurpose.GatewaySecrets) : null;
+  const appLease = app
+    ? await acquireAppLease(
+        { db, out },
+        { workerName: app.workerName, appId: app.manifest.id, purpose: LeasePurpose.AppSecrets },
+      )
+    : null;
   try {
-    const appLease = app
-      ? await acquireAppLease(
-          { db, out },
-          { workerName: app.workerName, appId: app.manifest.id, purpose: LeasePurpose.AppSecrets },
-        )
-      : null;
+    const gatewayLease =
+      route.gateway.length > 0 ? await acquireGatewayLease({ db, out }, LeasePurpose.GatewaySecrets) : null;
     try {
       const destinations: Destination[] = [];
       // The install row as the Gateway's lease found it: its host rule binds a registered provider's key.
@@ -1298,10 +1298,10 @@ async function apply(
       }
       return applied;
     } finally {
-      await appLease?.release();
+      await gatewayLease?.release();
     }
   } finally {
-    await gatewayLease?.release();
+    await appLease?.release();
   }
 }
 

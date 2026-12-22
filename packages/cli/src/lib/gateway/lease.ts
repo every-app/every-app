@@ -23,6 +23,9 @@
  * deploy if it is lost. Renewals never overlap, and each one is given up
  * after 20 seconds rather than the runner's two minutes.
  *
+ * A run that needs both takes the app's first, then the Gateway's, so two
+ * runs never wait for each other.
+ *
  * A run waiting for a lease, and a heartbeat in trouble, say so through the
  * run's events on `step`: `progress` while it waits (the human sink redraws
  * it in place), `ok` once the other run finished, a `LEASE_HEARTBEAT`
@@ -43,6 +46,8 @@ import os from "node:os";
 /** What a lease's holder is doing. */
 export enum LeasePurpose {
   AppDeploy = "app.deploy",
+  AppDelete = "app.delete",
+  AppPurge = "app.purge",
   AppRegister = "app.register",
   AppSecrets = "app.secrets",
   AppEmail = "app.email",
@@ -61,6 +66,8 @@ const PURPOSES: Readonly<
   Record<LeasePurpose, { noun: string; of: (app: string | null) => string }>
 > = {
   [LeasePurpose.AppDeploy]: { noun: "deploy", of: (app) => `a deploy${app ? ` of ${app}` : ""}` },
+  [LeasePurpose.AppDelete]: { noun: "delete", of: (app) => `a delete${app ? ` of ${app}` : ""}` },
+  [LeasePurpose.AppPurge]: { noun: "purge", of: (app) => `a purge${app ? ` of ${app}` : ""}` },
   [LeasePurpose.AppRegister]: {
     noun: "registration",
     of: (app) => `a registration${app ? ` of ${app}` : ""}`,

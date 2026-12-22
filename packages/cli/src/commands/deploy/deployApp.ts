@@ -585,6 +585,12 @@ async function deploySteps(
   let next: DeployAppResult["next"];
   let previous: Awaited<ReturnType<typeof syncPreviousIds>>;
   try {
+    if ((await findRegisteredApp(registry, manifest.id))?.workerName !== workerName) {
+      throw new EveryAppError("APP_NOT_FOUND", `${manifest.id} was deleted or renamed while this deploy waited for it`, {
+        rerun: thisCommand(),
+        rerunNote: "to deploy it again",
+      });
+    }
     const replace = {
       question: "Replace the version that's serving?",
       effect: "Migrations run first.",
@@ -781,6 +787,22 @@ async function deploySteps(
       next,
       providers,
     });
+
+    // 4. Bind and publish under the gateway's lease, the app's still held: a
+    // delete in between would leave the Gateway binding a deleted app.
+    await bindIfNeeded({
+      cf,
+      db: registry,
+      databaseId,
+      names,
+      out,
+      accountId,
+      appId: manifest.id,
+      workerName,
+      interactive,
+      seams: { ...options.reconcile, openRelease: gateway.openRelease, source: gateway.source },
+      verb: LiveWaitVerb.Deploy,
+    });
   } finally {
     try {
       if (!uploadedApp) await basin?.cancel();
@@ -793,20 +815,7 @@ async function deploySteps(
   // previous one that retired or came back.
   const hostsChanged = renamed !== null || previous.retire.length > 0 || previous.restore.length > 0;
 
-  // 4. Bind and publish under the gateway's lease, then go live.
-  await bindIfNeeded({
-    cf,
-    db: registry,
-    databaseId,
-    names,
-    out,
-    accountId,
-    appId: manifest.id,
-    workerName,
-    interactive,
-    seams: { ...options.reconcile, openRelease: gateway.openRelease, source: gateway.source },
-    verb: LiveWaitVerb.Deploy,
-  });
+  // Then go live.
   const url = `https://${hostname}`;
   // A hostname the gateway doesn't publish never answers.
   const wait = !outsideBase && (options.waitForLive ?? true);
