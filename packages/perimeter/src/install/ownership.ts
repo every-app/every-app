@@ -27,6 +27,7 @@ const CREATE_TABLE: D1Statement[] = [
   created_at INTEGER NOT NULL,
   -- The Worker's row: the last version a deploy uploaded.
   version_id TEXT,
+  state TEXT,
   PRIMARY KEY (worker_name, kind, binding)
 )`,
   },
@@ -51,6 +52,10 @@ type ResourceKind =
   | "basin-token"
   | "r2"
   | "artifacts"
+  | "pipeline-stream"
+  | "pipeline-sink"
+  | "pipeline"
+  | "pipeline-token"
   | "email-route";
 
 /** Each kind of app resource as a person reads it. */
@@ -66,6 +71,10 @@ export const RESOURCE_LABELS: Readonly<Record<ResourceKind, string>> = {
   "basin-token": "Basin token",
   r2: "R2 bucket",
   artifacts: "Artifacts namespace",
+  "pipeline-stream": "Pipelines stream",
+  "pipeline-sink": "Pipelines sink",
+  pipeline: "Pipeline",
+  "pipeline-token": "Pipelines sink token",
   "email-route": "Email Routing route for",
 };
 
@@ -92,6 +101,32 @@ export interface OwnedResource {
   resourceId: string | null;
   /** The Worker's record: the version a deploy last uploaded. */
   versionId?: string | null;
+  state?: SinkTokenState | null;
+}
+
+export enum SinkTokenState {
+  Pending = "pending",
+  Active = "active",
+  Revoking = "revoking",
+}
+
+export const SINK_TOKEN_REVOKED = "revoked";
+
+type SinkTokenTarget = SinkTokenState | typeof SINK_TOKEN_REVOKED;
+
+const SINK_TOKEN_MOVES: Readonly<
+  Record<SinkTokenTarget, readonly SinkTokenState[]>
+> = {
+  [SinkTokenState.Pending]: [],
+  [SinkTokenState.Active]: [SinkTokenState.Pending],
+  [SinkTokenState.Revoking]: [SinkTokenState.Pending, SinkTokenState.Active],
+  [SINK_TOKEN_REVOKED]: [SinkTokenState.Revoking],
+};
+
+const SINK_TOKEN_STATES: readonly string[] = Object.values(SinkTokenState);
+
+function isSinkTokenState(value: unknown): value is SinkTokenState {
+  return typeof value === "string" && SINK_TOKEN_STATES.includes(value);
 }
 
 /** What the app with this Worker recorded as its own. */
@@ -102,13 +137,14 @@ export async function readOwnedResources(
   const results = await db.run([
     ...CREATE_TABLE,
     {
-      sql: "SELECT kind, binding, name, resource_id, version_id FROM _everyapp_app_resources WHERE worker_name = ? ORDER BY kind, binding",
+      sql: "SELECT * FROM _everyapp_app_resources WHERE worker_name = ? ORDER BY kind, binding",
       params: [workerName],
     },
   ]);
   return (results.at(-1) ?? []).map((row) => ({
     ...toOwnedResource(row),
     versionId: row["version_id"] == null ? null : String(row["version_id"]),
+    state: isSinkTokenState(row["state"]) ? row["state"] : null,
   }));
 }
 
@@ -158,12 +194,13 @@ export async function readAllRecordedResources(
   if (tables.length === 0) return [];
   const [rows = []] = await db.run([
     {
-      sql: "SELECT worker_name, kind, binding, name, resource_id FROM _everyapp_app_resources ORDER BY worker_name, kind, binding",
+      sql: "SELECT * FROM _everyapp_app_resources ORDER BY worker_name, kind, binding",
     },
   ]);
   return rows.map((row) => ({
     workerName: String(row["worker_name"]),
     ...toOwnedResource(row),
+    state: isSinkTokenState(row["state"]) ? row["state"] : null,
   }));
 }
 
@@ -222,6 +259,133 @@ ON CONFLICT (worker_name, kind, binding) DO UPDATE SET name = excluded.name,
     }
     throw error;
   }
+}
+
+const stateColumn = new WeakMap<D1Database, Promise<void>>();
+
+function sinkTokenLedger(db: D1Database): Promise<void> {
+  let ready = stateColumn.get(db);
+  if (!ready) {
+    ready = (async () => {
+      const results = await db.run([
+        ...CREATE_TABLE,
+        { sql: "PRAGMA table_info(_everyapp_app_resources)" },
+      ]);
+      const columns = (results.at(-1) ?? []).map((column) =>
+        String(column["name"]),
+      );
+      if (!columns.includes("state")) {
+        await db
+          .run([
+            {
+              sql: "ALTER TABLE _everyapp_app_resources ADD COLUMN state TEXT",
+            },
+          ])
+          .catch(async (error: unknown) => {
+            const [again = []] = await db.run([
+              { sql: "PRAGMA table_info(_everyapp_app_resources)" },
+            ]);
+            if (!again.some((column) => column["name"] === "state")) {
+              throw error;
+            }
+          });
+      }
+    })();
+    ready.catch(() => stateColumn.delete(db));
+    stateColumn.set(db, ready);
+  }
+  return ready;
+}
+
+export async function moveSinkToken(
+  db: D1Database,
+  workerName: string,
+  token: { binding: string; name: string; resourceId: string },
+  to: SinkTokenTarget,
+): Promise<void> {
+  await sinkTokenLedger(db);
+  const from = SINK_TOKEN_MOVES[to];
+  const at = from.map(() => "?").join(", ");
+  const statement: D1Statement =
+    to === SINK_TOKEN_REVOKED
+      ? {
+          sql: `DELETE FROM _everyapp_app_resources WHERE worker_name = ? AND kind = 'pipeline-token' AND binding = ? AND resource_id = ? AND state IN (${at}) RETURNING state`,
+          params: [workerName, token.binding, token.resourceId, ...from],
+        }
+      : from.length === 0
+        ? {
+            sql: `INSERT INTO _everyapp_app_resources (worker_name, kind, binding, name, resource_id, created_at, state)
+VALUES (?, 'pipeline-token', ?, ?, ?, ?, ?)
+ON CONFLICT (worker_name, kind, binding) DO NOTHING
+RETURNING state`,
+            params: [
+              workerName,
+              token.binding,
+              token.name,
+              token.resourceId,
+              Date.now(),
+              to,
+            ],
+          }
+        : {
+            sql: `UPDATE _everyapp_app_resources SET name = ?, state = ? WHERE worker_name = ? AND kind = 'pipeline-token' AND binding = ? AND resource_id = ? AND state IN (${at}) RETURNING state`,
+            params: [
+              token.name,
+              to,
+              workerName,
+              token.binding,
+              token.resourceId,
+              ...from,
+            ],
+          };
+  let moved: Array<Record<string, unknown>>;
+  try {
+    moved = (await db.run([statement])).at(-1) ?? [];
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new EveryAppError(
+        "RESOURCE_OWNED",
+        `${describeResource({ kind: "pipeline-token", name: token.name })} is recorded as another app's\n${workerName} can't use it.`,
+        { fix: "rename the binding in everyapp.config.ts" },
+      );
+    }
+    throw error;
+  }
+  if (moved.length === 0) {
+    throw new Error(
+      `The ledger refused to move ${workerName}'s Pipelines sink token ${token.resourceId} to ${to}: it is only reached from ${from.length > 0 ? from.join(" or ") : "no recorded token"}`,
+    );
+  }
+}
+
+export async function retireSinkToken(
+  db: D1Database,
+  workerName: string,
+  token: {
+    binding: string;
+    name: string;
+    resourceId: string;
+    state?: SinkTokenState | null;
+  },
+  revoke: (id: string) => Promise<void>,
+): Promise<{ error: unknown } | null> {
+  const unmoved =
+    token.state === SinkTokenState.Revoking
+      ? null
+      : await moveSinkToken(
+          db,
+          workerName,
+          token,
+          SinkTokenState.Revoking,
+        ).then(
+          () => null,
+          (error: unknown) => ({ error }),
+        );
+  if (unmoved && token.state !== SinkTokenState.Pending) throw unmoved.error;
+  await revoke(token.resourceId);
+  if (unmoved) return unmoved;
+  await moveSinkToken(db, workerName, token, SINK_TOKEN_REVOKED);
+  return null;
 }
 
 /** Forget an app's records, all of them or one binding's. */

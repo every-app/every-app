@@ -1037,7 +1037,7 @@ describe("self-hosted Gateway app installs (the gate and the install organizatio
       packRelease(
         releaseFiles({
           manifest,
-          worker: builtWorker(),
+          worker: builtWorker(manifest),
           modules: MODULES,
           migrations: { "0000_init.sql": MIGRATION },
           extra: {
@@ -1049,6 +1049,32 @@ describe("self-hosted Gateway app installs (the gate and the install organizatio
       ),
     );
   }
+
+  it("refuses Cloudflare Pipelines before registering or provisioning the app", async () => {
+    productionRelease({
+      ...TODO,
+      resources: {
+        ...TODO.resources,
+        r2: [{ name: "LAKE", catalog: {} }],
+        pipelines: [
+          {
+            name: "EVENTS",
+            bucket: "LAKE",
+            namespace: "analytics",
+            table: "events",
+            schema: [{ name: "event", type: "string" }],
+          },
+        ],
+      },
+    });
+    const response = await install(REPO, "user-alice", acme);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      error: "BUNDLE_REFUSED",
+      message: expect.stringMatching(/Cloudflare Pipelines.*everyapp install/),
+    });
+    await expectNothingRegistered();
+  });
 
   it("requires CLI approval for app tools before browser review or installation", async () => {
     const manifest = {

@@ -50,6 +50,7 @@ On `error` and `action_required` events, `data` may carry:
   - `--enable-email-routing` for `EMAIL_ROUTING_DISABLED`;
   - `--replace-mx` for `EMAIL_MX_ELSEWHERE`;
   - `--trusted-project` for `deploy` to run local code in `data.cwd` (`CONFIRMATION_REQUIRED`). Offer `everyapp install <repository-url>` from outside the project for a published app.
+  - `--allow-account-wide-key` for an app's new Cloudflare Pipelines, whose key reaches every data catalog in the account (`CONFIRMATION_REQUIRED`);
   - `--approve-app-tools <digest>` for app tool permissions, `--register-providers` for bundled providers, or `--yes` for ordinary confirmations (`CONFIRMATION_REQUIRED`).
 - `needsTerminal: true`: only a person at a terminal can run `rerun`, so it has no `--json`. Hand it over; don't add `--json`.
 - `choices`: instead of `rerun`, when the way on is one of several commands. It's an array of `{ rerun, label, … }`. Pick one with the person.

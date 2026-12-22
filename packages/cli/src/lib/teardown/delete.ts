@@ -29,6 +29,7 @@ import { deleteHyperdrive } from "@/lib/cf/hyperdrive";
 import { deleteQueue, deleteQueueConsumer, listQueues } from "@/lib/cf/queues";
 import { deleteAiGateway } from "@/lib/cf/aiGateway";
 import { revokeBasinToken } from "@/lib/cf/basin";
+import { removePipelinePart } from "@/lib/app/pipelineCleanup";
 import { deleteR2Bucket } from "@/lib/cf/r2";
 import { removeSavedReleases } from "@/lib/gateway/releaseStore";
 import { gatewayNames } from "@every-app/perimeter/manifest";
@@ -99,6 +100,15 @@ const STEP = "teardown.delete";
  */
 const PACK_SECOND_LOOK_MS = 5_000;
 
+class KeptOnPurpose extends Error {
+  constructor(
+    reason: string,
+    readonly fix: string,
+  ) {
+    super(reason);
+  }
+}
+
 export async function executeTeardown({
   cf,
   plan,
@@ -133,7 +143,12 @@ export async function executeTeardown({
         code: TeardownCode.DeleteFailed,
         step: STEP,
         message: `Couldn't delete the ${described}\n${reason}`,
-        data: { kind, described, reason, fix: `delete it in the Cloudflare dashboard (${PLACES[kind]})` },
+        data: {
+          kind,
+          described,
+          reason,
+          fix: error instanceof KeptOnPurpose ? error.fix : `delete it in the Cloudflare dashboard (${PLACES[kind]})`,
+        },
       });
     }
   };
@@ -269,6 +284,33 @@ export async function executeTeardown({
     }
   });
 
+  const pipelinesLeft = new Set<string>();
+  const sinksLeft = new Set<string>();
+  const sinkOf = (worker: string, binding: string) => JSON.stringify([worker, binding]);
+  const removing = new Set(plan.pipelines.map((resource) => resource.id));
+  await kindStep("pipelines", plan.pipelines.length, async () => {
+    for (const { part, name, id, worker, binding } of plan.pipelines) {
+      const left = () => {
+        pipelinesLeft.add(id);
+        removing.delete(id);
+        if (part === "pipeline-sink") sinksLeft.add(sinkOf(worker, binding));
+      };
+      await attempt("pipelines", describe.pipeline(part, name), async () => {
+        const cleanup = await removePipelinePart(cf, { kind: part, name, resourceId: id }, removing).catch(
+          (error: unknown) => {
+            left();
+            throw error;
+          },
+        );
+        if (cleanup.status === "kept") {
+          left();
+          throw new KeptOnPurpose(cleanup.reason, cleanup.fix);
+        }
+        return cleanup.status === "removed";
+      });
+    }
+  });
+
   // 6. D1: the apps' databases. The Gateway's goes last of all (11).
   const gatewayDatabase = plan.d1.find((database) => database.id === plan.gateway?.databaseId) ?? null;
   const appDatabases = plan.d1.filter((database) => database !== gatewayDatabase);
@@ -289,6 +331,16 @@ export async function executeTeardown({
   const blockedWorkers = new Set<string>();
   await kindStep("basinTokens", plan.basinTokens?.length ?? 0, async () => {
     for (const token of plan.basinTokens ?? []) {
+      if (token.pipeline !== undefined && sinksLeft.has(sinkOf(token.worker, token.pipeline))) {
+        kept.push({
+          kind: "basinTokens",
+          described: `Basin token ${token.id} for ${token.worker}`,
+          place: PLACES.basinTokens,
+          reason: `the Pipelines sink of ${token.pipeline} was kept, and it writes with this token`,
+        });
+        blockedWorkers.add(token.worker);
+        continue;
+      }
       const before = kept.length;
       await attempt("basinTokens", `Basin token ${token.id} for ${token.worker}`, () => revokeBasinToken(cf, token.id));
       if (kept.length > before) blockedWorkers.add(token.worker);
@@ -397,14 +449,16 @@ export async function executeTeardown({
   await kindStep("d1", gatewayDatabase ? 1 : 0, async () => {
     if (!gatewayDatabase) return;
     const byHostname = kept.filter((item) => item.kind === "dns");
-    if (byHostname.length > 0 || blockedWorkers.size > 0) {
+    if (byHostname.length > 0 || blockedWorkers.size > 0 || pipelinesLeft.size > 0) {
       kept.push({
         kind: "d1",
         described: describe.d1(gatewayDatabase.name),
         place: PLACES.d1,
         reason: blockedWorkers.size > 0
           ? "the next run needs the remaining Basin token IDs from this database"
-          : `kept on purpose: the next run reads the hostnames of the ${plural(byHostname.length, "kept DNS record")} above from it`,
+          : pipelinesLeft.size > 0
+            ? "the next run needs the records of its kept Pipelines resources from this database"
+            : `kept on purpose: the next run reads the hostnames of the ${plural(byHostname.length, "kept DNS record")} above from it`,
       });
       return;
     }

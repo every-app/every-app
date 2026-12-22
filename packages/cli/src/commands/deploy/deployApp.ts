@@ -53,6 +53,7 @@
  * and whenever the app's version changes.
  */
 import { prepareBasinToken } from "@/lib/app/basin";
+import { pipelinesNeedingToken, revokeSinkTokens } from "@/lib/app/pipelineCleanup";
 import { enableCatalog } from "@/lib/cf/basin";
 import { installApp } from "@every-app/perimeter/install";
 import path from "node:path";
@@ -84,7 +85,7 @@ import {
   MISSING_CLOUDFLARE_CONFIG,
   readCloudflareConfig,
 } from "@/lib/app/cloudflareConfig";
-import type { InstallTarget } from "@every-app/perimeter/install";
+import type { InstallTarget, OwnedResource } from "@every-app/perimeter/install";
 import {
   APP_SECRETS_FILE,
   POSTGRES_URL_VARIABLE,
@@ -118,7 +119,7 @@ import type { CfRunner } from "@/lib/cf/runner";
 import { listWorkerSecrets } from "@/lib/cf/secrets";
 import { deleteWorkflowIfExists, getWorkflow } from "@/lib/cf/workflows";
 import { checkAppHost } from "@/lib/domains/preflight";
-import { afterMigration, EveryAppError, type Rollback } from "@/lib/errors";
+import { afterMigration, errorMessage, EveryAppError, type Rollback } from "@/lib/errors";
 import { directoryExists } from "@/lib/file-operations";
 import { connectToGateway } from "@/lib/gateway/connect";
 import { appAddressUpdateRequired, type InstallRecord } from "@/lib/gateway/install";
@@ -172,6 +173,7 @@ import { warnSdkVersion } from "@/lib/app/sdkVersion";
 import { readBundledProviderSpecs, releasedProviderSpecs } from "@/lib/app/bundledProviders";
 import { registerBundledProviders } from "./steps/bundledProviders";
 import { approveAppTools } from "./steps/appTools";
+import { approvePipelines, pipelinesNotAllowed } from "./steps/pipelineAccess";
 
 interface DeployAppOptions {
   /** The app's directory; with `release`, where its secrets file is read. */
@@ -217,6 +219,8 @@ interface DeployAppOptions {
   registerProviders?: boolean;
   /** The operator's approval digest for this app's tool requests on this Gateway. */
   approveAppTools?: string;
+  /** `--allow-account-wide-key`: let the app's pipelines have their Cloudflare keys without asking; `--yes` doesn't. */
+  allowAccountWideKey?: boolean;
   /**
    * `--yes`: rename the app its `previousIds` names without asking
    * (docs/design/2026-11-app-rename.md). Unattended without it, a rename
@@ -350,6 +354,14 @@ async function deploySteps(
     });
     approvedGateway = gatewayUrl;
   };
+  const pipelines = (manifest.resources?.pipelines ?? []).map((pipeline) => pipeline.name);
+  let pipelinesReviewed = options.allowAccountWideKey ?? false;
+  const allowedPipelines = new Set(options.allowAccountWideKey ? pipelines : []);
+  const reviewPipelines = async (needKey: string[], account: string | null) => {
+    await approvePipelines({ manifest, needKey, accountName: account, interactive, confirm: options.confirm });
+    pipelinesReviewed = true;
+    for (const binding of needKey) allowedPipelines.add(binding);
+  };
   // A Gateway installed on the way comes from where setup takes it (no install row yet).
   const setupGateway = gatewayFor(options.reconcile, null, out, options.verbose);
   out.emit({ type: "step", step: "app.connect", status: "start", message: "Finding your Gateway..." });
@@ -371,7 +383,10 @@ async function deploySteps(
                 accountId: options.accountId,
                 yes: offer.yes,
                 confirm: offer.confirm,
-                beforeInstall: reviewTools,
+                beforeInstall: async (url) => {
+                  await reviewTools(url);
+                  if (!pipelinesReviewed) await reviewPipelines(pipelines, null);
+                },
                 verbose: options.verbose,
                 deps: {
                   ...setupDeps({ gateway: setupGateway, interactive }),
@@ -384,6 +399,13 @@ async function deploySteps(
     });
   out.emit({ type: "step", step: "app.connect", status: "ok", data: { gatewayUrl } });
   await reviewTools(gatewayUrl);
+  if (pipelines.length > 0 && !pipelinesReviewed) {
+    const existing = await findRegisteredApp(registry, manifest.id);
+    await reviewPipelines(
+      existing ? await pipelinesNeedingToken(cf, registry, existing.workerName, pipelines) : pipelines,
+      accountName,
+    );
+  }
   out.emit({ type: "step", step: "app.prepare", status: "start", message: "Preparing your app" });
   // Before provider registration, renames, or app writes. A code-only
   // redeploy of an already bound and published app needs no Gateway upload.
@@ -579,6 +601,7 @@ async function deploySteps(
     { workerName, appId: manifest.id, purpose: LeasePurpose.AppDeploy },
   );
   let basin: Awaited<ReturnType<typeof prepareBasinToken>>;
+  let undeclaredSinkTokens: OwnedResource[] = [];
   let uploadedApp = false;
   let versionId: string;
   let status: string;
@@ -627,6 +650,9 @@ async function deploySteps(
         thisCommand: () => thisCommand(),
         resources: resourceInstaller,
         enableCatalog: (bucket) => enableCatalog(cf, accountId, bucket),
+        allowSinkToken: (binding) => {
+          if (!allowedPipelines.has(binding)) throw pipelinesNotAllowed(manifest.id, [binding], accountName);
+        },
         email: emailInstaller,
         getWorkflow,
         deleteWorkflow: async (cf, name) => {
@@ -689,6 +715,8 @@ async function deploySteps(
           // A prior upload may have gone live before its manifest was recorded.
           // Use the installer's ledger read even when neither manifest names Basin.
           const grants = owned.filter((row) => row.kind === "basin-token");
+          const declared = new Set((manifest.resources?.pipelines ?? []).map((pipeline) => pipeline.name));
+          undeclaredSinkTokens = owned.filter((row) => row.kind === "pipeline-token" && !declared.has(row.binding));
           if (resources.catalog || grants.some((row) => row.resourceId)) {
             basin = await prepareBasinToken(
               { cf, db: registry, workerName }, accountId, manifest, resources.catalog?.bucket, grants,
@@ -749,6 +777,18 @@ async function deploySteps(
     if (basin) {
       await lease.check();
       await basin.finish();
+    }
+    if (undeclaredSinkTokens.length > 0) {
+      const failed: Awaited<ReturnType<typeof revokeSinkTokens>> = [];
+      try {
+        for (const token of undeclaredSinkTokens) {
+          await lease.check();
+          failed.push(...(await revokeSinkTokens(cf, registry, workerName, [token])));
+        }
+      } finally {
+        warnUnrevokedSinkTokens(out, manifest.id, failed.filter((failure) => failure.live));
+      }
+      await lease.check();
     }
     versionId = installed.versionId;
     next = installed.next;
@@ -1087,6 +1127,19 @@ async function warnIfNeedsSetup({
   });
   next.push({ command: setup.command.command, note: `asks for each; ${appId} opens once they are set` });
   return setup;
+}
+
+function warnUnrevokedSinkTokens(out: EventSink, appId: string, live: Array<{ id: string; error: unknown }>): void {
+  if (live.length === 0) return;
+  out.emit({
+    type: "warning",
+    code: "PIPELINE_TOKEN_NOT_REVOKED",
+    message: `${appId} is deployed, but ${live.length === 1 ? "a token of a pipeline it no longer declares" : `${live.length} tokens of pipelines it no longer declares`} couldn't be revoked, and may still be live\n${errorMessage(live[0]!.error)}`,
+    data: {
+      fix: "deploy again to revoke them, or revoke them in Cloudflare → Account API tokens",
+      tokens: live.map((revoke) => revoke.id),
+    },
+  });
 }
 
 /**

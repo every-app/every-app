@@ -17,6 +17,10 @@ When the manifest lists `apps`, both `deploy` and `install` ask the Cloudflare o
 
 In unattended runs, including `--json`, the command stops with `CONFIRMATION_REQUIRED`. Show the operator the requested permissions. Only after they agree, run the supplied `rerun` with `--approve-app-tools <digest>`. A reviewed digest works again for the same Gateway, caller and permissions. If any of those change, review them again. `--yes` never approves app tools.
 
+## Pipelines
+
+An app that saves events with Cloudflare Pipelines needs a Cloudflare key that can change every data catalog in the account (the manifest page, "Pipelines", says why). `deploy` and `install` ask the operator before they make it. In unattended runs the command stops with `CONFIRMATION_REQUIRED`. Tell the operator what the key reaches, and run the supplied `rerun` with `--allow-account-wide-key` only if they trust the app. `--yes` never allows it.
+
 ## Older Gateways
 
 If the CLI says `GATEWAY_UPDATE_REQUIRED`, ask the owner to run `everyapp update --gateway https://<gateway host>` once, then retry the original command. Existing app URLs stay the same. You can still deploy code to an already bound app at the same address. Adding an app, renaming it, retiring or restoring an old name, and deleting it require the update first. An app deploy cannot make that switch, even with `--yes`.

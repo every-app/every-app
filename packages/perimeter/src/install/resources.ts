@@ -29,6 +29,7 @@ import {
   RESOURCE_LABELS,
   type OwnedResource,
 } from "./ownership";
+import { createPipelineProvisioner } from "./pipelines";
 import type {
   AiGateway,
   HyperdriveCaching,
@@ -845,18 +846,18 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
   async function provisionOne(
     options: ProvisionOptions & {
       owned: OwnedResource[];
-      kind:
-        | "d1"
-        | "r2"
-        | "kv"
-        | "queue"
-        | "vectorize"
-        | "ai-gateway"
-        | "secrets-store-secret";
+      kind: OwnedResource["kind"];
       binding: string;
       name: string;
       find: (name: string) => Promise<string | null>;
       create: (name: string) => Promise<string>;
+      /**
+       * Whether what has the name now is what a stopped create would have
+       * made. Without it, a claim alone adopts it.
+       */
+      isOurs?: () => Promise<boolean>;
+      /** Whether a failed create surely made nothing, so its claim goes too. */
+      refused?: (error: unknown) => boolean;
     },
   ): Promise<string> {
     const {
@@ -868,6 +869,7 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
       name,
       find,
       create,
+      isOurs,
       onRecreated,
     } = options;
     const { workerName } = registration;
@@ -882,7 +884,7 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
       if (existing === recorded.resourceId) return existing;
       if (existing) throw replacedError(resource, recorded.resourceId);
       onRecreated?.(describeResource(resource), kind);
-    } else if (recorded) {
+    } else if (recorded && (!existing || !isOurs || (await isOurs()))) {
       // Claimed, then created, but the id never recorded: it's this one.
       if (existing) {
         await recordOwnedResource(gatewayDb, workerName, {
@@ -899,7 +901,12 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
       );
     }
 
-    return createClaimed(options, resource, () => create(name));
+    return createClaimed(
+      options,
+      resource,
+      () => create(name),
+      options.refused,
+    );
   }
 
   /**
@@ -910,6 +917,7 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
     { gatewayDb, registration, onCreated }: ProvisionOptions,
     resource: Omit<OwnedResource, "resourceId">,
     create: () => Promise<string>,
+    refused?: (error: unknown) => boolean,
   ): Promise<string> {
     const { workerName } = registration;
     await recordOwnedResource(gatewayDb, workerName, {
@@ -920,12 +928,15 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
     try {
       id = await create();
     } catch (error) {
-      if (isCfError(error, "already_exists")) {
-        // Someone else created it since the lookup: not ours.
+      const taken = isCfError(error, "already_exists");
+      if (taken || refused?.(error)) {
         await forgetOwnedResources(gatewayDb, workerName, {
           kind: resource.kind,
           binding: resource.binding,
         });
+      }
+      if (taken) {
+        // Someone else created it since the lookup: not ours.
         throw new EveryAppError(
           "RESOURCE_NAME_TAKEN",
           `${describeResource(resource)} was created by someone else while this deploy was creating it`,
@@ -1000,5 +1011,27 @@ Creating ${missing.length === 1 ? "the secret" : "each secret"} in the store "${
     return created;
   }
 
-  return { claimAppWorker, provisionAppResources, ensureAppBuckets };
+  const pipelines = createPipelineProvisioner(operations, { provisionOne });
+
+  async function provisionPipelines(
+    options: ProvisionOptions & {
+      manifest: EveryAppCliManifest;
+      accountId: string;
+      allowSinkToken(binding: string): void;
+      catalog: NonNullable<InstallTarget["resources"]["catalog"]>;
+    },
+  ): Promise<InstallTarget["resources"]["pipelines"]> {
+    const owned = await readOwnedResources(
+      options.gatewayDb,
+      options.registration.workerName,
+    );
+    return pipelines.provisionPipelines({ ...options, owned });
+  }
+
+  return {
+    claimAppWorker,
+    provisionAppResources,
+    provisionPipelines,
+    ensureAppBuckets,
+  };
 }

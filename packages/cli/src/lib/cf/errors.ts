@@ -42,6 +42,8 @@ export class CfError extends Error {
   readonly kind: CfErrorKind;
   readonly apiCodes: number[];
   readonly exitCode: number | null;
+  /** The status Cloudflare answered with, or null when the output names none. */
+  readonly httpStatus: number | null;
   readonly networkDrop: boolean;
   readonly trafficSplitRefusal: boolean;
   readonly queueHandlerMissing: boolean;
@@ -60,6 +62,8 @@ export class CfError extends Error {
     this.kind = parsed.kind;
     this.apiCodes = parsed.apiCodes;
     this.exitCode = details.exitCode;
+    const status = /\b(\d{3})\b[^\d\n]*· HTTP \//.exec(details.stderr)?.[1];
+    this.httpStatus = status ? Number(status) : null;
     this.networkDrop = parsed.kind === "unknown" && NETWORK_DROP.test(parsed.message);
     this.trafficSplitRefusal = parsed.kind === "strict_conflict" &&
       TRAFFIC_SPLIT.test(`${details.stdout ?? ""}\n${details.stderr}`);
@@ -276,6 +280,15 @@ const NETWORK_DROP = /fetch failed|Envelope Error|ECONNRESET|ECONNREFUSED|ETIMED
 export function isNetworkDrop(error: unknown): boolean {
   if (error instanceof CfError) return error.networkDrop;
   return error instanceof TypeError && NETWORK_DROP.test(error.message);
+}
+
+/**
+ * Whether Cloudflare answered with a refusal (a 4xx), so the call changed
+ * nothing. A 5xx, a timeout or a dropped connection doesn't say.
+ */
+export function isRefusal(error: unknown): boolean {
+  if (!(error instanceof CfError) || error.httpStatus === null) return false;
+  return error.httpStatus >= 400 && error.httpStatus < 500 && error.httpStatus !== 408;
 }
 
 /**

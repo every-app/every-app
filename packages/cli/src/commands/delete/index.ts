@@ -1,5 +1,6 @@
 import path from "node:path";
 import { queueNameFor, vectorizeNameFor } from "@every-app/perimeter/manifest";
+import { pipelineNamesFor } from "@every-app/sdk/cloudflare/sentinel";
 import { gatewayFor, type ReconcileSeams } from "@/commands/appGateway";
 import { removeBasinTokens } from "@/lib/app/basin";
 import { removeEmailRoutes } from "@/lib/app/emailRoutes";
@@ -10,6 +11,15 @@ import {
   RESOURCE_LABELS,
 } from "@/lib/app/ownership";
 import { deleteAiGateway } from "@/lib/cf/aiGateway";
+import type { PipelinePart } from "@every-app/perimeter/install";
+import {
+  DELETION_ORDER,
+  isPipelinePart,
+  removePipelinePart,
+  PIPELINES_PLACE,
+  removeSinkTokens,
+} from "@/lib/app/pipelineCleanup";
+import { findPipeline, findPipelineSink, findPipelineStream, revokeBasinToken } from "@/lib/cf/basin";
 import { purgeArtifactsNamespace } from "@/lib/cf/artifacts";
 import type { D1Database } from "@/lib/cf/d1";
 import { isCfError } from "@/lib/cf/errors";
@@ -216,6 +226,7 @@ async function removeUnderLease(
 
   if (!purge) {
     await removeBasinTokens({ cf, db: registry, workerName: deleted.workerName });
+    await removeSinkTokens(cf, registry, deleted.workerName);
     return deleted;
   }
   const purged = await purgeApp(cf, registry, connection.accountId, out, appId, deleted);
@@ -233,11 +244,12 @@ interface PurgeResult {
  */
 export function deletionSummary(
   appId: string,
-  { workerName, alreadyDeleted, purged }: RemovedApp,
+  { workerName, alreadyDeleted, purged, manifest }: RemovedApp,
 ): { message: string; display: string; data: Record<string, unknown> } {
   const purge = `${CLI} delete ${appId} --purge`;
+  const savedEvents = storedBindings(manifest, "pipelines").length > 0;
   const message = !purged
-    ? `${alreadyDeleted ? `${appId} was already deleted` : `Deleted ${appId}`}; its Worker and data are kept, and any cron triggers, Workflows and mail routes keep running.`
+    ? `${alreadyDeleted ? `${appId} was already deleted` : `Deleted ${appId}`}; its Worker and data are kept, and any cron triggers, Workflows and mail routes keep running.${savedEvents ? " Its pipelines stopped: events it sends from now on are lost." : ""}`
     : purged.kept.length > 0
       ? `Deleted ${appId}${purged.removed.length > 0 ? ` and ${purged.removed.join(", ")}` : ""}; kept ${purged.kept.join(", ")}.`
       : purged.removed.length > 0
@@ -251,6 +263,7 @@ export function deletionSummary(
           ...factLines([
             { label: "Kept", value: "its Worker and data" },
             { label: "Still running", value: "its cron triggers, Workflows and mail routes" },
+            ...(savedEvents ? [{ label: "Stopped", value: "its pipelines; events it sends from now on are lost" }] : []),
           ]),
           ...commandLines("Delete them too", [purge]),
         ].join("\n");
@@ -282,9 +295,18 @@ const KINDS = [
   "AI Gateway",
   "Secrets Store secret",
   "Artifacts namespace",
+  "Pipeline",
+  "Pipelines sink",
+  "Pipelines stream",
+  "Pipelines sink token",
   "mail route",
 ] as const;
 type Kind = (typeof KINDS)[number];
+const PIPELINE_KINDS = {
+  "pipeline-stream": "Pipelines stream",
+  "pipeline-sink": "Pipelines sink",
+  pipeline: "Pipeline",
+} as const satisfies Record<PipelinePart, Kind>;
 
 /** Something that has the app's name but isn't recorded as its own, and where to delete it by hand. */
 interface Kept {
@@ -294,6 +316,7 @@ interface Kept {
   shown: string;
   /** Where in the Cloudflare dashboard. */
   place: string;
+  fix?: string;
 }
 
 const PLACES = {
@@ -305,6 +328,7 @@ const PLACES = {
   r2: "Storage & Databases → R2 Object Storage",
   vectorize: "AI → Vectorize",
   artifacts: "Storage & Databases → Artifacts",
+  pipelines: PIPELINES_PLACE,
 } as const;
 
 async function purgeApp(
@@ -341,7 +365,9 @@ async function purgeApp(
   const workflowsKept: Kept[] = [];
   const queuesKept: Kept[] = [];
   const bucketsKept: Kept[] = [];
+  const pipelinesKept: Kept[] = [];
   const namespacesKept: Kept[] = [];
+  const unfinished: typeof owned = [];
   // The app's Worker and its helper Workers (`<worker>--<name>`), as recorded.
   const ownWorkers = new Set(
     owned.flatMap((resource) =>
@@ -381,9 +407,53 @@ async function purgeApp(
   // connects to is never touched), and a queue a Worker binds can't be
   // deleted (11005).
   const order = (resource: (typeof owned)[number]) =>
-    resource.kind !== "worker" ? 2 : resource.binding === "" ? 0 : 1;
+    resource.kind === "worker"
+      ? resource.binding === "" ? 0 : 1
+      : 2 +
+        (isPipelinePart(resource.kind)
+          ? DELETION_ORDER.indexOf(resource.kind)
+          : DELETION_ORDER.length + (resource.kind === "pipeline-token" ? 0 : 1));
+  const removing = new Set(
+    owned.flatMap((resource) => (isPipelinePart(resource.kind) && resource.resourceId ? [resource.resourceId] : [])),
+  );
   for (const resource of owned.sort((a, b) => order(a) - order(b))) {
-    if (!resource.resourceId) continue;
+    if (!resource.resourceId || unfinished.includes(resource)) continue;
+    if (isPipelinePart(resource.kind)) {
+      const part = { kind: resource.kind, name: resource.name, resourceId: resource.resourceId };
+      const cleanup = await removePipelinePart(cf, part, removing);
+      switch (cleanup.status) {
+        case "removed":
+          removed.push(cleanup.described);
+          count(PIPELINE_KINDS[resource.kind]);
+          break;
+        case "absent":
+          break;
+        case "kept":
+          unfinished.push(resource);
+          pipelinesKept.push({
+            described: `${describeResource(resource)} (${cleanup.reason})`,
+            shown: `the ${RESOURCE_LABELS[resource.kind]} ${resource.name} (${cleanup.reason})`,
+            place: PLACES.pipelines,
+            fix: cleanup.fix,
+          });
+          break;
+        default: {
+          const unknown: never = cleanup;
+          return unknown;
+        }
+      }
+      continue;
+    }
+    if (resource.kind === "pipeline-token") {
+      if (unfinished.some((sink) => sink.kind === "pipeline-sink" && sink.binding === resource.binding)) {
+        unfinished.push(resource);
+        continue;
+      }
+      await revokeBasinToken(cf, resource.resourceId);
+      removed.push(describeResource(resource));
+      count("Pipelines sink token");
+      continue;
+    }
     try {
       if (resource.kind === "worker") {
         if (!(await getWorkerDeployment(cf, resource.resourceId))) continue;
@@ -456,12 +526,20 @@ async function purgeApp(
       if (!isCfError(error, "not_found")) throw error;
     }
   }
-  await forgetOwnedResources(registry, deleted.workerName);
+  if (unfinished.length === 0) await forgetOwnedResources(registry, deleted.workerName);
+  else {
+    const keep = (r: { kind: string; binding: string }) =>
+      unfinished.some((u) => u.kind === r.kind && u.binding === r.binding);
+    for (const resource of await readOwnedResources(registry, deleted.workerName)) {
+      if (!keep(resource)) await forgetOwnedResources(registry, deleted.workerName, resource);
+    }
+  }
 
   const kept = [
     ...(await unrecordedResources(cf, deleted, owned)),
     ...workflowsKept,
     ...queuesKept,
+    ...pipelinesKept,
     ...bucketsKept,
     ...namespacesKept,
   ];
@@ -479,22 +557,30 @@ async function purgeApp(
     data: { appId, removed, kinds },
   });
   if (kept.length > 0) {
-    const one = kept.length === 1;
+    const unexplained = kept.filter((resource) => !resource.fix);
+    const them = unexplained.length === 1 ? "it" : "they";
+    const unmade =
+      unexplained.length === kept.length
+        ? unexplained.length === 1 ? "it" : "them"
+        : listed(unexplained.map((resource) => resource.shown));
     out.emit({
       type: "warning",
       code: "RESOURCES_KEPT",
       step: "app.purge",
       message: [
         `Kept ${listed(kept.map((resource) => resource.shown))}`,
-        one
-          ? `No deploy of ${appId} made it, so it may belong to something else.`
-          : `No deploy of ${appId} made them, so they may belong to something else.`,
+        ...(unexplained.length > 0 ? [`No deploy of ${appId} made ${unmade}, so ${them} may belong to something else.`] : []),
       ].join("\n"),
       data: {
         kept: kept.map((resource) => resource.described),
-        fix: one
-          ? `if it is ${appId}'s, delete it in the Cloudflare dashboard (${kept[0]!.place})`
-          : `if they are ${appId}'s, delete them in the Cloudflare dashboard`,
+        fix: [
+          ...(unexplained.length === 1
+            ? [`if it is ${appId}'s, delete it in the Cloudflare dashboard (${unexplained[0]!.place})`]
+            : unexplained.length > 1
+              ? [`if they are ${appId}'s, delete them in the Cloudflare dashboard`]
+              : []),
+          ...new Set(kept.flatMap((resource) => (resource.fix ? [resource.fix] : []))),
+        ].join("; "),
       },
     });
   }
@@ -511,11 +597,19 @@ async function unrecordedResources(
     owned.filter((r) => r.resourceId).map((r) => `${r.kind}:${r.name}`),
   );
   const kept: Kept[] = [];
-  const keep = (kind: "worker" | "d1" | "kv" | "queue" | "r2" | "vectorize", name: string) =>
+  const keep = (
+    kind: "worker" | "d1" | "kv" | "queue" | "r2" | "vectorize" | "pipeline" | "pipeline-sink" | "pipeline-stream",
+    name: string,
+  ) =>
     kept.push({
       described: describeResource({ kind, name }),
       shown: `the ${RESOURCE_LABELS[kind]} ${name}`,
-      place: PLACES[kind],
+      place: kind.startsWith("pipeline") ? PLACES.pipelines : PLACES[kind as keyof typeof PLACES],
+      ...(kind === "pipeline-stream"
+        ? {
+            fix: `keep the Pipelines stream ${name} until no pipeline reads it, then, if it is ${deleted.appSlug}'s, delete it in the Cloudflare dashboard (${PLACES.pipelines}); deleting a stream deletes every pipeline that reads it`,
+          }
+        : {}),
     });
   if (
     !recorded.has(`worker:${deleted.workerName}`) &&
@@ -547,10 +641,22 @@ async function unrecordedResources(
     for (const name of bucketNames) if (existing.has(name)) keep("r2", name);
   }
   // The indexes the last deployed manifest declares, by their names.
-  for (const binding of storedVectorizeBindings(deleted.manifest)) {
+  for (const binding of storedBindings(deleted.manifest, "vectorize")) {
     const name = vectorizeNameFor(deleted.workerName, binding);
     if (recorded.has(`vectorize:${name}`)) continue;
     if (await getVectorizeIndex(cf, name)) keep("vectorize", name);
+  }
+  for (const binding of storedBindings(deleted.manifest, "pipelines")) {
+    const names = pipelineNamesFor(deleted.workerName, binding);
+    const parts = [
+      ["pipeline", names.pipeline, findPipeline],
+      ["pipeline-sink", names.sink, findPipelineSink],
+      ["pipeline-stream", names.stream, findPipelineStream],
+    ] as const;
+    for (const [kind, name, find] of parts) {
+      if (recorded.has(`${kind}:${name}`)) continue;
+      if (await find(cf, name)) keep(kind, name);
+    }
   }
   return kept;
 }
@@ -584,9 +690,9 @@ function storedQueueBindings(manifest: unknown): string[] {
 }
 
 /** The bindings of `resources.vectorize` in a stored manifest, read as JSON parsed it. */
-function storedVectorizeBindings(manifest: RegisteredAppInfo["manifest"]): string[] {
-  const resources = (manifest as { resources?: { vectorize?: unknown } } | null)?.resources;
-  const entries = Array.isArray(resources?.vectorize) ? (resources.vectorize as unknown[]) : [];
+function storedBindings(manifest: RegisteredAppInfo["manifest"], kind: "vectorize" | "pipelines"): string[] {
+  const resources = (manifest as { resources?: Record<string, unknown> } | null)?.resources;
+  const entries = Array.isArray(resources?.[kind]) ? (resources[kind] as unknown[]) : [];
   return entries.flatMap((entry) => {
     const name = (entry as { name?: unknown } | null)?.name;
     return typeof name === "string" ? [name] : [];

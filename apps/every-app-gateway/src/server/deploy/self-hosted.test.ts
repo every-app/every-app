@@ -431,6 +431,21 @@ describe("runSelfHostedInstall", () => {
     });
   });
 
+  it("refuses an update that drops the app's pipelines, whose token only the CLI can revoke", async () => {
+    await installedBefore("v-registry");
+    await recordOwnedResource(ledger, WORKER, {
+      kind: "pipeline-token",
+      binding: "EVENTS",
+      name: "every_acme_todo__events__sink",
+      resourceId: "c".repeat(32),
+    });
+    await expect(install({}, "v-registry")).rejects.toMatchObject({
+      code: "BUNDLE_REFUSED",
+      message: expect.stringMatching(/Pipelines.*everyapp install/),
+    });
+    expect(account.uploaded()).toEqual([]);
+  });
+
   it("keeps the secret names recorded before when Cloudflare can't list them", async () => {
     account.failSettingsAfterUpload = WORKER;
     const deployed = await install();

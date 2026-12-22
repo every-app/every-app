@@ -128,6 +128,12 @@ export const appTakeoverFlags = {
       "Approve the app permissions reviewed in a previous run (--yes doesn't)",
     optional: true,
   },
+  "allow-account-wide-key": {
+    kind: "boolean",
+    brief:
+      "Allow the Cloudflare key an app's pipelines need, which can change every app's data catalog in the account: only for an app you trust (--yes doesn't)",
+    optional: true,
+  },
 } as const;
 
 /** The flags of a command that acts on the Gateway. */
@@ -147,5 +153,6 @@ export interface AppDeployFlags extends GatewayCommandFlags {
   "replace-mx"?: boolean;
   "register-providers"?: boolean;
   "approve-app-tools"?: string;
+  "allow-account-wide-key"?: boolean;
   "no-wait"?: boolean;
 }

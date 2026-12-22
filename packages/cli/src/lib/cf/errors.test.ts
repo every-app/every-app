@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CfError, isNetworkDrop, isTrafficSplitRefusal, isWorkerNotFound, parseCfOutput } from "./errors";
+import { CfError, isNetworkDrop, isRefusal, isTrafficSplitRefusal, isWorkerNotFound, parseCfOutput } from "./errors";
 
 // Captured from cf 1.0.0-beta.14 with NO_COLOR=1, logged out and offline.
 const D1_ID_REJECTED = `
@@ -196,5 +196,20 @@ describe("isWorkerNotFound", () => {
     expect(isWorkerNotFound(cfError("[10200] workflows.api.error.workflow.not_found"))).toBe(false);
     expect(isWorkerNotFound(cfError("Queue not found [code: 11000]"))).toBe(false);
     expect(isWorkerNotFound(new Error("This Worker does not exist on your account. [code: 10007]"))).toBe(false);
+  });
+});
+
+describe("isRefusal", () => {
+  const apiError = (lines: string) => {
+    const stderr = `\n┌ APIError\n│ ${lines}\n└\n`;
+    return new CfError(parseCfOutput(stderr), { exitCode: 1, stderr });
+  };
+
+  it("goes by the status Cloudflare answered with, whatever its code", () => {
+    expect(isRefusal(apiError('[2] Unrecognized key: "x"\n│ 400 Bad Request · HTTP /accounts/0123/pipelines/v1/streams'))).toBe(true);
+    expect(isRefusal(apiError("Sink Definition was invalid 422 Unprocessable Entity · HTTP /accounts/0123/pipelines/v1/sinks"))).toBe(true);
+    expect(isRefusal(apiError("[1012] upstream said 403\n│ 502 Bad Gateway · HTTP /accounts/0123/pipelines/v1/sinks"))).toBe(false);
+    expect(isRefusal(apiError("[1000] slow\n│ 408 Request Timeout · HTTP /accounts/0123/pipelines/v1/sinks"))).toBe(false);
+    expect(isRefusal(apiError("fetch failed"))).toBe(false);
   });
 });

@@ -52,6 +52,7 @@ export {
   type ImagesBinding,
   type JsonBinding,
   type KvBinding,
+  type PipelineBinding,
   type QueueBinding,
   type QueueConsumerTrigger,
   type SecretBinding,
@@ -70,6 +71,7 @@ export {
   resourceSentinel,
   sentinelDeployTarget,
   type AiGatewayValue,
+  type R2CatalogValue,
   type EveryAppDeployTarget,
 } from "./sentinel.js";
 // Every setting a provider of the built-in catalog reads, generated from

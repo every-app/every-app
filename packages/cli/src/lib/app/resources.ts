@@ -1,10 +1,26 @@
 /** The shared resource provisioner (@every-app/perimeter/install resources.ts), through `cf`. */
 import { createResourceProvisioner } from "@every-app/perimeter/install";
 import { createAiGateway, findAiGateway, updateAiGateway } from "@/lib/cf/aiGateway";
-import { isCfError } from "@/lib/cf/errors";
+import { isCfError, isRefusal } from "@/lib/cf/errors";
 import { createHyperdrive, findHyperdrive, updateHyperdrive } from "@/lib/cf/hyperdrive";
 import { createQueue, getQueue, listQueues } from "@/lib/cf/queues";
 import { findArtifactsNamespace } from "@/lib/cf/artifacts";
+import {
+  createPipeline,
+  createPipelineSink,
+  createPipelineStream,
+  createBasinToken,
+  findPipeline,
+  findPipelineSink,
+  findPipelineStream,
+  hasCatalogTable,
+  isPipelineOutdated,
+  isSinkTokenNotReady,
+  readPipelineSql,
+  revokeBasinToken,
+  updatePipelineSink,
+  updatePipelineTables,
+} from "@/lib/cf/basin";
 import { createR2Bucket, findR2Bucket } from "@/lib/cf/r2";
 import {
   createD1,
@@ -43,6 +59,23 @@ export const resourceInstaller = createResourceProvisioner<CfRunner>({
   listSecretsStores,
   findStoreSecret,
   createStoreSecret,
+  pipelines: {
+    findPipelineStream,
+    createPipelineStream,
+    findPipelineSink,
+    hasCatalogTable,
+    createPipelineSink,
+    updatePipelineSink,
+    isPipelineOutdated,
+    updatePipelineTables,
+    findPipeline,
+    readPipelineSql,
+    createPipeline,
+    createSinkToken: (cf, accountId, bucket, discard) => createBasinToken(cf, accountId, bucket, discard, "sink"),
+    revokeSinkToken: revokeBasinToken,
+    isSinkTokenNotReady,
+    isRefusal,
+  },
   isCfError,
   CLI,
   thisCommand,

@@ -65,6 +65,7 @@ export async function install(flags: AppDeployFlags & { "dry-run"?: boolean }, s
         waitForLive: !flags["no-wait"],
         registerProviders: flags["register-providers"],
         approveAppTools: flags["approve-app-tools"],
+        allowAccountWideKey: flags["allow-account-wide-key"],
         yes: flags.yes,
         offerInstall: { yes: flags.yes },
       });

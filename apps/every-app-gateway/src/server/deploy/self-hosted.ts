@@ -224,6 +224,10 @@ export function selfHostedBundleProblems(
     ),
   };
   const problems: string[] = [];
+  if (manifest.resources?.pipelines?.length)
+    problems.push(
+      "The browser installer cannot create Cloudflare Pipelines. Install this release with everyapp install in the CLI.",
+    );
   // Only the CLI obtains the Cloudflare operator's approval for app tools.
   if (Object.keys(manifest.apps ?? {}).length)
     problems.push(
@@ -337,6 +341,13 @@ async function installSelfHosted(input: {
   const problems = selfHostedBundleProblems(bundle, manifest);
   if (problems.length) throw bundleRefused(problems);
   const gatewayDb = gatewayDatabase();
+  // Only the CLI can revoke a sink's token, so a version that drops the
+  // app's pipelines would leave theirs live.
+  const owned = await readOwnedResources(gatewayDb, workerName);
+  if (owned.some((row) => row.kind === "pipeline-token" && row.resourceId))
+    throw bundleRefused([
+      "This app has Cloudflare Pipelines, which the browser installer cannot update. Install this release with everyapp install in the CLI.",
+    ]);
   const accountId = env.CLOUDFLARE_ACCOUNT_ID!;
   const transport = {
     apiToken: env.CF_DEPLOY_TOKEN!,

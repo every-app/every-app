@@ -1438,6 +1438,7 @@ describe("deploy of an app without helper Workers", () => {
             "kind": "d1",
             "name": "every-acme-todo",
             "resourceId": "<uuid>",
+            "state": null,
             "versionId": null,
           },
           {
@@ -1445,6 +1446,7 @@ describe("deploy of an app without helper Workers", () => {
             "kind": "kv",
             "name": "every-acme-todo",
             "resourceId": "<id>",
+            "state": null,
             "versionId": null,
           },
           {
@@ -1452,6 +1454,7 @@ describe("deploy of an app without helper Workers", () => {
             "kind": "worker",
             "name": "every-acme-todo",
             "resourceId": "every-acme-todo",
+            "state": null,
             "versionId": "<version>",
           },
         ],
@@ -2483,6 +2486,26 @@ describe("deploy with no Gateway in the account yet", () => {
       apps: { openmail: { tools: { get_outreach: "read" }, why: "Check draft status." } },
     };
     await expect(deploy(caller, {
+      interactive: true,
+      offerInstall: { yes: true, setup: setupSeams() },
+      confirm: async () => false,
+    })).rejects.toThrow("Cancelled. Nothing was installed or deployed.");
+    expect(account.deploys).toEqual([]);
+    expect(account.databases.size).toBe(0);
+  });
+
+  it("cancels before setup writes anything when the operator doesn't allow the app's pipelines", async () => {
+    const events: EveryAppCliManifest = {
+      ...TODO,
+      resources: {
+        ...TODO.resources,
+        r2: [{ name: "LAKE", catalog: {} }],
+        pipelines: [
+          { name: "EVENTS", bucket: "LAKE", namespace: "app", table: "events", schema: [{ name: "event", type: "string" }] },
+        ],
+      },
+    };
+    await expect(deploy(events, {
       interactive: true,
       offerInstall: { yes: true, setup: setupSeams() },
       confirm: async () => false,
