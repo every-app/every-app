@@ -506,6 +506,10 @@ describe("install from GitHub (SQLite, fake GitHub and Cloudflare)", () => {
       workerName: "every-acme-todo",
       status: "binding",
       deployedByActor: "carol@example.com",
+      releaseRepoUrl: REPO,
+      releaseTag: "v1.2.3",
+      releaseSha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+      releaseVersionId: (await row())!.versionId,
     });
     const [stored] = await db.select().from(deployJobs);
     expect(JSON.parse(stored!.source!)).toEqual(job["source"]);
@@ -568,6 +572,7 @@ describe("install from GitHub (SQLite, fake GitHub and Cloudflare)", () => {
       "succeeded",
     );
     const installed = structuredClone(script()!);
+    expect(await row()).toMatchObject({ releaseTag: "v1.2.3" });
 
     const { plaintext } = await UserPatService.create({
       userId: "user-alice",
@@ -587,6 +592,13 @@ describe("install from GitHub (SQLite, fake GitHub and Cloudflare)", () => {
     );
     await Promise.all(hoisted.pending.splice(0));
     expect(((await deployed.json()) as any).job.status).toBe("succeeded");
+    // An upload names no release, so the row no longer does.
+    expect(await row()).toMatchObject({
+      releaseRepoUrl: null,
+      releaseTag: null,
+      releaseSha256: null,
+      releaseVersionId: null,
+    });
     const uploaded = script()!;
     expect(uploaded.bindings).toEqual(installed.bindings);
     expect(uploaded.modules).toEqual(installed.modules);

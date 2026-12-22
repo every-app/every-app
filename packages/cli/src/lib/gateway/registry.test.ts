@@ -317,6 +317,64 @@ describe("markDeployed", () => {
   });
 });
 
+describe("the release markDeployed records", () => {
+  const V1 = { repoUrl: "https://github.com/acme/todo", tag: "v1.4.0", sha256: "a".repeat(64) };
+  const V2 = { ...V1, tag: "v1.5.0", sha256: "b".repeat(64) };
+  const NONE = { release_repo_url: null, release_tag: null, release_sha256: null, release_version_id: null };
+  const row = () =>
+    sqlite.all(
+      "SELECT version_id, release_repo_url, release_tag, release_sha256, release_version_id FROM apps WHERE app_slug = 'todo'",
+    )[0]!;
+  const upload = (id: string, versionId: string, release?: typeof V1) =>
+    markDeployed(db(), id, { versionId, manifest: { id: "todo" }, actor: "x", ...(release ? { release } : {}) });
+
+  it("is the installed one, until a deploy from a checkout clears it", async () => {
+    const { plan } = await registerApp("todo");
+    expect(row()).toMatchObject(NONE);
+
+    await upload(plan.app.id, "v1", V1);
+    const recorded = {
+      release_repo_url: V1.repoUrl,
+      release_tag: "v1.4.0",
+      release_sha256: V1.sha256,
+      release_version_id: "v1",
+    };
+    expect(row()).toMatchObject(recorded);
+
+    // Registering the next deploy changes nothing: it may still fail.
+    await registerApp("todo");
+    expect(row()).toMatchObject(recorded);
+
+    await upload(plan.app.id, "v2");
+    expect(row()).toMatchObject({ version_id: "v2", ...NONE });
+  });
+
+  it("is always the recorded version's when two installs record at once", async () => {
+    const { plan } = await registerApp("todo");
+    await Promise.all([upload(plan.app.id, "v1", V1), upload(plan.app.id, "v2", V2)]);
+
+    const recorded = row();
+    expect(recorded["release_version_id"]).toBe(recorded["version_id"]);
+    expect(recorded["release_tag"]).toBe(recorded["version_id"] === "v1" ? "v1.4.0" : "v1.5.0");
+  });
+
+  it("reads as another version's after a CLI from before it (0.5.2) deploys", async () => {
+    const { plan } = await registerApp("todo");
+    await upload(plan.app.id, "v1", V1);
+
+    // 0.5.2's markDeployed, as it was sent.
+    await db().run([
+      {
+        sql: `UPDATE apps SET manifest = ?, version_id = ?, deployed_at = ?, deployed_by_actor = ?,
+  status = ?, updated_at = ?, secret_names = COALESCE(?, secret_names)
+WHERE id = ? AND status = ? RETURNING status`,
+        params: ['{"id":"todo"}', "v2", 2, "x", "binding", 2, null, plan.app.id, "binding"],
+      },
+    ]);
+    expect(row()).toMatchObject({ version_id: "v2", release_version_id: "v1" });
+  });
+});
+
 describe("writeAppSecretNames", () => {
   it("records the names on the row, sorted and each once, and a deleted app's go with it", async () => {
     const { plan } = await registerApp("todo");

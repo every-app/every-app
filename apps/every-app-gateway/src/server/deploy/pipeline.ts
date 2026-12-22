@@ -27,6 +27,7 @@ import {
 import {
   parseStoredManifest,
   type AppRow,
+  type InstalledRelease,
 } from "@every-app/perimeter/registry";
 import { env } from "cloudflare:workers";
 import type { DeployBundle } from "./bundle";
@@ -53,6 +54,8 @@ interface DeployInput {
   limits: ThirdPartyLimits;
   /** `deployed_by_actor`: `deploy-key:<token id>`. */
   actor: string;
+  /** The release the bundle is, when it is one. */
+  release?: InstalledRelease;
 }
 
 /** The bundle's modules as the upload takes them; files cf wouldn't upload stay out. */
@@ -246,5 +249,6 @@ export async function runDeploy(input: DeployInput): Promise<AppRow> {
     versionId,
     manifest,
     actor: input.actor,
+    release: input.release,
   });
 }

@@ -32,7 +32,7 @@ import {
   validateManifestStrict,
   type Manifest,
 } from "@every-app/perimeter/manifest";
-import type { AppRow } from "@every-app/perimeter/registry";
+import type { AppRow, InstalledRelease } from "@every-app/perimeter/registry";
 import type { CapabilityLookup } from "@every-app/sdk/internal";
 import { env, waitUntil } from "cloudflare:workers";
 import { withInstallLease } from "./gateway-app-installs";
@@ -233,6 +233,8 @@ interface StartDeployInput extends Deployer {
   actor: string;
   /** Where the bundle came from, when not from an upload. */
   source?: DeployJobSource;
+  /** The release the bundle is, for the app's row; none for an upload. */
+  release?: InstalledRelease;
   /** How the deploy came in, for the event: a deploy key or the browser. */
   via: "cli" | "browser";
   configuration?: AppInstallConfiguration;
@@ -331,6 +333,7 @@ export async function startDeploy(input: StartDeployInput): Promise<string> {
       identityPublicKey,
       limits,
       actor: input.actor,
+      release: input.release,
     });
   const deploy = selfHosted
     ? withInstallLease(`app:${app.workerName}`, "app.deploy", async (renew) => {
@@ -360,6 +363,7 @@ export async function startDeploy(input: StartDeployInput): Promise<string> {
           deployer: deployer.usingLease(renew),
           renew,
           actor: input.actor,
+          release: input.release,
           configuration: input.configuration,
           previousManifest: input.previousManifest,
         });

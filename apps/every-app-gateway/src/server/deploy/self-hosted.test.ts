@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const hoisted = vi.hoisted(() => ({
   env: {} as Record<string, unknown>,
   updates: [] as unknown[],
+  recorded: [] as unknown[],
 }));
 
 vi.mock("cloudflare:workers", () => ({ env: hoisted.env }));
@@ -38,7 +39,10 @@ vi.mock("./registry", () => ({
   recordDispatchDeployed: async (
     id: string,
     deployed: { versionId: string },
-  ) => ({ id, versionId: deployed.versionId }),
+  ) => {
+    hoisted.recorded.push(deployed);
+    return { id, versionId: deployed.versionId };
+  },
 }));
 
 import {
@@ -67,6 +71,12 @@ const MANIFEST = {
   workers: [{ name: "audit", binding: "AUDIT_ENGINE" }],
   settings: [{ name: "THEME", default: "dark" }],
 } as const;
+
+const RELEASE = {
+  repoUrl: "https://github.com/acme/todo",
+  tag: "v1.4.0",
+  sha256: "a".repeat(64),
+};
 
 interface Binding {
   type: string;
@@ -325,6 +335,7 @@ function install(
     } as unknown as CfRestDeployer,
     renew: async () => undefined,
     actor: "user-1",
+    release: RELEASE,
     configuration,
     sleep: async () => undefined,
   });
@@ -343,6 +354,7 @@ beforeEach(() => {
     CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID,
   });
   hoisted.updates.length = 0;
+  hoisted.recorded.length = 0;
   realFetch = globalThis.fetch;
   globalThis.fetch = account.fetch as typeof fetch;
 });
@@ -358,6 +370,14 @@ describe("runSelfHostedInstall", () => {
     expect(account.mains.get(HELPER)).toContain("audit: true");
     expect(account.mains.get(WORKER)).toContain("app: true");
     expect(deployed.versionId).toBe(account.scripts.get(WORKER)!.version);
+    expect(hoisted.recorded).toEqual([
+      {
+        versionId: deployed.versionId,
+        manifest: MANIFEST,
+        actor: "user-1",
+        release: RELEASE,
+      },
+    ]);
     // Each version names the Gateway and the organization, and carries the
     // default of the setting nobody set.
     for (const name of [HELPER, WORKER])
@@ -416,6 +436,7 @@ describe("runSelfHostedInstall", () => {
         code: "WORKER_CHANGED",
       });
       expect(account.uploaded()).toEqual([]);
+      expect(hoisted.recorded).toEqual([]);
     });
 
     it("is replaced when the person confirmed it", async () => {

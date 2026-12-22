@@ -76,6 +76,15 @@ export const apps = sqliteTable(
     versionId: text("version_id"),
     deployedAt: integer("deployed_at", { mode: "timestamp_ms" }),
     deployedByActor: text("deployed_by_actor"),
+    // The published release that upload came from (`InstalledRelease` in
+    // @every-app/perimeter/registry): its repository, tag and release.json
+    // sha256, each null when unknown, all null after a deploy from a
+    // checkout. True only while release_version_id equals version_id: a CLI
+    // from before these columns records its upload without clearing them.
+    releaseRepoUrl: text("release_repo_url"),
+    releaseTag: text("release_tag"),
+    releaseSha256: text("release_sha256"),
+    releaseVersionId: text("release_version_id"),
     // "Available to everyone": every member of the organization opens it.
     // Who opens an app is computed (server/repositories/effective-access.ts):
     // this flag, or an owner or admin role, or a person's grant

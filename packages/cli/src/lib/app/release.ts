@@ -27,6 +27,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { ManifestError, validateManifestStrict } from "@every-app/perimeter/manifest";
+import type { InstalledRelease } from "@every-app/perimeter/registry";
 import { cliVersion } from "@/lib/version";
 import { privateTempDir } from "@/lib/cf/privateDir";
 import { EveryAppError } from "@/lib/errors";
@@ -85,6 +86,14 @@ export interface AppRelease {
   origin: ReleaseOrigin;
   /** Delete the extracted release, and the download it came from. */
   cleanup(): Promise<void>;
+}
+
+/** The release as the registry records it: only a GitHub release names a repository. */
+export function installedRelease({ origin, release }: AppRelease): InstalledRelease {
+  const { sha256 } = release;
+  return origin.kind === "github"
+    ? { repoUrl: `https://github.com/${origin.repo}`, tag: origin.tag, sha256 }
+    : { repoUrl: null, tag: null, sha256 };
 }
 
 /** "github.com/acme/todo (release v1.4.0)", a URL or a path. */

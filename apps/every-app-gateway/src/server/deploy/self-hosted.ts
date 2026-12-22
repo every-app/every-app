@@ -19,7 +19,11 @@ import {
   type InstallTarget,
 } from "@every-app/perimeter/install";
 import { type Manifest } from "@every-app/perimeter/manifest";
-import { appResources, type AppRow } from "@every-app/perimeter/registry";
+import {
+  appResources,
+  type AppRow,
+  type InstalledRelease,
+} from "@every-app/perimeter/registry";
 import {
   helperWorkerName,
   sentinelDeployTarget,
@@ -328,6 +332,7 @@ async function installSelfHosted(input: {
   deployer: CfRestDeployer;
   renew: () => Promise<void>;
   actor: string;
+  release?: InstalledRelease;
   configuration?: AppInstallConfiguration;
   previousManifest?: Manifest | null;
   /** Test seam for post-upload propagation waits. */
@@ -506,6 +511,7 @@ async function installSelfHosted(input: {
     versionId,
     manifest,
     actor: input.actor,
+    release: input.release,
   });
   await input.deployer.publishBoundApp(deployed, input.gatewayUrl, renew);
   // A browser install never touches Cloudflare Access (the Gateway holds no

@@ -29,6 +29,7 @@ export {
   type AppResources,
   type AppRow,
   type DeployedUpdate,
+  type InstalledRelease,
   type PreviousIdChanges,
   type PreviousIdRow,
   type RegistrationErrorCode,

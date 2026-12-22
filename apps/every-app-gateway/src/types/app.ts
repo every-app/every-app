@@ -10,12 +10,19 @@ import { apps } from "@/db/schema";
  * never created by hand.
  */
 type AppRow = InferSelectModel<typeof apps>;
-// Deploy bookkeeping (uploaded version and time) and the readiness the
+// Deploy bookkeeping (uploaded version, time and release) and the readiness the
 // event bus last recorded (`setup_state`) stay server-side; the lists carry
 // `setup` (the evaluated report) instead.
 type App = Omit<
   AppRow,
-  "appSlug" | "versionId" | "deployedAt" | "setupState"
+  | "appSlug"
+  | "versionId"
+  | "deployedAt"
+  | "releaseRepoUrl"
+  | "releaseTag"
+  | "releaseSha256"
+  | "releaseVersionId"
+  | "setupState"
 > & {
   appId: AppRow["appSlug"];
 };

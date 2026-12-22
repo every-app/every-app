@@ -614,6 +614,16 @@ export function planRegistration(input: RegistrationInput): RegistrationPlan {
       };
 }
 
+/** The published release an install deployed, as far as it is known. */
+export interface InstalledRelease {
+  /** `https://github.com/<owner>/<repo>`; null for a file, or an address that isn't a GitHub release's. */
+  repoUrl: string | null;
+  /** The repository's release tag; null with no repository, or when GitHub didn't name it. */
+  tag: string | null;
+  /** The `sha256` in its release.json, which every installer checks its files against; not the archive's own digest. */
+  sha256: string;
+}
+
 /** The columns {@link markDeployedUpdate} writes. */
 export interface DeployedUpdate {
   manifest: string;
@@ -622,6 +632,11 @@ export interface DeployedUpdate {
   deployedAt: number;
   deployedByActor: string;
   status: string;
+  releaseRepoUrl: string | null;
+  releaseTag: string | null;
+  releaseSha256: string | null;
+  /** `versionId` again, when it came from a release: see `apps.release_version_id`. */
+  releaseVersionId: string | null;
 }
 
 /**
@@ -655,7 +670,9 @@ function assertLiveApp(app: DeployableApp): void {
  * The app's new Worker version is uploaded: record it with the manifest it
  * was built from (its route policy goes live now) and who deployed it (the
  * Cloudflare login's email, or `api-token:<account id>`). A new app moves on
- * to `binding`, for the gateway to activate; any other status stays.
+ * to `binding`, for the gateway to activate; any other status stays. The
+ * `release` it was installed from is recorded with it, and cleared by a
+ * deploy that names none: the code is no longer that release's.
  */
 export function markDeployedUpdate(
   app: DeployableApp,
@@ -663,8 +680,15 @@ export function markDeployedUpdate(
     versionId,
     manifest,
     actor,
+    release = null,
     now = Date.now(),
-  }: { versionId: string; manifest: unknown; actor: string; now?: number },
+  }: {
+    versionId: string;
+    manifest: unknown;
+    actor: string;
+    release?: InstalledRelease | null;
+    now?: number;
+  },
 ): DeployedUpdate {
   assertLiveApp(app);
   return {
@@ -675,6 +699,10 @@ export function markDeployedUpdate(
     deployedAt: now,
     deployedByActor: actor,
     status: app.status === "pending" ? "binding" : app.status,
+    releaseRepoUrl: release?.repoUrl ?? null,
+    releaseTag: release?.tag ?? null,
+    releaseSha256: release?.sha256 ?? null,
+    releaseVersionId: release ? versionId : null,
   };
 }
 

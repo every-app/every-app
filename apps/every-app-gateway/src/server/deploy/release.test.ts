@@ -235,6 +235,9 @@ describe("bundleFromRelease", () => {
   });
 });
 
+const releaseSha256 = (from: ReturnType<typeof files>): string =>
+  JSON.parse(new TextDecoder().decode(from.get("release.json"))).sha256;
+
 describe("fetchAppRelease", () => {
   it("binds approval to release metadata as well as the built files", async () => {
     const original = files();
@@ -263,6 +266,13 @@ describe("fetchAppRelease", () => {
       version: "1.2.3",
       gitSha: "0123456789abcdef0123456789abcdef01234567",
     });
+    // What the app's row records: release.json's sha256, not the archive's.
+    expect(release.installed).toEqual({
+      repoUrl: "https://github.com/acme/todo",
+      tag: "v1.2.3",
+      sha256: releaseSha256(files()),
+    });
+    expect(release.installed.sha256).not.toBe(release.sha256);
     expect(seen).toHaveLength(3);
   });
 
@@ -321,6 +331,11 @@ describe("fetchReleaseUrl", () => {
     const release = await fetchReleaseUrl(url);
     expect(release.appId).toBe("todo");
     expect(release.source.repoUrl).toBe(url);
+    expect(release.installed).toEqual({
+      repoUrl: null,
+      tag: null,
+      sha256: releaseSha256(files()),
+    });
   });
 
   it("refuses a redirect", async () => {

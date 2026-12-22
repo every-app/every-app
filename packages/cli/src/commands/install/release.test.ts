@@ -24,6 +24,7 @@ import {
 import { cfD1Database } from "@/lib/cf/d1";
 import type { CfCall, CfRunner } from "@/lib/cf/runner";
 import { applyGateway } from "@/lib/gateway/apply";
+import { LeasePurpose } from "@/lib/gateway/lease";
 import { hashReleaseTree, openRelease, type GatewayRelease } from "@/lib/gateway/release";
 import { ensureGatewayResources } from "@/lib/gateway/resources";
 import type { EveryAppCliManifest } from "@/lib/manifest";
@@ -33,6 +34,7 @@ import { ACCOUNT_ID, FakeCloudflare } from "@/test/fakeCloudflare";
 import { fakeGithubReleases } from "@/test/fakeGithub";
 import { buildGatewayRelease, releaseSource } from "@/test/gatewayRelease";
 import { GatewayWorker } from "@/test/gatewayWorker";
+import { holdLease } from "@/test/holdLease";
 import { makeTestHome } from "@/test/home";
 import { deployApp } from "../deploy/deployApp";
 import { bundleApp } from "../release/bundleApp";
@@ -163,6 +165,15 @@ async function open(tarball: string, options?: Parameters<typeof openAppRelease>
   const release = await openAppRelease(tarball, options);
   opened.push(release);
   return release;
+}
+
+/** The release the Gateway recorded for todo, and whether it is the version it runs. */
+function recordedRelease() {
+  const [row] = account.database("every-app-gateway").all(
+    `SELECT release_repo_url AS repoUrl, release_tag AS tag, release_sha256 AS sha256,
+  release_version_id = version_id AS current FROM apps WHERE app_slug = 'todo'`,
+  );
+  return row;
 }
 
 /** `everyapp install <source>` from a directory with no app in it. */
@@ -398,6 +409,8 @@ describe("everyapp install <release>", () => {
     expect(
       events.find((event) => event["step"] === "app.schema" && event["type"] === "progress")?.["message"],
     ).toContain("publisher checked its migrations");
+    // A file names no repository; its release.json has its SHA-256.
+    expect(recordedRelease()).toEqual({ repoUrl: null, tag: null, sha256: release.release.sha256, current: 1 });
     const fromRelease = upload().config;
     expect(JSON.stringify(fromRelease)).not.toContain("sentinel");
     expect(fromRelease["name"]).toBe("every-acme-todo");
@@ -423,7 +436,34 @@ describe("everyapp install <release>", () => {
       live: live(),
     });
     expect(upload().config).toEqual(fromRelease);
+    // It no longer runs the release.
+    expect(recordedRelease()).toEqual({ repoUrl: null, tag: null, sha256: null, current: null });
     expect(queued().map((event) => event.type)).toEqual(["app.installed", "app.updated"]);
+  });
+
+  it("records the release of an upload it keeps when binding the app fails", async () => {
+    const { tarball } = await bundle();
+    const release = await open(tarball);
+    const { d1Id } = await ensureGatewayResources(account.cf);
+    const upgrade = await holdLease(cfD1Database(account.cf, d1Id), "gateway", LeasePurpose.GatewayUpgrade);
+
+    await expect(installRelease(release)).rejects.toMatchObject({ code: "LEASE_HELD" });
+    await upgrade.release();
+    // The version it records is that release's code, whenever the app goes live.
+    expect(recordedRelease()).toEqual({ repoUrl: null, tag: null, sha256: release.release.sha256, current: 1 });
+  });
+
+  it("changes nothing on a Gateway from before releases were recorded, and says to update it", async () => {
+    const { tarball } = await bundle();
+    const gateway = account.database("every-app-gateway");
+    gateway.sqlite.exec("DELETE FROM d1_migrations WHERE name = '0040_app_release_source.sql'");
+
+    await expect(installRelease(await open(tarball))).rejects.toMatchObject({
+      code: "GATEWAY_OUTDATED",
+      rerun: expect.stringContaining("everyapp update"),
+    });
+    expect(gateway.all("SELECT id FROM apps")).toEqual([]);
+    expect(upload()).toBeUndefined();
   });
 
   it("takes a GitHub repository's latest release, and directs missing releases to the publisher", async () => {
@@ -450,6 +490,18 @@ describe("everyapp install <release>", () => {
       version: "1.4.0",
       origin: "github.com/acme/todo (release v1.4.0)",
     });
+    const recorded = {
+      repoUrl: "https://github.com/acme/todo",
+      tag: "v1.4.0",
+      sha256: release.release.sha256,
+      current: 1,
+    };
+    expect(recordedRelease()).toEqual(recorded);
+
+    // An install that fails leaves the release that still runs.
+    account.failNextDeploy = "Upload failed.";
+    await expect(installRelease(await open(tarball))).rejects.toThrow();
+    expect(recordedRelease()).toEqual(recorded);
 
     await expect(
       fetchAppRelease("https://github.com/acme/notes", { out: out(), fetch: github.fetch }),

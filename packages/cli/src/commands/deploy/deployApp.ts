@@ -97,6 +97,7 @@ import { publicRoutesOf, type PublicRouteSummary } from "@/lib/app/publicRoutes"
 import {
   checkReleaseMigrations,
   describeAppOrigin,
+  installedRelease,
   releaseDrizzleMigrationsTable,
   type AppRelease,
 } from "@/lib/app/release";
@@ -799,6 +800,7 @@ async function deploySteps(
       actor: deployer.actor,
       email: deployer.email,
       source: release ? "release" : "cli",
+      ...(release ? { release: installedRelease(release) } : {}),
       ...(secretNames ? { secretNames } : {}),
     });
     // The previous ids the manifest still lists stay served; the rest retire.

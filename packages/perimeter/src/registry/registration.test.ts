@@ -8,6 +8,7 @@ import {
   orgKeyCandidates,
   planRegistration,
   type AppRow,
+  type InstalledRelease,
   type RegistrationInput,
 } from "./registration";
 
@@ -571,6 +572,37 @@ describe("markDeployedUpdate", () => {
       deployedAt: 42,
       deployedByActor: "ben@example.com",
       status: "binding",
+      releaseRepoUrl: null,
+      releaseTag: null,
+      releaseSha256: null,
+      releaseVersionId: null,
+    });
+  });
+
+  it("records the release with the version it is, and only what is known of it", () => {
+    const from = (release: InstalledRelease) =>
+      markDeployedUpdate(registeredTodo, {
+        ...deployed,
+        manifest: MANIFEST,
+        release,
+      });
+    expect(
+      from({
+        repoUrl: "https://github.com/acme/todo",
+        tag: "v1.4.0",
+        sha256: "abc",
+      }),
+    ).toMatchObject({
+      releaseRepoUrl: "https://github.com/acme/todo",
+      releaseTag: "v1.4.0",
+      releaseSha256: "abc",
+      releaseVersionId: "version-2",
+    });
+    expect(from({ repoUrl: null, tag: null, sha256: "abc" })).toMatchObject({
+      releaseRepoUrl: null,
+      releaseTag: null,
+      releaseSha256: "abc",
+      releaseVersionId: "version-2",
     });
   });
 

@@ -21,6 +21,7 @@ import {
   planRegistration,
   RegistrationError,
   type AppRow,
+  type InstalledRelease,
   type RegistrationPlan,
 } from "@every-app/perimeter/registry";
 import { db } from "@/db";
@@ -352,14 +353,19 @@ async function register(
 
 /**
  * The verified upload is live: record its version, the manifest it was
- * built from and who deployed it, over the status it was read with (an
+ * built from, who deployed it and the release it is (or none), over the status it was read with (an
  * admin switching the app off meanwhile keeps it off). A new app moves on
  * to `binding`; the gateway activates it on the first request that reaches
  * its Worker through the dispatch namespace.
  */
 export async function recordDispatchDeployed(
   appRowId: string,
-  deployed: { versionId: string; manifest: unknown; actor: string },
+  deployed: {
+    versionId: string;
+    manifest: unknown;
+    actor: string;
+    release?: InstalledRelease;
+  },
 ): Promise<AppRow> {
   try {
     const [stored] = await db.select().from(apps).where(eq(apps.id, appRowId));

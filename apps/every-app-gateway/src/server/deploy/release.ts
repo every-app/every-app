@@ -10,6 +10,7 @@
  * (./bundle.ts), so the pipeline can't tell the two apart.
  */
 import type { DeployJobSource } from "@/server/repositories/DeployJobRepository";
+import type { InstalledRelease } from "@every-app/perimeter/registry";
 import {
   bundleModuleType,
   HOSTED_DEPLOY_PROTOCOL,
@@ -47,7 +48,10 @@ interface AppRelease {
   appId: string;
   bundle: DeployBundle;
   source: DeployJobSource;
+  /** The unpacked archive's digest, which an approval names. */
   sha256: string;
+  /** What the app's row records; its sha256 is release.json's. */
+  installed: InstalledRelease;
 }
 
 interface ReleaseManifest {
@@ -460,6 +464,7 @@ export async function fetchAppRelease(
       version: release.version,
       gitSha: release.gitSha,
     },
+    installed: { repoUrl: repo.repoUrl, tag, sha256: release.sha256 },
   };
 }
 
@@ -507,6 +512,8 @@ export async function fetchReleaseUrl(
       version: release.version,
       gitSha: release.gitSha,
     },
+    // An oss.new address is a release's, not a repository's.
+    installed: { repoUrl: null, tag: null, sha256: release.sha256 },
   };
 }
 

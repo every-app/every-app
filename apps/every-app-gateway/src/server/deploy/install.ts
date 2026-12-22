@@ -440,6 +440,7 @@ export function serveInstall(request: Request): Promise<Response> {
       bundle: release.bundle,
       actor: caller.email,
       source: release.source,
+      release: release.installed,
       via: "browser",
       configuration,
       previousManifest: plan.previousManifest,

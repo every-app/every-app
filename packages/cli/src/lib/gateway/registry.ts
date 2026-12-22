@@ -35,6 +35,7 @@ import {
   type AppResources,
   type AppRow,
   type AppScope,
+  type InstalledRelease,
   type RegistrationPlan,
 } from "@every-app/perimeter/registry";
 import {
@@ -687,8 +688,8 @@ async function deployedEvents(
 
 /**
  * The app's new Worker version is uploaded: record it, with the manifest it
- * was built from (its route policy goes live now), who deployed it and,
- * when the deploy listed them, the names of the secrets on the app's
+ * was built from (its route policy goes live now), who deployed it, the
+ * release it was installed from (or none) and, when the deploy listed them, the names of the secrets on the app's
  * Worker (`secret_names`; left as they were otherwise). A new app moves on
  * to `binding`, for the gateway to activate. In the same batch, the event
  * the upload is (`deployedEvents`). Returns the app's status now.
@@ -704,6 +705,8 @@ export function markDeployed(
     email?: string | null;
     /** Where the code came from, for `app.installed` (default: `cli`). */
     source?: DeploySource;
+    /** The release it came from (`everyapp install`); none clears the one recorded. */
+    release?: InstalledRelease;
     now?: number;
     /** The app Worker's own secret names, everyapp's left out, as `secret set` and `status` record them. */
     secretNames?: readonly string[];
@@ -731,7 +734,8 @@ export function markDeployed(
       const [changed = []] = await db.run([
         {
           sql: `UPDATE apps SET manifest = ?, version_id = ?, deployed_at = ?, deployed_by_actor = ?,
-  status = ?, updated_at = ?, secret_names = COALESCE(?, secret_names)
+  status = ?, updated_at = ?, release_repo_url = ?, release_tag = ?, release_sha256 = ?,
+  release_version_id = ?, secret_names = COALESCE(?, secret_names)
 WHERE id = ? AND status = ? RETURNING status`,
           params: [
             update.manifest,
@@ -740,6 +744,10 @@ WHERE id = ? AND status = ? RETURNING status`,
             update.deployedByActor,
             update.status,
             update.deployedAt,
+            update.releaseRepoUrl,
+            update.releaseTag,
+            update.releaseSha256,
+            update.releaseVersionId,
             deployed.secretNames ? storedSecretNames(deployed.secretNames) : null,
             appRowId,
             app.status,
