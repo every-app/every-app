@@ -57,6 +57,12 @@ async function remote(request) {
 function checkSiteLayout(html, path) {
   assert.ok(html.includes('aria-label="Main navigation"'), path);
   assert.ok(html.includes('class="theme-toggle"'), path);
+  for (const [, label] of html.matchAll(
+    /<(?:a|button) [^>]*aria-haspopup="dialog"[^>]*>(.*?)<\/(?:a|button)>/gs,
+  )) {
+    assert.match(label.replace(/<[^>]+>/g, "").trim(), /…$/, path);
+    assert.doesNotMatch(label, /lucide-arrow-/, path);
+  }
   assert.ok(html.includes('aria-label="Further reading"'), path);
   assert.doesNotMatch(html, /href="https?:\/\/oss\.new/);
 }
@@ -154,7 +160,7 @@ test("The homepage links to EveryApp’s source and credits OpenSEO’s stars se
 function checkGatewaySetup(html) {
   assert.match(
     html,
-    /<a [^>]*class="solid gateway-link"[^>]*href="\/docs\/quickstart"[^>]*>Set up your Gateway/,
+    /<a [^>]*class="solid gateway-link"[^>]*href="\/docs\/quickstart"[^>]*>Set up your Gateway…/,
   );
 }
 
@@ -167,10 +173,10 @@ test("The homepage leads with the demo and keeps setup, building and sharing wit
   );
   assert.match(
     intro,
-    /class="outline-button"[^>]*href="\/docs\/quickstart"[^>]*>Set up EveryApp/,
+    /class="outline-button"[^>]*href="\/docs\/quickstart"[^>]*>Set up EveryApp…/,
   );
   assert.ok(intro.indexOf("Try the demo") < intro.indexOf("Set up EveryApp"));
-  assert.match(html, /class="solid gateway-link"[^>]*>Set up EveryApp/);
+  assert.match(html, /class="solid gateway-link"[^>]*>Set up EveryApp…/);
   assert.match(intro, /class="intro-landscape" aria-hidden="true"/);
   assert.doesNotMatch(intro, /View meeting notes|No sign-in/);
   assert.doesNotMatch(html, /href="\/pricing"/);
@@ -224,13 +230,13 @@ test("The homepage offers both build prompts without illustrated demos", () => {
       "build",
       "Build powerful tools unique to you",
       "the operating system for your business",
-      "See the mission control prompt",
+      "See the mission control prompt…",
     ],
     [
       "alternative",
       "Replace a subscription",
       "Use AI to create an alternative",
-      "See the replacement prompt",
+      "See the replacement prompt…",
     ],
   ]) {
     const section = html.match(
@@ -239,7 +245,8 @@ test("The homepage offers both build prompts without illustrated demos", () => {
     assert.ok(section?.includes(headline));
     assert.ok(section.includes(description));
     assert.ok(section.includes(action));
-    assert.doesNotMatch(section, /<button|<img|app-print|<ul/);
+    assert.ok(section.includes('aria-haspopup="dialog"'));
+    assert.doesNotMatch(section, /<button|<img|<svg|<ul/);
     assert.ok(section.includes('href="/docs/create-an-app"'));
   }
 });
@@ -467,7 +474,7 @@ test("Explore public directory and private publishing", async (t) => {
         assert.ok(detail.includes(item.name), href);
         checkGatewaySetup(detail);
         assert.ok(detail.includes("Install in my workspace"), href);
-        assert.ok(detail.includes("See an example"), href);
+        assert.ok(detail.includes("See an example…"), href);
         const art = content.match(/data-art="[^"]+"/)?.[0];
         if (art) {
           assert.ok(detail.includes(art), "Mismatched illustration on " + href);

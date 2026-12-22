@@ -178,7 +178,6 @@ html:has(.home-dialog[open]) {
     padding-right: 4px;
   }
   & .text-link:hover svg {
-    transform: translateX(4px);
     color: var(--accent);
   }
   & .section-tag {
@@ -602,13 +601,12 @@ html:has(.home-dialog[open]) {
     font-size: clamp(17px, 1.4vw, 20px);
     letter-spacing: -0.02em;
     max-width: 490px;
-    margin: 20px 0 14px;
+    margin: 20px 0;
     line-height: 1.52;
   }
-  & .build-text .text-link {
-    font-size: 16px;
+  & .build-text .outline-button {
+    white-space: normal;
   }
-  & .build-text .text-link svg,
   & .technical .text-link svg {
     color: var(--accent);
   }
@@ -673,8 +671,9 @@ html:has(.home-dialog[open]) {
     & summary:hover svg {
       color: var(--accent);
     }
-    & details[open] summary svg {
-      transform: rotate(45deg);
+    & details[open] > summary svg,
+    & button[aria-expanded="true"] > svg {
+      transform: rotate(180deg);
     }
     & details p {
       max-width: 620px;
@@ -949,7 +948,7 @@ html:has(.home-dialog[open]) {
       max-width: 575px;
     }
     & .build-text p {
-      margin: 16px 0 8px;
+      margin: 16px 0;
     }
     & .technical-intro p {
       margin: 16px 0 22px;
@@ -1079,11 +1078,6 @@ html:has(.home-dialog[open]) {
     & .footer-links nav {
       gap: 0 17px;
     }
-  }
-}
-@media (max-width: 415px) {
-  .ea-front .start svg {
-    display: none;
   }
 }
 @media (max-width: 370px) {
@@ -1367,9 +1361,6 @@ html:has(.home-dialog[open]) {
   }
   & .demo-deal-line button:focus-visible {
     outline-offset: -3px;
-  }
-  & .demo-deal-line button[aria-expanded="true"] svg {
-    transform: rotate(180deg);
   }
   & .demo-labels {
     border: 0;

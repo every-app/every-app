@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTheme } from "fumadocs-ui/provider/base";
-import { ArrowRight, ArrowUpRight, Menu, Moon, Sun, X } from "lucide-react";
+import { ArrowUpRight, Menu, Moon, Sun, X } from "lucide-react";
 import { EVERY_APP_REPO } from "../lib/openscribe-data";
 import type { HomeApp } from "./apps";
 import { HomeDialog, type DialogRequest } from "./dialog";
@@ -86,11 +86,10 @@ export function GatewayLink({
       }}
     >
       {placement === "header"
-        ? "Set up"
+        ? "Set up…"
         : app
-          ? "Set up your Gateway"
-          : "Set up EveryApp"}
-      {placement !== "hero" && <ArrowRight size={16} aria-hidden="true" />}
+          ? "Set up your Gateway…"
+          : "Set up EveryApp…"}
     </a>
   );
 }

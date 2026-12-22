@@ -55,7 +55,7 @@ test("OpenAnalytics receives milestones, without the contents of forms or prompt
   ];
 
   await visit("/");
-  await click("Set up EveryApp");
+  await click("Set up EveryApp…");
   await page.evaluate(() => (window.denyCopy = true));
   await click("Copy setup prompt");
   await page.getByText(/Text selected/).waitFor();
@@ -63,7 +63,7 @@ test("OpenAnalytics receives milestones, without the contents of forms or prompt
   await page.evaluate(() => (window.denyCopy = false));
   await click("Copy setup prompt");
   await page.keyboard.press("Escape");
-  await click("See the mission control prompt");
+  await click("See the mission control prompt…");
   await page.getByLabel("Your prompt").fill("private prompt");
   await click("Copy prompt");
   await page.keyboard.press("Escape");
@@ -111,7 +111,7 @@ test("OpenAnalytics receives milestones, without the contents of forms or prompt
   await visit("/explore/apps/" + app);
   await click("Install from your terminal");
   await click("Copy command");
-  await click("See an example");
+  await click("See an example…");
   await page.locator("dialog").getByText("Set up your Gateway").click();
   await click("Copy setup prompt");
   assert.deepEqual(await events(), [

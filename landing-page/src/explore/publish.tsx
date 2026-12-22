@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Print } from "../home/print";
 import { useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -165,7 +165,7 @@ export function Publishing({
               </p>
               {ticket.note && <blockquote>{ticket.note}</blockquote>}
               {ticket.status === "listed" && (
-                <a href={url(ticket.item)}>View listing ↗</a>
+                <a href={url(ticket.item)}>View listing →</a>
               )}
               {ticket.status === "changes" && (
                 <button
@@ -389,8 +389,7 @@ export function Publishing({
               {error && <p role="alert">{error}</p>}
               <div className="xp-actions">
                 <button className="solid" disabled={busy}>
-                  {busy ? "Submitting…" : "Submit for review"}{" "}
-                  <ArrowRight size={16} />
+                  {busy ? "Submitting…" : "Submit for review"}
                 </button>
                 {previous && (
                   <button

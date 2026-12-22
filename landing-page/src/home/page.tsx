@@ -1,6 +1,6 @@
 import { track } from "@/lib/analytics";
 import type { ReactNode } from "react";
-import { ArrowRight, ArrowUpRight, Plus, Star } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronDown, Star } from "lucide-react";
 import { url } from "../explore/catalog";
 import { EVERY_APP_REPO, OPEN_SEO_REPO } from "../lib/openscribe-data";
 import { initialApps, type HomeApp, type Starter } from "./apps";
@@ -27,7 +27,7 @@ function Intro({ open }: { open: Open }) {
             href="https://demo.everyapp.com/"
             onClick={() => track("demo_clicked")}
           >
-            Try the demo <ArrowRight size={17} aria-hidden="true" />
+            Try the demo <ArrowUpRight size={17} aria-hidden="true" />
           </a>
           <GatewayLink open={open} placement="hero" />
         </div>
@@ -245,7 +245,7 @@ function Questions() {
           <details key={q}>
             <summary>
               {q}
-              <Plus size={18} />
+              <ChevronDown size={18} aria-hidden="true" />
             </summary>
             <p>{a}</p>
           </details>

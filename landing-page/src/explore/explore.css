@@ -109,9 +109,6 @@
     margin-top: 8px;
     font: 410 16px/1.5 var(--body-font);
   }
-  & details[open] summary svg {
-    transform: rotate(180deg);
-  }
   & summary {
     display: flex;
     align-items: center;

@@ -3,7 +3,6 @@ import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
-  ArrowRight,
   ArrowUpRight,
   Check,
   ChevronDown,
@@ -122,7 +121,7 @@ function Install({ item }: { item: Listing }) {
           }}
           aria-expanded={open}
         >
-          Install in my workspace <ArrowRight size={16} />
+          Install in my workspace <ChevronDown size={16} aria-hidden="true" />
         </button>
       )}
       {open && (
@@ -196,7 +195,8 @@ function Install({ item }: { item: Listing }) {
           }}
         >
           <summary>
-            Install from your terminal <Plus size={16} />
+            Install from your terminal{" "}
+            <ChevronDown size={16} aria-hidden="true" />
           </summary>
           <p>
             {item.version
@@ -219,7 +219,8 @@ function Install({ item }: { item: Listing }) {
           </p>
           <details className="market-terminal">
             <summary>
-              Install with GitHub CLI <Plus size={16} />
+              Install with GitHub CLI{" "}
+              <ChevronDown size={16} aria-hidden="true" />
             </summary>
             <p>
               Run this command in your project, then choose your AI assistant.
@@ -342,6 +343,7 @@ function Detail({
               <button
                 type="button"
                 className="outline-button market-preview"
+                aria-haspopup="dialog"
                 onClick={() =>
                   open({
                     screen: "app",
@@ -349,7 +351,7 @@ function Detail({
                   })
                 }
               >
-                See an example <ArrowRight size={16} />
+                See an example…
               </button>
             )}
             <a
@@ -580,7 +582,8 @@ function Directory({
             {!skills && (
               <button
                 type="button"
-                className="text-link"
+                className="outline-button"
+                aria-haspopup="dialog"
                 onClick={() =>
                   open({
                     screen: "build",
@@ -591,7 +594,7 @@ function Directory({
                   })
                 }
               >
-                Describe the app you need <ArrowRight size={16} />
+                Describe the app you need…
               </button>
             )}
           </div>

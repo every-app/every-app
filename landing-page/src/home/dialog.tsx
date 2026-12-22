@@ -4,8 +4,8 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
+  ChevronDown,
   Copy,
-  Plus,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -144,7 +144,7 @@ function Setup({ app, source }: { app?: HomeApp; source: PromptSource }) {
       </p>
       <details className="instructions">
         <summary>
-          Read the setup prompt <Plus size={16} />
+          Read the setup prompt <ChevronDown size={16} aria-hidden="true" />
         </summary>
         <textarea
           ref={instructions}
@@ -272,7 +272,7 @@ export function HomeDialog({
                   setScreen("setup");
                 }}
               >
-                Set up your Gateway <ArrowRight size={16} />
+                Set up your Gateway
               </button>
               <button
                 type="button"
@@ -282,7 +282,7 @@ export function HomeDialog({
                   setScreen("edit");
                 }}
               >
-                Customize it <ArrowRight size={16} />
+                Customize it
               </button>
             </div>
             <div className="source-links">

@@ -1,7 +1,7 @@
 import { track } from "@/lib/analytics";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
-  ArrowRight,
+  ArrowDown,
   Check,
   ChevronDown,
   Copy,
@@ -387,7 +387,7 @@ function OpenScribe() {
           <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2">
             <DownloadButton />
             <a className="text-link" href="#set-up">
-              Set up your Gateway <ArrowRight size={16} aria-hidden="true" />
+              Set up your Gateway <ArrowDown size={16} aria-hidden="true" />
             </a>
           </div>
           <div className="market-mark hidden md:col-start-2 md:row-start-1 md:row-span-3 md:block">
