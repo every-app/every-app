@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { AppSnapshot } from "@shared/ipc";
-import { applyHelperEvent } from "./live";
+import { applyHelperEvent, clearLevels } from "./live";
 
 export const bridge = window.everyapp;
 
@@ -13,6 +13,16 @@ const listeners = new Set<() => void>();
 let started = false;
 
 function setSnapshot(next: AppSnapshot) {
+  const prevRec = snapshot?.recording;
+  const nextRec = next.recording;
+  if (
+    prevRec &&
+    ((prevRec.state !== nextRec.state && (nextRec.state === "stopping" || nextRec.state === "idle")) ||
+      (!prevRec.stopping && nextRec.stopping === true) ||
+      prevRec.meetingId !== nextRec.meetingId)
+  ) {
+    clearLevels();
+  }
   snapshot = next;
   for (const l of listeners) l();
 }

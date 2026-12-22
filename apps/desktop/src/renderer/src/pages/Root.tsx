@@ -27,7 +27,7 @@ import { cameBackOnline, connectionOf, gateOf, recorderBarNotes, signInAgainOf, 
 import { useUnsavedJottings } from "../jottings";
 import { retryUnsavedJottings } from "../unsavedJottings";
 import { installUpdate, rememberDeferred, updatePillOf } from "../update";
-import { useLevels } from "../live";
+import { liveLevels } from "../live";
 import { splashShownOf } from "../splash";
 import { useWindowAway } from "../useSplash";
 import { accountFrom } from "../map";
@@ -425,7 +425,6 @@ function Layout({ state }: { state: AppSnapshot }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const folders = useFolders();
   const me = useQuery(meOptions);
-  const levels = useLevels();
   const start = useStartRecording();
   const stop = useStopRecording();
   const [adding, setAdding] = useState<Space | null>(null);
@@ -493,7 +492,7 @@ function Layout({ state }: { state: AppSnapshot }) {
                   mic: rec.mic ?? "ok",
                   system: rec.system ?? "ok",
                 },
-                levels,
+                levels: liveLevels,
                 elapsedMs,
                 stopping: rec.stopping === true || rec.state === "stopping",
                 here: onRecordingPage(pathname, recordingId),

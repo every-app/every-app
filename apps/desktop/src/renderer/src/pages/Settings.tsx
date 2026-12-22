@@ -8,7 +8,7 @@ import { accountFrom, calendarConnectionFrom, calendarConnectionOf, loadable } f
 import { connectCalendar, openCalendarSetup } from "../connectCalendar";
 import { notify } from "../notice";
 import { grantPermission, loginItemHint, selfTestBlockedReason, uiPermissions } from "../settings-logic";
-import { resetSelfTestProgress, useLevels, useSelfTestProgress } from "../live";
+import { liveLevels, resetSelfTestProgress, useSelfTestProgress } from "../live";
 import { bridge, useAppState } from "../bridge";
 import { allowMic, micOf, openAccessibility, useAccessibility } from "../dictation-setup";
 import { dictationStatus, keyLabel } from "@shared/dictation";
@@ -32,7 +32,6 @@ export function SettingsPage() {
   const { settings, set } = useDeviceSettings();
   const [hints, setHints] = useState<Partial<Record<PermissionKind, string>>>({});
   const [test, setTest] = useState<SelfTestState>({ kind: "idle" });
-  const levels = useLevels(); // the helper's levels, live while the check runs
   const localModels = useLocalModels();
   const progress = useSelfTestProgress();
   // The audio check runs until Stop, or until the person leaves Settings or hides the window.
@@ -106,11 +105,11 @@ export function SettingsPage() {
       }
       onOpenSystemSettings={(kind) => void bridge["permissions:openSettings"](kind).catch((e: unknown) => notify(cleanError(e), "error"))}
       selfTest={{
-        state: test.kind === "checking" ? { kind: "checking", progress, levels } : test,
+        state: test.kind === "checking" ? { kind: "checking", progress, levels: liveLevels } : test,
         disabledReason: selfTestBlockedReason(state, test.kind === "checking"),
         onStart: () => {
           resetSelfTestProgress();
-          setTest({ kind: "checking", levels: { mic: 0, system: 0 } });
+          setTest({ kind: "checking", levels: liveLevels });
           void bridge["selftest:run"]().then(
             (report) => setTest({ kind: "done", report }),
             (e: unknown) => setTest({ kind: "error", message: cleanError(e) }),

@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { ChatTextIcon, MicrophoneIcon, SpeakerHighIcon, StopIcon } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { Button } from "../components/ui/button";
+import { useLive, type Live } from "../lib/live";
 import type { ChannelHealth, Levels, LiveRecording } from "../types";
 import { clock } from "./parts";
 
@@ -121,10 +122,29 @@ export function Elapsed({ ms, className }: { ms: number; className?: string }) {
   return <span className={cn("tabular-nums", className)}>{clock(ms)}</span>;
 }
 
+/** The timer: the only part of the bar drawn again each second. */
+function LiveElapsed({ ms, className }: { ms: Live<number>; className?: string }) {
+  return <Elapsed ms={useLive(ms)} className={className} />;
+}
+
+/** The meters: the only part of the bar drawn again at every level (ten a second). */
+function LiveMeters({ levels, recording }: { levels: Live<Levels>; recording: LiveRecording }) {
+  const { mic, system } = useLive(levels);
+  return (
+    <ChannelMeters
+      mic={mic}
+      system={system}
+      micHealth={recording.mic}
+      systemHealth={recording.system}
+      className="px-2"
+    />
+  );
+}
+
 export interface RecorderBarProps {
   recording: LiveRecording;
-  levels: Levels;
-  elapsedMs: number;
+  levels: Live<Levels>;
+  elapsedMs: Live<number>;
   /** Stop was pressed and the recording is finishing. */
   stopping?: boolean;
   onStop?: () => void;
@@ -156,7 +176,7 @@ export function RecorderBar({
     <>
       <RecordDot />
       {onOpen && <span className="o-mac-recbar-title">{recording.title}</span>}
-      <Elapsed ms={elapsedMs} className="o-mac-recbar-time" />
+      <LiveElapsed ms={elapsedMs} className="o-mac-recbar-time" />
     </>
   );
   return (
@@ -180,13 +200,7 @@ export function RecorderBar({
       ) : (
         <span className="o-mac-recbar-name">{summary}</span>
       )}
-      <ChannelMeters
-        mic={levels.mic}
-        system={levels.system}
-        micHealth={recording.mic}
-        systemHealth={recording.system}
-        className="px-2"
-      />
+      <LiveMeters levels={levels} recording={recording} />
       <span className="o-bar-sep" aria-hidden />
       <Button
         variant="ghost"

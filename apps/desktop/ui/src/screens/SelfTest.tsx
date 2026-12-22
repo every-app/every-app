@@ -1,8 +1,9 @@
 import { cn } from "cn";
 import { CheckCircleIcon, MicrophoneIcon, SpeakerHighIcon, WarningIcon, WaveformIcon, XCircleIcon } from "@phosphor-icons/react";
 import { Button } from "../components/ui/button";
+import { useLive, type Live } from "../lib/live";
 import { selfTestRows, type SelfTestRow } from "../lib/selftest";
-import type { SelfTestReport } from "../types";
+import type { Levels, SelfTestReport } from "../types";
 import { ROW_LEAD } from "./parts";
 
 export type SelfTestState =
@@ -11,7 +12,7 @@ export type SelfTestState =
   | {
       kind: "checking";
       progress?: SelfTestReport;
-      levels: { mic: number; system: number };
+      levels: Live<Levels>;
     }
   /** Stopped (or reached its limit): the last report, without meters. */
   | { kind: "done"; report: SelfTestReport }
@@ -89,9 +90,7 @@ export function SelfTest({
             <Row
               key={row.side}
               row={row}
-              level={
-                state.kind === "checking" ? state.levels[row.side] : undefined
-              }
+              levels={state.kind === "checking" ? state.levels : undefined}
               onOpenSettings={onOpenSettings}
             />
           ))}
@@ -103,12 +102,12 @@ export function SelfTest({
 
 function Row({
   row,
-  level,
+  levels,
   onOpenSettings,
 }: {
   row: SelfTestRow;
-  /** Live level 0–1; undefined once the check has ended. */
-  level?: number;
+  /** Live levels 0–1; undefined once the check has ended. */
+  levels?: Live<Levels>;
   onOpenSettings: (pane: "mic" | "systemAudio") => void;
 }) {
   const Icon = row.side === "mic" ? MicrophoneIcon : SpeakerHighIcon;
@@ -127,8 +126,8 @@ function Row({
           </span>
         )}
       </span>
-      {level !== undefined ? (
-        <Meter label={row.label} level={level} />
+      {levels !== undefined ? (
+        <Meter label={row.label} side={row.side} levels={levels} />
       ) : (
         <span aria-hidden />
       )}
@@ -167,8 +166,9 @@ function ToneIcon({ tone }: { tone: SelfTestRow["tone"] }) {
   }
 }
 
-/** A horizontal level bar, 0–1 (the helper's −60…0 dBFS scale). */
-function Meter({ label, level }: { label: string; level: number }) {
+/** A horizontal level bar, 0–1 (the helper's −60…0 dBFS scale), drawn again at every level. */
+function Meter({ label, side, levels }: { label: string; side: keyof Levels; levels: Live<Levels> }) {
+  const level = useLive(levels)[side];
   const l = Math.min(1, Math.max(0, Number.isFinite(level) ? level : 0));
   return (
     <span

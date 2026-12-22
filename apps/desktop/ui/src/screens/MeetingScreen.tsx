@@ -42,6 +42,7 @@ import {
 } from "../components/ui/popover";
 import { Switch } from "../components/ui/switch";
 import { shortDate, timeOfDay } from "../lib/dates";
+import type { Live } from "../lib/live";
 import type {
   Folder,
   Levels,
@@ -73,9 +74,9 @@ export type MeetingTab = "notes" | "jottings" | "transcript";
 
 export interface LiveState {
   recording: LiveRecording;
-  levels: Levels;
+  levels: Live<Levels>;
   partial: PartialTranscript;
-  elapsedMs: number;
+  elapsedMs: Live<number>;
 }
 
 export interface MeetingScreenProps {
@@ -938,6 +939,8 @@ function NotesPanel({
   );
 }
 
+const SILENT: Levels = { mic: 0, system: 0 };
+
 /** The bar before the recording's first snapshot arrives: no title, both channels fine. */
 const NOT_LIVE: LiveRecording = {
   meetingId: "",
@@ -1000,7 +1003,7 @@ function ControlBar({
       ) : (
         <RecorderBar
           recording={live?.recording ?? NOT_LIVE}
-          levels={live?.levels ?? { mic: 0, system: 0 }}
+          levels={live?.levels ?? SILENT}
           elapsedMs={live?.elapsedMs ?? 0}
           stopping={stopping}
           onStop={onStop}

@@ -1,16 +1,13 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
+import type { LiveSource } from "@every-app/desktop-ui";
 import type { RecordingSnapshot } from "@shared/ipc";
-import { recordingElapsedMs } from "./recording";
+import { recordingElapsedSource } from "./recording";
 
-/** The recording's elapsed time, ticking once a second until Stop (then it holds). */
-export function useRecordingElapsed(rec: RecordingSnapshot | undefined): number {
-  const [now, setNow] = useState(() => Date.now());
-  const ticking = !!rec && rec.state !== "idle" && !!rec.startedAt && !rec.stoppingSince;
-  useEffect(() => {
-    if (!ticking) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [ticking]);
-  return recordingElapsedMs(rec, now);
+/**
+ * The recording's elapsed time, ticking once a second until Stop (then it holds), for the timer that
+ * draws it: this hook itself never draws its caller again.
+ */
+export function useRecordingElapsed(rec: RecordingSnapshot | undefined): LiveSource<number> {
+  const { state, startedAt, stoppingSince } = rec ?? {};
+  return useMemo(() => recordingElapsedSource(state ? { state, startedAt, stoppingSince } : undefined), [state, startedAt, stoppingSince]);
 }

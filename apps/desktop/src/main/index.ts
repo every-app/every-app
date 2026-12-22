@@ -731,7 +731,7 @@ async function main(): Promise<void> {
   helper.on("event", (event) => {
     stillRecording.helperEvent(event);
     probe.observe(event);
-    window.send("helper", event);
+    window.helperEvent(event);
     liveTranscript.observe(event);
     pill.helperEvent(event);
     dictation.helperEvent(event);

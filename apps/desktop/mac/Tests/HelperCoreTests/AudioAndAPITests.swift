@@ -67,6 +67,84 @@ import Testing
     for j in 0..<min(a.count, b.count) { #expect(abs(a[j] - b[j]) < 1e-5) }
   }
 
+  /// The converter's definition, worked out tap by tap in Double: what the tables stand in for.
+  func reference(_ input: [Float], from: Double, to: Double, count: Int) -> [Double] {
+    let cutoff = min(1, to / from) * 0.95
+    let halfWidth = Int((16 / cutoff).rounded(.up))
+    return (0..<count).map { n in
+      let position = Double(n) * from / to
+      let center = Int(position)
+      var sum = 0.0
+      for k in (center - halfWidth + 1)...(center + halfWidth) where input.indices.contains(k) {
+        sum += Double(input[k]) * Resampler.kernel(Double(k) - position, cutoff: cutoff, width: Double(halfWidth))
+      }
+      return sum
+    }
+  }
+
+  /// Noise-like, in every band; the same each run.
+  func noise(_ count: Int) -> [Float] {
+    var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+    return (0..<count).map { _ in
+      state ^= state << 13
+      state ^= state >> 7
+      state ^= state << 17
+      return Float(state % 20_001) / 10_000 - 1
+    }
+  }
+
+  @Test func wholeRatesStepExactlyAndOthersBlend() {
+    #expect(Resampler(from: 48_000, to: 24_000).stepping == .exact(phases: 1, advance: 2))
+    #expect(Resampler(from: 24_000, to: 16_000).stepping == .exact(phases: 2, advance: 3))
+    #expect(Resampler(from: 16_000, to: 24_000).stepping == .exact(phases: 3, advance: 2))
+    #expect(Resampler(from: 44_100, to: 24_000).stepping == .exact(phases: 80, advance: 147))
+    #expect(Resampler(from: 44_101, to: 24_000).stepping == .blended(step: 44_101 / 24_000))
+    #expect(Resampler(from: 44_100.5, to: 24_000).stepping == .blended(step: 44_100.5 / 24_000))
+  }
+
+  @Test(arguments: [(48_000.0, 24_000.0), (44_100, 24_000), (24_000, 16_000), (16_000, 24_000), (96_000, 24_000), (8_000, 24_000), (44_101, 24_000), (47_999.5, 24_000)])
+  func matchesTheKernelWorkedOutPerSample(from: Double, to: Double) {
+    let input = noise(6_000)
+    var r = Resampler(from: from, to: to)
+    let out = r.process(input)
+    let expected = reference(input, from: from, to: to, count: out.count)
+    #expect(out.count > 1_000)
+    let worst = zip(out, expected).map { abs(Double($0) - $1) }.max() ?? 1
+    #expect(worst < 2e-5, "\(from) to \(to): \(worst)")
+  }
+
+  @Test(arguments: [(48_000.0, 24_000.0), (24_000, 16_000), (44_100, 24_000), (44_101, 24_000)])
+  func anyChunkSizesGiveTheWholeSignalsOutput(from: Double, to: Double) {
+    // Past `compactAfter` several times over, so what is dropped on the way is covered.
+    let input = noise(20_000)
+    var whole = Resampler(from: from, to: to)
+    let expected = whole.process(input)
+    for size in [1, 13, 480, 4_095, 4_096, 4_097] {
+      var pieces = Resampler(from: from, to: to)
+      var out: [Float] = []
+      var most = 0
+      for start in stride(from: 0, to: input.count, by: size) {
+        out += pieces.process(Array(input[start..<min(start + size, input.count)]))
+        most = max(most, pieces.buffer.count)
+      }
+      #expect(out.count == expected.count, "chunks of \(size)")
+      let worst = zip(out, expected).map { abs($0 - $1) }.max() ?? 1
+      #expect(worst < 1e-5, "chunks of \(size): \(worst)")
+      // What is consumed is dropped: the buffer never grows with the recording.
+      #expect(most <= Resampler.compactAfter + size + 2 * pieces.halfWidth, "chunks of \(size): \(most)")
+    }
+  }
+
+  @Test func emptyAndTinyChunksWaitForTheFiltersLookahead() {
+    var r = Resampler(from: 48_000, to: 24_000)
+    #expect(r.process([]).isEmpty)
+    #expect(r.process([1]).isEmpty)
+    #expect(r.process([Float](repeating: 0, count: r.halfWidth - 1)).isEmpty)
+    // The sample that completes the first output's window.
+    #expect(r.process([0]).count == 1)
+    #expect(r.process([]).isEmpty)
+  }
+
   @Test func sameRateIsPassThrough() {
     var r = Resampler(from: 24_000, to: 24_000)
     #expect(r.process([0.1, 0.2]) == [0.1, 0.2])

@@ -45,22 +45,43 @@ function store<T>(initial: T) {
 }
 
 const levels = store({ mic: 0, system: 0 });
+
+/** Repeated levels (silence, mostly) are no change: nobody is told. */
+function setLevels(mic: number, system: number): void {
+  const now = levels.get();
+  if (mic !== now.mic || system !== now.system) levels.set({ mic, system });
+}
+
+/** Clear the meters back to silence (e.g. when a recording stops or changes while hidden). */
+export function clearLevels(): void {
+  setLevels(0, 0);
+}
+
 const transcript = store<LiveTranscript>(emptyTranscript);
 const selfTestProgress = store<SelfTestReport | undefined>(undefined);
 
 /** Feed one helper event into the stores. */
 export function applyHelperEvent(event: HelperEvent): void {
-  if (event.event === "levels") levels.set({ mic: event.mic, system: event.system });
+  if (event.event === "levels") setLevels(event.mic, event.system);
   else if (event.event === "selftest.progress") {
     const { event: _name, ...report } = event;
     selfTestProgress.set(report);
-  } else transcript.set(reduceTranscript(transcript.get(), event));
+  } else {
+    const prev = transcript.get();
+    if (
+      (event.event === "state" && (!event.recording || (event.meetingId !== undefined && event.meetingId !== prev.meetingId))) ||
+      (event.event === "error" && event.fatal)
+    ) {
+      setLevels(0, 0);
+    }
+    transcript.set(reduceTranscript(prev, event));
+  }
 }
 
 /** Forget the last audio check's progress (a new check starts clean). */
 export function resetSelfTestProgress(): void {
   selfTestProgress.set(undefined);
-  levels.set({ mic: 0, system: 0 });
+  setLevels(0, 0);
 }
 
 /** The running audio check's report so far (the helper's `selftest.progress`). */
@@ -68,9 +89,11 @@ export function useSelfTestProgress(): SelfTestReport | undefined {
   return useSyncExternalStore(selfTestProgress.subscribe, selfTestProgress.get);
 }
 
-export function useLevels(): { mic: number; system: number } {
-  return useSyncExternalStore(levels.subscribe, levels.get);
-}
+/**
+ * The helper's levels, ten a second, to hand to the meter that draws them (desktop-ui's `LiveSource`). There is no hook for
+ * them on purpose: a page that read them would be drawn again at every one.
+ */
+export const liveLevels = { get: levels.get, subscribe: levels.subscribe };
 
 export function useLiveTranscript(): LiveTranscript {
   return useSyncExternalStore(transcript.subscribe, transcript.get);

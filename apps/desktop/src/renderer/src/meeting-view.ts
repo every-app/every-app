@@ -3,8 +3,10 @@
 // the first fetch fails (offline): it's drawn from the recording snapshot until the API answers.
 // Bridge-free, for the tests.
 
-import type { MeetingDetail } from "@shared/contract";
+import type { MeetingDetail, Segment } from "@shared/contract";
 import type { RecordingSnapshot } from "@shared/ipc";
+
+const EMPTY_SEGMENTS: Segment[] = [];
 
 export function recordingHereOf(rec: RecordingSnapshot | undefined, id: string): rec is RecordingSnapshot {
   return !!rec && rec.state !== "idle" && rec.meetingId === id;
@@ -32,7 +34,7 @@ export function meetingForView(
     attendees: [],
     folders: [],
     template: { id: "", name: "Default template", chosen: false },
-    segments: [],
+    segments: EMPTY_SEGMENTS,
     notes: null,
     jottings: null,
     shareLinks: [],

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { MeetingDetail } from "@shared/contract";
 import { EmptyState, ErrorState, MeetingScreen, ScreenBody, useElapsed, type LiveState, type MeetingTab } from "@every-app/desktop-ui";
 import { CalendarXIcon } from "@phosphor-icons/react";
@@ -13,7 +13,7 @@ import { useRecordingElapsed } from "../useRecordingElapsed";
 import { meetingForView, recordingHereOf } from "../meeting-view";
 import { transcriptWantedFor, wantTranscript } from "../recording";
 import { transcriptionNoteOf } from "../connection";
-import { mergeSegments, partialOf, useLevels, useLiveTranscript } from "../live";
+import { liveLevels, mergeSegments, partialOf, useLiveTranscript } from "../live";
 import { accountFrom } from "../map";
 import { notify } from "../notice";
 import { useAppState } from "../bridge";
@@ -37,12 +37,16 @@ export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
   // page over a notepad someone is typing in.
   const meeting = meetingForView(page.meeting, rec, id, state?.auth.email ?? null);
   const [jottings, setJottings] = useJottings(id, page.meeting?.jottings, !!page.meeting);
-  const levels = useLevels();
   const transcript = useLiveTranscript();
   const elapsedMs = useRecordingElapsed(recordingHere ? rec : undefined);
   // Main sets `stopping`/`stoppingSince` from Stop until everything is saved; it doesn't tick.
   const stopping = recordingHere && (rec.stopping === true || rec.state === "stopping");
   const stoppingMs = useElapsed(stopping ? (rec.stoppingSince ?? null) : null);
+
+  // Only when a line is saved or committed: not at every word still being spoken.
+  const saved = meeting?.segments;
+  const spoken = recordingHere && transcript.meetingId === id ? transcript.segments : undefined;
+  const segments = useMemo(() => (saved && spoken ? mergeSegments(saved, spoken) : saved), [saved, spoken]);
 
   const [finishing, setFinishing] = useState(false);
   // The recorder bar's Transcript button on another page led here: the screen opens with the live
@@ -71,15 +75,12 @@ export function MeetingPage({ id, tab }: { id: string; tab?: MeetingTab }) {
           mic: rec.mic ?? "ok",
           system: rec.system ?? "ok",
         },
-        levels,
+        levels: liveLevels,
         partial: transcript.meetingId === id ? partialOf(transcript) : { me: "", them: "" },
         elapsedMs,
       }
     : null;
-  const shown: MeetingDetail =
-    recordingHere && transcript.meetingId === id
-      ? { ...meeting, segments: mergeSegments(meeting.segments, transcript.segments) }
-      : meeting;
+  const shown: MeetingDetail = segments && segments !== meeting.segments ? { ...meeting, segments } : meeting;
   // On this Mac: nobody to share with, no page in a browser, and the notes are the person's own.
   const local = onThisMac(state);
   const appUrl = local ? "" : (state?.auth.appUrl?.replace(/\/$/, "") ?? "");

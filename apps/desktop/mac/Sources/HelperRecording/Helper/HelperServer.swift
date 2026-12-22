@@ -587,7 +587,9 @@ public final class HelperServer {
     let client = TranscriptionServerClient(server: server, transport: env.transport)
     let began = ContinuousClock.now
     do {
-      let text = try await client.transcribe(wav: TranscriptionServerClient.wav(pcm24k: pcm), language: language)
+      // Off the main actor: resampling a long clip would hold up every other request and the key tap.
+      let wav = await Task.detached(priority: .userInitiated) { TranscriptionServerClient.wav(pcm24k: pcm) }.value
+      let text = try await client.transcribe(wav: wav, language: language)
       let elapsed = ContinuousClock.now - began
       let ms = Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
       clips.remove(id)

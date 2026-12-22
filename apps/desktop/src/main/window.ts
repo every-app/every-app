@@ -4,6 +4,8 @@
 import { app, BrowserWindow, screen } from "electron";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { HelperEvent } from "@shared/protocol";
+import { reachesWindow } from "./windowEvents";
 import { WindowRevealGate } from "./windowReveal";
 
 interface Bounds {
@@ -53,6 +55,11 @@ export class MainWindow {
     const w = this.window;
     if (!w || w.isDestroyed()) return undefined;
     return { visible: w.isVisible(), minimized: w.isMinimized(), focused: w.isFocused() };
+  }
+
+  /** One helper event for the page: the meters' levels, ten a second, only while it can be seen. */
+  helperEvent(event: HelperEvent): void {
+    if (reachesWindow(event, this.facts)) this.send("helper", event);
   }
 
   show(): void {
