@@ -105,6 +105,12 @@ const HyperdriveResourceSchema = z.object({
    * Cloudflare's own caching (60 s, stale for 15 s more).
    */
   caching: z.enum(["off", "default"]).optional(),
+  /**
+   * The soft limit on connections Hyperdrive opens to the database. 5 is
+   * Cloudflare's minimum; its maximum depends on the account's plan, so
+   * Cloudflare checks that. Left out, an existing config keeps its limit.
+   */
+  originConnectionLimit: z.number().int().min(5).optional(),
 });
 
 /**

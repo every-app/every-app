@@ -35,6 +35,8 @@ interface HyperdriveResource {
   readonly worker?: string;
   /** Whether Hyperdrive caches its reads (the deploy's concern; "off" by default). */
   readonly caching?: "off" | "default";
+  /** The soft limit on connections Hyperdrive opens to the database (5 or more; the deploy's concern). */
+  readonly originConnectionLimit?: number;
 }
 
 /**
