@@ -7,7 +7,7 @@
  * `Cache-Control: public, max-age=0, must-revalidate` and an ETag. So a
  * browser asks for every chunk again on every page load, and each of those
  * requests is authenticated like any other (the session, the user and the
- * app-access row, three D1 round trips) to answer a 304.
+ * app-access row, two D1 round trips) to answer a 304.
  *
  * A fingerprinted file never changes under its name: a deploy gives a
  * changed file a new one, and the page names the new one. So the perimeter

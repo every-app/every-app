@@ -309,10 +309,10 @@ describe("what an app-host request costs (SQLite)", () => {
     }
     // The live reads the threat model requires on every request
     // (perimeter.cache-bounded-revocation): the session with its user, and
-    // the person's user_app_access row. Better Auth reads the session and
-    // the user one after the other.
-    expect(warm.roundTrips).toBe(3);
-    expect(warm.statements).toBe(3);
+    // the person's user_app_access row. Better Auth joins the user to the
+    // session (advanced.database.joins).
+    expect(warm.roundTrips).toBe(2);
+    expect(warm.statements).toBe(2);
     expect(script.roundTrips).toBe(warm.roundTrips);
     expect(fetch.roundTrips).toBe(warm.roundTrips);
     // Expired caches add the hostname row before anything, the membership

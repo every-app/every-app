@@ -388,6 +388,8 @@ export function createAuth() {
       },
     },
     advanced: {
+      // Read a session and its user in one query: every app request waits on it.
+      database: { joins: true },
       useSecureCookies: isProductionBuild,
       // Better Auth only trusts a single-hop X-Forwarded-For, and when it
       // cannot resolve a client IP it rate-limits everyone in one shared
