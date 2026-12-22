@@ -1,10 +1,10 @@
 ---
-name: port-to-every-app
-description: Builds a new EveryApp app with the core features of any software product, from its public website or a GitHub repository's page, the way oss.new does. Use when the user gives a product's address and asks to port it, rebuild it, self-host it, make an open source version of it, or build "an app like <product>" on EveryApp.
+name: every-app-mvp
+description: Builds an MVP of a software product on EveryApp, a new app with its core features, written from its public website or a GitHub repository's page, the way oss.new does. Use when the user gives a product's address and asks to rebuild it, make their own or an open source version of it, or build "an app like <product>" on EveryApp. To port an open source app with its own code and all its features, use port-oss instead.
 license: MIT
 ---
 
-# Port a product to EveryApp
+# Build an MVP of a product on EveryApp
 
 Turn a software product into a small app of the user's own: its core features, rebuilt from what its public site shows, running on their Cloudflare account behind their EveryApp Gateway. These are the steps [oss.new](https://oss.new) runs, for your own agent.
 
@@ -23,10 +23,10 @@ Needs the `everyapp` CLI (`npm install -g everyapp@latest`), pnpm and git. Deplo
 1. **Check.** Stop and say why when the site isn't a software product's, shows nothing of what it does (a login wall, a waitlist, a parked page), or its core can't be a private web app: native or hardware, a library or infrastructure, its value is its users, content or data, or it holds or moves money. Refuse anything adult, unlawful or deceptive.
 2. **Read enough, not everything.** The home page, features, pricing (what every plan includes is core) and the docs' first steps. Stop once you can name the core features.
 3. **Scope.** Keep the three to seven features people come for, each whole, with a short spec: what a person can do, the records it keeps, the rules it enforces. List everything else as left out:
-   - *EveryApp handles*: accounts, sign-in, invitations, API keys.
-   - *Platform*: native and desktop apps, browser extensions, offline use. Phone-sized web layouts stay.
-   - *Incompatible*: what the Gateway refuses, citing the docs page.
-   - *Cut*: the long tail, such as integration catalogues, billing, importers and admin extras.
+   - _EveryApp handles_: accounts, sign-in, invitations, API keys.
+   - _Platform_: native and desktop apps, browser extensions, offline use. Phone-sized web layouts stay.
+   - _Incompatible_: what the Gateway refuses, citing the docs page.
+   - _Cut_: the long tail, such as integration catalogues, billing, importers and admin extras.
 4. **Plan.** One line per feature: its routes, server functions, tables and bindings. A last line lists every secret and setting with the feature that reads it, as few as possible. Then try to prove each line wrong and rewrite it: smaller, faithful to the product, the Cloudflare primitive built for the job, TanStack Start the way the starter uses it. Show the user the features, what's left out and the plan, and wait for a go-ahead.
 5. **Create.** `everyapp create <app-id>`, then `cd` into it and read its AGENTS.md.
 6. **Tests first.** From the specs, before the app: each feature's main path, and authorization: anonymous and outsider refused, one member can't read or change another's records, admin-only actions refuse others.
