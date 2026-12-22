@@ -22,6 +22,16 @@
 }
 
 /* ═══════════════ Sidebar ═══════════════ */
+/* The only workspace's name, a link to its settings: it answers a hover as
+   the switcher's button does. */
+a.o-switcher:hover {
+  background: var(--o-switcher-hover);
+}
+/* The brand link's tighter letters (`optic.css`) reach every link in the
+   header; the name keeps its width when the link takes the loading name's place. */
+a.o-switcher > * {
+  letter-spacing: normal;
+}
 /* A nav row's count (All apps 28): the third ink, right-aligned. */
 .o-gw-nav-count {
   margin-left: auto;

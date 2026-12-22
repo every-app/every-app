@@ -1071,7 +1071,7 @@ everyapp workspace show --json
 The Gateway tool: everyapp_workspace_show (everyapp call everyapp_workspace_show).
 
 ### `everyapp workspace rename <name>`
-Rename the workspace: the name members see in the organization switcher and in invitations.
+Rename the workspace: the name members see in the sidebar and in invitations.
 
 ```sh
 everyapp workspace rename 'Acme Corp'

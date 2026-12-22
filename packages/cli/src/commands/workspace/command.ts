@@ -672,7 +672,7 @@ const renameCommand = buildCommand({
     flags: apiFlags,
   },
   docs: {
-    brief: "Rename the workspace: the name members see in the organization switcher and in invitations",
+    brief: "Rename the workspace: the name members see in the sidebar and in invitations",
     fullDescription: docs("everyapp_workspace_rename", [
       "Examples:",
       `  ${CLI} workspace rename 'Acme Corp'`,

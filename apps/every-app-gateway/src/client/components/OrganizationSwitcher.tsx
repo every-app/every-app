@@ -20,13 +20,15 @@ import {
 } from "@/client/components/ui/dropdown-menu";
 
 /**
- * The active organization at the top of the sidebar, with a menu that
- * switches to another of the user's organizations. OpenSEO's project
- * switcher (`.o-switcher`): a raised face that leads the sidebar, the
- * workspace's first letter on a tile (a workspace has no domain, so no
- * favicon), and the name in semibold, wrapping up to three lines rather than
- * being cut. The workspace's settings (Workspace settings) are the menu's first
- * action, for an owner or admin.
+ * The active organization at the top of the sidebar. For someone in several,
+ * a menu that switches to another. For someone in only this one (everyone on
+ * a self-hosted Gateway) there is nothing to switch, so it doesn't look like
+ * it: an owner or admin gets a link to Workspace settings, a member the name
+ * alone. OpenSEO's project switcher (`.o-switcher`): a raised face that leads
+ * the sidebar, the workspace's first letter on a tile (a workspace has no
+ * domain, so no favicon), and the name in semibold, wrapping up to three lines
+ * rather than being cut. The workspace's settings (Workspace settings) are the
+ * menu's first action, for an owner or admin.
  */
 export function OrganizationSwitcher({
   signedIn,
@@ -35,11 +37,12 @@ export function OrganizationSwitcher({
 }: {
   /** The session is confirmed, so the active organization can load. */
   signedIn: boolean;
-  /** An owner or admin: the menu offers Workspace settings. */
+  /** An owner or admin: the menu, or the name itself, leads to Workspace settings. */
   canManage: boolean;
   onCloseDrawer?: () => void;
 }) {
-  const { data: organizations } = authClient.useListOrganizations();
+  const { data: organizations, isPending: isListPending } =
+    authClient.useListOrganizations();
   const { data: activeOrganization, isPending } = useActiveOrganization({
     enabled: signedIn,
   });
@@ -74,6 +77,47 @@ export function OrganizationSwitcher({
     if (error) toast.error(error);
   };
 
+  const label = (
+    <>
+      {activeOrganization ? (
+        <WorkspaceMark name={activeOrganization.name} />
+      ) : null}
+      <span className="o-switcher-text">
+        <span className="o-switcher-name">
+          {activeOrganization?.name ?? "Select organization"}
+        </span>
+      </span>
+    </>
+  );
+
+  // In only this organization, or the list hasn't arrived to say. The arrows'
+  // width stays empty, so a long name wraps the same if they appear.
+  const isOnlyOrganization =
+    organizations?.length === 1 &&
+    organizations[0]?.id === activeOrganization?.id;
+  if (
+    activeOrganization &&
+    (isOnlyOrganization || (!organizations && isListPending))
+  ) {
+    const arrowsSpace = <span className="size-4 flex-none" aria-hidden />;
+    return isOnlyOrganization && canManage ? (
+      <Link
+        to="/admin/general"
+        onClick={onCloseDrawer}
+        aria-label={`${activeOrganization.name}, Workspace settings`}
+        className="o-switcher"
+      >
+        {label}
+        {arrowsSpace}
+      </Link>
+    ) : (
+      <div className="o-switcher">
+        {label}
+        {arrowsSpace}
+      </div>
+    );
+  }
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -81,14 +125,7 @@ export function OrganizationSwitcher({
         disabled={isSwitching}
         className="o-switcher disabled:opacity-60"
       >
-        {activeOrganization ? (
-          <WorkspaceMark name={activeOrganization.name} />
-        ) : null}
-        <span className="o-switcher-text">
-          <span className="o-switcher-name">
-            {activeOrganization?.name ?? "Select organization"}
-          </span>
-        </span>
+        {label}
         <ChevronsUpDown className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-(--anchor-width)">
