@@ -80,7 +80,7 @@ everyapp@latest <command>`.
 
 ```fish
 pnpm release patch
-# merge the pull request it opens, then, from any branch:
+# merge the pull request it opens, try it on a real Gateway (below), then, from any branch:
 pnpm release ship
 ```
 
@@ -173,9 +173,39 @@ git@github.com:every-app/every-app.git <release commit>:refs/heads/main`.
   the machine that runs it.
 - **Re-pinning an app is by hand**, with `pnpm pack-for-app <app> --npm
   <version>`. `ship` opens no pull requests in the app repositories.
-- **There is no staging step.** The days on everyapp.team above are the
-  check before a release; `pnpm e2e` gives a sandbox Gateway for anything
-  riskier.
+- **`ship` checks nothing on a real Gateway.** The days on everyapp.team
+  above and the sandbox run below are the check before a release.
+
+## Try the release on a real Gateway
+
+Pull requests don't run live tests, so this is where a release meets real
+Cloudflare. Do it once, after the release pull request merges and before
+`ship`. Ben runs it, or asks an agent to. It needs a machine with
+`~/.config/everyapp/e2e.json`
+([docs/runbooks/e2e.md](../docs/runbooks/e2e.md)) and a checkout of the
+release commit. `<last>` is the last release's commit or its
+`gateway-v<version>` tag.
+
+```fish
+# What existing users do: install the last release, then update it.
+pnpm e2e up --from <last> --name relold
+pnpm e2e update relold
+pnpm e2e down relold
+
+# What new users do: install this one, add a public app, remove it.
+pnpm e2e up --name relnew
+pnpm e2e exec relnew -- pnpm exec everyapp install https://github.com/every-app/open-analytics --gateway relnew
+pnpm e2e exec relnew -- pnpm exec everyapp delete analytics --purge --yes --gateway relnew
+pnpm e2e down relnew
+```
+
+`up` and `update` end with a health check: the owner signs in and the
+starter app opens. Look for a step that fails, takes minutes longer than
+the others, or leaves something behind after `delete --purge`. In October
+2026 these checks found a release that couldn't be set up, an 8-minute
+first deploy and storage that a purge left behind. Fix what stops people
+before `ship`; the rest becomes a follow-up. Sandboxes leave Cloudflare
+Access off, so this doesn't cover it.
 
 ## When an app re-pins
 

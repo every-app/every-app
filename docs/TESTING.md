@@ -530,11 +530,15 @@ schedules it.
 
 ### Test accounts and the wipe
 
-Live tests run only when Ben asks for that specific run. Nothing schedules or
-repeats them, and agents don't start them on their own. Each needs an
-explicit variable: `EVERYAPP_LIVE_PROVISIONERS=1` for the `*.live.test.ts`
-files (skipped without it), `EVERYAPP_LIVE_CLAUDE=1` for anything that
-drives a real `claude -p` (refused without it).
+Live tests aren't part of a pull request. Real Cloudflare is tried once per
+release (`.github/RELEASE.md`, "Try the release on a real Gateway"). A pull
+request asks Ben for a run only when it can't be merged safely without knowing
+how Cloudflare behaves and its docs don't say (`docs/runbooks/test-accounts.md`,
+"One question, one run"). Nothing schedules or repeats live tests, and agents
+don't start them on their own. Each needs an explicit variable:
+`EVERYAPP_LIVE_PROVISIONERS=1` for the `*.live.test.ts` files (skipped without
+it), `EVERYAPP_LIVE_CLAUDE=1` for anything that drives a real `claude -p`
+(refused without it).
 
 The `*.live.test.ts` files run against a dedicated test Cloudflare account
 (`loop-1` or `loop-2`; how to make one and where its token lives:

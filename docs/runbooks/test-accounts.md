@@ -6,7 +6,20 @@ Three rules:
 
 1. **A test account belongs to a separate Cloudflare user.** Not an extra account under your own login: a token minted by your user can see every account that user is a member of, and the teardown must have no path to a live account. Your live account (openseo.so, everyapp.team) is never eligible: list its id in `~/.config/everyapp/forbidden-accounts` (one id per line, `#` comments; or `EVERYAPP_FORBIDDEN_ACCOUNTS`), and the teardown and the live provisioner tests refuse it by id. No id ships in the code.
 2. **A token's value never goes through chat or into the repository.** You create it in the dashboard and put it in the accounts file yourself (below).
-3. **A live run happens only when Ben asks for that specific run** (decided 2026-10-28). Nothing schedules or repeats the live tests, and agents stop at "ready for a live check" and ask.
+3. **A live run happens only when Ben says yes to that specific run** (decided 2026-10-28). Nothing schedules or repeats the live tests, and a pull request asks for one only in the case below.
+
+## One question, one run
+
+A pull request needs a run here only when it can't be merged safely without knowing how Cloudflare behaves, and Cloudflare's docs don't say. #1307 is the example: Cloudflare refused the API token the change created, so no app could have deployed a pipeline, and the fake account in the tests couldn't show it. "It would be good to see it live" isn't a reason.
+
+1. **Read Cloudflare's docs first**, and list every option they allow. #1307 needed a second run, and a question about a third, because the first didn't try them all.
+2. **Ask Ben once per pull request**: the question, what each answer changes in the code, and what the run makes and deletes.
+3. **Call Cloudflare directly** (`cf` or its API) with the smallest resources that answer it. Don't install a Gateway or deploy an app unless the question is about one.
+4. **Try every option in the one run**, and say which worked.
+5. **Stop at 15 minutes**, answered or not. Delete what the run made and check that it is gone.
+6. **Write the answer** in the pull request and beside the code that depends on it, so nobody asks again. If it is still open, say so and let Ben decide. Don't run again.
+
+## Accounts
 
 One account is enough to run live tests one after another. Two let two runs go at the same time, each against its own account. The steps are the same for each; do them once per account.
 
