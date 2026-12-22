@@ -24,6 +24,8 @@
  *    stdout written to a file as it arrives, never decoded as text;
  *  - a request body travels in a private file named `@<file>` on argv,
  *    never as the body itself ({@link argFilesPreload});
+ *  - account-plane calls keep Node's compiled copy of cf between runs, so
+ *    each one starts sooner ({@link cfCompileCacheDir});
  *  - on Ctrl+C or SIGTERM, running cf calls are stopped and their private
  *    files removed before everyapp exits (../interrupt.ts).
  *
@@ -56,6 +58,7 @@ import {
 } from "./errors";
 import {
   CF_FILES_PREFIX,
+  cfCompileCacheDir,
   cfNeutralDir,
   privateTempDir,
   thisNodeBinDir,
@@ -149,8 +152,14 @@ export function createCfRunner(options: CfRunnerOptions = {}): CfRunner {
     mode: CfOutputMode,
     extra: Record<string, string | undefined> = {},
   ): Promise<NodeJS.ProcessEnv> {
+    // Not for project calls: a build would fill it with the app's own code.
+    const compileCache =
+      plane === "account" && mode !== "interactive" && baseEnv["NODE_COMPILE_CACHE"] === undefined
+        ? await cfCompileCacheDir()
+        : null;
     const env: NodeJS.ProcessEnv = {
       ...baseEnv,
+      ...(compileCache ? { NODE_COMPILE_CACHE: compileCache } : {}),
       // cf otherwise hands the call to any cf it resolves from the working
       // directory; which cf runs is the runner's choice (./bin.ts).
       CF_DELEGATION: "1",

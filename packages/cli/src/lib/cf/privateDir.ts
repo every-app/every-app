@@ -39,6 +39,15 @@ export async function cfNeutralDir(): Promise<string> {
   return ensureCfDir("neutral");
 }
 
+/**
+ * Where Node keeps cf's compiled code between runs (NODE_COMPILE_CACHE).
+ * Private like the rest: Node runs what it finds there. Null when it can't
+ * be made, since cf only starts slower without it.
+ */
+export async function cfCompileCacheDir(): Promise<string | null> {
+  return ensureCfDir("compile-cache").catch(() => null);
+}
+
 /** The prefix of the directories holding the files one cf call reads. */
 export const CF_FILES_PREFIX = "files-";
 

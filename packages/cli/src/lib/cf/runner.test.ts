@@ -52,6 +52,7 @@ switch (scenario) {
       accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? null,
       extra: process.env.EXTRA ?? null,
       nodeOptions: process.env.NODE_OPTIONS ?? null,
+      compileCache: process.env.NODE_COMPILE_CACHE ?? null,
     }));
     break;
   case "stdin": {
@@ -628,6 +629,19 @@ describe("createCfRunner", () => {
       vi.unstubAllEnvs();
       await fs.rm(sharedTmp, { recursive: true, force: true });
     }
+  });
+
+  it("keeps cf's compiled code between runs for account calls only, where the person says if they do", async () => {
+    const cacheOf = async (call: { plane: "account" | "project"; cwd?: string }, env: NodeJS.ProcessEnv) => {
+      const cf = createCfRunner({ ...options, env });
+      return ((await runCfJson(cf, { args: ["env"], ...call }, anyJson)) as Record<string, string | null>)["compileCache"];
+    };
+    const env = { ...process.env, NODE_COMPILE_CACHE: undefined };
+    const ours = path.join(os.homedir(), ".everyapp", "cf", "compile-cache");
+    expect(await cacheOf({ plane: "account" }, env)).toBe(ours);
+    expect((await fs.stat(ours)).mode & 0o777).toBe(0o700);
+    expect(await cacheOf({ plane: "project", cwd: dir }, env)).toBeNull();
+    expect(await cacheOf({ plane: "account" }, { ...env, NODE_COMPILE_CACHE: dir })).toBe(dir);
   });
 
   it("starts a long-running process in its own group and stops it", async () => {

@@ -1,7 +1,6 @@
 import type { AppSetup, ProviderRegistry } from "@every-app/sdk/internal";
 import { accessStateOf, type AccessState } from "@/lib/access/settings";
 import { createCfRunner, type CfRunner } from "@/lib/cf/runner";
-import { privateTempDir } from "@/lib/cf/privateDir";
 import { WorkerReaders } from "@/lib/cf/workerReaders";
 import type { D1Database } from "@/lib/cf/d1";
 import { hyperdriveOriginVariables } from "@/lib/app/deploySecrets";
@@ -91,15 +90,12 @@ export async function status(flags: StatusFlags,
 ): Promise<void> {
   await runCommand(flags, async (out) => {
     const requested = requestedGatewayUrl(flags.gateway);
-    const cache = await privateTempDir("status-");
     const readers = new WorkerReaders();
     try {
       const gateway = await during(out, "status.discovery", "Finding your Gateway", () =>
         existingGateway({
           json: flags.json, out, accountId: flags["account-id"], gateway: requested,
-          createCf: (accountId) => createCfRunner({
-            accountId, readers, env: { ...process.env, NODE_COMPILE_CACHE: cache.dir },
-          }),
+          createCf: (accountId) => createCfRunner({ accountId, readers }),
         }));
       const root = findCheckoutRoot();
       await reportStatus({
@@ -111,7 +107,6 @@ export async function status(flags: StatusFlags,
       });
     } finally {
       await readers.close();
-      await cache.cleanup();
     }
   });
 }

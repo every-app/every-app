@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTestHome } from "@/test/home";
-import { cfNeutralDir, makeCfTempDir, othersCanWrite } from "./privateDir";
+import { cfCompileCacheDir, cfNeutralDir, makeCfTempDir, othersCanWrite } from "./privateDir";
 
 const posix = process.platform !== "win32";
 
@@ -68,6 +68,15 @@ describe("cf's private directories", () => {
     await expect(cfNeutralDir()).resolves.toBe(neutral);
     expect(mode(neutral)).toBe(0o700);
     expect(fs.readdirSync(neutral)).toEqual([]);
+  });
+
+  it("keep cf's compiled code in one of their own, and cf runs without it when they can't", async () => {
+    await expect(cfCompileCacheDir()).resolves.toBe(path.join(cfHome(), "compile-cache"));
+    if (posix) expect(mode(path.join(cfHome(), "compile-cache"))).toBe(0o700);
+
+    vi.stubEnv("HOME", path.join(home, "file"));
+    fs.writeFileSync(path.join(home, "file"), "");
+    await expect(cfCompileCacheDir()).resolves.toBeNull();
   });
 
   it("removes what runs killed outright left behind a day ago", async () => {

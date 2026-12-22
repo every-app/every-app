@@ -15,7 +15,7 @@
 import { isRegistryWorkerName, type GatewayNames } from "@every-app/perimeter/manifest";
 import type { D1Database } from "@/lib/cf/d1";
 import type { CfRunner } from "@/lib/cf/runner";
-import { getWorkerDeployment } from "@/lib/cf/workers";
+import { getWorkerDeployment, listWorkers } from "@/lib/cf/workers";
 
 const DESIRED_APPS = `SELECT apps.app_slug, apps.worker_name, apps.hostname, apps.status,
   organization_keys.org_key,
@@ -65,16 +65,29 @@ export interface DesiredState {
   missing: Array<{ appId: string; workerName: string }>;
 }
 
-/** Whether a Worker exists, asked once per Worker for a whole deploy. */
+/**
+ * Whether a Worker exists, from one listing of the account's Workers for a
+ * whole deploy. A Worker the listing lacks is asked for by name before it
+ * counts as missing, since the Gateway stops routing to a missing one: the
+ * listing may be cut short, refused, or from just before its first deploy.
+ */
 export function workerExistence(
   cf: CfRunner,
 ): (workerName: string) => Promise<boolean> {
   const known = new Map<string, Promise<boolean>>();
+  let listed: Promise<Set<string>> | undefined;
+  const isListed = async (workerName: string) => {
+    listed ??= listWorkers(cf).then(
+      (workers) => new Set(workers.map((worker) => worker.name)),
+      () => new Set(),
+    );
+    return (await listed).has(workerName);
+  };
   return (workerName) => {
     let exists = known.get(workerName);
     if (!exists) {
-      exists = getWorkerDeployment(cf, workerName).then(
-        (deployment) => deployment !== null,
+      exists = isListed(workerName).then(
+        async (found) => found || (await getWorkerDeployment(cf, workerName)) !== null,
       );
       known.set(workerName, exists);
     }
