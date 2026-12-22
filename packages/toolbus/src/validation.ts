@@ -190,13 +190,16 @@ export function gatewayCheckableSchema(schema: JsonObject): JsonObject | null {
 function findUnresolvedRef(root: JsonObject): string | null {
   const anchors = new Set<string>();
   const refs: string[] = [];
-  const walk = (node: unknown): void => {
-    if (Array.isArray(node)) return node.forEach(walk);
-    if (!node || typeof node !== "object") return;
-    const record = node as JsonObject;
-    if (typeof record["$anchor"] === "string") anchors.add(record["$anchor"]);
-    if (typeof record["$ref"] === "string") refs.push(record["$ref"]);
-    Object.values(record).forEach(walk);
+  // Only subschema positions: `default`, `const`, `enum` and `examples` hold
+  // data, and a `$ref` or `$anchor` written there isn't one.
+  const walk = (node: unknown): unknown => {
+    if (!isPlainObject(node)) return node;
+    if (typeof node["$anchor"] === "string") anchors.add(node["$anchor"]);
+    if (typeof node["$ref"] === "string") refs.push(node["$ref"]);
+    for (const [keyword, value] of Object.entries(node)) {
+      mapSubschemas(keyword, value, walk);
+    }
+    return node;
   };
   walk(root);
   return (

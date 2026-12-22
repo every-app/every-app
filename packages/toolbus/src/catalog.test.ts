@@ -117,6 +117,30 @@ describe("normalizeCatalog", () => {
     ]);
   });
 
+  it("keeps a tool whose default, const, enum or examples hold a $ref-shaped value", () => {
+    const ref = { $ref: "#/$defs/missing" };
+    const snapshot = served(
+      normalizeCatalog(
+        "todo",
+        catalog([
+          tool("data_refs", {
+            inputSchema: {
+              type: "object",
+              properties: {
+                a: { default: ref },
+                b: { const: ref },
+                c: { enum: [ref] },
+                d: { examples: [ref] },
+              },
+            },
+          }),
+        ]),
+      ),
+    );
+    expect(snapshot.tools.map((t) => t.name)).toEqual(["data_refs"]);
+    expect(snapshot.warnings).toEqual([]);
+  });
+
   it("serves every tool an app has: 300 is a catalog, not a warning", () => {
     // No count per app; what bounds a catalog is each tool's own limits,
     // the response size and the gateway's one atomic write of the snapshot.
