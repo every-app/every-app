@@ -81,7 +81,7 @@ export async function settingsJourney({
   const migrated = await read();
   assert.equal(migrated.contacts[0].name, "June Park");
   assert.equal(migrated.session, start.session);
-  assert.deepEqual(migrated.pinned, ["analytics", "seo", "mail"]);
+  assert.deepEqual(migrated.pinned, start.pinned);
   assert.equal(
     migrated.workspace.accounts.find((a) => a.id === "calendar").linked,
     false,

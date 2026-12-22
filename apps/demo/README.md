@@ -1,10 +1,27 @@
 # EveryApp Demo
 
-This standalone demo shows how the OpenSEO team uses EveryApp. The site is openseo.so. The contacts, outreach, meetings, links, traffic and rankings are fictional. No production data is loaded. The root URL opens the launcher. Use the app name to switch apps. The Demo badge opens appearance settings and lets you replay the introduction. Reset demo restores the original workspace in all tabs on the same origin.
+This standalone demo shows how the OpenSEO team uses EveryApp. The site is openseo.so. The contacts, outreach, meetings, links, traffic and rankings are fictional. No production data is loaded. The root URL opens the launcher with 12 apps. The Demo badge switches it to 24. Use the app name to switch apps. The Demo badge opens appearance settings and lets you replay the introduction. Reset demo restores the original workspace in all tabs on the same origin.
 
 The [replay link](http://127.0.0.1:4821/#/intro) always opens the introduction without resetting the workspace. The four-step introduction covers the starter apps, customizing an existing app or building a new one, hosting and team access, and connecting a coding agent through MCP. A modal sits over the Gateway. Next, Back and the four progress bars move between topics. Open Gateway, Skip intro or Escape dismiss it. Setup instructions are on the last step.
 
 **Set up EveryApp** on the last intro step opens the [quick start](https://everyapp.com/docs/quickstart) in a new tab.
+
+## Design the launcher
+
+This branch is for trying designs of the launcher, the page that opens first.
+
+| To change                                      | Edit                                                                                                  |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| The page: title, search, grid and list         | `Library` in `src/ui/Gateway.tsx`                                                                     |
+| An app's card                                  | `Tile` in `src/ui/Gateway.tsx`, styles in `src/ui/gateway.css`                                        |
+| The sidebar                                    | `src/ui/navigation.tsx`, `src/ui/Shell.tsx` and `src/ui/shell.css`                                    |
+| The added apps' names, descriptions and states | `src/data/moreApps.ts`                                                                                |
+| Their icons                                    | `src/ui/app-icons`                                                                                    |
+| Colors, type and shared components             | `../every-app-gateway/src/client/styles/optic` and `../every-app-gateway/src/client/components/optic` |
+
+OpenAnalytics, OpenCRM, OpenMail, OpenScribe and OpenSEO have working screens. The other apps only fill out the launcher and open a placeholder. The icons don't match each other on purpose: people install apps from different makers and build their own. In the 24-app workspace, Invoices needs setup, Price Watch is deploying, Receipts is paused at its monthly cap and one app has a long name.
+
+The cards are a copy of the real dashboard's (`../every-app-gateway/src/client/components/AppListItem.tsx`). The colors and components are shared with it, so a change to those files also changes the product.
 
 ## Run locally
 

@@ -60,10 +60,18 @@ export function usage(s: DemoState, monthIndex: number) {
     byMember = new Map<string, UsageMemberRow>(),
     byTarget = new Map<string, UsageTargetRow>(),
     byModel = new Map<string, UsageModelRow>();
+  // The 24-app workspace has one app at its monthly cap (data/moreApps.ts).
+  const rows: Example[] =
+    s.appCount === 24
+      ? [
+          ...calls,
+          ["receipts", "rae", "openrouter", "openai/gpt-4.1-mini", 940, 50, 0],
+        ]
+      : calls;
   const factor = [1, 1.24, 0.91, 0.86, 0.69, 0.52][monthIndex] ?? 1;
   const appIds = new Set([
     ...apps(s).map((app) => app.id),
-    ...calls.map((c) => c[0]),
+    ...rows.map((c) => c[0]),
   ]);
   for (const id of appIds) {
     const own = w.apps[id]?.cap,
@@ -89,7 +97,7 @@ export function usage(s: DemoState, monthIndex: number) {
             : "app",
     });
   }
-  for (const [id, userId, target, model, count, cost, tools] of calls) {
+  for (const [id, userId, target, model, count, cost, tools] of rows) {
     const app = byApp.get(id)!;
     const member = w.members.find((m) => m.id === userId);
     const person = byMember.get(userId) ?? {

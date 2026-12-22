@@ -15,6 +15,7 @@ export function seed(now = Date.now()): DemoState {
     builderIntroSeen: true,
     theme: "system",
     layout: "grid",
+    appCount: 12,
     pinDefaultsVersion: 2,
     pinned: defaultPins(),
     workspace: workspace(now),

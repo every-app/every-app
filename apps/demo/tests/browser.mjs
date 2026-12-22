@@ -369,10 +369,31 @@ async function journey({ browser: engine, theme, width, height, name }) {
     }
     const original = await read();
     await visible(by("link", "Open OpenCRM"));
-    assert.deepEqual(await page.locator(".demo-tile h3").allInnerTexts(), [
-      ...appNames,
-      "Build your own",
-    ]);
+    const tiles = page.locator(".demo-tile h3");
+    const shown = await tiles.allInnerTexts();
+    assert.equal(shown.length, 12);
+    for (const app of appNames) assert.ok(shown.includes(app), app);
+    const setApps = async (count) => {
+      await press("About this demo");
+      await click(
+        by("radio", count, by("radiogroup", "Apps in this workspace", dialog)),
+      );
+      await dismiss();
+    };
+    await setApps("24");
+    assert.equal(await tiles.count(), 24);
+    assert.equal(
+      await page
+        .locator(".demo-tile img")
+        .evaluateAll((all) => all.filter((i) => !i.naturalWidth).length),
+      0,
+      "An app icon did not load",
+    );
+    await click(by("link", "Set up Invoices"));
+    await see("Invoices has no screens in this demo");
+    await press("All apps");
+    await setApps("12");
+    assert.equal(await tiles.count(), 12);
     await page.reload();
     await visible(by("link", "Open OpenCRM"));
     assert.equal(await button("Skip intro").count(), 0);
@@ -677,7 +698,7 @@ async function journey({ browser: engine, theme, width, height, name }) {
     );
 
     await goApp("All apps");
-    await click(by("link", "Build your own"));
+    await goto("build");
     await field("App name").fill("Publisher tracker");
     await field("Follow up after").selectOption("5");
     await press("Build app");
@@ -747,7 +768,7 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await goApp("All apps");
     await visible(by("link", "Open Publisher tracker"));
     step(
-      "custom tracker, pitch, five-day task, draft, live link and pinned sixth app",
+      "custom tracker, pitch, five-day task, draft, live link and launcher tile",
     );
     // Tabs on this origin share one browser-local workspace. A reset from
     // either tab clears the other tab's old record and dialog.

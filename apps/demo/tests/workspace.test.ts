@@ -38,15 +38,24 @@ const first = (s: DemoState) =>
   s.custom!.pitches.find((t) => t.dealId === "deal-mara")!;
 
 describe("One fictional workspace", () => {
-  it("starts with five apps, made-up addresses and no orphan records", () => {
+  it("starts with twelve apps, made-up addresses and no orphan records", () => {
     const s = fresh();
     expect(apps(s).map((a) => a.name)).toEqual([
+      "Mission Control",
       "OpenAnalytics",
-      "OpenSEO",
-      "OpenMail",
-      "OpenCRM",
       "OpenScribe",
+      "OpenSEO",
+      "Agent Board",
+      "Explore Reviews",
+      "Knowledge Base",
+      "OpenCRM",
+      "OpenMail",
+      "RepoLens",
+      "Session Replay",
+      "Signups",
     ]);
+    s.appCount = 24;
+    expect(apps(s)).toHaveLength(24);
     for (const contact of s.contacts)
       expect(contact.email).toMatch(/\.example$/);
     for (const t of s.threads)

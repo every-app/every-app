@@ -1,5 +1,12 @@
 import { LinkSimpleIcon } from "@phosphor-icons/react";
 import { products, type AppId } from "../data/model";
+import { isMoreApp, moreApps } from "../data/moreApps";
+
+const files = import.meta.glob<string>("./app-icons/*", {
+  eager: true,
+  query: "?url",
+  import: "default",
+});
 
 export function AppIcon({ id, size = 20 }: { id: AppId; size?: number }) {
   if (id === "scribe")
@@ -7,8 +14,8 @@ export function AppIcon({ id, size = 20 }: { id: AppId; size?: number }) {
       <svg
         className="demo-app-icon"
         aria-hidden
-        width={size}
-        height={size}
+        // The sidebar sizes every svg as a glyph; an app's icon is larger.
+        style={{ width: size, height: size }}
         viewBox="0 0 48 48"
         fill="none"
         stroke="#2859c5"
@@ -30,12 +37,23 @@ export function AppIcon({ id, size = 20 }: { id: AppId; size?: number }) {
         aria-hidden
       />
     );
+  const { name, icon } = isMoreApp(id) ? moreApps[id] : products[id];
+  if (!icon)
+    return (
+      <span
+        className="demo-app-icon demo-app-letter"
+        style={{ width: size, height: size, fontSize: size * 0.45 }}
+        aria-hidden
+      >
+        {name[0]}
+      </span>
+    );
   return (
     <img
       className="demo-app-icon"
       width={size}
       height={size}
-      src={"/apps/" + products[id].icon + ".svg"}
+      src={isMoreApp(id) ? files["./app-icons/" + icon] : `/apps/${icon}.svg`}
       alt=""
     />
   );

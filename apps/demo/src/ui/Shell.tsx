@@ -478,6 +478,22 @@ function Frame({ route, children }: { route: Route; children: ReactNode }) {
                 }
               />
             </div>
+            <div className="demo-tools">
+              <span>Apps in this workspace</span>
+              <Seg
+                label="Apps in this workspace"
+                value={String(s.appCount)}
+                options={[
+                  { value: "12", label: "12" },
+                  { value: "24", label: "24" },
+                ]}
+                onChange={(value) =>
+                  change((d) => {
+                    d.appCount = value === "24" ? 24 : 12;
+                  })
+                }
+              />
+            </div>
             <Notices />
           </div>
         </GlassDialog>

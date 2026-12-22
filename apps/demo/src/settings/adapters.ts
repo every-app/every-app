@@ -12,6 +12,7 @@ import {
   owner,
   type DemoState,
 } from "../data/model";
+import { isMoreApp, moreApps } from "../data/moreApps";
 import { accessList, dayMs, type Group, type Member } from "./workspace";
 
 // Only view models cross into Gateway components. The source of truth is the
@@ -33,15 +34,21 @@ export function appRows(s: DemoState): AppWithAccessCount[] {
     capabilities: [],
     setup: null,
   };
+  const state = (id: string) => (isMoreApp(id) ? moreApps[id].status : null);
   const pageApps = apps(s).map(({ id, name, description }) => ({
     ...common,
+    setup:
+      state(id) === "setup"
+        ? { ready: false, settings: [], unmet: [], features: [], command: null }
+        : null,
     id,
     appId: id,
     name,
     description,
     hostname: id + "." + mailDomain,
     tier: "service_binding",
-    status: "active",
+    status: state(id) === "deploying" ? "binding" : "active",
+    updatedAt: state(id) === "deploying" ? new Date() : createdAt,
     everyone: s.workspace.apps[id]?.everyone !== false,
     accessCount: accessList(s.workspace, id).length,
   }));

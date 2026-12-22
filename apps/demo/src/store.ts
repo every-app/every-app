@@ -43,6 +43,7 @@ function read() {
         // Upgrade an existing demo in place, including its calendar preference.
         // Show the builder introduction once without discarding previous edits.
         s.builderIntroSeen ??= false;
+        s.appCount ??= 12;
         s.workspace ??= workspace(s.created, s.calendar);
         addMcpExamples(s.workspace, s.created);
         // Only replace the old starter pins once. Keep visitors’ own selections.

@@ -14,6 +14,7 @@ import { Page } from "@/client/components/PageHeader";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import { Btn, Panel, SectionMessage, Seg } from "@/client/components/optic";
 import { Row, Section } from "@/client/components/optic/workspace";
+import { Badge } from "@/client/components/ui/badge";
 import { Card } from "@/client/components/ui/card";
 import { DropdownMenuItem } from "@/client/components/ui/dropdown-menu";
 import {
@@ -24,6 +25,7 @@ import {
   toggle,
   type AppId,
 } from "../data/model";
+import { isMoreApp, moreAppIds, moreApps } from "../data/moreApps";
 import { go, linkTo, type Route } from "../nav";
 import { change, useDemo } from "../store";
 import { Settings } from "../settings/Settings";
@@ -38,48 +40,61 @@ function pin(id: AppId) {
   });
 }
 
-const brief: Record<AppId | "build", string> = {
+// A phone shows one line.
+const brief: Partial<Record<AppId, string>> = {
   crm: "Manage deals and follow-ups.",
   scribe: "Take meeting notes on Mac.",
   analytics: "See where visitors come from.",
   seo: "Research and track keywords.",
   mail: "Read mail and draft replies.",
   outreach: "Track backlink outreach.",
-  build: "Build a custom app with AI.",
 };
-function Tile({ id }: { id: AppId | "build" }) {
+// What the Gateway's card says for an app in each state (AppListItem.tsx).
+const states = {
+  setup: { label: "Needs setup", variant: "warning", sentence: null },
+  paused: {
+    label: "Paused",
+    variant: "warning",
+    sentence:
+      "Monthly cap reached. An owner or admin can raise it under Settings → Usage & limits.",
+  },
+  deploying: {
+    label: "Deploying",
+    variant: "info",
+    sentence: "Deploying. Open it to finish.",
+  },
+} as const;
+function Tile({ id }: { id: AppId }) {
   const s = useDemo();
-  const build = id === "build";
-  const { name, description } = build
-    ? {
-        name: "Build your own",
-        description:
-          "Use AI to turn a task your team repeats into a custom app.",
-      }
-    : appInfo(s, id);
-  const pinned = !build && s.pinned.includes(id);
+  const { name, description } = appInfo(s, id);
+  const pinned = s.pinned.includes(id);
   const label = (pinned ? "Unpin " : "Pin ") + name;
   const list = s.layout === "list";
-  // The Gateway's ready app card, with a local link in place of a host and
+  const status = isMoreApp(id) ? moreApps[id].status : undefined;
+  const state = status && states[status];
+  const chip = (className: string) =>
+    state && (
+      <Badge variant={state.variant} className={className}>
+        {state.label}
+      </Badge>
+    );
+  // The Gateway's app card, with a local link in place of a host and
   // with no hover preconnect or icon fallback to an application server.
   return (
     <li>
       <Card
         className={cn(
           "o-gw-app demo-tile group relative gap-0 py-0",
-          build && "demo-builder-tile",
+          status === "setup" && "demo-tile-off",
         )}
       >
         <div className="demo-tile-icon">
-          {build ? (
-            <PlusIcon aria-hidden weight="bold" />
-          ) : (
-            <AppIcon id={id} size={list ? 32 : 40} />
-          )}
+          <AppIcon id={id} size={list ? 32 : 40} />
         </div>
         <div className="demo-tile-body">
           <div className="demo-tile-title">
             <h3 title={name}>{name}</h3>
+            {chip("shrink-0 md:hidden!")}
             {pinned && (
               <PushPinIcon
                 weight="fill"
@@ -88,37 +103,39 @@ function Tile({ id }: { id: AppId | "build" }) {
               />
             )}
           </div>
-          <p title={description}>
-            <span className="hidden md:inline">{description}</span>
-            <span className="md:hidden">{brief[id]}</span>
+          <p title={state?.sentence ?? description}>
+            {!list && chip("mr-1.5 hidden! align-baseline md:inline-flex!")}
+            <span className="hidden md:inline">
+              {state?.sentence ?? description}
+            </span>
+            <span className="md:hidden">
+              {state?.sentence ?? brief[id] ?? description}
+            </span>
           </p>
         </div>
+        {list && chip("demo-tile-state hidden! md:inline-flex!")}
         <a
           href={linkTo(id)}
-          aria-label={build ? name : "Open " + name}
+          aria-label={(status === "setup" ? "Set up " : "Open ") + name}
           className="absolute inset-0"
         />
-        {!build && (
-          <>
-            <IconButton
-              label={label}
-              aria-pressed={pinned}
-              onClick={() => pin(id)}
-              className="o-gw-pin demo-tile-pin"
-            >
-              <PushPinIcon weight={pinned ? "fill" : "bold"} />
-            </IconButton>
-            <RowActionsMenu
-              className="o-gw-app-menu demo-tile-pin"
-              label={"Actions for " + name}
-            >
-              <DropdownMenuItem onClick={() => pin(id)}>
-                {pinned ? <PushPinSlashIcon /> : <PushPinIcon />}
-                {pinned ? "Unpin" : "Pin"}
-              </DropdownMenuItem>
-            </RowActionsMenu>
-          </>
-        )}
+        <IconButton
+          label={label}
+          aria-pressed={pinned}
+          onClick={() => pin(id)}
+          className="o-gw-pin demo-tile-pin"
+        >
+          <PushPinIcon weight={pinned ? "fill" : "bold"} />
+        </IconButton>
+        <RowActionsMenu
+          className="o-gw-app-menu demo-tile-pin"
+          label={"Actions for " + name}
+        >
+          <DropdownMenuItem onClick={() => pin(id)}>
+            {pinned ? <PushPinSlashIcon /> : <PushPinIcon />}
+            {pinned ? "Unpin" : "Pin"}
+          </DropdownMenuItem>
+        </RowActionsMenu>
       </Card>
     </li>
   );
@@ -129,11 +146,17 @@ function Library() {
   const [q, setQ] = useState("");
   const list = apps(s);
   const shown = list.filter((a) => matches(q, a.name, a.description));
-  const build =
-    !s.custom && matches(q, "Build your own custom app AI outreach tracker");
   return (
     <Page
-      title="All apps"
+      title={
+        <>
+          All apps
+          <span className="o-gw-title-count">
+            {list.length}
+            <span className="sr-only"> apps</span>
+          </span>
+        </>
+      }
       actions={
         <Btn
           className="demo-manage"
@@ -179,7 +202,7 @@ function Library() {
         </div>
       </div>
       <section aria-label={q ? "Search results" : "All apps"}>
-        {shown.length || build ? (
+        {shown.length ? (
           <ul
             className={cn(
               "o-gw-apps o-panel o-thick o-cast grid gap-4",
@@ -191,7 +214,6 @@ function Library() {
             {shown.map((a) => (
               <Tile id={a.id} key={a.id} />
             ))}
-            {build && <Tile id="build" />}
           </ul>
         ) : (
           <Panel>
@@ -204,8 +226,7 @@ function Library() {
         )}
       </section>
       <p className="demo-disclosure">
-        This demo uses fictional data. Your edits stay in this browser. We count
-        visits and actions on demo.everyapp.com.
+        This demo uses fictional data. Your edits stay in this browser.
       </p>
     </Page>
   );
@@ -242,10 +263,32 @@ export function RemovedApp({ id }: { id: AppId }) {
     </Page>
   );
 }
+/** An app that only fills out the launcher (data/moreApps.ts). */
+export function PlaceholderApp({ id }: { id: AppId }) {
+  const { name } = appInfo(useDemo(), id);
+  return (
+    <Page title={name}>
+      <Panel>
+        <SectionMessage
+          icon={SquaresFourIcon}
+          title={name + " has no screens in this demo"}
+          actions={<Btn onClick={() => go("")}>All apps</Btn>}
+        >
+          It’s here to show EveryApp with more apps. OpenAnalytics, OpenCRM,
+          OpenMail, OpenScribe and OpenSEO have working screens.
+        </SectionMessage>
+      </Panel>
+    </Page>
+  );
+}
 function Directory() {
   const s = useDemo();
   const [q, setQ] = useState("");
-  const list = standardApps
+  // An app you removed can be installed again from here.
+  const removed = moreAppIds(s.appCount).filter(
+    (id) => s.workspace.apps[id]?.removed,
+  );
+  const list = [...standardApps, ...removed]
     .map((a) => appInfo(s, a))
     .filter((a) => matches(q, a.name, a.description));
   return (

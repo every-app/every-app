@@ -6,7 +6,8 @@ import { OpticFinish } from "@/client/components/optic/OpticFinish";
 import { TooltipProvider } from "@/client/components/ui/tooltip";
 import { useDemo, change } from "./store";
 import { useRoute, type Route } from "./nav";
-import { Gateway, RemovedApp } from "./ui/Gateway";
+import { isMoreApp } from "./data/moreApps";
+import { Gateway, PlaceholderApp, RemovedApp } from "./ui/Gateway";
 import { Scribe } from "./scribe/Scribe";
 import { CRM } from "./crm/CRM";
 import { Analytics } from "./analytics/Analytics";
@@ -75,6 +76,8 @@ function Screen({ route }: { route: Route }) {
   const s = useDemo();
   if (route.app && s.workspace.apps[route.app]?.removed)
     return <RemovedApp id={route.app} />;
+  if (route.app && isMoreApp(route.app))
+    return <PlaceholderApp id={route.app} />;
   switch (route.app) {
     case "scribe":
       return <Scribe route={route} />;

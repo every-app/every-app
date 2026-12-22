@@ -179,7 +179,7 @@ describe("Local owner settings", () => {
     expect(s.pinned).not.toContain("crm");
     expect(toolCalls(s)[0].app.removed).toBe(true);
     appSettings(s.workspace, "crm").removed = false;
-    expect(apps(s)).toHaveLength(5);
+    expect(apps(s)).toHaveLength(12);
     expect(s.contacts).toHaveLength(count);
   });
   it("bounds the demo audit history and leaves an independent workspace untouched", () => {

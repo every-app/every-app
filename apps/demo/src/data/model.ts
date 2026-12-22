@@ -1,6 +1,8 @@
 import type { Preferences } from "./preferences";
 import type { Workspace } from "../settings/workspace";
 import type { Folder, MeetingDetail, Template } from "@every-app/desktop-ui";
+import { compareNames } from "@/client/lib/naturalOrder";
+import { moreAppIds, moreApps, type MoreAppId } from "./moreApps";
 
 export const company = "OpenSEO";
 export const domain = "openseo.so";
@@ -49,16 +51,22 @@ export const products = {
     description: "Track outreach from a first pitch to a published link.",
     home: "queue",
   },
+  ...moreApps,
 } as const;
 export type AppId = keyof typeof products;
-export const standardApps: Exclude<AppId, "outreach">[] = [
+export const standardApps: Exclude<AppId, "outreach" | MoreAppId>[] = [
   "analytics",
   "seo",
   "mail",
   "crm",
   "scribe",
 ];
-export const defaultPins = () => standardApps.slice(0, 3);
+export const defaultPins = (): AppId[] => [
+  "mission-control",
+  "analytics",
+  "seo",
+  "scribe",
+];
 export const stages = [
   "Prospect",
   "Pitch sent",
@@ -191,6 +199,8 @@ export type DemoState = {
   builderIntroSeen: boolean;
   theme: "system" | "dark" | "light";
   layout: "grid" | "list";
+  /** How many apps the workspace has, to see a design with more of them. */
+  appCount: 12 | 24;
   pinDefaultsVersion: 2;
   pinned: AppId[];
   workspace: Workspace;
@@ -233,13 +243,15 @@ export function appInfo(s: DemoState, id: AppId) {
   };
 }
 export function apps(s: DemoState) {
-  const ids: AppId[] = s.custom ? [...standardApps, "outreach"] : standardApps;
+  const ids: AppId[] = [...standardApps, ...moreAppIds(s.appCount)];
+  if (s.custom) ids.push("outreach");
   return ids
     .filter((id) => !s.workspace.apps[id]?.removed)
     .map((id) => appInfo(s, id))
     .sort(
       (a, b) =>
-        Number(s.pinned.includes(b.id)) - Number(s.pinned.includes(a.id)),
+        Number(s.pinned.includes(b.id)) - Number(s.pinned.includes(a.id)) ||
+        compareNames(a.name, b.name),
     );
 }
 export function uid() {

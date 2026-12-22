@@ -36,6 +36,15 @@
   flex: none;
   vertical-align: middle;
 }
+.demo-app-letter {
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--o-r-sm);
+  background: color-mix(in srgb, var(--o-ink) 8%, transparent);
+  color: var(--o-ink);
+  font-weight: 500;
+  line-height: 1;
+}
 .demo-wordmark img {
   width: 86px;
 }

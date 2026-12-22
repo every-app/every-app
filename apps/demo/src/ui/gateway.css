@@ -28,6 +28,8 @@
 .demo-tile-icon > * {
   width: 100%;
   height: 100%;
+  border-radius: var(--o-r-ctl);
+  background: color-mix(in srgb, var(--o-ink) 5%, transparent);
 }
 .demo-tile-title {
   display: flex;
@@ -73,18 +75,15 @@
 .demo-tile .demo-tile-pin[aria-pressed="true"] {
   color: var(--o-ink);
 }
-.demo-builder-tile .demo-tile-icon {
-  color: var(--o-ink-2);
-  border: 1px dashed var(--o-ink-3);
-  border-radius: var(--o-r-ctl);
+.demo-tile .demo-app-letter {
+  font-size: 18px !important;
 }
-.demo-builder-tile .demo-tile-icon svg {
-  width: 50%;
-  height: 50%;
+.demo-tile-off.o-panel {
+  background: color-mix(in srgb, var(--o-slab) 60%, transparent);
 }
 @media (min-width: 768px) {
   .o-gw-list .demo-tile.o-panel {
-    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-columns: 32px minmax(0, 1fr) auto;
     height: 52px;
     align-items: center;
     padding: 8px 16px;
@@ -116,6 +115,9 @@
   }
   .o-gw-list .demo-tile .demo-tile-pin {
     top: 10px;
+  }
+  .o-gw-list .demo-tile-state {
+    margin-right: 40px;
   }
 }
 @media (max-width: 767px) {
