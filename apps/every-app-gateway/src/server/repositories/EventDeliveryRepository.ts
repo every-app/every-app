@@ -138,7 +138,10 @@ async function markDead(
 /**
  * Queue a failed or dead delivery again by hand: pending, due now, the
  * attempt count starting over so it gets the full schedule. False when
- * the row isn't the organization's or is already delivered.
+ * the row isn't the organization's, is already delivered, or a worker
+ * holds it for an attempt: clearing that claim would send it twice at
+ * once, and the attempt that settles last would overwrite the other
+ * (a late failure putting a delivered row back in the queue).
  */
 async function resetForRedelivery(
   id: string,
@@ -159,6 +162,10 @@ async function resetForRedelivery(
         eq(eventDeliveries.id, id),
         eq(eventDeliveries.organizationId, organizationId),
         inArray(eventDeliveries.status, ["pending", "dead"]),
+        or(
+          isNull(eventDeliveries.claimedUntil),
+          lt(eventDeliveries.claimedUntil, now),
+        ),
       ),
     )
     .returning({ id: eventDeliveries.id });
