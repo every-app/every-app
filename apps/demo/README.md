@@ -1,10 +1,10 @@
 # EveryApp Demo
 
-This standalone demo shows how the OpenSEO team uses EveryApp. The site is openseo.so. The contacts, outreach, meetings, links, traffic and rankings are fictional. No production data is loaded. Open the root URL for the introduction, or skip straight to any app. Use the app name to switch apps. The Demo badge opens appearance settings and lets you replay the introduction. Reset demo restores the original workspace in all tabs on the same origin.
+This standalone demo shows how the OpenSEO team uses EveryApp. The site is openseo.so. The contacts, outreach, meetings, links, traffic and rankings are fictional. No production data is loaded. The root URL opens the launcher. Use the app name to switch apps. The Demo badge opens appearance settings and lets you replay the introduction. Reset demo restores the original workspace in all tabs on the same origin.
 
-The [replay link](http://127.0.0.1:4821/#/intro) always opens the introduction without resetting the workspace. The four-step introduction covers the starter apps, customizing an existing app or building a new one, hosting and team access, and connecting a coding agent through MCP. A modal sits over the Gateway. Next, Back and the four progress bars move between topics. Open Gateway, Skip intro or Escape dismiss it. Setup instructions are available on the last step and in the Gateway.
+The [replay link](http://127.0.0.1:4821/#/intro) always opens the introduction without resetting the workspace. The four-step introduction covers the starter apps, customizing an existing app or building a new one, hosting and team access, and connecting a coding agent through MCP. A modal sits over the Gateway. Next, Back and the four progress bars move between topics. Open Gateway, Skip intro or Escape dismiss it. Setup instructions are on the last step.
 
-**Set up EveryApp** on the last intro step and **Quick start guide** in the workspace open the [quick start](https://everyapp.com/docs/quickstart) in a new tab. **Copy prompt** copies the same text as the homepage, imported at build time from `landing-page/content/docs/setup-prompt.txt`. It never runs the prompt. You can read the full prompt in the guide or select it manually if clipboard access is blocked. Pasting it into a coding agent outside the demo starts a separate setup conversation. The current prompt asks about installing four of the five demo apps. It leaves out OpenMail.
+**Set up EveryApp** on the last intro step opens the [quick start](https://everyapp.com/docs/quickstart) in a new tab.
 
 ## Run locally
 
@@ -63,11 +63,11 @@ Each page load starts a fresh random visit ID. We post a page view for `/` and c
 - `intro_step` counts each screen by number. `intro_completed` means Open Gateway was clicked. Escape and Skip intro count as `intro_skipped`.
 - `app_opened` identifies each distinct app by its built-in ID. `second_app_opened` marks the first switch to a different app.
 - `demo_action` counts selected interactions such as opening an email from the inbox, opening a CRM row or meeting, choosing a saved report, checking backlinks, searching keywords, building a tracker or preparing a pitch. `demo_reset` counts confirmed resets.
-- `setup_interest` distinguishes the intro link, the workspace guide and successful prompt copies. This measures interest only. Installation happens outside the demo.
+- `setup_interest` counts the intro’s setup link. This measures interest only. Installation happens outside the demo.
 
 ## Verify
 
-Run these commands from the repository root after building the demo. The usage test serves the compiled files in an isolated browser and intercepts every request, including simulated production traffic. The last two commands also need a running static preview and Playwright browsers. The browser test runs in new, isolated contexts, rejects unexpected requests and fails on browser errors or attempts to access recording devices, unexpected clipboard writes or service workers. The setup test intercepts the explicit copy, checks the whole prompt against the homepage file and simulates denied access.
+Run these commands from the repository root after building the demo. The usage test serves the compiled files in an isolated browser and intercepts every request, including simulated production traffic. The last two commands also need a running static preview and Playwright browsers. The browser test runs in new, isolated contexts, rejects unexpected requests and fails on browser errors or attempts to access recording devices, unexpected clipboard writes or service workers.
 
 ```fish
 pnpm -C apps/demo types:check

@@ -34,32 +34,14 @@ export default [
   ...["welcome", "custom-app", "hosting", "agent-request"].map((name, index) =>
     view(
       name,
-      "",
+      "intro",
       async (page) => {
         for (let i = 0; i < index; i++) await click(page, "Next");
       },
       "intro",
     ),
   ),
-  view("all-apps", "", async (page) => {
-    if (await page.getByText("Skip intro").isVisible())
-      await click(page, "Skip intro");
-  }),
-  view("setup-copied", "crm", async (page) => {
-    await page.evaluate(() =>
-      Object.defineProperty(navigator, "clipboard", {
-        value: { writeText: async () => {} },
-      }),
-    );
-    await click(page, "Copy prompt");
-    await page.getByText("Copied").waitFor();
-  }),
-  view("setup-manual", "mail", async (page) => {
-    await page.evaluate(() =>
-      Object.defineProperty(navigator, "clipboard", { value: undefined }),
-    );
-    await click(page, "Copy prompt");
-  }),
+  view("all-apps", ""),
   view("licenses", "admin/apps", async (page) => {
     await click(page, "About this demo");
     await page.getByText("Software licenses").click();
@@ -369,8 +351,6 @@ export default [
     "sent",
   ),
   view("reset", "", async (page) => {
-    if (await page.getByText("Skip intro").isVisible())
-      await click(page, "Skip intro");
     await page
       .getByRole("button", { name: /^Reset/ })
       .first()

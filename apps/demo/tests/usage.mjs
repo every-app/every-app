@@ -63,6 +63,8 @@ try {
     await page.goto(origin + "/?utm_source=private-value#/?q=private-value", {
       referer: "https://everyapp.com/private-value",
     });
+    await page.getByRole("link", { name: "Open OpenMail" }).waitFor();
+    await page.goto(origin + "/?utm_source=private-value#/intro");
     await click("Next");
     await click("Back");
     await click("Skip intro");
@@ -80,6 +82,7 @@ try {
       .getByRole("dialog")
       .getByRole("button", { name: "Reset demo" })
       .click();
+    await page.goto(origin + "/?utm_source=private-value#/intro");
     for (let i = 0; i < 3; i++) await click("Next");
     // Prevent the external navigation while exercising the actual link.
     await page

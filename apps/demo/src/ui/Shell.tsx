@@ -1,5 +1,5 @@
 import { track } from "../usage";
-import { SetupPrompt, Notices } from "./Onboarding";
+import { Notices } from "./Onboarding";
 import {
   useEffect,
   useLayoutEffect,
@@ -392,7 +392,6 @@ function Frame({ route, children }: { route: Route; children: ReactNode }) {
         >
           {children}
         </div>
-        <SetupPrompt />
       </SidebarInset>
       {account && (
         <AccountDialog action={account} close={() => setAccount(null)} />

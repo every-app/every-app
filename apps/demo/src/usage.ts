@@ -18,7 +18,7 @@ type Milestone =
   | ["intro_skipped" | "intro_completed" | "second_app_opened" | "demo_reset"]
   | ["app_opened", { app: AppId }]
   | ["demo_action", { action: Action }]
-  | ["setup_interest", { source: "intro" | "guide" | "copy" }];
+  | ["setup_interest", { source: "intro" }];
 
 const seen = new Set<string>();
 const apps = new Set<AppId>();

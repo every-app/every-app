@@ -12,7 +12,7 @@ export function seed(now = Date.now()): DemoState {
   return {
     session: uid(),
     created: now,
-    builderIntroSeen: false,
+    builderIntroSeen: true,
     theme: "system",
     layout: "grid",
     pinDefaultsVersion: 2,

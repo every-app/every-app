@@ -2,7 +2,7 @@
 // for the page and its own bundled scripts, CSS, images and fonts.
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { appSettingsJourney } from "./app-settings.mjs";
 import { settingsJourney } from "./settings.mjs";
@@ -16,13 +16,6 @@ assert.ok(
 const origin = base.origin;
 const welcomeTitle = "How we use EveryApp for OpenSEO";
 const proof = process.env.DEMO_PROOF;
-const promptText = await readFile(
-  new URL(
-    "../../../landing-page/content/docs/setup-prompt.txt",
-    import.meta.url,
-  ),
-  "utf8",
-);
 const runs = [
   {
     browser: chromium,
@@ -183,7 +176,7 @@ async function journey({ browser: engine, theme, width, height, name }) {
   async function reset() {
     await press(/^Reset( demo)?$/);
     await press("Reset demo", dialog);
-    await see(welcomeTitle);
+    await visible(by("heading", /^All apps/));
   }
   try {
     const response = await page.goto(origin);
@@ -194,7 +187,10 @@ async function journey({ browser: engine, theme, width, height, name }) {
         .getAttribute("content"),
       /connect-src https:\/\/analytics\.everyapp\.team\/collect;/,
     );
-    await see(welcomeTitle);
+    // The launcher opens without the introduction.
+    await visible(by("heading", /^All apps/));
+    assert.equal(await by("dialog", welcomeTitle).count(), 0);
+    await goto("intro");
     await visible(by("dialog", welcomeTitle));
     await see("Step 1 of 4");
     const welcomeCopy = await dialog.innerText();
@@ -324,48 +320,6 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await checkQuickStart(by("link", "Set up EveryApp", dialog));
     await press("Open Gateway");
     await visible(by("link", "Open OpenCRM"));
-    await visible(by("heading", "All apps"));
-    await checkQuickStart(by("link", "Quick start guide"));
-    assert.equal(await button("View prompt").count(), 0);
-    // Stub only this button's explicit copy. Do not touch the host clipboard.
-    await page.evaluate(() => {
-      window.copies = [];
-      Object.defineProperty(navigator, "clipboard", {
-        configurable: true,
-        value: {
-          writeText: async (text) => {
-            window.copies.push(text);
-          },
-        },
-      });
-    });
-    await press("Copy prompt");
-    await visible(button("Copied"));
-    await see("Paste into your agent");
-    assert.deepEqual(await page.evaluate(() => window.copies), [promptText]);
-    await page.reload();
-    await page.evaluate(() => {
-      Object.defineProperty(navigator, "clipboard", {
-        configurable: true,
-        value: {
-          writeText: async () => {
-            throw new DOMException("Denied", "NotAllowedError");
-          },
-        },
-      });
-    });
-    await press("Copy prompt");
-    await visible(dialog.getByText(/blocked copying/));
-    assert.equal(await dialog.locator("textarea").count(), 0);
-    await press("Select all", dialog);
-    await visible(dialog.getByText(/Prompt selected/));
-    assert.equal(
-      await page.evaluate(() =>
-        window.getSelection()?.getRangeAt(0).toString(),
-      ),
-      promptText,
-    );
-    await press("Done", dialog);
     await press("About this demo");
     await click(dialog.getByText("Software licenses"));
     await visible(dialog.getByText(/Copyright .c. 2026 Cloudflare/));
@@ -385,7 +339,7 @@ async function journey({ browser: engine, theme, width, height, name }) {
     assert.equal((await read()).session, first.session);
     assert.equal((await read()).contacts[0].name, "June Park");
     await page.keyboard.press("Escape");
-    await visible(button("Copy prompt"));
+    await visible(by("heading", /^All apps/));
     await press("About this demo");
     await press("Replay intro");
     await at("intro");
@@ -398,10 +352,10 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await see("Step 1 of 4");
     assert.equal(await progress.locator("[data-done]").count(), 0);
     await page.keyboard.press("Escape");
-    await visible(button("Copy prompt"));
+    await visible(by("heading", /^All apps/));
     await reset();
     step(
-      "four steps, progress navigation, back, finish, exact setup prompt, copy and denial, notices, prior workspace and Escape",
+      "launcher first, four steps, progress navigation, back, finish, notices, prior workspace and Escape",
     );
     if (process.env.DEMO_APPS_ONLY !== "1") await settingsJourney(helpers);
     await appSettingsJourney(helpers);
@@ -414,9 +368,6 @@ async function journey({ browser: engine, theme, width, height, name }) {
       return;
     }
     const original = await read();
-    assert.equal(original.builderIntroSeen, false);
-    await see("Step 1 of 4");
-    await press("Skip intro");
     await visible(by("link", "Open OpenCRM"));
     assert.deepEqual(await page.locator(".demo-tile h3").allInnerTexts(), [
       ...appNames,
@@ -805,11 +756,7 @@ async function journey({ browser: engine, theme, width, height, name }) {
     await visible(second.getByRole("dialog"));
     if (!phone) await page.bringToFront();
     await reset();
-    await visible(
-      second.getByText(welcomeTitle, {
-        exact: true,
-      }),
-    );
+    await visible(second.getByRole("heading", { name: /^All apps/ }));
     await second.close();
     const clean = await read();
     assert.notEqual(clean.session, original.session);
@@ -819,11 +766,10 @@ async function journey({ browser: engine, theme, width, height, name }) {
     assert.equal(clean.meetings.length, original.meetings.length);
     assert.equal(clean.reports.length, original.reports.length);
     assert.deepEqual(clean.tracked, original.tracked);
-    assert.equal(clean.builderIntroSeen, false);
     await page.reload();
-    await see(welcomeTitle);
+    await visible(by("heading", /^All apps/));
     assert.equal((await read()).session, clean.session);
-    step("cross-tab reset and renewed first visit");
+    step("cross-tab reset");
     if (name === "desktop") {
       await page.evaluate(() =>
         localStorage.setItem(
@@ -832,7 +778,7 @@ async function journey({ browser: engine, theme, width, height, name }) {
         ),
       );
       await page.reload();
-      await see(welcomeTitle);
+      await visible(by("heading", /^All apps/));
       assert.equal((await read()).contacts.length, original.contacts.length);
       await page.addInitScript(() =>
         Object.defineProperty(window, "localStorage", {
@@ -842,7 +788,6 @@ async function journey({ browser: engine, theme, width, height, name }) {
         }),
       );
       await page.reload();
-      await press("Skip intro");
       await press("About this demo");
       await visible(page.getByText(/browser can’t save changes/));
       await page.keyboard.press("Escape");

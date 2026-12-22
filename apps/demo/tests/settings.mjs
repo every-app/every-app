@@ -64,7 +64,6 @@ export async function settingsJourney({
         "Integrations",
       );
   };
-  await press("Skip intro");
   const start = await read();
   await page.evaluate(() => {
     const key = "everyapp-demo:openseo:v1";

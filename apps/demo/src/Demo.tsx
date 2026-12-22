@@ -64,8 +64,6 @@ export function Demo() {
         <Toaster
           theme={dark ? "dark" : "light"}
           position="bottom-right"
-          offset={{ bottom: 76 }}
-          mobileOffset={{ bottom: 68 }}
           duration={3000}
         />
       </TooltipProvider>

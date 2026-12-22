@@ -199,7 +199,7 @@ export function Intro() {
         </div>
         <footer>
           {last ? (
-            <QuickStartLink intro />
+            <QuickStartLink />
           ) : (
             <Btn
               variant="quiet"

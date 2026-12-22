@@ -45,7 +45,6 @@ export async function appSettingsJourney({
   const linked = async (id) =>
     (await read()).workspace.accounts.find((a) => a.id === id)?.linked;
   const original = await read();
-  await press("Skip intro");
   await openSettings("crm");
   await toggle("Deals");
   await drawer();
