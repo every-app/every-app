@@ -8,6 +8,7 @@ export * from "./FloatingRecorder";
 export * from "./FolderScreen";
 export * from "./HomeScreen";
 export * from "./LocalModels";
+export * from "./MeetingPrompt";
 export * from "./MeetingScreen";
 export * from "./Notepad";
 export * from "./OnboardingScreen";

@@ -9,7 +9,8 @@
 // recording routes the fake helper calls. A mode switch plays failures: "offline" drops every
 // connection (a network error), "unauthorized" answers 401 to everything (a token that stopped
 // working). Control it over HTTP (no bearer needed): POST /__mock/mode {"mode": "..."}, and
-// GET /__mock/requests lists every request so far. POST /__mock/pages {"hold": true} keeps every
+// GET /__mock/requests lists every request so far. POST /__mock/events {"events": [...]} is what
+// the calendar answers from then on. POST /__mock/pages {"hold": true} keeps every
 // GET of a meeting's page waiting until {"hold": false} (a slow page, under a live notepad), except
 // one with an x-mock-now header (the test looking at what is saved). PORT=0 picks a free port; the first line on
 // stdout says where it listens. MOCK_NO_SYNC=1 answers 404 to GET /api/v1/sync, as a Scribe from
@@ -104,7 +105,7 @@ const routes = [
   ["GET", /^\/api\/v1\/calendar\/upcoming$/, () => {
     // Move the mock events to today, keeping their times of day.
     const shift = new Date().setHours(0, 0, 0, 0) - new Date(mock.NOW).setHours(0, 0, 0, 0);
-    const events = mock.events.map((e) => ({
+    const events = db.upcoming ?? mock.events.map((e) => ({
       ...e,
       start: new Date(new Date(e.start).getTime() + shift).toISOString(),
       end: new Date(new Date(e.end).getTime() + shift).toISOString(),
@@ -330,6 +331,10 @@ export function startMockApi({ port = 0, log = () => {} } = {}) {
       for (const go of parked ?? []) go();
       parked = hold ? [] : null;
       return json(res, 200, { hold });
+    }
+    if (url.pathname === "/__mock/events" && req.method === "POST") {
+      db.upcoming = (await body(req)).events;
+      return json(res, 200, {});
     }
     if (url.pathname === "/__mock/requests" && req.method === "GET") return json(res, 200, { requests, segmentBatches });
     // The stand-in speech model (EVERYAPP_DESKTOP_E2E_SPEECH_URL=<this server>/v1): it hears nothing.

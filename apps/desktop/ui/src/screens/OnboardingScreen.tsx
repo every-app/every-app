@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../components/ui/button";
 import type { PermissionKind, Permissions, PermissionStatus } from "../types";
 import { TITLE_BAR_HEIGHT, TitleBar } from "./AppFrame";
-import { permissionDetail, permissionInfo } from "./SettingsScreen";
+import { permissionInfo } from "./SettingsScreen";
 import { DictationSetup, SpeechSetup, type DictationSetupProps, type SpeechSetupProps } from "./DictationSetup";
 
 /**
@@ -455,8 +455,6 @@ function Grant({
   onGrant,
   onContinue,
   onLater,
-  optionalGateway,
-  signInAgain,
 }: OnboardingScreenProps) {
   const statuses = Object.fromEntries(
     permissionKinds.map((r) => [r.kind, rowStatus(r.kind, permissions, systemAudioAsked)]),
@@ -470,7 +468,7 @@ function Grant({
         {permissionKinds.map((row) => {
           const status = statuses[row.kind];
           const info = permissionInfo[row.kind];
-          const detail = permissionDetail(row.kind, !!optionalGateway && !signInAgain);
+          const detail = info.detail;
           return (
             <li key={row.kind} className="o-mac-ob-perm" data-granted={status === "granted" || undefined}>
               <info.icon aria-hidden className="o-mac-ob-perm-ic" />

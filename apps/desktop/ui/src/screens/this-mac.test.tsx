@@ -44,9 +44,7 @@ describe("first run without a Gateway", () => {
     );
     expect(screen.getByText("Step 1 of 3")).toBeTruthy();
     expect(screen.queryByLabelText("Your Gateway address")).toBeNull();
-    // No calendar to be reminded from.
     expect(screen.getByText("Get asked to record when a call starts.")).toBeTruthy();
-    expect(screen.queryByText("Get notified before meetings.")).toBeNull();
   });
 
   it("Connect a Gateway is optional: it says what a Gateway adds, what happens to this Mac's meetings, and leads back", () => {
@@ -101,19 +99,6 @@ describe("first run without a Gateway", () => {
     expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Use this Mac without a Gateway" }));
     expect(onNotNow).toHaveBeenCalledOnce();
-  });
-
-  it("signing in to a Gateway again, permissions read as with a Gateway", () => {
-    render(
-      <OnboardingScreen
-        step="permissions"
-        appName="Scribe"
-        optionalGateway
-        signInAgain
-        permissions={{ mic: "unknown", systemAudio: "unknown", notifications: "unknown" }}
-      />,
-    );
-    expect(screen.getByText("Get notified before meetings.")).toBeTruthy();
   });
 
   it("a Gateway that must come first has no Not now", () => {

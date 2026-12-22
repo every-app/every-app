@@ -304,14 +304,9 @@ export const permissionInfo: Record<
   notifications: {
     icon: BellIcon,
     title: "Notifications",
-    detail: "Get notified before meetings.",
+    detail: "Get asked to record when a call starts.",
   },
 };
-
-/** A permission's one line. `thisMac`: no Gateway, so no calendar to be reminded from. */
-export function permissionDetail(kind: PermissionKind, thisMac: boolean): string | undefined {
-  return kind === "notifications" && thisMac ? "Get asked to record when a call starts." : permissionInfo[kind].detail;
-}
 
 export function PermissionControl({
   status,
@@ -396,7 +391,7 @@ function Permissions(props: SettingsScreenProps) {
     <>
       {(Object.keys(permissionInfo) as PermissionKind[]).map((kind) => {
         const info = permissionInfo[kind];
-        const detail = permissionDetail(kind, !!props.gateway);
+        const detail = info.detail;
         return (
           <Row
             key={kind}

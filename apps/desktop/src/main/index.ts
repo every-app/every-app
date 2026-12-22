@@ -13,6 +13,7 @@ import { CalendarService, formatTime, STILL_RECORDING_PROMPT } from "./calendar/
 import { isOpenLink, parseDeepLink, resolveDeepLink } from "./calendar/deepLink";
 import { names, pinStorage, restoreDisplayName, urlSchemes } from "./identity";
 import { PromptLedger } from "./calendar/ledger";
+import { MeetingPromptWindow } from "./calendar/promptWindow";
 import { devSignIn, helperPath, isDevFlavor, keychainDisabled } from "./config";
 import { HelperSupervisor } from "./helper/supervisor";
 import { registerIpc } from "./ipc";
@@ -67,7 +68,7 @@ if (freshProfile) {
  * Navigation guards and IPC sender checks both use it. */
 const origin: AppOrigin = {
   rendererFile: join(__dirname, "../renderer/index.html"),
-  otherPages: [join(__dirname, "../renderer/pill.html"), join(__dirname, "../renderer/dictation.html")],
+  otherPages: [join(__dirname, "../renderer/pill.html"), join(__dirname, "../renderer/dictation.html"), join(__dirname, "../renderer/meetingPrompt.html")],
   devUrl: !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined,
 };
 
@@ -361,13 +362,13 @@ async function main(): Promise<void> {
       : { title: req.title?.trim() || RecordingController.nowTitle(), calendarEventId: req.calendarEventId };
     if (!recording.isActive) stillRecording.setCalendarEnd(event?.end ? Date.parse(event.end) : undefined);
     await recording.start(options);
-    if (options.calendarEventId) calendar.clear(options.calendarEventId);
+    if (recording.isActive) calendar.recordingStarted(options.calendarEventId);
   };
 
   const calendar = new CalendarService(
     auth,
     {
-      takeNotes: (event, join) => void startRecording({ event, join }).catch((e) => notifyError("Scribe couldn't start", e)),
+      takeNotes: (event, join) => startRecording({ event, join }),
       recordCall: (appName) =>
         void startRecording({ title: `${appName} call` }).catch((e) => notifyError("Scribe couldn't start", e)),
       isRecording: () => recording.isActive,
@@ -378,6 +379,13 @@ async function main(): Promise<void> {
     log,
     new PromptLedger(join(app.getPath("userData"), "prompts.json")).load(),
   );
+  const meetingPrompt = new MeetingPromptWindow({
+    preloadPath: join(__dirname, "../preload/index.js"),
+    devUrl: origin.devUrl,
+    view: () => calendar.prompts,
+    log,
+  });
+  calendar.on("prompts", () => meetingPrompt.update());
 
   /** "Still recording?": asks when a recording looks forgotten, and stops it if nobody answers. */
   let stillDialog: AbortController | undefined;
@@ -556,7 +564,7 @@ async function main(): Promise<void> {
   };
 
   let wasSignedIn = false;
-  let restoredPrompts = false;
+  let clearedPrompts = false;
   /** The OS's network state matters only for a Gateway: the library on this Mac is always there. */
   const syncOsOnline = () => online.setOsOnline(auth.onThisMac || net.isOnline());
   /** Call detection runs while signed in (to a Gateway, or with the library on this Mac), if the setting is on. */
@@ -606,9 +614,9 @@ async function main(): Promise<void> {
       }
       void replayPending();
       calendar.start();
-      if (!restoredPrompts) {
-        restoredPrompts = true;
-        void calendar.restoreDelivered();
+      if (!clearedPrompts) {
+        clearedPrompts = true;
+        void calendar.clearStale();
       }
       wasSignedIn = true;
       syncDetection();
@@ -853,6 +861,8 @@ async function main(): Promise<void> {
       return localStore.persist(a.appUrl, session, request as StoreRequest);
     },
     "update:install": () => installUpdate(),
+    "meetingPrompt:get": () => calendar.prompts,
+    "meetingPrompt:act": (eventId, action) => calendar.act(eventId, action),
     "pill:get": () => pill.view(),
     "pill:openMeeting": () => {
       const meetingId = recording.state.meetingId;
@@ -946,6 +956,7 @@ async function main(): Promise<void> {
         if (response !== 0 || recording.isActive || auth.state.status !== "signedIn") return;
         if ("event" in action) return await startRecording({ event: action.event, join: action.join });
         await recording.start({ title: action.title, startsAt: action.start, calendarEventId: action.eventId });
+        if (recording.isActive) calendar.recordingStarted(action.eventId);
       } catch (error) {
         notifyError("Scribe couldn't start", error);
       } finally {
@@ -959,6 +970,7 @@ async function main(): Promise<void> {
   app.on("before-quit", (e) => {
     window.quitting = true;
     if (quitReady) return;
+    calendar.stop(); // no card to click, or reminder, while the recorder shuts down
     e.preventDefault();
     void (async () => {
       try {

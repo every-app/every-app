@@ -28,12 +28,13 @@ export default defineConfig({
     plugins: [react(), tailwindcss()],
     // The window loads from disk, but parsing still costs: minify, and let each page be its own
     // chunk (src/renderer/src/router.tsx).
-    // Three pages: the window (index.html), the floating recorder (pill.html, src/main/pill.ts) and
-    // the dictation capsule (dictation.html, src/main/dictation/capsuleWindow.ts).
+    // Four pages: the window (index.html), the floating recorder (pill.html, src/main/pill.ts),
+    // the dictation capsule (dictation.html, src/main/dictation/capsuleWindow.ts) and the meeting
+    // card (meetingPrompt.html, src/main/calendar/promptWindow.ts).
     build: {
       minify: true,
       rollupOptions: {
-        input: { index: resolve(__dirname, "src/renderer/index.html"), pill: resolve(__dirname, "src/renderer/pill.html"), dictation: resolve(__dirname, "src/renderer/dictation.html") },
+        input: { index: resolve(__dirname, "src/renderer/index.html"), pill: resolve(__dirname, "src/renderer/pill.html"), dictation: resolve(__dirname, "src/renderer/dictation.html"), meetingPrompt: resolve(__dirname, "src/renderer/meetingPrompt.html") },
       },
     },
   },

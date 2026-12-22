@@ -54,8 +54,8 @@ export function requestNotificationPermission(): Promise<boolean | undefined> {
   if (!Notification.isSupported()) return Promise.resolve(false);
   return new Promise((resolve) => {
     const n = new Notification({
-      title: "Every App can remind you",
-      body: "You'll get a reminder before meetings and when a call starts.",
+      title: "Every App can notify you",
+      body: "You'll be asked to record when a call starts.",
       silent: true,
     });
     // A first-time prompt waits on the person; give it a while.

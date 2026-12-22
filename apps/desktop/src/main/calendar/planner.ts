@@ -23,6 +23,11 @@ export function startedId(event: CalendarEvent): string {
   return `started.${event.id}.${Math.floor(startMs(event) / 1000)}`;
 }
 
+/** Too late to ask about this meeting: five minutes in, or over. */
+export function promptOver(event: CalendarEvent, now: number): boolean {
+  return now >= startMs(event) + STARTED_WINDOW_MS || (!!event.end && now >= Date.parse(event.end));
+}
+
 /** Prompts for meetings that haven't started, `leadMs` before (default one minute). One whose mark has passed fires
  * now, unless it was already delivered. The event Every App is already recording gets none. */
 export function planReminders(
@@ -53,11 +58,7 @@ export function dueStartedNudges(
 ): CalendarEvent[] {
   if (recording) return [];
   return events
-    .filter((e) => {
-      const start = startMs(e);
-      const end = e.end ? Date.parse(e.end) : Number.POSITIVE_INFINITY;
-      return isMeeting(e) && start <= now && now < start + STARTED_WINDOW_MS && end > now;
-    })
+    .filter((e) => isMeeting(e) && startMs(e) <= now && !promptOver(e, now))
     .filter((e) => !nudged.has(startedId(e)))
     .sort((a, b) => startMs(a) - startMs(b));
 }

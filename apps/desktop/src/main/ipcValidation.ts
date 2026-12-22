@@ -66,6 +66,8 @@ export const validators: { [C in InvokeChannel]: (args: unknown[]) => boolean } 
   "localModels:download": (a) => a.length === 1 && isModelId(a[0]),
   "localModels:cancel": (a) => a.length === 1 && isModelId(a[0]),
   "localModels:delete": (a) => a.length === 1 && isModelId(a[0]),
+  "meetingPrompt:get": (a) => a.length === 0,
+  "meetingPrompt:act": (a) => a.length === 2 && isString(a[0], 1024) && (a[1] === "join" || a[1] === "notes" || a[1] === "dismiss"),
   "dictation:get": (a) => a.length === 0,
   "dictation:retry": (a) => a.length === 0,
   "dictation:dismiss": (a) => a.length === 0,

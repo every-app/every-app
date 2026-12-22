@@ -8,6 +8,7 @@ export type { SelfTestReport, SelfTestSide } from "./protocol";
 import type { CalendarEvent, CalendarIssue, Me, MeetingDetail, MeetingPatch, MeetingSummary } from "./api";
 import type { Segment } from "./contract";
 import type { Speaker } from "./protocol";
+import type { MeetingPromptAction, MeetingPromptView } from "./meetingPrompt";
 import type { CustomDictationKey, DictationKeyChoice, DictationRecord, DictationSnapshot, DictationView } from "./dictation";
 import type { LocalModelsSnapshot } from "./localModels";
 
@@ -328,6 +329,9 @@ export interface InvokeMap {
    * follows the cursor until "pill:dragEnd", then settles on the nearer side edge of the screen. */
   "pill:dragStart": [[at: { x: number; y: number }], void];
   "pill:dragEnd": [[], void];
+  /** The meeting card's window: its current view, and a click on one of its cards. */
+  "meetingPrompt:get": [[], MeetingPromptView];
+  "meetingPrompt:act": [[eventId: string, action: MeetingPromptAction], void];
   /** The dictation capsule's window: its current view. */
   "dictation:get": [[], DictationView];
   /** Transcribe the kept clip again, with the same engine. */
@@ -372,6 +376,7 @@ export interface EventMap {
   navigate: NavigateRequest;
   update: UpdateReadyEvent;
   pill: PillView;
+  meetingPrompt: MeetingPromptView;
   dictation: DictationView;
   /** The dictation mic's level, 0–1, for the capsule's meter. */
   "dictation-level": number;
@@ -422,6 +427,8 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   "pill:dragStart",
   "pill:dragEnd",
   "selftest:stop",
+  "meetingPrompt:get",
+  "meetingPrompt:act",
   "dictation:get",
   "dictation:retry",
   "dictation:dismiss",
@@ -439,4 +446,4 @@ export const INVOKE_CHANNELS: readonly InvokeChannel[] = [
   "localModels:delete",
 ] as const;
 
-export const EVENT_CHANNELS: readonly EventChannel[] = ["state", "helper", "navigate", "update", "pill", "dictation", "dictation-level", "localModels"] as const;
+export const EVENT_CHANNELS: readonly EventChannel[] = ["state", "helper", "navigate", "update", "pill", "meetingPrompt", "dictation", "dictation-level", "localModels"] as const;
