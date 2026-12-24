@@ -30,10 +30,10 @@ const PAGES = [{ to: "/", label: "Home", icon: HouseIcon }] as const;
  */
 export function AppShell({ children }: { children: ReactNode }) {
   return (
-    <SidebarProvider className="h-dvh min-h-0 overflow-hidden">
+    <SidebarProvider className="h-dvh min-h-0 flex-col overflow-hidden md:flex-row">
       <AppSidebar />
-      <SidebarInset className="min-w-0 overflow-hidden">
-        <PhoneBar />
+      <PhoneBar />
+      <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
         <div
           id="page"
           className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
@@ -60,19 +60,21 @@ function AppSidebar() {
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent>
-            <SidebarMenu>
-              {PAGES.map(({ to, label, icon: Icon }) => (
-                <SidebarMenuItem key={to}>
-                  <SidebarMenuButton
-                    isActive={pathname === to}
-                    render={<Link to={to} onClick={close} />}
-                  >
-                    <Icon />
-                    <span>{label}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
+            <nav aria-label="Pages">
+              <SidebarMenu>
+                {PAGES.map(({ to, label, icon: Icon }) => (
+                  <SidebarMenuItem key={to}>
+                    <SidebarMenuButton
+                      isActive={pathname === to}
+                      render={<Link to={to} onClick={close} />}
+                    >
+                      <Icon />
+                      <span>{label}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </nav>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
@@ -86,7 +88,7 @@ function AppSidebar() {
 function PhoneBar() {
   const { toggleSidebar } = useSidebar();
   return (
-    <div className="flex h-12 shrink-0 items-center gap-1 border-b bg-card px-2 md:hidden">
+    <header className="flex h-12 shrink-0 items-center gap-1 border-b bg-card px-2 md:hidden">
       <Button
         variant="ghost"
         size="icon"
@@ -97,7 +99,7 @@ function PhoneBar() {
       </Button>
       <AppName className="min-w-0 flex-1" />
       <AllAppsLink />
-    </div>
+    </header>
   );
 }
 

@@ -107,6 +107,11 @@ A new page is a route in `src/routes/` and a row in `PAGES` at the top of
 `AppShell.tsx`, which puts it in the sidebar. The root route wraps every page
 in `AppShell`.
 
+A page you list under `public` answers 500 to someone signed out, because the
+root route's loader (`getFrame` in `src/serverFunctions/gateway.ts`) needs a
+signed-in user. Take `ensureUserMiddleware` off `getFrame` first: it returns
+only the app's name and the Gateway's address.
+
 **One thing is required: a visible way back to EveryApp.** `AppShell` has it,
 the "All apps" link to `gatewayUrl(env)`. If you replace `AppShell`, put that
 link in the new frame.

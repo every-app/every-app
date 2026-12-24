@@ -14,7 +14,7 @@ A look-up table: find the job, open the file, copy it. `starter/` is the templat
 | Identity on a public route | `open-analytics/src/lib/edge/collector/collect.ts`; `open-crm/src/server/features/tracking/trackingRoutes.ts` | `getEveryAppUser()` is `null` for anyone not signed in; never assume a member |
 | Organization-wide rows | `open-crm/src/middleware/ensure-user/everyApp.ts`; `open-mail/workers/everyapp/identity.ts` | Key shared rows on the organization from the token, never on a row the app wrote |
 | Roles and admin-only actions | `open-crm/src/server/auth/org-gate.ts` | `isAdmin(user)` from `@every-app/sdk/server`; no role table of the app's own |
-| The way back to the Gateway | `starter/src/serverFunctions/gateway.ts`, `starter/src/client/components/AppShell.tsx`; `open-crm/src/client/components/Sidebar.tsx` | Every app needs one. `gatewayUrl(env)`; a sidebar's first row is a muted "‹ EveryApp" link |
+| The way back to the Gateway | `starter/src/serverFunctions/gateway.ts`, `starter/src/client/components/AppShell.tsx`; `open-crm/src/client/components/Sidebar.tsx` | Every app needs one. `gatewayUrl(env)`; a sidebar's first row is a muted "‹ All apps" link |
 
 ## Public routes
 
