@@ -1,11 +1,21 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { Trash2 } from "lucide-react";
+import {
+  createFileRoute,
+  useLoaderData,
+  useRouter,
+} from "@tanstack/react-router";
+import { Trash2Icon } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
-import { AppShell } from "@/client/components/AppShell";
 import { CopyButton } from "@/client/components/CopyButton";
 import { PageHeader } from "@/client/components/PageHeader";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { Button } from "@/client/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/client/components/ui/card";
 import { Checkbox } from "@/client/components/ui/checkbox";
 import { Input } from "@/client/components/ui/input";
 import { getHome } from "@/serverFunctions/home";
@@ -21,16 +31,13 @@ export const Route = createFileRoute("/")({
     const [home, todos] = await Promise.all([getHome(), getTodos()]);
     return { home, todos };
   },
-  // The app's name, which the server made from its id (env.EVERYAPP_APP_ID).
-  head: ({ loaderData }) => ({
-    meta: loaderData ? [{ title: loaderData.home.name }] : [],
-  }),
   component: Home,
 });
 
 function Home() {
   const { home, todos } = Route.useLoaderData();
-  const { user, name, tools, members } = home;
+  const { user, tools, members } = home;
+  const { name } = useLoaderData({ from: "__root__" });
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +54,7 @@ function Home() {
   }
 
   return (
-    <AppShell>
+    <>
       <PageHeader
         title={name}
         description={
@@ -62,13 +69,15 @@ function Home() {
         title="Make it something else"
         description="Open this app's folder in a coding agent (Claude Code, Codex or Cursor) and say what it should become:"
       >
-        <div
-          className={`${panel} flex items-start justify-between gap-3 px-5 py-4`}
-        >
-          <p className="min-w-0">{PROMPT}</p>
-          <CopyButton value={PROMPT} successMessage="Copied the prompt." />
+        <div className="flex items-start justify-between gap-3 rounded-lg bg-muted p-3">
+          <p className="min-w-0 py-1 font-medium">{PROMPT}</p>
+          <CopyButton
+            value={PROMPT}
+            successMessage="Copied the prompt."
+            className="shrink-0"
+          />
         </div>
-        <p className={note}>
+        <p className="mt-3 text-muted-foreground">
           The agent already knows EveryApp. The folder carries the{" "}
           <code>{BUILD_SKILL}</code> skill: how to build one, with patterns from
           real apps.
@@ -79,12 +88,10 @@ function Home() {
         title="You"
         description="You signed in at the Gateway. It tells this app who you are, signed so the app can trust it. The app has no login of its own."
       >
-        <div className={`${panel} px-5 py-4`}>
-          <p className="font-medium">{user.email}</p>
-          <p className={note}>
-            {user.orgRole} of {user.orgId}
-          </p>
-        </div>
+        <p className="font-medium">{user.email}</p>
+        <p className="text-muted-foreground">
+          {user.orgRole} of {user.orgId}
+        </p>
       </Section>
 
       <Section
@@ -98,7 +105,7 @@ function Home() {
           </>
         }
       >
-        <dl className={`${panel} divide-y divide-border text-sm`}>
+        <dl className={`${rows} -mt-(--card-spacing)`}>
           <Allowed term="capabilities" items={["members (read)"]}>
             What the Gateway does for the app with keys it holds;{" "}
             {typeof members === "number" ? (
@@ -136,26 +143,22 @@ function Home() {
             onChange={(event) => setTitle(event.target.value)}
             placeholder="New todo"
             aria-label="New todo"
-            className="bg-card"
           />
           <Button type="submit">Add</Button>
         </form>
         {error && (
-          <Alert variant="destructive">
+          <Alert variant="destructive" className="mt-3">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
         {todos.length === 0 ? (
-          <p className={note}>
+          <p className="mt-3 text-muted-foreground">
             Nothing yet. Add one above, or ask your AI client to.
           </p>
         ) : (
-          <ul className={`${panel} divide-y divide-border`}>
+          <ul className={`${rows} mt-5 border-t`}>
             {todos.map((todo) => (
-              <li
-                key={todo.id}
-                className="flex items-center gap-3 py-2 pr-2 pl-5"
-              >
+              <li key={todo.id} className="flex items-center gap-3 py-2">
                 <Checkbox
                   checked={todo.completed}
                   aria-label={`Done: ${todo.title}`}
@@ -178,23 +181,23 @@ function Home() {
                   variant="ghost"
                   size="icon-sm"
                   aria-label={`Delete: ${todo.title}`}
-                  className="text-muted-foreground hover:text-destructive"
+                  className="-mr-1.5 hover:text-destructive"
                   onClick={() =>
                     change(() => deleteTodo({ data: { id: todo.id } }))
                   }
                 >
-                  <Trash2 />
+                  <Trash2Icon />
                 </Button>
               </li>
             ))}
           </ul>
         )}
       </Section>
-    </AppShell>
+    </>
   );
 }
 
-/** A titled part of the page: what it is, then its content. */
+/** A panel of the page: what it is, a hairline, then its content. */
 function Section({
   title,
   description,
@@ -205,13 +208,15 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-3">
-      <div className="space-y-1">
-        <h2 className="text-base font-semibold tracking-tight">{title}</h2>
-        {description ? <p className={note}>{description}</p> : null}
-      </div>
-      {children}
-    </section>
+    <Card>
+      <CardHeader className="border-b">
+        <CardTitle>
+          <h2>{title}</h2>
+        </CardTitle>
+        {description ? <CardDescription>{description}</CardDescription> : null}
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
   );
 }
 
@@ -227,8 +232,8 @@ function Allowed({
 }) {
   return (
     // One block on a phone; on wider screens the term sits beside the rest.
-    <div className="flex flex-col gap-1 px-5 py-4 sm:flex-row sm:gap-6">
-      <dt className="shrink-0 font-mono text-muted-foreground sm:w-28">
+    <div className="flex flex-col gap-1 py-4 sm:flex-row sm:gap-6">
+      <dt className="shrink-0 font-medium text-muted-foreground sm:w-28">
         {term}
       </dt>
       <dd className="min-w-0 space-y-0.5">
@@ -267,7 +272,5 @@ const BUILD_SKILL = "build-every-app";
 const PROMPT =
   "Turn this into a shared todo list for my household, with separate lists for groceries and chores.";
 
-// A white panel on the page's grey, as OpenCRM's lists and settings have.
-const panel =
-  "overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-xs";
-const note = "text-sm text-muted-foreground";
+// Rows with a hairline between them, down to the panel's bottom edge.
+const rows = "divide-y -mb-(--card-spacing)";

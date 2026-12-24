@@ -2,13 +2,77 @@
 @import "tw-animate-css";
 @import "./shadcn.css";
 
-/* The look every EveryApp app shares, as OpenCRM has it: shadcn components on
-   Base UI (src/client/components/ui), coloured by the variables below. Change
-   a colour here, not in a component. No font is set: the system font. */
+/* Where a new app's look starts: Optic, the look of OpenSEO and the EveryApp
+   Gateway, as shadcn's variables. It is yours to change. A colour, a corner, a
+   shadow or the font changes here, once, for every component, in light and in
+   dark. Components added with `shadcn add` read the same variables. */
 
 @custom-variant dark (&:where([data-theme=openseo-dark], [data-theme=openseo-dark] *));
 
+/* Instrument Sans, SIL Open Font License (public/fonts/OFL.txt). For another
+   font, replace these faces and --font-sans below, and the preload in
+   src/routes/__root.tsx. */
+@font-face {
+  font-family: "Instrument Sans";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/instrument-sans-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/instrument-sans-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* The full stop as a face of its own, so no kerning pulls it into the letter
+   before it: "example.com" would read as one word. */
+@font-face {
+  font-family: "Instrument Sans";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/instrument-sans-latin.woff2") format("woff2");
+  unicode-range: U+002E;
+}
+
 @theme inline {
+  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+
+  /* Text: 12 (xs), 13 (sm: the body), 15 (md: panel titles), 20 (xl) and 24
+     (2xl: page titles). base stays 16px: fields use it on a phone, where
+     Safari zooms in on anything smaller. */
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-md: 0.9375rem;
+  --text-md--line-height: 1.25rem;
+
+  /* Corners: ticks 4px, small buttons 6px, controls 9px, panels 14px. */
+  --radius-sm: calc(var(--radius) * 4 / 9);
+  --radius-md: calc(var(--radius) * 2 / 3);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 14 / 9);
+  --radius-2xl: calc(var(--radius) * 2);
+  --radius-3xl: calc(var(--radius) * 3);
+  --radius-4xl: calc(var(--radius) * 4);
+
+  /* Depth: raised (buttons, the chosen segment), floating (menus, dialogs),
+     solid (the primary button) and recessed (fields, segment tracks). */
+  --shadow-xs: inset 0 1px 0 var(--edge), 0 1px 2px var(--shade);
+  --shadow-sm: inset 0 1px 0 var(--edge), 0 1px 3px var(--shade);
+  --shadow-md: 0 4px 12px -4px var(--shade), 4px 18px 44px -14px var(--shade);
+  --shadow-lg: 0 4px 12px -4px var(--shade), 6px 20px 50px -12px var(--shade);
+  --shadow-solid:
+    inset 0 1px 0 rgb(255 255 255 / 28%), inset 0 -1px 0 rgb(0 0 0 / 20%),
+    0 1px 3px var(--shade);
+  --inset-shadow-xs: inset 0 1px 2px var(--shade);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -46,109 +110,146 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  /* At --radius 0.5rem this scale equals Tailwind's defaults, so existing
-     rounded-* classes do not change. Fields (rounded-lg) are 0.5rem and cards
-     (rounded-xl) are 0.75rem. */
-  --radius-sm: calc(var(--radius) * 0.5);
-  --radius-md: calc(var(--radius) * 0.75);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.5);
-  --radius-2xl: calc(var(--radius) * 2);
-  --radius-3xl: calc(var(--radius) * 3);
-  --radius-4xl: calc(var(--radius) * 4);
 }
 
 :where(:root),
 [data-theme="openseo"] {
   color-scheme: light;
-  --radius: 0.5rem;
-  --background: oklch(95.5% 0 0);
-  --foreground: oklch(20% 0 0);
-  --card: oklch(100% 0 0);
-  --card-foreground: oklch(20% 0 0);
-  --popover: oklch(100% 0 0);
-  --popover-foreground: oklch(20% 0 0);
-  --primary: oklch(50% 0.12 262);
-  --primary-foreground: oklch(100% 0 0);
-  --secondary: oklch(97% 0 0);
-  --secondary-foreground: oklch(20% 0 0);
-  --muted: oklch(97% 0 0);
-  --muted-foreground: oklch(20% 0 0 / 60%);
-  --accent: oklch(97% 0 0);
-  --accent-foreground: oklch(20% 0 0);
-  --destructive: oklch(65% 0.2 25);
-  --success: oklch(65% 0.18 145);
-  --success-foreground: oklch(100% 0 0);
-  --warning: oklch(80% 0.15 80);
-  --warning-foreground: oklch(25% 0.05 80);
-  --info: oklch(70% 0.15 230);
-  --info-foreground: oklch(100% 0 0);
-  --border: oklch(92% 0 0);
-  --input: oklch(82% 0 0);
-  --ring: oklch(50% 0.12 262);
+  --radius: 0.5625rem;
+
+  /* The accent: --primary fills (a button, a tick), --info is the same blue as
+     text, icons and focus rings. Change both, here and in dark. */
+  --primary: #1a5fd8;
+  --primary-foreground: #ffffff;
+  --info: #1a5fd8;
+  --info-foreground: #ffffff;
+  --ring: var(--info);
+
+  /* The page, then what sits on it: panels, then what floats. */
+  --background: #f2f5f8;
+  --foreground: #0e1318;
+  --card: #ffffff;
+  --card-foreground: #0e1318;
+  --popover: #f7fafd;
+  --popover-foreground: #0e1318;
+  --muted-foreground: #3d4652;
+
+  /* Fills and lines, see-through so they work on every surface. */
+  --secondary: rgb(20 36 52 / 6%);
+  --secondary-foreground: #0e1318;
+  --muted: rgb(20 36 52 / 5%);
+  --accent: rgb(20 36 52 / 5%);
+  --accent-foreground: #0e1318;
+  --border: rgb(20 36 52 / 10%);
+  --input: rgb(20 36 52 / 16%);
+  --edge: rgb(255 255 255 / 90%);
+  --shade: rgb(22 40 58 / 14%);
+
+  --destructive: #c0362c;
+  --success: #23794a;
+  --success-foreground: #ffffff;
+  --warning: #a65706;
+  --warning-foreground: #ffffff;
+
   --chart-1: oklch(57.5% 0.163 255.5);
   --chart-2: oklch(67.1% 0.175 40.6);
   --chart-3: oklch(66.9% 0.141 162.1);
   --chart-4: oklch(76.4% 0.161 75.1);
   --chart-5: oklch(71.6% 0.141 357.4);
-  --sidebar: oklch(91% 0 0);
-  --sidebar-foreground: oklch(20% 0 0);
-  --sidebar-primary: oklch(50% 0.12 262);
-  --sidebar-primary-foreground: oklch(100% 0 0);
-  --sidebar-accent: oklch(20% 0 0 / 8%);
-  --sidebar-accent-foreground: oklch(20% 0 0);
-  --sidebar-border: oklch(86% 0 0);
-  --sidebar-ring: oklch(50% 0.12 262);
+
+  /* The ground the sidebar sits on, a step below the page. */
+  --sidebar: #dfe6ec;
+  --sidebar-foreground: #3d4652;
+  --sidebar-primary: var(--info);
+  --sidebar-primary-foreground: var(--info-foreground);
+  --sidebar-accent: rgb(20 36 52 / 7.5%);
+  --sidebar-accent-foreground: #0e1318;
+  --sidebar-border: rgb(20 36 52 / 10%);
+  --sidebar-ring: var(--info);
 }
 
 [data-theme="openseo-dark"] {
   color-scheme: dark;
-  --background: oklch(18% 0 0);
-  --foreground: oklch(92% 0 0);
-  --card: oklch(23% 0 0);
-  --card-foreground: oklch(92% 0 0);
-  --popover: oklch(25% 0 0);
-  --popover-foreground: oklch(92% 0 0);
-  --primary: oklch(66% 0.12 262);
-  --primary-foreground: oklch(100% 0 0);
-  --secondary: oklch(28% 0 0);
-  --secondary-foreground: oklch(92% 0 0);
-  --muted: oklch(18% 0 0);
-  --muted-foreground: oklch(92% 0 0 / 60%);
-  --accent: oklch(28% 0 0);
-  --accent-foreground: oklch(92% 0 0);
-  --destructive: oklch(65% 0.2 25);
-  --success: oklch(65% 0.18 145);
-  --success-foreground: oklch(100% 0 0);
-  --warning: oklch(80% 0.15 80);
-  --warning-foreground: oklch(25% 0.05 80);
-  --info: oklch(70% 0.15 230);
-  --info-foreground: oklch(100% 0 0);
-  --border: oklch(30% 0 0);
-  --input: oklch(40% 0 0);
-  --ring: oklch(66% 0.12 262);
+
+  --primary: #2f6ee5;
+  --primary-foreground: #ffffff;
+  --info: #86b4ff;
+  --info-foreground: #0e1318;
+
+  --background: #151a1f;
+  --foreground: #e9edf1;
+  --card: #23282d;
+  --card-foreground: #e9edf1;
+  --popover: #2f3338;
+  --popover-foreground: #e9edf1;
+  --muted-foreground: #a9b3be;
+
+  --secondary: rgb(255 255 255 / 7%);
+  --secondary-foreground: #e9edf1;
+  --muted: rgb(255 255 255 / 5.5%);
+  --accent: rgb(255 255 255 / 6%);
+  --accent-foreground: #e9edf1;
+  --border: rgb(255 255 255 / 9.5%);
+  --input: rgb(255 255 255 / 14%);
+  --edge: rgb(255 255 255 / 9%);
+  --shade: rgb(0 0 0 / 45%);
+
+  --destructive: #ff8a80;
+  --success: #5fd09a;
+  --success-foreground: #0e1318;
+  --warning: #f2a651;
+  --warning-foreground: #0e1318;
+
   --chart-1: oklch(62.2% 0.161 255.1);
   --chart-2: oklch(62.2% 0.173 40.1);
   --chart-3: oklch(62.1% 0.128 163.1);
   --chart-4: oklch(67% 0.143 73.2);
   --chart-5: oklch(62.2% 0.171 0.8);
-  --sidebar: oklch(24% 0 0);
-  --sidebar-foreground: oklch(92% 0 0);
-  --sidebar-primary: oklch(66% 0.12 262);
-  --sidebar-primary-foreground: oklch(100% 0 0);
-  --sidebar-accent: oklch(100% 0 0 / 8%);
-  --sidebar-accent-foreground: oklch(92% 0 0);
-  --sidebar-border: oklch(31% 0 0);
-  --sidebar-ring: oklch(66% 0.12 262);
+
+  --sidebar: #0e1114;
+  --sidebar-foreground: #a9b3be;
+  --sidebar-accent: rgb(255 255 255 / 7.5%);
+  --sidebar-accent-foreground: #e9edf1;
+  --sidebar-border: rgb(255 255 255 / 7%);
 }
 
+/* What floats over the page (menus, popovers, dialogs, sheets) is frosted
+   glass: the popover colour let through, blurred, with a lit rim. */
+@utility glass {
+  background-color: color-mix(in srgb, var(--popover) 82%, transparent);
+  color: var(--popover-foreground);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow:
+    inset 0 0 0 1px var(--edge),
+    0 0 0 1px var(--border),
+    0 4px 12px -4px var(--shade),
+    6px 20px 50px -12px var(--shade);
+}
+
+@layer base {
+  /* shadcn components write `border` and leave the colour to this. */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+  /* Lucide's icons at the weight of Instrument Sans. */
+  .lucide {
+    stroke-width: 2.25;
+  }
+}
+
+/* The document doesn't scroll: the page's column in AppShell does. */
 html,
 body {
-  @apply m-0 bg-background text-foreground;
+  @apply m-0 bg-background font-sans text-foreground;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   height: 100%;
   overflow: hidden;
+}
+body {
+  @apply text-sm;
 }
 
 /* Thin scrollbars in the muted text color, in both themes. */
@@ -159,7 +260,7 @@ body {
 
 /* Prevent Safari mobile from zooming on input focus (requires 16px minimum).
    This rule is outside a layer, so it beats every utility. shadcn controls
-   (the ones with data-slot) are left out: they are 16px below md and 14px
+   (the ones with data-slot) are left out: they are 16px below md and 13px
    from md up through their own utilities. */
 input:not([data-slot]),
 textarea:not([data-slot]),

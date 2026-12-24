@@ -81,11 +81,11 @@ repository beside it.
   `drizzle.config.ts`, `vitest.config.ts`, `src/routes/__root.tsx`,
   `src/router.tsx`.
 - The look, a starting point ([below](#the-look)): `src/client/components/ui/`
-  (shadcn's `base-nova` components on Base UI, copied in as files, the ones
-  the open apps use), `src/client/components/AppShell.tsx` (the frame every
-  page sits in) and `PageHeader.tsx`, `src/client/styles/app.css` (the colour
-  tokens, light and dark), `src/client/lib/theme.ts` (the light, dark or
-  system pick).
+  (shadcn's `base-nova` components on Base UI, copied in as files),
+  `src/client/components/AppShell.tsx` (the sidebar and the frame every page
+  sits in) and `PageHeader.tsx`, `src/client/styles/app.css` (the colour
+  tokens, light and dark, and the font), `public/fonts/`,
+  `src/client/lib/theme.ts` (the light, dark or system pick).
 - The example, which the app outgrows: `src/routes/index.tsx` (the page),
   `src/serverFunctions/` (what it calls), `src/server/todos.ts` and
   `src/server/todos.test.ts` (the queries and a test that two people's rows
@@ -94,13 +94,18 @@ repository beside it.
 
 Add means add: a new feature goes beside the todo list until the person asks
 for a different app. When it stops being a todo list, change `name` and
-`description` in `everyapp.config.ts` (the app library's one line). After
+`description` in `everyapp.config.ts` (the app library's one line), and `name`
+in `src/serverFunctions/gateway.ts` (the sidebar and the browser tab). After
 editing `everyapp.config.ts`, restart `pnpm dev`.
 
 ## The look
 
 A new app starts with EveryApp's look. Build with it until the person wants
 another, then change what they like: colours, font, components, layout.
+
+A new page is a route in `src/routes/` and a row in `PAGES` at the top of
+`AppShell.tsx`, which puts it in the sidebar. The root route wraps every page
+in `AppShell`.
 
 **One thing is required: a visible way back to EveryApp.** `AppShell` has it,
 the "All apps" link to `gatewayUrl(env)`. If you replace `AppShell`, put that
@@ -113,10 +118,12 @@ What saves work, whatever the look:
   stays white in dark mode.
 - **Use the components in `src/client/components/ui/`** and restyle them
   there. One edit then reaches every screen, which a hand-written `.card` or
-  `.button` class doesn't. `pnpm dlx shadcn@4.21.4 add <name>` adds one in the
-  same style (`components.json`).
-- **Set a font once, in `app.css`.** The starter uses the system font, so
-  there is nothing to download.
+  `.button` class doesn't. `pnpm dlx shadcn@4.21.4 add <name>` adds one, in
+  the same colours, corners and font. When it asks to overwrite a component
+  you have, say no: yes puts shadcn's look back.
+- **Set a font once, in `app.css`.** The starter has Instrument Sans in
+  `public/fonts/`. For another, replace the files, the `@font-face` rules and
+  `--font-sans`, and the preload in `src/routes/__root.tsx`.
 
 ## Working with the person
 

@@ -94,7 +94,7 @@ A look-up table: find the job, open the file, copy it. `starter/` is the templat
 | --- | --- | --- |
 | No cookies | `packages/sdk/src/server/everyApp.ts` | The Gateway strips them; keep preferences in `localStorage` |
 | Light, dark or system | `starter/src/client/lib/theme.ts`, `starter/src/client/lib/themeCookie.ts` | Read the shared `everyapp-theme` cookie first |
-| A page in the starter's look, which an app may change ([the look](/docs/agent/build#the-look)) | `starter/src/routes/index.tsx`, `starter/src/client/components/AppShell.tsx`, `starter/src/client/components/ui/button.tsx` | `AppShell`, `PageHeader`, the components in `src/client/components/ui/` and the colour tokens of `src/client/styles/app.css`; `pnpm dlx shadcn@4.21.4 add <name>` for one that isn't there |
+| A page in the starter's look, which an app may change ([the look](/docs/agent/build#the-look)) | `starter/src/routes/index.tsx`, `starter/src/client/components/AppShell.tsx`, `starter/src/client/components/ui/button.tsx` | A row in `AppShell`'s `PAGES`, `PageHeader`, the components in `src/client/components/ui/` and the colour tokens of `src/client/styles/app.css`; `pnpm dlx shadcn@4.21.4 add <name>` for one that isn't there |
 | Security headers | `open-crm/src/server.ts` | `frame-ancestors 'self'` and a nonce per response |
 | Tests over queries | `starter/src/server/todos.test.ts` | In-memory SQLite with the app's migrations; two people's rows stay apart |
 | Two organizations kept apart | `open-crm/src/server/testing/testDb.ts`, `open-crm/src/server/features/mailbox/repositories/isolation.test.ts` | Seed two, assert neither sees the other |
@@ -105,6 +105,6 @@ A look-up table: find the job, open the file, copy it. `starter/` is the templat
 | Pattern | Copy from | Note |
 | --- | --- | --- |
 | `.dev.vars` | `open-crm/.dev.vars.example` | Name each variable and where it comes from, no values |
-| Env in the Worker | `starter/src/env.d.ts`, `starter/src/serverFunctions/home.ts` | `cf workers types` writes `Env`; the Worker holds no copy of the manifest, only its id (`env.EVERYAPP_APP_ID`) |
+| Env in the Worker | `starter/src/env.d.ts`, `starter/src/serverFunctions/gateway.ts` | `cf workers types` writes `Env`; the Worker holds no copy of the manifest, only its id (`env.EVERYAPP_APP_ID`) |
 | Call the app as someone else | [dev](/docs/agent/dev) | `pnpm everyapp dev token --role member` |
 | Release and install | `starter/.github/workflows/release.yml`, `docs/runbooks/app-releases.md` | `pnpm everyapp release`; anyone installs with `pnpm everyapp install <repository url>` |

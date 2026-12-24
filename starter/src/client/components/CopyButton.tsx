@@ -14,7 +14,7 @@ export function CopyButton({
   successMessage,
   label = "Copy",
   variant = "outline",
-  size = "xs",
+  size = "sm",
   className,
 }: {
   value: string;

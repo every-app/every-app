@@ -11,24 +11,11 @@ export const getHome = createServerFn()
     return {
       // Never the whole identity: pick what the page shows.
       user: { email: user.email, orgId: user.orgId, orgRole: user.orgRole },
-      // The Worker holds no copy of everyapp.config.ts (the Gateway keeps
-      // it), only its id: `everyapp create` names the app after it, so the
-      // page does too. Write the app's own name here once it has one.
-      name: nameFromId(env.EVERYAPP_APP_ID),
       // What an AI assistant may do here (src/tools.ts).
       tools: tools.names,
       members: await whoCanOpen(),
     };
   });
-
-/** `simple-todo` as "Simple Todo": each dash-separated word capitalized. */
-function nameFromId(id: string): string {
-  return id
-    .split("-")
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-}
 
 // A capability call. The Gateway answers because everyapp.config.ts lists
 // `members`; a refusal is a state the page shows, never a crash. Only the
