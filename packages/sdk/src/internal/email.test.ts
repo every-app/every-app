@@ -176,6 +176,26 @@ describe("parseSendEmailMessage", () => {
       /MIME type/,
     ],
     [
+      "a MIME type with a line break in its parameters",
+      {
+        ...base,
+        attachments: [
+          { filename: "a.ics", contentType: "text/calendar;\r\n method=REQUEST", content: "YQ==" },
+        ],
+      },
+      /MIME type/,
+    ],
+    [
+      "a MIME type with a parameter that has no value",
+      {
+        ...base,
+        attachments: [
+          { filename: "a.ics", contentType: "text/calendar; method", content: "YQ==" },
+        ],
+      },
+      /MIME type/,
+    ],
+    [
       "an inline attachment without a content id",
       {
         ...base,
@@ -204,6 +224,19 @@ describe("parseSendEmailMessage", () => {
     ],
   ])("refuses %s", (_case, input, problem) => {
     expect(problemOf(input)).toMatch(problem);
+  });
+
+  it.each([
+    "text/calendar; method=REQUEST",
+    "text/calendar;method=REQUEST;charset=UTF-8",
+    'text/calendar; method="REQUEST"',
+    "application/pdf",
+  ])("keeps the MIME type %s as given, parameters included", (contentType) => {
+    const parsed = parseSendEmailMessage({
+      ...base,
+      attachments: [{ filename: "invite.ics", contentType, content: "YQ==" }],
+    });
+    expect(parsed.ok && parsed.message.attachments?.[0]?.contentType).toBe(contentType);
   });
 });
 

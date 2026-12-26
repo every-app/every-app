@@ -149,7 +149,7 @@ async function sendWithBinding(
                   disposition: "attachment" as const,
                   filename: attachment.filename,
                   type: attachment.contentType,
-                  content: attachment.content,
+                  content: bindingContent(attachment),
                 },
           ),
         }
@@ -189,3 +189,18 @@ export const cloudflareEmailProvider: EmailProvider = {
     }
   },
 };
+
+/**
+ * The binding writes a text/* attachment given as a string into the message
+ * as that text (quoted-printable), not as decoded base64. An app's content is
+ * always base64, so a text/calendar invitation arrived as its base64 letters
+ * and Gmail showed "Unable to load event". Bytes go as bytes.
+ */
+function bindingContent(attachment: { contentType: string; content: string }): string | Uint8Array {
+  if (!/^text\//i.test(attachment.contentType)) return attachment.content;
+  const binary = atob(attachment.content);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
