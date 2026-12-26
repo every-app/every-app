@@ -24,16 +24,23 @@ export const PUBLISHED = [
   { dir: "packages/cli", name: "everyapp" },
 ];
 
-const SEMVER = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
+// Release versions include prereleases but not build metadata.
+const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
+
+function parseVersion(value) {
+  const match = typeof value === "string" ? SEMVER.exec(value) : null;
+  if (match?.[4]?.split(".").some((identifier) => /^0\d+$/.test(identifier))) return null;
+  return match;
+}
 
 export function isVersion(value) {
-  return typeof value === "string" && SEMVER.test(value);
+  return parseVersion(value) !== null;
 }
 
 /** Negative when a sorts before b, as semver orders them (a release after its prereleases). */
 export function compareVersions(a, b) {
-  const [, ...left] = SEMVER.exec(a) ?? [];
-  const [, ...right] = SEMVER.exec(b) ?? [];
+  const [, ...left] = parseVersion(a) ?? [];
+  const [, ...right] = parseVersion(b) ?? [];
   if (left.length === 0 || right.length === 0) throw new Error(`not a version: ${left.length ? b : a}`);
   for (let i = 0; i < 3; i += 1) {
     const difference = Number(left[i]) - Number(right[i]);
@@ -59,7 +66,7 @@ export function compareVersions(a, b) {
  * semver's own increment does. Throws unless the result is newer.
  */
 export function nextVersion(current, how) {
-  const [, major, minor, patch, pre] = SEMVER.exec(current) ?? [];
+  const [, major, minor, patch, pre] = parseVersion(current) ?? [];
   if (major === undefined) throw new Error(`the current version isn't a version: ${current}`);
   const [M, m, p] = [Number(major), Number(minor), Number(patch)];
   let next;
