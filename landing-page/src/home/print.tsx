@@ -115,6 +115,87 @@ function Chart() {
   );
 }
 
+// The point part of the way (0 to 1) along a run of straight edges.
+function along(points: [number, number][], at: number) {
+  const i = Math.min(Math.floor(at * (points.length - 1)), points.length - 2);
+  const t = at * (points.length - 1) - i;
+  return points[i].map((v, axis) => round(v + (points[i + 1][axis] - v) * t));
+}
+// Feathers run from one edge of a wing or tail to the other.
+function feathers(
+  from: [number, number][],
+  to: [number, number][],
+  count: number,
+) {
+  return repeat(count, (i) => {
+    const at = i / (count - 1);
+    return <path key={i} d={`M${along(from, at)}L${along(to, at)}`} />;
+  });
+}
+
+// OpenHawk's mark: a hawk with raised wings, facing left.
+function Hawk() {
+  return (
+    <>
+      <path fill={paper} d="M-20 -14L-42 -23L-71 -14L-28 10Z" />
+      <g className="hatch">
+        {feathers(
+          [
+            [-71, -14],
+            [-42, -23],
+            [-20, -14],
+          ],
+          [
+            [-71, -14],
+            [-46, 0],
+            [-28, 10],
+          ],
+          11,
+        )}
+      </g>
+      <path fill={paper} d="M4 26L15 18L53 24L30 50Z" />
+      <g className="hatch">
+        {feathers(
+          [
+            [4, 26],
+            [15, 18],
+          ],
+          [
+            [30, 50],
+            [53, 24],
+          ],
+          9,
+        )}
+      </g>
+      <path
+        fill={paper}
+        d="M-61 15C-57 1 -43 -5 -27 -6L6 32C-10 35 -25 33 -34 27L-47 19Z"
+      />
+      <path
+        fill={paper}
+        d="M-61 15L-47 19C-53 21 -56 25 -58 31C-63 27 -64 21 -61 15Z"
+      />
+      <circle cx="-44" cy="8" r="2.6" fill="currentColor" stroke="none" />
+      <path fill={paper} d="M-28 -6L6 32L42 -7L64 -48L8 -37Z" />
+      <g className="hatch" stroke={accent}>
+        {feathers(
+          [
+            [-28, -6],
+            [8, -37],
+            [64, -48],
+          ],
+          [
+            [6, 32],
+            [42, -7],
+            [64, -48],
+          ],
+          23,
+        )}
+      </g>
+    </>
+  );
+}
+
 function SearchLens() {
   return (
     <g transform="translate(-11 -11) rotate(45)">
@@ -223,6 +304,9 @@ export const Print = memo(function Print({
       break;
     case "analytics":
       strokes = <Chart />;
+      break;
+    case "hawk":
+      strokes = <Hawk />;
       break;
     case "seo":
       strokes = <SearchLens />;

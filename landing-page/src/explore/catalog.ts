@@ -91,6 +91,11 @@ export function github(s: Listing) {
       : "")
   );
 }
+// The Gateway's browser installer refuses an app that uses Cloudflare
+// Pipelines, because only the CLI can ask to allow the key it needs.
+export function terminalOnly(s: Source) {
+  return s.kind === "apps" && s.repo === "every-app/openhawk";
+}
 export function install(s: Listing) {
   return s.kind === "apps"
     ? "everyapp install " + release(s)
@@ -186,6 +191,12 @@ export const seeds: Listing[] = [
     "OpenCRM",
     "Sales",
     "Keep track of contacts, companies and deals.",
+  ),
+  app(
+    "every-app/openhawk",
+    "OpenHawk",
+    "Analytics",
+    "See what people do in your product, watch replays and trace errors. An open source alternative to PostHog.",
   ),
   app(
     "matthewdonsemail-lab/log-everyapp",

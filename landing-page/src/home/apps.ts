@@ -30,6 +30,19 @@ const starters = [
       "Show the next open task under each deal. Put overdue follow-ups first so our team knows who to call today.",
   },
   {
+    id: "hawk",
+    repo: "every-app/openhawk",
+    line: "PostHog alternative that costs 10x less",
+    keywords:
+      "product analytics events track tracking website pages views clicks visitors users behavior session replay recordings watch errors exceptions bugs crashes dashboards sql stats metrics",
+    guide: "/openhawk",
+    details:
+      "See what people do in your product. Then watch a replay or open an error to find out why.",
+    cost: "At 5 million events a month, we estimate OpenHawk costs $14 to host.",
+    request:
+      "Put checkouts started and orders completed on one chart. Below it, list the errors people hit at checkout.",
+  },
+  {
     id: "scribe",
     repo: "every-app/open-scribe",
     line: "AI meeting notes & dictation that you own",
@@ -110,8 +123,11 @@ export function appCatalog(listings: Listing[]): HomeApp[] {
 
 // Only feature our own picks on the homepage. Apply the same selection
 // to the prerendered page and to the catalog refreshed after hydration.
+// OpenHawk takes OpenAnalytics' place there. Explore lists both.
 export function homepageApps(listings: Listing[]) {
-  return appCatalog(listings.filter(byEveryApp)).filter((app) => app.starter);
+  return appCatalog(listings.filter(byEveryApp)).filter(
+    ({ starter }) => starter && starter.id !== "analytics",
+  );
 }
 
 export const initialApps = homepageApps(seeds);

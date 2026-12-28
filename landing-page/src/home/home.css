@@ -493,7 +493,7 @@ html:has(.home-dialog[open]) {
     &:has([data-art="mail"]) {
       --print-accent: light-dark(#b95f48, #ff9f83);
     }
-    &:has([data-art="analytics"]) {
+    &:has(:is([data-art="analytics"], [data-art="hawk"])) {
       --print-accent: light-dark(#997032, #ffce73);
     }
   }
@@ -1424,7 +1424,10 @@ html:has(.home-dialog[open]) {
   & .demo-switch button[aria-pressed="true"] {
     background: var(--blue-tint);
     color: var(--focus);
-    box-shadow: inset 0 -2px var(--focus);
+  }
+  & .demo-switch button:focus-visible {
+    outline-color: var(--focus);
+    outline-offset: -2px;
   }
   /* Size the frame to the longest entry so controls stay under the pointer. */
   & .demo-pages {
@@ -1497,6 +1500,7 @@ html:has(.home-dialog[open]) {
   }
   & .sample-seo th {
     font-weight: 500;
+    white-space: nowrap;
     color: light-dark(#535b67, #b9c1cc);
     font-size: 13px;
     height: 38px;
@@ -1507,6 +1511,9 @@ html:has(.home-dialog[open]) {
     align-items: center;
     gap: 16px;
     min-height: 42px;
+  }
+  & .sample-events li {
+    grid-template-columns: 124px 1fr 47px;
   }
   & .sample-traffic li > span:last-child {
     text-align: right;
@@ -1613,6 +1620,9 @@ html:has(.home-dialog[open]) {
       font-size: 14px;
       grid-template-columns: 78px 1fr 40px;
       gap: 10px;
+    }
+    & .sample-events li {
+      grid-template-columns: 112px 1fr 40px;
     }
     & .product-sample .sample-note {
       padding: 12px;

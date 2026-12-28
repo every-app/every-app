@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import setupPrompt from "../../content/docs/setup-prompt.txt?raw";
-import { github } from "../explore/catalog";
+import { github, terminalOnly } from "../explore/catalog";
 import type { HomeApp, Starter } from "./apps";
 import { AppPreview } from "./previews";
 
@@ -166,7 +166,12 @@ function Setup({ app, source }: { app?: HomeApp; source: PromptSource }) {
         </a>
       </div>
       <div className="setup-details">
-        {app && !offered ? (
+        {app && terminalOnly(app.item) ? (
+          <p>
+            Once your Gateway is ready, follow the{" "}
+            <a href="/openhawk#set-up">setup guide</a> to add {app.item.name}.
+          </p>
+        ) : app && !offered ? (
           <p>
             Once your Gateway is ready, return to this page and choose{" "}
             <strong>Install in my workspace</strong> to add {app.item.name}.

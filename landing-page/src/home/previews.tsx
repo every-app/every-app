@@ -292,6 +292,68 @@ function Traffic() {
     </>
   );
 }
+const events = [
+  ["Page viewed", 5840],
+  ["Product viewed", 2790],
+  ["Checkout started", 1120],
+  ["Order completed", 806],
+] as const;
+const errors = [
+  ["Payment timed out", 15, "2 hours ago"],
+  ["Discount code not found", 6, "Yesterday"],
+  ["Unable to load delivery dates", 2, "3 days ago"],
+] as const;
+function Product() {
+  const [page, setPage] = useState(0);
+  return (
+    <>
+      <div className="demo-top">
+        <strong>Meridian store</strong>
+        <Switch
+          label="Product view"
+          options={["Top events", "Open errors"]}
+          value={page}
+          select={setPage}
+        />
+      </div>
+      <div className="demo-pages">
+        <div aria-hidden={page !== 0}>
+          <ul className="sample-traffic sample-events">
+            {events.map(([name, count]) => (
+              <li key={name}>
+                <span>{name}</span>
+                <span className="bar" aria-hidden="true">
+                  <span style={{ width: `${(100 * count) / events[0][1]}%` }} />
+                </span>
+                <span>{count.toLocaleString("en-US")}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div aria-hidden={page !== 1}>
+          <table className="sample-seo">
+            <thead>
+              <tr>
+                <th>Error</th>
+                <th>Count</th>
+                <th>Last seen</th>
+              </tr>
+            </thead>
+            <tbody>
+              {errors.map(([name, count, seen]) => (
+                <tr key={name}>
+                  <td>{name}</td>
+                  <td>{count}</td>
+                  <td>{seen}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </>
+  );
+}
 const rankings: [string, number, number][] = [
   ["brand identity studio", 4400, 3],
   ["product design agency", 9900, 5],
@@ -347,6 +409,8 @@ export function AppPreview({ id }: { id: Starter["id"] }) {
       return <Inbox social />;
     case "analytics":
       return <Traffic />;
+    case "hawk":
+      return <Product />;
     case "seo":
       return <Rankings />;
   }

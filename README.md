@@ -38,6 +38,7 @@ We're the team behind [OpenSEO](https://github.com/every-app/open-seo), the open
 
 - [OpenSEO](https://github.com/every-app/open-seo): Keyword research, rank tracking and site audits.
 - [OpenCRM](https://github.com/every-app/open-crm): A simple CRM.
+- [OpenHawk](https://github.com/every-app/openhawk): Product analytics, session replays and error tracking.
 - [OpenScribe](https://github.com/every-app/open-scribe): AI meeting notes for Mac.
 - [OpenAnalytics](https://github.com/every-app/open-analytics): Web analytics without cookies.
 - [OpenMail](https://github.com/every-app/open-mail): An email inbox with an AI assistant.

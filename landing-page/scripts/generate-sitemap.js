@@ -28,6 +28,7 @@ const STATIC_PATHS = new Set([
   "/explore",
   "/explore/community",
   "/explore/skills",
+  "/openhawk",
   "/openscribe",
   "/docs",
   "/docs/agent",

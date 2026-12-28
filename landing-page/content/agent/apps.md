@@ -18,6 +18,7 @@ A Gateway key serves every app that lists it: one `OPENROUTER_API_KEY` or `EMAIL
 |---|---|---|---|---|
 | `openseo` | OpenSEO | https://github.com/every-app/open-seo | yes | every member |
 | `crm` | OpenCRM | https://github.com/every-app/open-crm | yes | every member |
+| `openhawk` | OpenHawk | https://github.com/every-app/openhawk | yes | owners and admins |
 | `scribe` | OpenScribe | https://github.com/every-app/open-scribe | yes | every member |
 | `analytics` | OpenAnalytics | https://github.com/every-app/open-analytics | no | every member |
 | `openmail` | OpenMail | https://github.com/every-app/open-mail | yes | every member |
@@ -30,6 +31,18 @@ Keyword research, rank tracking and site audits. It needs an AI key (OpenRouter)
 ## OpenCRM (`crm`)
 
 Companies, contacts and deals, with mail, meetings and website visits filed on them. Nothing is required to open it. Optional: Google Workspace and Microsoft 365 clients so members can connect their mail and calendar (read only), with the app's own `TOKEN_ENCRYPTION_KEY` (32+ random characters) set before anyone connects, and Context.dev or treg (`everyapp provider add treg`) to enrich the contacts and companies a member selects. Public routes `GET /t/*` and `POST /t/e` serve website tracking on the organization's own site.
+
+## OpenHawk (`openhawk`)
+
+Product analytics, session replays and error tracking, compatible with the PostHog SDKs and API. Nothing is required in `configure`, but the install differs from the other apps:
+
+- **It needs a Cloudflare API token.** The Cloudflare login can't create the keys OpenHawk uses, so the install stops with `CF_AUTH`. The person creates the token from the link in [OpenHawk's self-hosting guide](https://github.com/every-app/openhawk/blob/main/docs/self-hosting.md) and sets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the terminal the command runs in.
+- **It needs everyapp 0.5.2 or newer.** An older one refuses the release with `RELEASE_INVALID`. Update the CLI instead of asking for a new release.
+- **It asks to allow a key.** With `--json` it stops with `CONFIRMATION_REQUIRED`. Tell the person that the key can change the data catalogs of every app in the account, and run the supplied `rerun` (`--allow-account-wide-key`) only if they agree. [Pipelines](/docs/agent/deploy#pipelines)
+- **The browser installer refuses it.** Use the CLI, for updates too.
+- **Only owners and admins open it at first.** An admin gives others access in Settings → Installed apps.
+
+For more than 5 million events a month, the person installs it from a clone [with PlanetScale](https://github.com/every-app/openhawk/blob/main/docs/self-hosting-with-planetscale.md) instead, and updates it from that clone. Never run `install` over a PlanetScale install: the release uses D1. Public routes take events and recordings from the PostHog SDKs (`/e`, `/i/**`, `/batch`, `/s`, `/capture`, `/track`, `/engage`, `/flags`, `/flags/definitions`, `/decide`, `/array/*/config*`, `/static/**`), and `/api/**` answers calls that carry a personal API key.
 
 ## OpenScribe (`scribe`)
 

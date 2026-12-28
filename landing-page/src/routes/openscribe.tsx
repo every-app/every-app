@@ -1,23 +1,21 @@
-import { track } from "@/lib/analytics";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowDown,
-  Check,
   ChevronDown,
-  Copy,
   Eye,
   GitFork,
   Link as LinkIcon,
   Scale,
   Star,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   DOWNLOAD_URLS,
   EVERY_APP_REPO,
   OPENSCRIBE_REPO,
   type Repo,
 } from "@/lib/openscribe-data";
+import { CopyCommand, Step } from "@/components/setup-steps";
 import { PublicLayout } from "@/home/layout";
 import { Print } from "@/home/print";
 import { buildPageSeo } from "@/lib/seo";
@@ -33,6 +31,11 @@ const SETUP_COMMANDS = {
   gateway: "everyapp setup",
   scribe: `everyapp install ${OPENSCRIBE_REPO.url}`,
 };
+
+const COPIED = {
+  source: "openscribe",
+  app: "every-app/open-scribe",
+} as const;
 
 export const Route = createFileRoute("/openscribe")({
   head: () =>
@@ -66,55 +69,6 @@ const reasons: Array<{ title: string; line: string }> = [
     line: "Send the people who were in the meeting a link to its notes.",
   },
 ];
-
-function CopyCommand({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(command);
-      track("prompt_or_command_copied", {
-        source: "openscribe",
-        app: "every-app/open-scribe",
-        type:
-          command === SETUP_COMMANDS.cli
-            ? "cli"
-            : command === SETUP_COMMANDS.gateway
-              ? "gateway"
-              : "install",
-      });
-      setCopied(true);
-    } catch {
-      // The command is on the page to select by hand.
-    }
-  };
-
-  return (
-    <div className="mt-3 flex items-center gap-2 rounded-md border border-(--line) bg-(--surface) py-1.5 pr-1.5 pl-4">
-      <code className="min-w-0 flex-1 py-1.5 font-mono text-sm break-words text-(--ink)">
-        {command}
-      </code>
-      <button
-        type="button"
-        onClick={copy}
-        aria-label={copied ? "Copied" : `Copy: ${command}`}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded text-(--body) transition-colors hover:bg-(--soft) hover:text-(--ink)"
-      >
-        {copied ? (
-          <Check className="h-4 w-4" aria-hidden="true" />
-        ) : (
-          <Copy className="h-4 w-4" aria-hidden="true" />
-        )}
-      </button>
-    </div>
-  );
-}
 
 // Apple's logo, as on any "Download for macOS" button.
 function AppleLogo({ className }: { className?: string }) {
@@ -195,33 +149,6 @@ function DownloadButton() {
         </div>
       </details>
     </div>
-  );
-}
-
-function Step({
-  number,
-  title,
-  children,
-}: {
-  number: number;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <li className="flex gap-5">
-      <span
-        aria-hidden="true"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-(--rule) text-sm text-(--body)"
-      >
-        {number}
-      </span>
-      <div className="min-w-0 flex-1">
-        <h3 className="text-lg font-medium text-(--ink)">{title}</h3>
-        <div className="mt-1.5 text-base leading-relaxed text-(--body)">
-          {children}
-        </div>
-      </div>
-    </li>
   );
 }
 
@@ -470,12 +397,21 @@ function OpenScribe() {
                   The full guide
                 </Link>
               </p>
-              <CopyCommand command={SETUP_COMMANDS.cli} />
-              <CopyCommand command={SETUP_COMMANDS.gateway} />
+              <CopyCommand
+                command={SETUP_COMMANDS.cli}
+                details={{ type: "cli", ...COPIED }}
+              />
+              <CopyCommand
+                command={SETUP_COMMANDS.gateway}
+                details={{ type: "gateway", ...COPIED }}
+              />
             </Step>
             <Step number={3} title="Install OpenScribe on it">
               <p>This deploys OpenScribe to your Cloudflare account.</p>
-              <CopyCommand command={SETUP_COMMANDS.scribe} />
+              <CopyCommand
+                command={SETUP_COMMANDS.scribe}
+                details={{ type: "install", ...COPIED }}
+              />
             </Step>
             <Step number={4} title="Sign in">
               <p>

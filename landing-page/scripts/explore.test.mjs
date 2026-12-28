@@ -114,6 +114,7 @@ test("Sharing shows the homepage pitch or the visible article heading", () => {
     );
   }
   for (const [path, heading] of [
+    ["openhawk", "OpenHawk"],
     ["openscribe", "OpenScribe"],
     ["privacy", "Privacy policy"],
     ["docs/apps/openseo", "OpenSEO"],
@@ -217,7 +218,7 @@ test("The homepage leads with the demo and keeps setup, building and sharing wit
   assert.match(diagram, /Your team.*AI agent.*via MCP.*Checks access/s);
   assert.match(
     diagram,
-    /Private apps.*OpenSEO.*OpenCRM.*OpenAnalytics.*External tools/s,
+    /Private apps.*OpenSEO.*OpenCRM.*OpenHawk.*External tools/s,
   );
   assert.match(html, /aria-label="Play Gateway animation"/);
   assert.doesNotMatch(html, /gateway-demo[.-]/);
@@ -453,8 +454,8 @@ test("Explore public directory and private publishing", async (t) => {
       ];
       assert.deepEqual(
         cards.map(([, href]) => href),
-        ["seo", "crm", "scribe", "mail", "analytics"].map(
-          (app) => "/explore/apps/every-app/open-" + app,
+        ["open-seo", "open-crm", "openhawk", "open-scribe", "open-mail"].map(
+          (app) => "/explore/apps/every-app/" + app,
         ),
       );
       assert.doesNotMatch(
@@ -480,7 +481,18 @@ test("Explore public directory and private publishing", async (t) => {
         const detail = await res.text();
         assert.ok(detail.includes(item.name), href);
         checkGatewaySetup(detail);
-        assert.ok(detail.includes("Install in my workspace"), href);
+        // The Gateway's browser installer refuses OpenHawk.
+        const terminal = item.repo === "every-app/openhawk";
+        assert.equal(
+          detail.includes("Install in my workspace"),
+          !terminal,
+          href,
+        );
+        if (terminal) {
+          assert.ok(detail.includes("everyapp install https://"), href);
+          assert.ok(detail.includes('href="/openhawk#set-up"'), href);
+          assert.ok(detail.includes("everyapp 0.5.2 or newer"), href);
+        }
         assert.ok(detail.includes("See an example…"), href);
         const art = content.match(/data-art="[^"]+"/)?.[0];
         if (art) {
@@ -493,6 +505,17 @@ test("Explore public directory and private publishing", async (t) => {
         cards.length,
         "Each featured app has its own illustration",
       );
+    },
+  );
+  await t.test(
+    "OpenAnalytics keeps its listing, artwork and example off the homepage",
+    async () => {
+      const path = "/explore/apps/every-app/open-analytics";
+      assert.ok((await (await get("/explore")).text()).includes(path));
+      const detail = await (await get(path)).text();
+      assert.ok(detail.includes('data-art="analytics"'));
+      assert.ok(detail.includes("See an example…"));
+      assert.ok(detail.includes("Install in my workspace"));
     },
   );
   await t.test("Explore tabs keep the same heading and subtitle", async () => {

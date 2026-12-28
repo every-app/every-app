@@ -5,7 +5,7 @@
   &:has([data-art="crm"]) {
     --print-accent: var(--team-ink);
   }
-  &:has([data-art="analytics"]) {
+  &:has([data-art="hawk"]) {
     --print-accent: #997032;
   }
 }

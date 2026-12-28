@@ -11,6 +11,7 @@ export type PromptSource =
   | "directory"
   | "quickstart"
   | "docs"
+  | "openhawk"
   | "openscribe";
 
 export type CopyDetails = {

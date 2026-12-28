@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   BookOpen,
+  ChartLine,
   FileText,
   LayoutGrid,
   Mic,
@@ -76,6 +77,7 @@ const sections = {
   blog: ["EveryApp Blog", FileText, "form"],
   privacy: ["How we handle your data", ShieldCheck, "lock"],
   scribe: ["AI meeting notes for Mac", Mic, "scribe"],
+  hawk: ["PostHog alternative", ChartLine, "hawk"],
 };
 
 function label(text, style) {
@@ -200,6 +202,7 @@ for (const item of seeds) {
 function sectionFor(path) {
   if (path === "/og/privacy.png") return "privacy";
   if (path === "/og/openscribe.png") return "scribe";
+  if (path === "/og/openhawk.png") return "hawk";
   if (path === "/og/blogs.png" || path.startsWith("/og/blogs/")) return "blog";
   if (path === "/og/docs/agent.png" || path.startsWith("/og/docs/agent/"))
     return "agent";

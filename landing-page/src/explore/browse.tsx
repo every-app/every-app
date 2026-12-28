@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   Check,
   ChevronDown,
@@ -23,6 +24,7 @@ import {
   matches,
   related,
   release,
+  terminalOnly,
   url,
   type Listing,
 } from "./catalog";
@@ -109,6 +111,23 @@ function Install({ item }: { item: Listing }) {
   const [gateway, set] = useState("");
   const [open, toggle] = useState(false);
   const [error, warn] = useState(false);
+  if (terminalOnly(item)) {
+    return (
+      <>
+        <p>
+          {item.name} installs from your terminal. You need everyapp 0.5.2 or
+          newer and a Cloudflare API token. The setup guide covers both.
+        </p>
+        <div className="mt-4 mb-5">
+          <a className="outline-button" href="/openhawk#set-up">
+            Open the setup guide <ArrowRight size={16} aria-hidden="true" />
+          </a>
+        </div>
+        <p>Then run this to install the latest release:</p>
+        <Command item={item} />
+      </>
+    );
+  }
   return (
     <>
       {item.kind === "apps" && (

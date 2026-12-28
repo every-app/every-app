@@ -1,8 +1,8 @@
 // Match public/og/home.png, including the app illustrations used on the site.
 import { renderToStaticMarkup } from "react-dom/server";
-import { initialApps, starterFor, type Starter } from "../src/home/apps";
+import { appCatalog, starterFor, type Starter } from "../src/home/apps";
 import { Print } from "../src/home/print";
-import type { Listing } from "../src/explore/catalog";
+import { seeds, type Listing } from "../src/explore/catalog";
 
 const foreground = "#fafbfd";
 const paper = "#101216";
@@ -69,6 +69,7 @@ const colors: Record<Drawing, string> = {
   crm: "#92bcff",
   mail: "#ff9f83",
   analytics: "#ffce73",
+  hawk: "#ffce73",
   scribe: "#c1a0ff",
   log: "#ff9f83",
   book: "#92bcff",
@@ -83,7 +84,7 @@ const colors: Record<Drawing, string> = {
 };
 
 // A group makes sense on a collection or when the page actually uses those apps.
-const apps: Art = ["mail", "analytics", "scribe"];
+const apps: Art = ["mail", "hawk", "scribe"];
 const pages = new Map<string, Art>([
   ["/og/explore/apps.png", apps],
   ["/og/docs/apps.png", apps],
@@ -126,7 +127,7 @@ function subject(
   }
   if (path.startsWith("/og/docs/apps/")) {
     return (
-      initialApps.find((app) => app.item.name === title)?.starter?.id ??
+      appCatalog(seeds).find((app) => app.item.name === title)?.starter?.id ??
       fallback
     );
   }

@@ -23,7 +23,7 @@ Two skills ship in the CLI package (`node_modules/everyapp/skills/<name>` in an 
 | Set EveryApp up for me; what only I can do | [setup](/docs/agent/setup) |
 | Set up one integration (a key, an OAuth client, sign-in, email) step by step | [setup guides](/docs/agent/setup/guides) |
 | What can my Gateway do; which command for which job; what next | [gateway](/docs/agent/gateway) |
-| Install OpenSEO, OpenCRM, OpenAnalytics, OpenMail | [apps](/docs/agent/apps) |
+| Install OpenSEO, OpenCRM, OpenHawk, OpenAnalytics, OpenMail | [apps](/docs/agent/apps) |
 | Every command and flag | [cli](/docs/agent/cli) |
 | Reading `--json` output, actions, reruns | [json](/docs/agent/json) |
 | What an error code means | [errors](/docs/agent/errors) |

@@ -119,7 +119,7 @@ function Agent() {
 const privateApps = [
   ["seo", "OpenSEO"],
   ["crm", "OpenCRM"],
-  ["analytics", "OpenAnalytics"],
+  ["hawk", "OpenHawk"],
   ["build", "Your apps"],
 ] as const;
 

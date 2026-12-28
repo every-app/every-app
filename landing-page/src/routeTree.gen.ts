@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as DocsDotmdRouteImport } from './routes/docs[.]md'
 import { Route as LlmsFullDottxtRouteImport } from './routes/llms-full[.]txt'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
+import { Route as OpenhawkRouteImport } from './routes/openhawk'
 import { Route as OpenscribeRouteImport } from './routes/openscribe'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
@@ -42,6 +43,11 @@ const LlmsFullDottxtRoute = LlmsFullDottxtRouteImport.update({
 const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
   id: '/llms.txt',
   path: '/llms.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OpenhawkRoute = OpenhawkRouteImport.update({
+  id: '/openhawk',
+  path: '/openhawk',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OpenscribeRoute = OpenscribeRouteImport.update({
@@ -101,6 +107,7 @@ export interface FileRoutesByFullPath {
   '/docs.md': typeof DocsDotmdRoute
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
+  '/openhawk': typeof OpenhawkRoute
   '/openscribe': typeof OpenscribeRoute
   '/privacy': typeof PrivacyRoute
   '/api/search': typeof ApiSearchRoute
@@ -117,6 +124,7 @@ export interface FileRoutesByTo {
   '/docs.md': typeof DocsDotmdRoute
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
+  '/openhawk': typeof OpenhawkRoute
   '/openscribe': typeof OpenscribeRoute
   '/privacy': typeof PrivacyRoute
   '/api/search': typeof ApiSearchRoute
@@ -134,6 +142,7 @@ export interface FileRoutesById {
   '/docs.md': typeof DocsDotmdRoute
   '/llms-full.txt': typeof LlmsFullDottxtRoute
   '/llms.txt': typeof LlmsDottxtRoute
+  '/openhawk': typeof OpenhawkRoute
   '/openscribe': typeof OpenscribeRoute
   '/privacy': typeof PrivacyRoute
   '/api/search': typeof ApiSearchRoute
@@ -152,6 +161,7 @@ export interface FileRouteTypes {
     | '/docs.md'
     | '/llms-full.txt'
     | '/llms.txt'
+    | '/openhawk'
     | '/openscribe'
     | '/privacy'
     | '/api/search'
@@ -168,6 +178,7 @@ export interface FileRouteTypes {
     | '/docs.md'
     | '/llms-full.txt'
     | '/llms.txt'
+    | '/openhawk'
     | '/openscribe'
     | '/privacy'
     | '/api/search'
@@ -184,6 +195,7 @@ export interface FileRouteTypes {
     | '/docs.md'
     | '/llms-full.txt'
     | '/llms.txt'
+    | '/openhawk'
     | '/openscribe'
     | '/privacy'
     | '/api/search'
@@ -201,6 +213,7 @@ export interface RootRouteChildren {
   DocsDotmdRoute: typeof DocsDotmdRoute
   LlmsFullDottxtRoute: typeof LlmsFullDottxtRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
+  OpenhawkRoute: typeof OpenhawkRoute
   OpenscribeRoute: typeof OpenscribeRoute
   PrivacyRoute: typeof PrivacyRoute
   ApiSearchRoute: typeof ApiSearchRoute
@@ -241,6 +254,13 @@ declare module '@tanstack/react-router' {
       path: '/llms.txt'
       fullPath: '/llms.txt'
       preLoaderRoute: typeof LlmsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/openhawk': {
+      id: '/openhawk'
+      path: '/openhawk'
+      fullPath: '/openhawk'
+      preLoaderRoute: typeof OpenhawkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/openscribe': {
@@ -321,6 +341,7 @@ const rootRouteChildren: RootRouteChildren = {
   DocsDotmdRoute: DocsDotmdRoute,
   LlmsFullDottxtRoute: LlmsFullDottxtRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
+  OpenhawkRoute: OpenhawkRoute,
   OpenscribeRoute: OpenscribeRoute,
   PrivacyRoute: PrivacyRoute,
   ApiSearchRoute: ApiSearchRoute,

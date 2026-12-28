@@ -1,0 +1,54 @@
+---
+title: OpenHawk
+description: Product analytics, session replays and error tracking.
+metaTitle: "OpenHawk: open source PostHog alternative"
+metaDescription: "Product analytics, session replays and error tracking on your own Cloudflare account. Works with PostHog's SDKs, so you can switch by changing 2 lines."
+---
+
+> **Product analytics, session replays and error tracking.**
+>
+> An open source alternative to PostHog. Keep your PostHog SDK and switch by changing 2 lines.
+
+You get page views, clicks and custom events, dashboards, SQL, session replays and error tracking. OpenHawk doesn't have feature flags, experiments, surveys, cohorts, funnels, retention or heatmaps. [All the differences from PostHog](https://github.com/every-app/openhawk/blob/main/docs/api.md#differences-from-posthog)
+
+## Install
+
+You need everyapp 0.5.2 or newer, Node 24.22 or newer and a Cloudflare API token, because the usual Cloudflare login can't create the keys OpenHawk uses. [OpenHawk's guide](https://github.com/every-app/openhawk/blob/main/docs/self-hosting.md#1-get-what-you-need) has a link that fills in the token's permissions. Set the token and your account ID, then install:
+
+```bash
+export CLOUDFLARE_API_TOKEN=<token>
+export CLOUDFLARE_ACCOUNT_ID=<account ID>
+npm install -g everyapp@latest
+everyapp install https://github.com/every-app/openhawk
+```
+
+It asks to allow a key that saves your events with Cloudflare Pipelines. The key can change the data catalogs of every app in your Cloudflare account. Cloudflare keeps it, and OpenHawk never gets it.
+
+If the install stops with an error, run it again. If your Gateway uses Cloudflare Access, then run `everyapp access on` so your events can get in.
+
+For more than 5 million events a month, [install it with PlanetScale](https://github.com/every-app/openhawk/blob/main/docs/self-hosting-with-planetscale.md) instead. [What it costs](https://github.com/every-app/openhawk/blob/main/docs/costs.md)
+
+Only owners and admins can open it at first. [Give other people access](/docs/people#choose-who-can-open-an-app)
+
+Run the install command again to update. If you installed it with PlanetScale, [update it from your clone](https://github.com/every-app/openhawk/blob/main/docs/self-hosting-with-planetscale.md#update) instead.
+
+## Add it to your app
+
+Open `https://openhawk.<your gateway domain>`. The dashboard shows the code to add, with your token filled in. If you use PostHog, change its token and `api_host`:
+
+```js
+posthog.init("<your OpenHawk token>", {
+  api_host: "https://openhawk.apps.example.com",
+  defaults: "2025-11-30",
+});
+```
+
+Events take about 2 minutes to show, or up to 20 minutes right after an install. To record sessions, turn on **Session recording** on the dashboard.
+
+Is your app already live? [Run OpenHawk next to PostHog first](https://github.com/every-app/openhawk/blob/main/docs/how-to-incrementally-migrate.md).
+
+## Use it from your agent
+
+[Connect your agent](/docs/connect-ai) to your Gateway, then ask things like "Find where people drop off before they pay" or "Which errors started this week?"
+
+Code: [github.com/every-app/openhawk](https://github.com/every-app/openhawk)
