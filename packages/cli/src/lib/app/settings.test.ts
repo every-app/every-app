@@ -459,3 +459,24 @@ describe("the setup guides the registries name", () => {
     }
   });
 });
+
+describe("shared AI setup on a Gateway with a native binding", () => {
+  const input = {
+    manifest: { ai: { chat: true as const } },
+    appId: "chat",
+    gatewayNames: [],
+    secretNames: [],
+  };
+
+  it("needs no key when the workspace selects native Workers AI", () => {
+    const { setup } = appSetupFrom({ ...input, nativeAiChoice: { provider: "workers-ai" } });
+    expect(setup.ready).toBe(true);
+    expect(setup.unmet).toEqual([]);
+    expect(setup.settings).toEqual([expect.objectContaining({ label: "A chat model (Workers AI)", names: [], set: true })]);
+  });
+
+  it("keeps the warning when the workspace selects another provider or the binding is unverified", () => {
+    expect(appSetupFrom({ ...input, nativeAiChoice: { provider: "openrouter" } }).setup.ready).toBe(false);
+    expect(appSetupFrom(input).setup.ready).toBe(false);
+  });
+});

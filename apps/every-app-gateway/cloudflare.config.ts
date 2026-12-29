@@ -222,6 +222,7 @@ export default defineConfig(({ mode }) => {
         // transactions), and the hourly sweep's cursor.
         OAUTH_KV: bindings.kv(),
         EMAIL: bindings.sendEmail(),
+        AI: bindings.ai({ dev: { remote: true } }),
         CF_VERSION_METADATA: bindings.versionMetadata(),
         // Brute-force limits on sign-in, sign-up, password reset, the setup
         // claim and OAuth (src/server/auth-rate-limit.ts), counted per

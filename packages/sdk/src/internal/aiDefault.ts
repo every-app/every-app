@@ -291,10 +291,16 @@ export function resolveAiDefault(input: {
   choice: AiDefaultChoice | null;
   isSet: IsSet;
   lookup?: CapabilityLookup;
+  nativeWorkersAi?: boolean;
 }): AiDefaultResolution {
   const lookup = input.lookup ?? CATALOG;
   const { isSet, choice } = input;
-  const candidates = aiDefaultCandidates(isSet, lookup);
+  const native = (id: string) => id === "workers-ai" && input.nativeWorkersAi;
+  const candidates = aiDefaultCandidates(isSet, lookup).map((candidate) =>
+    native(candidate.id)
+      ? { ...candidate, configured: true, settings: [], viaAiGateway: false }
+      : candidate,
+  );
   const resolve = (
     id: string,
     capability: AiDefaultCapability,
@@ -308,9 +314,9 @@ export function resolveAiDefault(input: {
       ? { embeddingsModel: capability.embeddings.seedModel }
       : {}),
     source,
-    configured: aiProviderConfigured(capability, isSet),
-    settings: aiRequiredSettings(capability),
-    via: viaAiGateway(capability, isSet) ? "ai-gateway" : "direct",
+    configured: Boolean(native(id)) || aiProviderConfigured(capability, isSet),
+    settings: native(id) ? [] : aiRequiredSettings(capability),
+    via: !native(id) && viaAiGateway(capability, isSet) ? "ai-gateway" : "direct",
     chat: capability.chat,
     ...(capability.embeddings ? { embeddings: capability.embeddings } : {}),
     candidates: [

@@ -19,6 +19,9 @@ import {
   manifestScopes,
   oauthClientSource,
   oauthProviderSetUp,
+  parseAiDefaultChoice,
+  resolveAiDefault,
+  type AiDefaultChoice,
   settingValueTakes,
   type AppSettingsReport,
   type CapabilityLookup,
@@ -30,7 +33,10 @@ import {
   type SettingsManifestLike,
 } from "@every-app/sdk/internal";
 import chalk from "chalk";
-import type { CfRunner } from "@/lib/cf/runner";
+import { z } from "zod";
+import type { D1Database } from "@/lib/cf/d1";
+import { runCfJson, type CfRunner } from "@/lib/cf/runner";
+import { getWorkerDeployment } from "@/lib/cf/workers";
 import { listWorkerSecrets } from "@/lib/cf/secrets";
 import { fillPlaceholders, type SetupUrls } from "@/lib/app/features";
 import { CLI } from "@/lib/output/command";
@@ -70,6 +76,7 @@ interface AppSetupInput {
   lookup?: SettingsLookup;
   /** Whether each listed OAuth provider is set up, by id ({@link oauthProvidersSetUp}); a provider left out reads by its names. */
   oauthReady?: ReadonlyMap<string, boolean>;
+  nativeAiChoice?: AiDefaultChoice | null;
 }
 
 interface AppSetupResult {
@@ -91,12 +98,57 @@ export function boundGatewayNames(
   return unbound && unbound.size > 0 ? names.filter((name) => !unbound.has(name)) : [...names];
 }
 
+const WorkerVersionBindings = z.object({
+  bindings: z.array(z.object({ name: z.string(), type: z.string() })).optional(),
+});
+
+/** Read only the serving Gateway's binding types and workspace AI choices. */
+export async function nativeAiChoices(
+  cf: CfRunner,
+  gateway: Pick<GatewayNames, "worker">,
+  db: D1Database,
+): Promise<ReadonlyMap<string, AiDefaultChoice | null> | undefined> {
+  try {
+    const deployment = await getWorkerDeployment(cf, gateway.worker);
+    if (!deployment?.versionId) return;
+    const version = await runCfJson(
+      cf,
+      { plane: "account", args: ["workers", "versions", "get", deployment.versionId, "--worker", gateway.worker] },
+      WorkerVersionBindings,
+    );
+    if (!version.bindings?.some((binding) => binding.name === "AI" && binding.type === "ai")) return;
+    const [rows = []] = await db.run([{ sql: "SELECT organization_id, ai_default FROM org_settings" }]);
+    return new Map(rows.map((row) => [
+      String(row["organization_id"]),
+      parseAiDefaultChoice(typeof row["ai_default"] === "string" ? row["ai_default"] : null),
+    ]));
+  } catch {
+    // Older Gateways and accounts without version read access keep the secret-based report.
+    return undefined;
+  }
+}
+
 /** The manifest's settings against the names each Worker holds. */
 export function appSetupFrom(input: AppSetupInput): AppSetupResult {
   const lookup = input.lookup ?? CATALOG;
   const gatewayNames = input.gatewayNames === null ? null : boundGatewayNames(input.gatewayNames, lookup);
+  const nativeAi = input.nativeAiChoice === undefined ? undefined : resolveAiDefault({
+    choice: input.nativeAiChoice,
+    isSet: (name) => gatewayNames?.includes(name) ?? false,
+    lookup,
+    nativeWorkersAi: true,
+  });
+  const settings = appSettings(input.manifest, lookup).map((setting) => {
+    if (setting.kind !== "ai-default" || nativeAi?.provider !== "workers-ai") return setting;
+    const { alternatives, docs, setup, hint, ...shared } = setting;
+    return {
+      ...shared,
+      label: `A chat model (${nativeAi.label})`,
+      names: nativeAi.settings,
+    };
+  });
   const report = evaluateAppSettings(
-    appSettings(input.manifest, lookup),
+    settings,
     (holder, name) => {
       const names = holder === "gateway" ? gatewayNames : input.secretNames;
       return names === null ? null : names.includes(name);

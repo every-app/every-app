@@ -84,6 +84,7 @@ import {
   helperRows,
   listAppSecretNames,
   listGatewaySecretNames,
+  nativeAiChoices,
   renderSettingsTable,
   settingsRows,
   type SettingsRow,
@@ -447,6 +448,9 @@ export async function listSecrets(options: ListSecretsOptions): Promise<void> {
     const yours = gatewayNames.filter((name) => !isInstallOwnedGatewaySetting(name));
     const setups = gatewayNames.filter((name) => isInstallOwnedGatewaySetting(name));
     const registered = await listApps(db);
+    const aiChoices = registered.some((app) => app.manifest?.ai?.chat)
+      ? await nativeAiChoices(cf, gatewayOwnNames, db)
+      : undefined;
     const read = new Set(
       registered.flatMap((app) => (app.manifest ? gatewayNamesRead(app.manifest, registry) : [])),
     );
@@ -517,6 +521,7 @@ export async function listSecrets(options: ListSecretsOptions): Promise<void> {
         gatewayNames,
         secretNames,
         lookup: registry,
+        ...(aiChoices ? { nativeAiChoice: aiChoices.get(app.organizationId) ?? null } : {}),
       });
       const pair = oneOfStatus(report.features, reportOneOfGroups(report.features, registry));
       apps.push({ id: app.appSlug, setup, rows: settingsRows(app.appSlug, report.settings, pair) });
@@ -578,12 +583,20 @@ export async function listSecrets(options: ListSecretsOptions): Promise<void> {
     }
   }
   const own = workers[0] ? workers[0].names.filter((name) => !isReservedAppSecretName(name)) : null;
+  const aiChoices = manifest.ai?.chat && registered
+    ? await nativeAiChoices(cf, gatewayOwnNames, db)
+    : undefined;
+  const nativeChoice = aiChoices && registered
+    ? { nativeAiChoice: aiChoices.get(registered.organizationId) ?? null }
+    : {};
+
   const { report, setup } = appSetupFrom({
     manifest,
     appId: manifest.id,
     gatewayNames,
     secretNames: own,
     lookup: registry,
+    ...nativeChoice,
   });
   const pair = oneOfStatus(report.features, reportOneOfGroups(report.features, registry));
   const rows = settingsRows(manifest.id, report.settings, pair).map((row) =>

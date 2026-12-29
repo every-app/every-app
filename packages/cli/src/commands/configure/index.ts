@@ -71,6 +71,7 @@ import {
   guideLine,
   listAppSecretNames,
   listGatewaySecretNames,
+  nativeAiChoices,
   listsComposioProvider,
   namesToSet,
   oauthProvidersSetUp,
@@ -376,7 +377,12 @@ function urlsOf(connection: Target["connection"], appHostname: string): SetupUrl
  */
 async function readState(target: Target): Promise<State> {
   const { cf } = target.connection;
-  const listed = await listGatewaySecretNames(cf, target.connection.names);
+  const [listed, aiChoices] = await Promise.all([
+    listGatewaySecretNames(cf, target.connection.names),
+    target.manifest.ai?.chat && target.organizationId
+      ? nativeAiChoices(cf, target.connection.names, target.connection.db)
+      : undefined,
+  ]);
   const gatewayNames = boundGatewayNames(listed, target.registry);
   const secretNames = target.deployed ? await listAppSecretNames(cf, target.deployed.workerName) : null;
   const { report, setup } = appSetupFrom({
@@ -385,6 +391,7 @@ async function readState(target: Target): Promise<State> {
     gatewayNames,
     secretNames,
     lookup: target.registry,
+    ...(aiChoices && target.organizationId ? { nativeAiChoice: aiChoices.get(target.organizationId) ?? null } : {}),
     oauthReady: oauthProvidersSetUp({
       manifest: target.manifest,
       lookup: target.registry,

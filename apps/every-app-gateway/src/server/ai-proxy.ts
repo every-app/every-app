@@ -1,3 +1,4 @@
+import { nativeWorkersAiResponse } from "./native-workers-ai";
 import {
   AI_DEFAULT_MODEL,
   AI_DEFAULT_PROVIDER,
@@ -151,6 +152,7 @@ function aiProviderFor(
  */
 type AiProxyEnv = Partial<Record<CapabilitySecret, string>> & {
   /** Cloudflare AI Gateway in front of the providers: its id, and the token of an authenticated gateway. */
+  AI?: Ai;
   AI_GATEWAY_ID?: string;
   AI_GATEWAY_API_KEY?: string;
 };
@@ -312,6 +314,8 @@ export async function handleAuthenticatedAiProxyRequest({
   // The default route goes to the resolved provider; its entry decides
   // the rest exactly as if the app had named it.
   const resolved = isDefault ? aiDefault!.provider : provider;
+  const nativeBinding =
+    isDefault && resolved === "workers-ai" ? env.AI : undefined;
   const aiProvider = aiProviderFor(resolved, lookup);
   if (!aiProvider || aiProvider.proxy) {
     return aiRefusal(
@@ -324,7 +328,7 @@ export async function handleAuthenticatedAiProxyRequest({
   }
   // A registered row's key is read only while it was set for the base URL
   // and auth the row has now (`providers.value-bound-to-hosts`).
-  if (lookup.bound && !lookup.bound(resolved)) {
+  if (!nativeBinding && lookup.bound && !lookup.bound(resolved)) {
     const settings = [...aiProvider.keySettings, ...aiProvider.alsoNeeds];
     return aiRefusal(
       "ai_provider_not_configured",
@@ -339,8 +343,12 @@ export async function handleAuthenticatedAiProxyRequest({
     );
   }
 
-  const authorization = aiProvider.authorization(env);
-  const baseUrl = aiProvider.upstreamBaseUrl(env);
+  const authorization = nativeBinding
+    ? { headers: {}, query: {} }
+    : aiProvider.authorization(env);
+  const baseUrl = nativeBinding
+    ? "https://workers-ai.invalid"
+    : aiProvider.upstreamBaseUrl(env);
   if (!authorization || !baseUrl) {
     return aiNotConfiguredRefusal(
       "ai_provider_not_configured",
@@ -383,13 +391,15 @@ export async function handleAuthenticatedAiProxyRequest({
   let upstreamUrl = direct.toString();
   // With AI Gateway in front, the same call under the gateway's URL (or
   // with the gateway named in a header), the provider's own key still on.
-  const fronted = throughAiGateway(
-    aiProvider,
-    env,
-    upstreamUrl,
-    upstreamPath,
-    requested.search,
-  );
+  const fronted = nativeBinding
+    ? null
+    : throughAiGateway(
+        aiProvider,
+        env,
+        upstreamUrl,
+        upstreamPath,
+        requested.search,
+      );
   if (fronted) upstreamUrl = fronted.url;
   if (Object.keys(authorization.query).length > 0) {
     const target = new URL(upstreamUrl);
@@ -480,7 +490,13 @@ export async function handleAuthenticatedAiProxyRequest({
 
   let response: Response;
   try {
-    response = await fetchUpstream(upstreamRequest);
+    response = nativeBinding
+      ? await nativeWorkersAiResponse(
+          nativeBinding,
+          upstreamRequest,
+          upstreamPath,
+        )
+      : await fetchUpstream(upstreamRequest);
   } catch (error) {
     // The message only: the failed request carries the provider key.
     logEvent(

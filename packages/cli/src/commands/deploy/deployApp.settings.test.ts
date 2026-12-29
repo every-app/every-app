@@ -130,6 +130,18 @@ const secretLists = (since: number, workerName: string) =>
     .filter((call) => call.args.slice(0, 3).join(" ") === "workers secrets list" && call.args.includes(workerName));
 
 describe("deploy and the app's settings", () => {
+  it("does not warn about a key for the shared default on a Gateway with native Workers AI", async () => {
+    account.cf.on(["workers", "versions", "get"], {
+      stdout: JSON.stringify({ bindings: [{ name: "AI", type: "ai" }] }),
+    });
+    const manifest: EveryAppCliManifest = { id: "chat", ai: { chat: true } };
+    const result = await deploy(manifest);
+
+    expect(gateway().secrets["WORKERS_AI_API_TOKEN"]).toBeUndefined();
+    expect(warnings()).toEqual([]);
+    expect(result.next ?? []).not.toContainEqual(expect.objectContaining({ command: "pnpm everyapp configure chat" }));
+  });
+
   it("records the Worker's secret names, and ends with what to set when the app needs setup", async () => {
     const result = await deploy();
 
