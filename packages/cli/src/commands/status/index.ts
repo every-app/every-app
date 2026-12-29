@@ -11,6 +11,7 @@ import {
   declaresSettings,
   listAppSecretNames,
   listGatewaySecretNames,
+  nativeAiChoices,
   listsComposioProvider,
   oauthProvidersSetUp,
 } from "@/lib/app/settings";
@@ -430,12 +431,13 @@ async function readSettings(
   // The clients pasted under Manage workspace → Providers count as the Gateway counts them,
   // and so does Composio where an app's organization turned it on (read only when an app
   // lists a provider it could serve).
-  const [pasted, composio, results] = await Promise.all([
+  const [pasted, composio, results, aiChoices] = await Promise.all([
     readOrUnread(() => readUploadedClients(db)),
     declaring.some((app) => listsComposioProvider(app.manifest!))
       ? readOrUnread(() => composioOrganizations(db))
       : { value: new Set<string>() },
     readAppSettings(cf, declaring, progress),
+    declaring.some((app) => app.manifest?.ai?.chat) ? nativeAiChoices(cf, gatewayOwn, db) : undefined,
   ]);
   // Process results in registry order, including the first warning and all repairs.
   if ("error" in pasted) unread ??= pasted;
@@ -451,6 +453,7 @@ async function readSettings(
       gatewayNames: "error" in gateway ? null : gateway.value,
       secretNames,
       lookup: registry,
+      ...(aiChoices ? { nativeAiChoice: aiChoices.get(app.organizationId) ?? null } : {}),
       ...("error" in pasted || "error" in composio
         ? {}
         : {

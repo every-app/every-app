@@ -107,6 +107,7 @@ import {
   declaresSettings,
   describeUnmet,
   listGatewaySecretNames,
+  nativeAiChoices,
   listsComposioProvider,
   namesToSet,
   oauthProvidersSetUp,
@@ -1089,10 +1090,11 @@ async function warnIfNeedsSetup({
   if (!declaresSettings(manifest, providers)) {
     return appSetupFrom({ manifest, appId, gatewayNames: [], secretNames: [], lookup: providers }).setup;
   }
-  const [gatewayNames, pasted, composio] = await Promise.all([
+  const [gatewayNames, pasted, composio, aiChoices] = await Promise.all([
     listGatewaySecretNames(cf, gateway).catch(() => null),
     readUploadedClients(db).catch(() => null),
     listsComposioProvider(manifest) ? composioOrganizations(db).catch(() => null) : new Set<string>(),
+    manifest.ai?.chat ? nativeAiChoices(cf, gateway, db) : undefined,
   ]);
   const { setup } = appSetupFrom({
     manifest,
@@ -1100,6 +1102,7 @@ async function warnIfNeedsSetup({
     gatewayNames,
     secretNames,
     lookup: providers,
+    ...(aiChoices ? { nativeAiChoice: aiChoices.get(organizationId) ?? null } : {}),
     ...(pasted && composio
       ? {
           oauthReady: oauthProvidersSetUp({
