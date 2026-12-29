@@ -52,6 +52,7 @@ async function reportOf(
   return {
     resolution: resolveAiDefault({
       choice,
+      nativeWorkersAi: Boolean(env.AI),
       isSet,
       lookup: await gatewayProviders(),
     }),

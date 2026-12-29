@@ -70,6 +70,7 @@ interface AppGatewayEnv extends IntegrationProxyEnv {
   WORKERS_AI_API_TOKEN?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
   /** Cloudflare AI Gateway in front of the AI providers (ai-proxy.ts). */
+  AI?: Ai;
   AI_GATEWAY_ID?: string;
   AI_GATEWAY_API_KEY?: string;
   GATEWAY_DEPLOYMENT_MODE?: string;
@@ -594,6 +595,7 @@ export async function handleAppGatewayRequest({
     const resolution = isDefault
       ? resolveAiDefault({
           choice: await aiDefault(organizationId),
+          nativeWorkersAi: Boolean(env.AI),
           isSet: (name) => {
             const value = (env as Record<string, unknown>)[name];
             return typeof value === "string"

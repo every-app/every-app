@@ -363,3 +363,44 @@ describe("AI Gateway in front of the providers", () => {
     expect(JSON.parse(seen.body).model).toBe("anthropic/claude-haiku-5.5");
   });
 });
+
+it("serves the workspace default using native Workers AI with no REST token", async () => {
+  const run = vi.fn(async () => Response.json({ response: "Native answer" }));
+  const fetchUpstream = vi.fn();
+  const aiDefault = resolveAiDefault({
+    choice: { provider: "workers-ai" },
+    isSet: () => false,
+    nativeWorkersAi: true,
+  });
+  expect(aiDefault).toMatchObject({
+    configured: true,
+    settings: [],
+    via: "direct",
+  });
+  const response = await handleAuthenticatedAiProxyRequest({
+    request: new Request(`${ORIGIN}/api/ai/default/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "default",
+        messages: [{ role: "user", content: "Hi" }],
+      }),
+    }),
+    provider: "default",
+    aiDefault,
+    env: { AI: { run } as unknown as Ai },
+    fetchUpstream,
+  });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    choices: [{ message: { content: "Native answer" } }],
+  });
+  expect(run).toHaveBeenCalledWith(
+    aiDefault.model,
+    expect.objectContaining({
+      messages: [{ role: "user", content: "Hi" }],
+    }),
+    expect.objectContaining({ returnRawResponse: true }),
+  );
+  expect(fetchUpstream).not.toHaveBeenCalled();
+});
