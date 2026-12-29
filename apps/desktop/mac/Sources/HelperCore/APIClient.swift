@@ -87,7 +87,22 @@ public struct APIClient: Sendable {
   public func transcriptionToken(meetingID: String, source: String, language: String?) async throws -> TranscriptionToken {
     var body: [String: Any] = ["source": source]
     if let language { body["language"] = language }
-    return try await send("POST", "api/v1/meetings/\(Self.escape(meetingID))/transcription-token", json: body)
+    let path = "api/v1/meetings/\(Self.escape(meetingID))/transcription-token"
+    var result: TranscriptionToken = try await request(
+      "POST", path, body: JSONSerialization.data(withJSONObject: body),
+      transcriptionTransport: "workers-ai"
+    )
+    if result.usesWorkersAi {
+      guard var endpoint = URLComponents(url: appURL.appendingPathComponent(path), resolvingAgainstBaseURL: false),
+            let scheme = endpoint.scheme, ["http", "https"].contains(scheme)
+      else { throw APIError.decoding("transcription endpoint") }
+      endpoint.scheme = scheme == "https" ? "wss" : "ws"
+      if let language { endpoint.queryItems = [.init(name: "language", value: language)] }
+      guard let url = endpoint.url else { throw APIError.decoding("transcription endpoint") }
+      result.socketURL = url
+      result.value = try await auth.accessToken()
+    }
+    return result
   }
 
   /// The fallback when the Realtime route isn't allowed: one short WAV chunk, which the Worker
@@ -165,7 +180,7 @@ public struct APIClient: Sendable {
   }
 
   private func request<T: Decodable>(
-    _ method: String, _ path: String, query: [URLQueryItem] = [], body: Data?, contentType: String = "application/json"
+    _ method: String, _ path: String, query: [URLQueryItem] = [], body: Data?, contentType: String = "application/json", transcriptionTransport: String? = nil
   ) async throws -> T {
     var token: String
     do {
@@ -173,7 +188,12 @@ public struct APIClient: Sendable {
     } catch AuthError.signedOut {
       throw APIError.signedOut
     }
-    var (data, response) = try await transport.send(makeRequest(method, path, query: query, body: body, token: token, contentType: contentType))
+    func makeAuthenticatedRequest(_ token: String) -> URLRequest {
+      var request = makeRequest(method, path, query: query, body: body, token: token, contentType: contentType)
+      request.setValue(transcriptionTransport, forHTTPHeaderField: "X-Scribe-Transcription")
+      return request
+    }
+    var (data, response) = try await transport.send(makeAuthenticatedRequest(token))
     // Before the 401 handling: Access can answer 401/403 too, and that isn't a dead token.
     if Self.isAccessLogin(data, response) { throw APIError.accessLogin }
     if response.statusCode == 401 {
@@ -182,7 +202,7 @@ public struct APIClient: Sendable {
       } catch {
         throw APIError.signedOut
       }
-      (data, response) = try await transport.send(makeRequest(method, path, query: query, body: body, token: token, contentType: contentType))
+      (data, response) = try await transport.send(makeAuthenticatedRequest(token))
       if Self.isAccessLogin(data, response) { throw APIError.accessLogin }
       if response.statusCode == 401 { throw APIError.signedOut }
     }
