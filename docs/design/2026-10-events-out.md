@@ -192,6 +192,8 @@ Retention: the hourly maintenance (`mcp-auth/maintenance.ts`) deletes `event_del
 4. On success: `status = delivered`, `delivered_at`, `claimed_until = null`, `last_status_code`, and on the subscription `last_delivery_at/status = delivered`, `consecutive_failures = 0`.
 5. On failure: `attempts < 7` → `status = pending`, `next_attempt_at = now + backoff(attempts)`, `claimed_until = null`; else `status = dead`, `next_attempt_at = null`. Subscription: `last_delivery_status = failed | dead`, `consecutive_failures + 1`.
 
+Steps 4 and 5 update a pending row only if its attempt number and `claimed_until` still match the claim from step 1. A slow send can finish after the minute expires if nobody reclaimed the row. If another worker took over, the sweep counts the old result as `skipped` and leaves the subscription unchanged. This check cannot cancel sends already in flight.
+
 Backoff after attempt n (the first attempt is immediate): 1 min, 5 min, 30 min, 2 h, 8 h, 24 h; the seventh failure is dead (about 35 hours in all). Targets answering 410 Gone are dead at once.
 
 **The sweep** (`server/events/deliver.ts`, called from the `scheduled` handler when `controller.cron === "* * * * *"`): select up to 50 `pending` rows with `next_attempt_at <= now` and no live claim, ordered by `next_attempt_at`, attempt them six at a time, stop after 25 seconds of wall clock and leave the rest for the next minute. The hourly cron runs the sweep too before its maintenance, so a gateway whose per-minute trigger was never published (an install that predates it and hasn't run `everyapp update`) still delivers hourly.

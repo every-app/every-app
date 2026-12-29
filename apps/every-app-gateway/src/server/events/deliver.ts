@@ -39,7 +39,7 @@ import { describeAnswer, readHead, type SinkResult } from "./sink-result";
 import { organizationSubject } from "./subjects";
 import { checkTarget, targetRulesFromEnv, type TargetRules } from "./target";
 
-/** How long a claim holds a row: longer than the slowest attempt. */
+/** After this long another worker can take over a stalled attempt. */
 const CLAIM_HOLD_MS = 60_000;
 /** The sweep's bounds: rows a run, attempts in flight, wall clock. */
 const SWEEP_BATCH = 50;
@@ -214,30 +214,18 @@ async function settle(
   deps: DeliveryDeps,
 ): Promise<DeliveryOutcome> {
   const now = deps.now();
-  let outcome: DeliveryOutcome;
-  if (result.ok) {
-    await EventDeliveryRepository.markDelivered(delivery.id, {
-      at: now,
-      statusCode: result.statusCode,
-    });
-    outcome = "delivered";
-  } else {
-    const wait = result.dead ? null : backoffAfter(delivery.attempts);
-    if (wait === null) {
-      await EventDeliveryRepository.markDead(delivery.id, {
-        statusCode: result.statusCode,
-        error: result.error,
-      });
-      outcome = "dead";
-    } else {
-      await EventDeliveryRepository.markRetry(delivery.id, {
-        nextAttemptAt: new Date(now.getTime() + wait),
-        statusCode: result.statusCode,
-        error: result.error,
-      });
-      outcome = "failed";
-    }
-  }
+  const wait =
+    result.ok || result.dead ? null : backoffAfter(delivery.attempts);
+  const outcome = result.ok ? "delivered" : wait === null ? "dead" : "failed";
+  const settled = await EventDeliveryRepository.settleClaim(delivery, {
+    status: outcome === "failed" ? "pending" : outcome,
+    deliveredAt: result.ok ? now : null,
+    nextAttemptAt: wait === null ? null : new Date(now.getTime() + wait),
+    lastStatusCode: result.statusCode,
+    lastError: result.ok ? null : result.error,
+  });
+  if (!settled) return "skipped";
+
   await EventSubscriptionRepository.recordAttempt(delivery.subscriptionId, {
     at: now,
     status: outcome,
