@@ -131,8 +131,10 @@ public struct TranscriptionToken: Decodable, Equatable, Sendable {
   public var expiresAt: Date
   /// The transcription model the Worker set up the session for.
   public var model: String?
+  public var socketURL: URL?
+  var usesWorkersAi = false
 
-  enum Keys: String, CodingKey { case value, expiresAt, expires_at, model, clientSecret = "client_secret" }
+  enum Keys: String, CodingKey { case value, expiresAt, expires_at, model, transport, clientSecret = "client_secret" }
 
   public init(value: String, expiresAt: Date, model: String? = nil) {
     self.value = value
@@ -143,6 +145,7 @@ public struct TranscriptionToken: Decodable, Equatable, Sendable {
   public init(from decoder: Decoder) throws {
     let top = try decoder.container(keyedBy: Keys.self)
     model = try? top.decodeIfPresent(String.self, forKey: .model)
+    usesWorkersAi = try top.decodeIfPresent(String.self, forKey: .transport) == "workers-ai"
     var c = top
     // OpenAI's own shape nests it: { client_secret: { value, expires_at } }.
     if let nested = try? c.nestedContainer(keyedBy: Keys.self, forKey: .clientSecret) { c = nested }

@@ -280,6 +280,25 @@ import Testing
     #expect(flat.googleConnected)
   }
 
+  @Test func nativeTranscriptionUsesTheConfiguredScribeOrigin() async throws {
+    let (api, stub) = client { _ in
+      (200, #"{"value":"","expiresAt":4102444800,"transport":"workers-ai"}"#, [:])
+    }
+    let token = try await api.transcriptionToken(meetingID: "m1", source: "mic", language: "en")
+    #expect(token.socketURL?.absoluteString == "wss://talk.example.com/api/v1/meetings/m1/transcription-token?language=en")
+    #expect(token.value == "epat_1")
+    #expect(stub.requests[0].value(forHTTPHeaderField: "X-Scribe-Transcription") == "workers-ai")
+  }
+
+  @Test func legacyTranscriptionKeepsTheShortLivedProviderToken() async throws {
+    let (api, _) = client { _ in
+      (200, #"{"value":"provider-token","expiresAt":4102444800}"#, [:])
+    }
+    let token = try await api.transcriptionToken(meetingID: "m1", source: "mic", language: nil)
+    #expect(token.socketURL == nil)
+    #expect(token.value == "provider-token")
+  }
+
   @Test func upcomingDecodesEventsAndDates() async throws {
     let (api, stub) = client { _ in
       (

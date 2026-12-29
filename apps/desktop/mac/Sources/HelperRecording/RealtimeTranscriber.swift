@@ -64,6 +64,7 @@ actor RealtimeSession {
   }
 
   let key: String
+  let endpoint: URL
   let model: String
   let language: String?
   let onEvent: @Sendable (Event) -> Void
@@ -81,20 +82,21 @@ actor RealtimeSession {
   private var watchdog: Task<Void, Never>?
 
   init(
-    key: String, model: String?, language: String?, finalWait: TimeInterval = RealtimeSession.finalWait,
+    key: String, model: String?, language: String?, endpoint: URL = RealtimeSession.endpoint, finalWait: TimeInterval = RealtimeSession.finalWait,
     makeSocket: @escaping @Sendable (URLRequest) -> any RealtimeSocket = { URLSessionRealtimeSocket($0) },
     onEvent: @escaping @Sendable (Event) -> Void
   ) {
     self.makeSocket = makeSocket
     self.finalWait = finalWait
     self.key = key
+    self.endpoint = endpoint
     self.model = model ?? Self.model
     self.language = language
     self.onEvent = onEvent
   }
 
   func connect() {
-    var request = URLRequest(url: Self.endpoint)
+    var request = URLRequest(url: endpoint)
     request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
     let socket = makeSocket(request)
     self.socket = socket
@@ -230,6 +232,13 @@ actor RealtimeSession {
       item.text += delta
       items[id] = item
       onEvent(.delta(item.text, itemID: id))
+    case "scribe.transcription.snapshot":
+      guard let id = event["item_id"] as? String, let text = event["transcript"] as? String else { return }
+      var item = items[id] ?? newItem()
+      guard !item.done else { return }
+      item.text = text
+      items[id] = item
+      onEvent(.delta(text, itemID: id))
     case "conversation.item.input_audio_transcription.completed":
       guard let id = event["item_id"] as? String else { return }
       var item = items[id] ?? newItem()
@@ -462,7 +471,7 @@ public actor TranscriptionChannel: SpeakerChannel {
     let current = generation
     let speaker = self.speaker
     let session = RealtimeSession(
-      key: token.value, model: token.model, language: language, finalWait: finalWait, makeSocket: makeSocket
+      key: token.value, model: token.model, language: language, endpoint: token.socketURL ?? RealtimeSession.endpoint, finalWait: finalWait, makeSocket: makeSocket
     ) { [weak self] event in
       Task { await self?.handle(event, generation: current, speaker: speaker) }
     }
