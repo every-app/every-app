@@ -472,6 +472,7 @@ describe("shared AI setup on a Gateway with a native binding", () => {
     const { setup } = appSetupFrom({ ...input, nativeAiChoice: { provider: "workers-ai" } });
     expect(setup.ready).toBe(true);
     expect(setup.unmet).toEqual([]);
+    expect(setup.settings).toEqual([expect.objectContaining({ label: "A chat model (Workers AI)", names: [], set: true })]);
   });
 
   it("keeps the warning when the workspace selects another provider or the binding is unverified", () => {

@@ -132,23 +132,30 @@ export async function nativeAiChoices(
 export function appSetupFrom(input: AppSetupInput): AppSetupResult {
   const lookup = input.lookup ?? CATALOG;
   const gatewayNames = input.gatewayNames === null ? null : boundGatewayNames(input.gatewayNames, lookup);
-  const nativeAiReady = input.nativeAiChoice !== undefined && resolveAiDefault({
+  const nativeAi = input.nativeAiChoice === undefined ? undefined : resolveAiDefault({
     choice: input.nativeAiChoice,
     isSet: (name) => gatewayNames?.includes(name) ?? false,
     lookup,
     nativeWorkersAi: true,
-  }).provider === "workers-ai";
+  });
+  const settings = appSettings(input.manifest, lookup).map((setting) => {
+    if (setting.kind !== "ai-default" || nativeAi?.provider !== "workers-ai") return setting;
+    const { alternatives, docs, setup, hint, ...shared } = setting;
+    return {
+      ...shared,
+      label: `A chat model (${nativeAi.label})`,
+      names: nativeAi.settings,
+    };
+  });
   const report = evaluateAppSettings(
-    appSettings(input.manifest, lookup),
+    settings,
     (holder, name) => {
       const names = holder === "gateway" ? gatewayNames : input.secretNames;
       return names === null ? null : names.includes(name);
     },
     {
       features: featureEntries(input.manifest),
-      readiness: (setting) => setting.kind === "ai-default" && nativeAiReady
-        ? true
-        : setting.kind === "capability" ? input.oauthReady?.get(setting.id) : undefined,
+      readiness: (setting) => (setting.kind === "capability" ? input.oauthReady?.get(setting.id) : undefined),
     },
   );
   return { report, setup: appSetupOf(report, { cli: CLI, appId: input.appId }) };
