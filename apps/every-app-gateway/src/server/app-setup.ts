@@ -32,6 +32,7 @@ import {
   type ProviderRegistry,
   PROVIDER_APP_TIER,
   remoteMcpOf,
+  resolveAiDefault,
 } from "@every-app/sdk/internal";
 
 import { SETUP_CLI } from "@/server/setup-cli";
@@ -350,8 +351,26 @@ export async function appSettingsReport(
       );
     }
   }
+  let nativeAiReady: true | undefined;
+  if (
+    deps.settings.AI &&
+    settings.some((setting) => setting.kind === "ai-default")
+  ) {
+    const { aiDefaultChoiceFor, gatewaySettingIsSet } = await import(
+      "./ai-default"
+    );
+    const resolution = resolveAiDefault({
+      choice: input.organizationId
+        ? await aiDefaultChoiceFor(input.organizationId)
+        : null,
+      isSet: (name) => gatewaySettingIsSet(name, deps.settings),
+      lookup: registry,
+      nativeWorkersAi: true,
+    });
+    if (resolution.provider === "workers-ai") nativeAiReady = true;
+  }
   const held = [...oauthReady].map(([id, ready]) => `${id}=${ready}`).join(",");
-  const key = `${cacheKey(input)}\0${remote?.rev ?? ""}\0${registryKey(registry, settings)}\0${held}`;
+  const key = `${cacheKey(input)}\0${remote?.rev ?? ""}\0${registryKey(registry, settings)}\0${held}\0${nativeAiReady ?? ""}`;
   const cached = reports.get(key);
   if (cached) return cached;
   const listsEmail = settings.some(
@@ -363,11 +382,13 @@ export async function appSettingsReport(
     isSetOn(deps, input.secretNames, registry.unboundSettings()),
     {
       readiness: (setting) =>
-        setting.kind === "capability" && setting.id === "email"
-          ? emailConfigured
-          : setting.kind === "capability"
-            ? oauthReady.get(setting.id)
-            : undefined,
+        setting.kind === "ai-default" && nativeAiReady
+          ? nativeAiReady
+          : setting.kind === "capability" && setting.id === "email"
+            ? emailConfigured
+            : setting.kind === "capability"
+              ? oauthReady.get(setting.id)
+              : undefined,
       features: featureEntries(manifest),
     },
   );
