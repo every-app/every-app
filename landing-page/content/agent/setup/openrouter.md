@@ -25,8 +25,8 @@ inside the app.
 | `OPENROUTER_API_KEY` | required by every app whose manifest lists `openrouter` | the API key exactly as OpenRouter showed it once at creation (`sk-or-v1-...`, one line) |
 
 The Gateway sends the key only to `https://openrouter.ai`, and only on POST
-to `/api/v1/chat/completions`, `/api/v1/completions`, `/api/v1/responses`
-and `/api/v1/embeddings`.
+to `/api/v1/chat/completions`, `/api/v1/completions`, `/api/v1/responses`,
+`/api/v1/embeddings` and `/api/v1/decisions`.
 
 ## Costs and plans
 

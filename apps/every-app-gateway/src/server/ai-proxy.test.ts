@@ -507,6 +507,28 @@ describe("OpenRouter", () => {
     }
   });
 
+  it("forwards decisions unchanged, under the model allowlist", async () => {
+    const body = {
+      model: "typesafe/jev-1.14",
+      state: "Where is my order?",
+      questions: { upset: { type: "noul", instructions: "Is it upset?" } },
+    };
+    const init: RequestInit = {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    };
+    const allowed = call("/api/v1/decisions", init, ["typesafe/jev-1.14"]);
+    expect((await allowed.response).status).toBe(200);
+    const upstream = allowed.fetchUpstream.mock.calls[0]![0];
+    expect(upstream.url).toBe("https://openrouter.ai/api/v1/decisions");
+    await expect(upstream.json()).resolves.toEqual(body);
+
+    const denied = call("/api/v1/decisions", init, ["openai/gpt-5-mini"]);
+    expect((await denied.response).status).toBe(403);
+    expect(denied.fetchUpstream).not.toHaveBeenCalled();
+  });
+
   it("applies the manifest's model allowlist", async () => {
     const { response, fetchUpstream } = call(
       "/api/v1/chat/completions",

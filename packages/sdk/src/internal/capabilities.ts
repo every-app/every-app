@@ -496,6 +496,8 @@ export const CAPABILITIES = {
       "/api/v1/completions",
       "/api/v1/responses",
       "/api/v1/embeddings",
+      // Typed questions in, probabilities out (TypeSafe's Jev).
+      "/api/v1/decisions",
     ],
     chat: {
       path: "/api/v1/chat/completions",
