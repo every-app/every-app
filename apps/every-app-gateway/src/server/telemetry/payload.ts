@@ -33,6 +33,7 @@ export const NAMED_APPS: readonly string[] = [
   "analytics",
   "scribe",
   "repolens",
+  "openhawk",
 ];
 
 /**

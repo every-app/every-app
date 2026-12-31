@@ -7,7 +7,7 @@
 // A body with a key this file doesn't name is refused, so a field can't be added quietly.
 
 /** The apps of ours a report may name. "other" is every app of the operator's own, together. */
-const APPS = new Set(["openseo", "crm", "openmail", "analytics", "scribe", "repolens", "other"]);
+const APPS = new Set(["openseo", "crm", "openmail", "analytics", "scribe", "repolens", "openhawk", "other"]);
 /** `members` and `active_members_7d` are capped here before they are sent. */
 const MEMBER_CAP = 1000;
 const MAX_BODY_BYTES = 4096;
