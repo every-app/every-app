@@ -150,7 +150,7 @@ To package this app for others, run everyapp release.
 - `--replace-mx`: Turn on Email Routing even for a domain whose MX records deliver its mail elsewhere (Google Workspace...): they are replaced, and that mail stops arriving there
 - `--register-providers`: Register the providers the app bundles, which tell the Gateway where to send their keys (--yes doesn't)
 - `--approve-app-tools <digest>`: Approve the app permissions reviewed in a previous run (--yes doesn't)
-- `--allow-account-wide-key`: Allow the Cloudflare key an app's pipelines need, which can change every app's data catalog in the account: only for an app you trust (--yes doesn't)
+- `--allow-account-wide-key`: Allow the Cloudflare key an app's pipelines need, which can also read details about the account's other data catalogs, such as bucket, table and column names and row counts, but not the rows: only for an app you trust (--yes doesn't)
 - `--trusted-project`: Allow this project's config and build scripts to run locally for this deploy (--yes doesn't)
 - `--no-wait`: Don't wait for the app to go live; the Gateway makes it live within a minute, or on its first visit
 - `--yes`: With no Gateway yet, install one at apps.<zone> without asking, and rename the app previousIds names without asking (never Cloudflare's own questions, or replacing a Worker changed outside everyapp)
@@ -319,7 +319,7 @@ No Gateway in any account the login sees, and none named? At a terminal it offer
 - `--replace-mx`: Turn on Email Routing even for a domain whose MX records deliver its mail elsewhere (Google Workspace...): they are replaced, and that mail stops arriving there
 - `--register-providers`: Register the providers the app bundles, which tell the Gateway where to send their keys (--yes doesn't)
 - `--approve-app-tools <digest>`: Approve the app permissions reviewed in a previous run (--yes doesn't)
-- `--allow-account-wide-key`: Allow the Cloudflare key an app's pipelines need, which can change every app's data catalog in the account: only for an app you trust (--yes doesn't)
+- `--allow-account-wide-key`: Allow the Cloudflare key an app's pipelines need, which can also read details about the account's other data catalogs, such as bucket, table and column names and row counts, but not the rows: only for an app you trust (--yes doesn't)
 - `--no-wait`: Don't wait for the app to go live; the Gateway makes it live within a minute, or on its first visit
 - `--dry-run`: Download and check the release, as an install would before deploying, and deploy nothing: no Gateway and no Cloudflare login
 - `--yes`: With no Gateway yet, install one at apps.<zone> without asking, and rename the app the release's previousIds names without asking (never Cloudflare's own questions, or replacing a Worker changed outside everyapp)

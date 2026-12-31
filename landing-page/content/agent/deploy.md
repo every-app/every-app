@@ -19,7 +19,7 @@ In unattended runs, including `--json`, the command stops with `CONFIRMATION_REQ
 
 ## Pipelines
 
-An app that saves events with Cloudflare Pipelines needs a Cloudflare key that can change every data catalog in the account (the manifest page, "Pipelines", says why). `deploy` and `install` ask the operator before they make it. In unattended runs the command stops with `CONFIRMATION_REQUIRED`. Tell the operator what the key reaches, and run the supplied `rerun` with `--allow-account-wide-key` only if they trust the app. `--yes` never allows it.
+An app that saves events with Cloudflare Pipelines needs a Cloudflare key. The key can change only that app's own data. It can also read details about the account's other data catalogs, such as bucket, table and column names and row counts, but not the rows (the manifest page, "Pipelines", says why). `deploy` and `install` ask the operator before they make it. In unattended runs the command stops with `CONFIRMATION_REQUIRED`. Tell the operator what the key reaches, and run the supplied `rerun` with `--allow-account-wide-key` only if they trust the app. `--yes` never allows it.
 
 ## Older Gateways
 

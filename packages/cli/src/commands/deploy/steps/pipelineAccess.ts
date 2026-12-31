@@ -5,8 +5,8 @@ import { confirmAtTerminal, confirmOrCancel, type Confirm } from "@/lib/output/p
 import { listed } from "@/lib/output/text";
 
 /**
- * A sink's token can write to every catalog in the account (lib/cf/basin.ts
- * says why), so the operator allows it before the deploy makes one. `--yes` doesn't. A redeploy that makes no token doesn't ask.
+ * A sink's token can read details about every catalog in the account
+ * (lib/cf/basin.ts says why), so the operator allows it before the deploy makes one. `--yes` doesn't. A redeploy that makes no token doesn't ask.
  */
 export async function approvePipelines({
   manifest,
@@ -47,7 +47,8 @@ export function pipelinesNotAllowed(
 function keyContext(appId: string, needKey: readonly string[], accountName: string | null): string[] {
   return [
     `${appId} saves events with Cloudflare Pipelines (${listed(needKey)}) in ${accountName ?? "your Cloudflare account"}.`,
-    "Cloudflare needs a key for that, and the key can change the data catalogs of every app in this account.",
+    "Cloudflare needs a key for that. The key can change only this app's own data.",
+    "It can also read details about this account's other data catalogs, such as bucket, table and column names and row counts, but not the rows.",
     "Cloudflare keeps the key. The app never gets it.",
   ];
 }

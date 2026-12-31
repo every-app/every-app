@@ -401,9 +401,15 @@ async function deploySteps(
   out.emit({ type: "step", step: "app.connect", status: "ok", data: { gatewayUrl } });
   await reviewTools(gatewayUrl);
   if (pipelines.length > 0 && !pipelinesReviewed) {
-    const existing = await findRegisteredApp(registry, manifest.id);
+    // A rename keeps the app's Worker, and so its sinks and their tokens.
+    const rename = await planRenameFor(registry, {
+      manifest,
+      appBaseDomain: install.appBaseDomain,
+      gatewayName: names.name,
+    });
+    const existing = rename?.kind === "rename" ? rename.plan.app : await findRegisteredApp(registry, manifest.id);
     await reviewPipelines(
-      existing ? await pipelinesNeedingToken(cf, registry, existing.workerName, pipelines) : pipelines,
+      existing?.workerName ? await pipelinesNeedingToken(cf, registry, existing.workerName, pipelines) : pipelines,
       accountName,
     );
   }

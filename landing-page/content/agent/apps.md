@@ -38,7 +38,7 @@ Product analytics, session replays and error tracking, compatible with the PostH
 
 - **It needs a Cloudflare API token.** The Cloudflare login can't create the keys OpenHawk uses, so the install stops with `CF_AUTH`. The person creates the token from the link in [OpenHawk's self-hosting guide](https://github.com/every-app/openhawk/blob/main/docs/self-hosting.md) and sets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the terminal the command runs in.
 - **It needs everyapp 0.5.2 or newer.** An older one refuses the release with `RELEASE_INVALID`. Update the CLI instead of asking for a new release.
-- **It asks to allow a key.** With `--json` it stops with `CONFIRMATION_REQUIRED`. Tell the person that the key can change the data catalogs of every app in the account, and run the supplied `rerun` (`--allow-account-wide-key`) only if they agree. [Pipelines](/docs/agent/deploy#pipelines)
+- **It asks to allow a key.** With `--json` it stops with `CONFIRMATION_REQUIRED`. The message says what the key can do. Show it to the person, and run the supplied `rerun` (`--allow-account-wide-key`) only if they agree. [Pipelines](/docs/agent/deploy#pipelines)
 - **The browser installer refuses it.** Use the CLI, for updates too.
 - **Only owners and admins open it at first.** An admin gives others access in Settings → Installed apps.
 

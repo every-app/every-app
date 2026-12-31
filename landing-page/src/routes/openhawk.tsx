@@ -291,9 +291,9 @@ function OpenHawk() {
               />
               <p className="mt-4">
                 Say yes when it asks to allow a key. Cloudflare needs it to save
-                your events. The key can change the data catalogs of every app
-                in your Cloudflare account. Cloudflare keeps it, and OpenHawk
-                never gets it.
+                your events. The question says what the key can do in your
+                Cloudflare account. Cloudflare keeps it, and OpenHawk never gets
+                it.
               </p>
               <p className="mt-3">
                 If the install stops with an error, run it again. If your

@@ -1836,15 +1836,18 @@ export class FakeCloudflare {
         if (catalog.tables?.has(table)) {
           return apiError(1002, `Table ${table} already exists`, "409 Conflict", "pipelines/v1/sinks");
         }
-        // Seen on a real account, 2026-12-19: a sink refuses a token whose catalog permission is on the bucket.
+        // Seen on a real account, 2026-12-31: a sink wants catalog write on its bucket and at least catalog read on the account.
         const made = [...this.accountTokens.values()].find((entry) => entry.value === token);
         const policies = (made?.policies ?? []) as { resources: Record<string, string>; permission_groups: { id: string }[] }[];
-        const catalogWriteOnAccount = policies.some(
-          (policy) =>
-            policy.resources[`com.cloudflare.api.account.${String(config["account_id"])}`] === "*" &&
-            policy.permission_groups.some((group) => group.id === "d229766a2f7f4d299f20eaa8c9b1fde9"),
-        );
-        if (made && !catalogWriteOnAccount) {
+        const grants = (resource: string, group: string) =>
+          policies.some((policy) => policy.resources[resource] === "*" && policy.permission_groups.some(({ id }) => id === group));
+        const onAccount = `com.cloudflare.api.account.${String(config["account_id"])}`;
+        const onBucket = `com.cloudflare.edge.r2.bucket.${String(config["account_id"])}_default_${String(config["bucket"])}`;
+        const catalogWrite = "d229766a2f7f4d299f20eaa8c9b1fde9";
+        const accepted =
+          grants(onAccount, catalogWrite) ||
+          (grants(onBucket, catalogWrite) && grants(onAccount, "45db74139a62490b9b60eb7c4f34994b"));
+        if (made && !accepted) {
           return apiError(1012, "the provided token is not authorized the provided bucket or account_id", "422 Unprocessable Entity", "pipelines/v1/sinks");
         }
         catalog.tables = new Set([...(catalog.tables ?? []), table]);

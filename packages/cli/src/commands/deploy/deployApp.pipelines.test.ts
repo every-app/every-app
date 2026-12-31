@@ -29,20 +29,25 @@ const SINK = `${STREAM}__sink`;
 const PIPELINE = `${STREAM}__pipeline`;
 const SINK_TOKEN = {
   name: `EveryApp Pipelines ${BUCKET}`,
-  // What Cloudflare accepts and no more: catalog write on the account, file writes on the sink's own bucket only.
+  // What Cloudflare accepts and no more: catalog and file writes on the sink's own bucket, catalog read on the account.
   policies: [
     {
       effect: "allow",
-      resources: { [`com.cloudflare.api.account.${ACCOUNT_ID}`]: "*" },
-      permission_groups: [{ id: "d229766a2f7f4d299f20eaa8c9b1fde9" }],
+      resources: { [`com.cloudflare.edge.r2.bucket.${ACCOUNT_ID}_default_${BUCKET}`]: "*" },
+      permission_groups: [{ id: "d229766a2f7f4d299f20eaa8c9b1fde9" }, { id: "2efd5506f9c8494dacb1fa10a3e7d5b6" }],
     },
     {
       effect: "allow",
-      resources: { [`com.cloudflare.edge.r2.bucket.${ACCOUNT_ID}_default_${BUCKET}`]: "*" },
-      permission_groups: [{ id: "2efd5506f9c8494dacb1fa10a3e7d5b6" }],
+      resources: { [`com.cloudflare.api.account.${ACCOUNT_ID}`]: "*" },
+      permission_groups: [{ id: "45db74139a62490b9b60eb7c4f34994b" }],
     },
   ],
 };
+/** What an older everyapp gave a sink's token: catalog writes on the whole account. */
+const OLD_SINK_POLICIES = [
+  { ...SINK_TOKEN.policies[1]!, permission_groups: [{ id: "d229766a2f7f4d299f20eaa8c9b1fde9" }] },
+  { ...SINK_TOKEN.policies[0]!, permission_groups: [{ id: "2efd5506f9c8494dacb1fa10a3e7d5b6" }] },
+];
 
 type PipelineField = NonNullable<NonNullable<EveryAppCliManifest["resources"]>["pipelines"]>[number]["schema"][number];
 
@@ -282,7 +287,7 @@ describe("deploy with a Pipeline into the Basin catalog", () => {
       code: "CONFIRMATION_REQUIRED",
       authorize: true,
       rerun: expect.stringContaining("--allow-account-wide-key"),
-      message: expect.stringContaining("every app in this account"),
+      message: expect.stringContaining("can change only this app's own data"),
       data: { appId: "events", pipelines: ["EVENTS"] },
     });
 
@@ -320,6 +325,31 @@ describe("deploy with a Pipeline into the Basin catalog", () => {
       code: "CONFIRMATION_REQUIRED",
       data: { pipelines: ["EVENTS"] },
     });
+  });
+
+  it("leaves a sink the wider token an older everyapp gave it, and doesn't ask", async () => {
+    await deploy();
+    const { id } = sinkTokens()[0]!;
+    account.accountTokens.get(id)!.policies = OLD_SINK_POLICIES;
+    await deploy(EVENTS_APP, { allowAccountWideKey: undefined, interactive: false });
+    expect(sinkTokens()).toMatchObject([{ id, policies: OLD_SINK_POLICIES }]);
+    expect(pipelineCalls("sinks", "update")).toEqual([]);
+  });
+
+  it("doesn't ask about a token the app keeps when a deploy renames it", async () => {
+    await deploy();
+    const { id } = sinkTokens()[0]!;
+    account.accountTokens.get(id)!.policies = OLD_SINK_POLICIES;
+    const [events] = EVENTS_APP.resources!.pipelines!;
+    const renamed = { ...EVENTS_APP, id: "activity", previousIds: ["events"] };
+    const more = { ...renamed, resources: { ...renamed.resources, pipelines: [events!, { ...events!, name: "CLICKS", table: "clicks" }] } };
+    const unattended = { allowAccountWideKey: undefined, interactive: false, yes: true };
+    await expect(deploy(more, unattended)).rejects.toMatchObject({
+      code: "CONFIRMATION_REQUIRED",
+      data: { appId: "activity", pipelines: ["CLICKS"] },
+    });
+    await deploy(renamed, unattended);
+    expect(sinkTokens()).toMatchObject([{ id, policies: OLD_SINK_POLICIES }]);
   });
 
   it("asks before a redeploy replaces the token of a sink that is gone", async () => {
@@ -520,9 +550,10 @@ describe("deploy with a Pipeline into the Basin catalog", () => {
   });
 
   it.each([
-    ["file writes on the whole account", [SINK_TOKEN.policies[0]!, { ...SINK_TOKEN.policies[1]!, resources: SINK_TOKEN.policies[0]!.resources }]],
+    ["catalog writes on the whole account", OLD_SINK_POLICIES],
+    ["file writes on the whole account", [{ ...SINK_TOKEN.policies[0]!, resources: SINK_TOKEN.policies[1]!.resources }, SINK_TOKEN.policies[1]!]],
     ["a third policy", [...SINK_TOKEN.policies, { effect: "allow", resources: { "*": "*" }, permission_groups: [] }]],
-    ["bucket deletes beside the file writes", [SINK_TOKEN.policies[0]!, { ...SINK_TOKEN.policies[1]!, permission_groups: [...SINK_TOKEN.policies[1]!.permission_groups, { id: "bf7481a1826f439697cb59a20b22293e" }] }]],
+    ["bucket deletes beside the file writes", [{ ...SINK_TOKEN.policies[0]!, permission_groups: [...SINK_TOKEN.policies[0]!.permission_groups, { id: "bf7481a1826f439697cb59a20b22293e" }] }, SINK_TOKEN.policies[1]!]],
   ])("revokes a sink token that came back with %s, and makes no sink with it", async (_, policies) => {
     const id = "ab".repeat(16);
     account.cf.override(["accounts", "tokens", "create"], {

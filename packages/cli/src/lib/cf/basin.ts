@@ -59,6 +59,7 @@ export async function enableCatalog(
 }
 
 const SQL_READ = "f45430d92e2b4a6cb9f94f2594c141b8";
+const CATALOG_READ = "45db74139a62490b9b60eb7c4f34994b";
 const CATALOG_WRITE = "d229766a2f7f4d299f20eaa8c9b1fde9";
 const STORAGE_WRITE = "bf7481a1826f439697cb59a20b22293e";
 const BUCKET_ITEM_WRITE = "2efd5506f9c8494dacb1fa10a3e7d5b6";
@@ -74,17 +75,19 @@ const GRANTS = {
       { resource: bucketResource(accountId, bucket), groups: [SQL_READ, CATALOG_WRITE, STORAGE_WRITE] },
     ],
   },
-  // A sink refuses a token whose Data Catalog Write is on the bucket (tried against a real account, 2026-12-19).
-  // Its newer Basin Catalog Object Editor (cf92514d52864f11b91c2536618b643a, scope com.cloudflare.edge.basin-catalog.object)
+  // A sink also wants Data Catalog Read on the account. With only the bucket's permissions Cloudflare refuses the token:
+  // "the provided token is not authorized the provided bucket or account_id" (1012, tried against a real account, 2026-12-31).
+  // That read shows details about every catalog, such as bucket, table and column names and row counts, but not the rows.
+  // The newer Basin Catalog Object Editor (cf92514d52864f11b91c2536618b643a, scope com.cloudflare.edge.basin-catalog.object)
   // can be limited to one catalog, but on 2026-12-22 the API refused every resource key tried for it (400, code 1001:
   // the catalog's UUID, and the account id before the UUID or the bucket), and Cloudflare documents only the dashboard.
-  // Whether a sink accepts such a token is unknown. Files can be written to the sink's bucket only; nothing can make or delete
-  // a bucket.
+  // Whether a sink accepts such a token is unknown. Tables and files can be changed in the sink's bucket only; nothing can make
+  // or delete a bucket.
   sink: {
     name: "EveryApp Pipelines",
     grants: (accountId: string, bucket: string): Grant[] => [
-      { resource: `com.cloudflare.api.account.${accountId}`, groups: [CATALOG_WRITE] },
-      { resource: bucketResource(accountId, bucket), groups: [BUCKET_ITEM_WRITE] },
+      { resource: bucketResource(accountId, bucket), groups: [CATALOG_WRITE, BUCKET_ITEM_WRITE] },
+      { resource: `com.cloudflare.api.account.${accountId}`, groups: [CATALOG_READ] },
     ],
   },
 } as const;

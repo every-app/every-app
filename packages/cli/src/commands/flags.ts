@@ -131,7 +131,7 @@ export const appTakeoverFlags = {
   "allow-account-wide-key": {
     kind: "boolean",
     brief:
-      "Allow the Cloudflare key an app's pipelines need, which can change every app's data catalog in the account: only for an app you trust (--yes doesn't)",
+      "Allow the Cloudflare key an app's pipelines need, which can also read details about the account's other data catalogs, such as bucket, table and column names and row counts, but not the rows: only for an app you trust (--yes doesn't)",
     optional: true,
   },
 } as const;
