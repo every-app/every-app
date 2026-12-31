@@ -3,11 +3,11 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { everyAppWorker } from "@every-app/sdk/cloudflare";
 import { getIdentityFromRequest } from "@every-app/sdk/internal";
 import { FakeCf } from "@/lib/cf/fakeCf";
-import type { CfProcess, CfStartCall } from "@/lib/cf/runner";
+import { createCfRunner, type CfProcess, type CfStartCall } from "@/lib/cf/runner";
 import { EveryAppError } from "@/lib/errors";
 import { createNdjsonSink, type EventSink } from "@/lib/output/events";
 import { getFreePort } from "./proxy";
@@ -623,6 +623,70 @@ describe("everyapp dev", () => {
     expect(cf.released).toEqual([true]);
     expect(events.at(-1)).toMatchObject({ step: "dev.app", status: "fail" });
   });
+
+  it.each(["cf dev", "manifest dev"])("keeps failed-start diagnostics from %s off JSON stdout", async (command) => {
+    const script = path.join(cwd, "fail.cjs");
+    await fs.writeFile(script, `console.log("startup log"); console.error("startup error"); process.exitCode = 1;`);
+    const cf = new FakeCf();
+    if (command === "manifest dev") {
+      await fs.writeFile(
+        path.join(cwd, "everyapp.config.ts"),
+        `export default ${JSON.stringify({ ...manifest, dev: "node fail.cjs" })};\n`,
+      );
+    } else {
+      cf.start = createCfRunner({
+        resolveBinary: async () => ({ path: script, source: "cli", version: "1.0.0" }),
+      }).start;
+    }
+    const port = await getFreePort();
+    const stdout = vi.spyOn(process.stdout, "write");
+    const stderr = vi.spyOn(process.stderr, "write");
+    try {
+      await expect(runDev({ port, json: true, "skip-migrations": true }, out, { cwd, cf }))
+        .rejects.toMatchObject({ code: "DEV_SERVER_FAILED", message: expect.stringContaining("See stderr") });
+      expect(stdout.mock.calls.map(([chunk]) => String(chunk)).join("")).not.toMatch(/startup (log|error)/);
+      const diagnostics = stderr.mock.calls.map(([chunk]) => String(chunk)).join("");
+      expect(diagnostics).toContain("startup log");
+      expect(diagnostics).toContain("startup error");
+    } finally {
+      stdout.mockRestore();
+      stderr.mockRestore();
+    }
+  }, 15_000);
+
+  it("keeps app output off JSON stdout after dev.ready", async () => {
+    await fs.writeFile(path.join(cwd, "serve.cjs"), `
+      const server = require("node:http").createServer((req, res) => {
+        if (req.url === "/stop") {
+          console.log("running log");
+          res.setHeader("Connection", "close");
+          server.close();
+        }
+        res.end("ok");
+      });
+      server.listen(Number(process.env.PORT), "127.0.0.1");
+    `);
+    await fs.writeFile(
+      path.join(cwd, "everyapp.config.ts"),
+      `export default ${JSON.stringify({ ...manifest, dev: "node serve.cjs" })};\n`,
+    );
+    const port = await getFreePort();
+    const stdout = vi.spyOn(process.stdout, "write");
+    const stderr = vi.spyOn(process.stderr, "write");
+    try {
+      const running = runDev({ port, json: true, "skip-migrations": true }, out, { cwd, cf: new FakeCf() });
+      const ready = await until(() => events.find((event) => event["step"] === "dev.ready"));
+      const { appPort } = ready["data"] as { appPort: number };
+      const response = await fetch(`http://127.0.0.1:${appPort}/stop`);
+      await response.text();
+      await running;
+      expect(stdout.mock.calls.map(([chunk]) => String(chunk)).join("")).not.toContain("running log");
+      expect(stderr.mock.calls.map(([chunk]) => String(chunk)).join("")).toContain("running log");
+    } finally {
+      stdout.mockRestore();
+      stderr.mockRestore();
+    }
+  }, 15_000);
 });
 
 describe("everyapp dev --gateway (linked dev)", () => {

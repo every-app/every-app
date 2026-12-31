@@ -34,6 +34,8 @@ interface SpawnLongRunningOptions {
   shell?: boolean;
   /** Keep stdout and stderr until `releaseOutput()`, e.g. a dev server's startup banner. */
   hold: boolean;
+  /** Send stdout to stderr for an NDJSON caller. */
+  stdoutToStderr?: boolean;
 }
 
 export function spawnLongRunning({
@@ -43,6 +45,7 @@ export function spawnLongRunning({
   env,
   shell = false,
   hold,
+  stdoutToStderr = false,
 }: SpawnLongRunningOptions): LongRunningProcess {
   const child = spawn(command, args, {
     cwd,
@@ -52,20 +55,15 @@ export function spawnLongRunning({
     env: hold && chalk.level > 0 ? { ...env, FORCE_COLOR: "1" } : env,
     // No stdin: a detached group reading the terminal would be stopped
     // with SIGTTIN.
-    stdio: ["ignore", hold ? "pipe" : "inherit", hold ? "pipe" : "inherit"],
+    stdio: ["ignore", hold ? "pipe" : stdoutToStderr ? process.stderr : "inherit", hold ? "pipe" : "inherit"],
     detached: PROCESS_GROUPS,
   });
   let held: Array<{ to: NodeJS.WriteStream; chunk: Buffer }> | null = hold ? [] : null;
   // Held output can trail the exit: what explains a failed start comes last.
-  const drained = hold
-    ? Promise.race([
-        Promise.all([once(child.stdout!, "end"), once(child.stderr!, "end")]),
-        new Promise((resolve) => setTimeout(resolve, 1000).unref()),
-      ])
-    : Promise.resolve();
+  const drained = hold ? Promise.all([once(child.stdout!, "end"), once(child.stderr!, "end")]) : undefined;
   if (hold) {
     for (const [from, to] of [
-      [child.stdout!, process.stdout],
+      [child.stdout!, stdoutToStderr ? process.stderr : process.stdout],
       [child.stderr!, process.stderr],
     ] as const) {
       from.on("data", (chunk: Buffer) => {
@@ -79,8 +77,11 @@ export function spawnLongRunning({
     signal: NodeJS.Signals | null;
   }>((resolve, reject) => {
     child.once("error", reject);
-    child.once("exit", (code, signal) => {
-      void drained.then(() => resolve({ code, signal }));
+    child.once("exit", async (code, signal) => {
+      if (drained) {
+        await Promise.race([drained, new Promise((done) => setTimeout(done, 1000).unref())]);
+      }
+      resolve({ code, signal });
     });
   });
   return {

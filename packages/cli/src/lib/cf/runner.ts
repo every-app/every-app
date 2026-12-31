@@ -119,6 +119,8 @@ export interface CfStartCall {
   env?: Record<string, string | undefined>;
   /** Keep stdout and stderr until `releaseOutput()`, e.g. a dev server's startup banner. */
   holdOutput?: boolean;
+  /** Send stdout to stderr for an NDJSON caller. */
+  stdoutToStderr?: boolean;
 }
 
 export interface CfRunner {
@@ -230,6 +232,7 @@ export function createCfRunner(options: CfRunnerOptions = {}): CfRunner {
         cwd: call.cwd,
         env,
         hold: call.holdOutput ?? false,
+        stdoutToStderr: call.stdoutToStderr,
       });
     },
   };
