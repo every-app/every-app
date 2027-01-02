@@ -46,11 +46,16 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function page(status: number, title: string, body: string): Response {
+function page(
+  status: number,
+  title: string,
+  body: string,
+  options?: { head?: string; headers?: Record<string, string> },
+): Response {
   return withSecurityHeaders(
     new Response(
       `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${options?.head ?? ""}<title>${escapeHtml(title)}</title>
 <style>${STYLE}</style></head>
 <body><main><h1>${escapeHtml(title)}</h1>${body}</main></body></html>`,
       {
@@ -58,6 +63,7 @@ function page(status: number, title: string, body: string): Response {
         headers: {
           "content-type": "text/html; charset=utf-8",
           "content-security-policy": PAGE_CSP,
+          ...options?.headers,
         },
       },
     ),
@@ -110,5 +116,24 @@ export function notAPagePage(): Response {
     "This address isn't a page",
     "<p>It is one the app calls for itself, so it doesn't open in a browser.</p>" +
       '<p class="next"><a href="/">Open the app</a></p>',
+  );
+}
+
+/**
+ * 503: an app the Gateway can't reach yet (a Gateway version still rolling
+ * out to this isolate, or still activating). Refreshes on its own so a
+ * person clicking the link right after deploy lands in the app without
+ * reloading by hand, and names neither the app nor its workspace.
+ */
+export function appStartingPage(retryAfterSeconds = 3): Response {
+  return page(
+    503,
+    "Starting up",
+    "<p>This app isn't ready yet. This page refreshes automatically.</p>" +
+      '<p class="next">If it stays here, ask an admin to check its status.</p>',
+    {
+      head: `<meta http-equiv="refresh" content="${retryAfterSeconds}">`,
+      headers: { "retry-after": String(retryAfterSeconds) },
+    },
   );
 }

@@ -78,7 +78,7 @@ import {
 import { stripThirdPartyAppHeaders } from "./hostSession";
 import { cacheFingerprintedAsset } from "./assetCache";
 import { relayWebSocket } from "./webSocketLifetime";
-import { noAppAccessPage, notAPagePage } from "./refusalPage";
+import { appStartingPage, noAppAccessPage, notAPagePage } from "./refusalPage";
 
 /** What {@link GatewayDeps.interceptMcp} receives. */
 export interface McpInterceptInput {
@@ -489,8 +489,12 @@ export async function handleGatewayRequest(
   if (app.status !== "active") {
     // Registered and mid-deploy: `pending` until its Worker is uploaded,
     // `binding` until a gateway version with its service binding serves.
+    if (request.method === "GET" && wantsHtml(request)) {
+      return appStartingPage(5);
+    }
     const response = json(503, { error: "app_deploying", status: app.status });
     response.headers.set("retry-after", "5");
+    response.headers.set("cache-control", "no-store");
     return response;
   }
   // A native client's first request: the metadata that names the
@@ -986,7 +990,13 @@ async function proxyToApp(
         startedAtMs,
         mode,
       });
-      return json(503, { error: "app_unreachable", app: app.appId });
+      if (request.method === "GET" && wantsHtml(request)) {
+        return appStartingPage(3);
+      }
+      const response = json(503, { error: "app_unreachable", app: app.appId });
+      response.headers.set("retry-after", "3");
+      response.headers.set("cache-control", "no-store");
+      return response;
     }
     console.error(
       `app "${app.appId}" threw:`,

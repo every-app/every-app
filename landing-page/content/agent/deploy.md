@@ -43,7 +43,7 @@ Each is a `step` event ([json](/docs/agent/json)):
 12. `app.migrations`: saves a D1 restore point, then applies migrations before the upload. A failed migration leaves the old version serving.
 13. `app.upload`: `cf deploy --prebuilt` for each Worker. A Worker changed outside everyapp needs a person's confirmation at a terminal (`rerun_interactive`).
 14. `app.bind`: the Gateway is redeployed with a binding to a new app, only when something changed. The app's address needs nothing: every name below the Gateway's already reaches it.
-15. `app.live`: waits until the app answers, usually seconds (`--no-wait` skips). Behind Access it reads the app's row while the Gateway's per-minute cron makes it live.
+15. `app.live`: waits until the app answers, usually seconds (`--no-wait` skips). Behind Access it checks that the hostname answers through Access, pauses briefly for a newly bound Gateway to roll out, and marks the app live.
 16. `app.access`: when this deploy changed the app's public routes while Cloudflare Access is on, `access on`'s recipe runs again (`ok`, "Cloudflare Access updated for <app>'s public routes"). If that fails, the deploy still succeeds with `ACCESS_UPDATE_FAILED`: run `everyapp access on`. Otherwise nothing.
 
 The end says the URL, who can open the app and its public routes. A required setting that's unset ends with the warning `APP_NEEDS_SETUP`: run `everyapp configure <app>`.

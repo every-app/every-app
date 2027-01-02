@@ -1230,11 +1230,27 @@ describe("handleGatewayRequest", () => {
       );
       expect(res.status).toBe(503);
       expect(res.headers.get("retry-after")).toBe("5");
+      expect(res.headers.get("cache-control")).toBe("no-store");
       await expect(res.json()).resolves.toEqual({
         error: "app_deploying",
         status,
       });
       expectSecurityHeaders(res);
+
+      // A browser navigation gets an auto-refreshing HTML page, not raw JSON.
+      const html = await handleGatewayRequest(
+        req("/x", { headers: { accept: "text/html,application/xhtml+xml" } }),
+        deps({ registry: new InMemoryAppRegistry([{ ...TODO, status }]) }),
+      );
+      expect(html.status).toBe(503);
+      expect(html.headers.get("content-type")).toBe("text/html; charset=utf-8");
+      expect(html.headers.get("cache-control")).toBe("no-store");
+      expect(html.headers.get("retry-after")).toBe("5");
+      const body = await html.text();
+      expect(body).toContain('<meta http-equiv="refresh" content="5">');
+      expect(body).toContain("Starting up");
+      expect(body).not.toContain(TODO.appId);
+      expectSecurityHeaders(html);
     }
   });
 
@@ -1670,7 +1686,33 @@ describe("handleGatewayRequest", () => {
     );
 
     expect(unreachable.status).toBe(503);
+    expect(unreachable.headers.get("cache-control")).toBe("no-store");
+    expect(unreachable.headers.get("retry-after")).toBe("3");
     expectSecurityHeaders(unreachable);
+
+    // A browser page load hitting a missing binding gets an auto-refreshing page.
+    const unreachableHtml = await handleGatewayRequest(
+      req("/tasks", { headers: { accept: "text/html" } }),
+      deps({
+        fetcherFor: () => ({
+          fetch: async () => {
+            throw new AppUnreachableError("missing binding");
+          },
+        }),
+      }),
+    );
+    expect(unreachableHtml.status).toBe(503);
+    expect(unreachableHtml.headers.get("content-type")).toBe(
+      "text/html; charset=utf-8",
+    );
+    expect(unreachableHtml.headers.get("cache-control")).toBe("no-store");
+    expect(unreachableHtml.headers.get("retry-after")).toBe("3");
+    const htmlBody = await unreachableHtml.text();
+    expect(htmlBody).toContain('<meta http-equiv="refresh" content="3">');
+    expect(htmlBody).toContain("Starting up");
+    expect(htmlBody).not.toContain(TODO.appId);
+    expectSecurityHeaders(unreachableHtml);
+
     expect(appError.status).toBe(502);
     expectSecurityHeaders(appError);
     consoleError.mockRestore();

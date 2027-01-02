@@ -75,7 +75,7 @@ is not built, and its deploy API is disabled by `GATEWAY_DEPLOYMENT_MODE`.
      lease (`_everyapp_deploy_lease`), the resource ledger (app resources),
      the `apps` row with its access and an app's own `app` event
      subscription, and the outbox row (`events`, `event_deliveries`) that
-     records `app.installed`, `app.updated`, `app.email_changed` and
+     records `app.installed`, `app.updated`, `app.live`, `app.email_changed` and
      `app.removed`. The deploy runs before and without a Gateway session
      (CI, a first install), and it uploads Workers, which only the
      Cloudflare credential can.

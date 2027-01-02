@@ -614,6 +614,7 @@ async function deploySteps(
   let status: string;
   let next: DeployAppResult["next"];
   let previous: Awaited<ReturnType<typeof syncPreviousIds>>;
+  let rebound = false;
   try {
     if ((await findRegisteredApp(registry, manifest.id))?.workerName !== workerName) {
       throw new EveryAppError("APP_NOT_FOUND", `${manifest.id} was deleted or renamed while this deploy waited for it`, {
@@ -838,7 +839,7 @@ async function deploySteps(
 
     // 4. Bind and publish under the gateway's lease, the app's still held: a
     // delete in between would leave the Gateway binding a deleted app.
-    await bindIfNeeded({
+    rebound = await bindIfNeeded({
       cf,
       db: registry,
       databaseId,
@@ -875,6 +876,8 @@ async function deploySteps(
     appRowId: plan.app.id,
     appId: manifest.id,
     hostname,
+    rebound,
+    deployer,
     out,
     seams: options.live,
     message: `${manifest.id} is live at ${url}.`,

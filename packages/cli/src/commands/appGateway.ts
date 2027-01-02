@@ -14,6 +14,7 @@ import { register, type Deployer } from "@/lib/gateway/registry";
 import type { CandidateRelease, GatewayRelease } from "@/lib/gateway/release";
 import type { EveryAppCliManifest } from "@/lib/manifest";
 import type { EventSink } from "@/lib/output/events";
+import { CLI } from "@/lib/output/command";
 import { cliVersion } from "@/lib/version";
 import { LiveWaitVerb, waitForLive, type LiveWaitSeams } from "./deploy/steps/waitForLive";
 
@@ -90,7 +91,7 @@ const KEPT: Readonly<Record<LiveWaitVerb, string>> = {
 
 /**
  * Reconcile the gateway when the install row says it doesn't bind this
- * app's Worker yet.
+ * app's Worker yet. Returns whether the Gateway was redeployed.
  */
 export async function bindIfNeeded({
   cf,
@@ -118,9 +119,9 @@ export async function bindIfNeeded({
   seams: ReconcileSeams & Required<Pick<ReconcileSeams, "openRelease">>;
   /** The command binding it, to say what's kept when the Gateway is busy. */
   verb: LiveWaitVerb;
-}): Promise<void> {
+}): Promise<boolean> {
   const install = await readInstall(db);
-  if (install?.liveAppWorkers.includes(workerName)) return;
+  if (install?.liveAppWorkers.includes(workerName)) return false;
   out.emit({
     type: "step",
     step: "app.bind",
@@ -142,6 +143,18 @@ export async function bindIfNeeded({
       force: true,
       ...seams,
     });
+    if (!result.appWorkers.includes(workerName)) {
+      throw new EveryAppError(
+        "APP_NOT_BOUND",
+        `The Gateway didn't bind ${appId} (${workerName})\n${KEPT[verb]}`,
+        {
+          retryable: true,
+          rerun: `${CLI} status`,
+          rerunNote: `then ${verb} again`,
+          data: { appId, workerName },
+        },
+      );
+    }
     out.emit({
       type: "step",
       step: "app.bind",
@@ -149,6 +162,7 @@ export async function bindIfNeeded({
       message: `The Gateway binds ${appBindingName(workerName)} (Gateway version ${result.versionId ?? "unknown"}).`,
       data: { versionId: result.versionId, newHosts: result.newHosts },
     });
+    return true;
   } catch (error) {
     if (error instanceof EveryAppError && error.code === "LEASE_HELD") {
       // Run again as typed (the rerun of a retryable error).
@@ -172,6 +186,8 @@ export async function awaitLive({
   appRowId,
   appId,
   hostname,
+  rebound,
+  deployer,
   out,
   seams,
   message,
@@ -182,13 +198,15 @@ export async function awaitLive({
   appRowId: string;
   appId: string;
   hostname: string;
+  rebound?: boolean;
+  deployer?: Deployer;
   out: EventSink;
   seams?: LiveWaitSeams;
   message: string;
   verb: LiveWaitVerb;
 }): Promise<boolean> {
   if (!wait) return false;
-  const { outcome, waited } = await waitForLive({ db, appRowId, appId, hostname, out, verb, ...seams });
+  const { outcome, waited } = await waitForLive({ db, appRowId, appId, hostname, rebound, deployer, out, verb, ...seams });
   if (outcome !== "live") return false;
   out.emit({
     type: "step",

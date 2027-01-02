@@ -768,6 +768,54 @@ WHERE id = ? AND status = ? RETURNING status`,
   });
 }
 
+/**
+ * Mark a `binding` app `active` in D1 after its Worker and Gateway service
+ * binding have been deployed. Only transitions `binding` → `active`, so a
+ * concurrent disable or delete is never overwritten. Queues `app.live`
+ * (`trigger: "deploy"`) in the same D1 batch when this call wins the
+ * transition. Returns the app's resulting status, or null if the row was
+ * deleted.
+ */
+export function activateApp(
+  db: D1Database,
+  appRowId: string,
+  options?: { deployer?: Deployer; now?: number },
+): Promise<string | null> {
+  return registryCall(async () => {
+    const app = await readAppById(db, appRowId);
+    if (!app || app.status === DELETED_APP_STATUS) return null;
+    if (app.status !== "binding") return app.status;
+    const now = options?.now ?? Date.now();
+    const actor = operatorActor(
+      options?.deployer ?? { actor: app.deployedByActor ?? "operator", email: null },
+    );
+    const events = await queueEventFromCli(db, {
+      organizationId: app.organizationId,
+      type: "app.live",
+      actor,
+      data: {
+        app: eventApp(app),
+        ...(app.versionId ? { version: app.versionId } : {}),
+        trigger: "deploy",
+      },
+      appRowId: app.id,
+      onlyIf: { sql: "changes() > 0", params: [] },
+      now,
+    });
+    const [changed = []] = await db.run([
+      {
+        sql: "UPDATE apps SET status = 'active', updated_at = ? WHERE id = ? AND status = 'binding' RETURNING status",
+        params: [now, appRowId],
+      },
+      ...events,
+    ]);
+    if (changed.length > 0) return "active";
+    const latest = await readAppById(db, appRowId);
+    if (!latest || latest.status === DELETED_APP_STATUS) return null;
+    return latest.status;
+  });
+}
+
 /** An app as the commands that act on a registered one see it. */
 export interface RegisteredAppInfo {
   id: string;

@@ -761,65 +761,148 @@ describe("the live wait", () => {
       headers: { location: "https://acme.cloudflareaccess.com/cdn-cgi/access/login/x" },
     });
 
-  it("behind Cloudflare Access, sends nothing more and reads D1 until the Gateway's sweep makes it live", async () => {
+  it("behind Cloudflare Access, settles briefly after a rebind, marks the app active in D1, and queues one app.live event", async () => {
     const id = await uploaded();
     const behindAccess = gateway({ answer: accessAnswer });
-    let sleeps = 0;
+    const sleeps: number[] = [];
 
     await expect(
       wait(id, {
+        deployer: { actor: "ben@example.com", email: "ben@example.com" },
         fetch: behindAccess.fetch,
-        sleep: async () => {
-          // The gateway's per-minute cron, two polls in.
-          sleeps += 1;
-          if (sleeps === 2) sqlite.sqlite.exec("UPDATE apps SET status = 'active' WHERE status = 'binding'");
+        sleep: async (ms) => {
+          sleeps.push(ms);
         },
       }),
     ).resolves.toEqual({ outcome: "live", waited: true });
 
     expect(behindAccess.requests).toHaveLength(1);
-    expect(sleeps).toBe(2);
+    expect(sleeps).toEqual([5_000]);
     expect(app("todo")).toMatchObject({ status: "active" });
+    const liveEvents = sqlite.all("SELECT type, actor, data, app_row_id FROM events WHERE type = 'app.live'");
+    expect(liveEvents).toHaveLength(1);
+    expect(JSON.parse(String(liveEvents[0]!["actor"]))).toEqual({
+      kind: "operator",
+      id: "ben@example.com",
+      email: "ben@example.com",
+    });
+    expect(JSON.parse(String(liveEvents[0]!["data"]))).toMatchObject({
+      app: { id: "todo", rowId: id },
+      version: "v1",
+      trigger: "deploy",
+    });
     expect(events.filter((event) => event["type"] === "warning")).toEqual([]);
     expect(events).toContainEqual(
       expect.objectContaining({
         type: "progress",
         step: "app.live",
-        message: "Waiting for the Gateway to make todo live",
+        message: "Waiting for todo to go live",
         data: expect.objectContaining({ answered: true, access: true }),
       }),
     );
   });
 
-  it("names the stall behind Access when the time runs out, with status to run, and leaves the app bound", async () => {
+  it("behind Cloudflare Access, queues no app.live event when the Gateway already activated the app during the settle", async () => {
     const id = await uploaded();
     const behindAccess = gateway({ answer: accessAnswer });
-    let now = 0;
 
     await expect(
       wait(id, {
         fetch: behindAccess.fetch,
-        maxWaitMs: 60_000,
-        now: () => now,
-        sleep: async (ms) => {
-          now += ms;
+        sleep: async () => {
+          sqlite.sqlite.exec("UPDATE apps SET status = 'active' WHERE status = 'binding'");
         },
       }),
-    ).resolves.toMatchObject({ outcome: "first_visit" });
+    ).resolves.toEqual({ outcome: "live", waited: true });
+
+    expect(app("todo")).toMatchObject({ status: "active" });
+    expect(sqlite.all("SELECT id FROM events WHERE type = 'app.live'")).toEqual([]);
+  });
+
+  it("behind Cloudflare Access, queues no app.live event when the Gateway wins the race right before the CLI update with the same timestamp", async () => {
+    const id = await uploaded();
+    const behindAccess = gateway({ answer: accessAnswer });
+    const baseDb = db();
+    const now = Date.now() + 60_000;
+    let raced = false;
+    const racingDb: typeof baseDb = {
+      run: async (statements) => {
+        if (!raced && statements[0]?.sql.startsWith("UPDATE apps SET status = 'active'")) {
+          raced = true;
+          // Gateway activates the row between the CLI's read and its UPDATE batch, at the exact same ms.
+          sqlite.sqlite.prepare("UPDATE apps SET status = 'active', updated_at = ? WHERE id = ?").run(now, id);
+        }
+        return baseDb.run(statements);
+      },
+    };
+
+    await expect(
+      wait(id, {
+        db: racingDb,
+        now: () => now,
+        fetch: behindAccess.fetch,
+      }),
+    ).resolves.toEqual({ outcome: "live", waited: true });
+
+    expect(raced).toBe(true);
+    expect(app("todo")).toMatchObject({ status: "active" });
+    expect(sqlite.all("SELECT id FROM events WHERE type = 'app.live'")).toEqual([]);
+  });
+
+  it("behind Cloudflare Access with rebound false, skips the settle pause and marks active immediately", async () => {
+    const id = await uploaded();
+    const behindAccess = gateway({ answer: accessAnswer });
+    const sleeps: number[] = [];
+
+    await expect(
+      wait(id, {
+        rebound: false,
+        fetch: behindAccess.fetch,
+        sleep: async (ms) => {
+          sleeps.push(ms);
+        },
+      }),
+    ).resolves.toEqual({ outcome: "live", waited: undefined });
 
     expect(behindAccess.requests).toHaveLength(1);
-    expect(app("todo")).toMatchObject({ status: "binding" });
+    expect(sleeps).toEqual([]);
+    expect(app("todo")).toMatchObject({ status: "active" });
+    expect(sqlite.all("SELECT id FROM events WHERE type = 'app.live'")).toHaveLength(1);
+    expect(events).toEqual([]);
+  });
+
+  it("behind Cloudflare Access, preserves disabled or deleted status if changed during the settle and queues no app.live event", async () => {
+    const id = await uploaded();
+    const behindAccess = gateway({ answer: accessAnswer });
+
+    await expect(
+      wait(id, {
+        fetch: behindAccess.fetch,
+        sleep: async () => {
+          sqlite.sqlite.exec("UPDATE apps SET status = 'disabled' WHERE status = 'binding'");
+        },
+      }),
+    ).resolves.toEqual({ outcome: "disabled" });
+    expect(app("todo")).toMatchObject({ status: "disabled" });
+    expect(sqlite.all("SELECT id FROM events WHERE type = 'app.live'")).toEqual([]);
     expect(events).toContainEqual(
       expect.objectContaining({
         type: "warning",
-        code: "ACCESS_IN_FRONT",
+        code: "APP_DISABLED",
         step: "app.live",
-        message: expect.stringMatching(
-          /^Cloudflare Access answers before the Gateway, and the Gateway hasn't made todo live after 1m 00s\nThe deploy stalled: .*opening https:\/\/todo\.apps\.example\.com signed in through Access finishes it/,
-        ),
-        data: { hostname: `todo.${BASE}`, rerun: expect.stringMatching(/ status$/), rerunNote: "then deploy again" },
       }),
     );
+
+    sqlite.sqlite.exec("UPDATE apps SET status = 'binding'");
+    await expect(
+      wait(id, {
+        fetch: behindAccess.fetch,
+        sleep: async () => {
+          sqlite.sqlite.exec("UPDATE apps SET status = 'deleted'");
+        },
+      }),
+    ).rejects.toMatchObject({ code: "APP_NOT_FOUND" });
+    expect(sqlite.all("SELECT id FROM events WHERE type = 'app.live'")).toEqual([]);
   });
 
   it("fails when nothing ever answers at the hostname, saying why", async () => {

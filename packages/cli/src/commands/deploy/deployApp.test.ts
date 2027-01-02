@@ -958,18 +958,16 @@ describe("deploy", () => {
     });
   });
 
-  it("goes live behind Cloudflare Access from the Gateway's per-minute sweep, with no request of its own reaching it", async () => {
+  it("goes live behind Cloudflare Access right after a short settle, without waiting on the Gateway's cron", async () => {
     worker.accessInFront.add("todo.example.com");
-    let polls = 0;
+    const sleeps: number[] = [];
 
     await expect(
       deploy(TODO, {
         live: {
           fetch: worker.fetch,
-          // The cron fires while the wait sleeps.
-          sleep: async () => {
-            polls += 1;
-            if (polls === 2) expect(worker.sweep()).toBe(1);
+          sleep: async (ms) => {
+            sleeps.push(ms);
           },
         },
       }),
@@ -978,12 +976,14 @@ describe("deploy", () => {
     expect(account.gatewayBindings()).toEqual(["every-acme-todo"]);
     expect(appRow("todo")).toMatchObject({ status: "active" });
     expect(worker.requests.filter((url) => url.startsWith("https://todo.example.com/"))).toHaveLength(1);
+    expect(sleeps).toEqual([5_000]);
     expect(events.filter((event) => event["type"] === "warning" && event["step"] === "app.live")).toEqual([]);
     expect(events).toContainEqual(
       expect.objectContaining({
         type: "progress",
         step: "app.live",
-        message: expect.stringMatching(/^Waiting for the Gateway to make todo live$/),
+        message: "Waiting for todo to go live",
+        data: expect.objectContaining({ answered: true, access: true }),
       }),
     );
     expect(events).toContainEqual(
@@ -991,36 +991,49 @@ describe("deploy", () => {
     );
   });
 
-  it("stalls behind Cloudflare Access when the Gateway never makes it live, as a warning that names status", async () => {
+  it("behind Cloudflare Access, skips the settle pause when the Gateway already bound the app", async () => {
     worker.accessInFront.add("todo.example.com");
-    // A gateway whose sweep never reaches the Worker: nothing activates it.
-    let now = 0;
+    // First deploy bound the Gateway without waiting (left the row `binding`).
+    await expect(deploy(TODO, { waitForLive: false })).resolves.toMatchObject({ live: false });
+    expect(appRow("todo")).toMatchObject({ status: "binding" });
+
+    // Second deploy skips rebind and marks active immediately once Access answers.
+    const sleeps: number[] = [];
+    events = [];
     await expect(
       deploy(TODO, {
         live: {
           fetch: worker.fetch,
-          maxWaitMs: 30_000,
-          now: () => now,
           sleep: async (ms) => {
-            now += ms;
+            sleeps.push(ms);
           },
         },
       }),
-    ).resolves.toMatchObject({ live: false, liveUrl: "https://todo.example.com" });
-    expect(appRow("todo")).toMatchObject({ status: "binding" });
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        type: "warning",
-        code: "ACCESS_IN_FRONT",
-        message: expect.stringContaining("The deploy stalled"),
-      }),
-    );
-    expect(events.some((event) => event["step"] === "app.live" && event["status"] === "ok")).toBe(false);
-
-    // The first visit through Access reaches the gateway, which activates it.
-    worker.accessInFront.clear();
-    await worker.fetch("https://todo.example.com/");
+    ).resolves.toMatchObject({ live: true, liveUrl: "https://todo.example.com" });
     expect(appRow("todo")).toMatchObject({ status: "active" });
+    expect(sleeps).toEqual([]);
+  });
+
+  it("fails with APP_NOT_BOUND instead of marking active behind Access if the Gateway skipped binding the app Worker", async () => {
+    worker.accessInFront.add("todo.example.com");
+
+    await expect(
+      deploy(TODO, {
+        reconcile: {
+          openRelease: async () => {
+            // Simulate the app Worker disappearing before the Gateway reconciles bindings.
+            account.workers.delete("every-acme-todo");
+            return openRelease(tarball);
+          },
+          source: async () => releaseSource(tarball),
+        },
+        live: { fetch: worker.fetch, sleep: async () => undefined },
+      }),
+    ).rejects.toMatchObject({
+      code: "APP_NOT_BOUND",
+      retryable: true,
+    });
+    expect(appRow("todo")).toMatchObject({ status: "binding" });
   });
 
   it("waits through a request that gets no answer and a gateway version still rolling out, with no word of certificates", async () => {
