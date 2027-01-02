@@ -58,6 +58,13 @@ class DevCf extends FakeCf {
       const request = { method: req.method ?? "", url: req.url ?? "", body: "" };
       this.requests.push(request);
       req.on("data", (chunk: Buffer) => (request.body += chunk.toString()));
+      if (
+        req.method === "POST" &&
+        req.url === "/cdn-cgi/local/explorer/api/local/scheduled?worker=every-todo"
+      ) {
+        req.on("end", () => res.writeHead(200).end());
+        return;
+      }
       // What the SDK's shim does under linked dev: the binding's request to
       // the forwarder, with the nonce and the dev identity it was given.
       if (req.url === "/api/ai" && linkedUrl) {
@@ -533,6 +540,38 @@ describe("everyapp dev", () => {
       url: "/cdn-cgi/local/explorer/api/local/scheduled?worker=every-todo",
       body: JSON.stringify({ cron: "*/5 * * * *" }),
     });
+
+    cf.exitApp();
+    await running;
+  });
+
+  it("runs a cron from Node's fetch, but refuses a web page's POST", async () => {
+    const cf = new DevCf(cwd);
+    const port = await getFreePort();
+    const running = runDev({ port, "skip-migrations": true }, out, { cwd, cf });
+    await until(() =>
+      events.find((event) => event["step"] === "dev.app" && event["status"] === "ok"),
+    );
+
+    const url = `http://127.0.0.1:${port}/__everyapp/cron`;
+    const script = await fetch(url, { method: "POST", body: "*/15 * * * *" });
+    await script.arrayBuffer();
+    expect(script.status).toBe(200);
+    expect(cf.requests).toContainEqual({
+      method: "POST",
+      url: "/cdn-cgi/local/explorer/api/local/scheduled?worker=every-todo",
+      body: JSON.stringify({ cron: "*/15 * * * *" }),
+    });
+    const page = await fetch(url, {
+      method: "POST",
+      headers: { origin: "null" },
+      body: "0 * * * *",
+    });
+    expect(page.status).toBe(403);
+    expect(await page.text()).toContain("not a web page's");
+    expect(cf.requests.map((request) => request.body)).not.toContain(
+      JSON.stringify({ cron: "0 * * * *" }),
+    );
 
     cf.exitApp();
     await running;

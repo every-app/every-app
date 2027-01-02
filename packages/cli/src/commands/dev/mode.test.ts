@@ -128,11 +128,14 @@ describe("isDevHost", () => {
 });
 
 describe("isBrowserRequest", () => {
-  it("tells a page's POST from a terminal's by the headers only browsers send", () => {
+  it("flags browser markers, but not a lone Sec-Fetch-Mode: cors", () => {
     expect(isBrowserRequest({})).toBe(false);
     expect(isBrowserRequest({ origin: "https://attacker.example" })).toBe(true);
     expect(isBrowserRequest({ referer: "https://attacker.example/" })).toBe(true);
     expect(isBrowserRequest({ "sec-fetch-mode": "no-cors" })).toBe(true);
     expect(isBrowserRequest({ "sec-fetch-site": "cross-site" })).toBe(true);
+    expect(isBrowserRequest({ "sec-fetch-mode": "cors" })).toBe(false);
+    expect(isBrowserRequest({ "sec-fetch-mode": "cors", "sec-fetch-site": "same-origin" })).toBe(true);
+    expect(isBrowserRequest({ "sec-fetch-mode": "navigate" })).toBe(true);
   });
 });
