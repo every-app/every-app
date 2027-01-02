@@ -34,6 +34,15 @@ function localDrizzleKit(): MigrationCliRunner {
   });
 }
 
+/** node-postgres reads libpq's sslrootcert=system as a file name: https://github.com/brianc/node-postgres/issues/3101 */
+function nodePostgresUrl(url: string): string {
+  const parsed = URL.parse(url);
+  if (parsed?.searchParams.getAll("sslrootcert").at(-1) !== "system") return url;
+  parsed.searchParams.delete("sslrootcert");
+  parsed.searchParams.set("sslmode", "verify-full");
+  return parsed.toString();
+}
+
 export async function migratePostgres({
   cwd,
   databaseUrl,
@@ -51,6 +60,7 @@ export async function migratePostgres({
     args: ["migrate", ...(config ? ["--config", config] : [])],
     cwd,
     databaseUrl,
+    driverUrl: nodePostgresUrl(databaseUrl),
     reasonPatterns: [/error/i],
     failed: (why) =>
       new EveryAppError(
