@@ -8,6 +8,7 @@ Every command takes `--json`. With it, stdout is one JSON event per line, nothin
 ## The stream
 
 - Each line is `{ "v": 1, "ts": "<ISO time>", "type": "<type>", … }`. Nothing else is written to stdout: child processes (pnpm, builds, git) write to a log in a private directory under `$TMPDIR`, and a failure names that log.
+- `dev --json` sends the app server's diagnostics to stderr, including output from a failed start. Read stdout for events such as `dev.ready`.
 - `--json` is read before the arguments are parsed, so an unknown command or flag is an `error` event too.
 - `--help` and `--version` print text, not events.
 - Under Bun or Node older than 22.18 the run is one `error`, `UNSUPPORTED_RUNTIME`.

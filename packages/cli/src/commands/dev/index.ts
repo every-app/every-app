@@ -75,7 +75,6 @@ interface DevCommandFlags {
   gateway?: string;
   baseHost?: string;
   "skip-migrations"?: boolean;
-  /** The run has no --json of its own; `dev link --json` hands the sign-in URL to an agent. */
   json?: boolean;
 }
 
@@ -261,6 +260,7 @@ export async function runDev(
       cf,
       port: appPort,
       gatewayUrl: launcherUrl,
+      json: flags.json,
       ...(linked
         ? {
             // The forwarder under the app's own host on the gateway-lite,
@@ -275,7 +275,7 @@ export async function runDev(
     });
     const server = http.createServer();
     try {
-      await waitForAppServer(appServer, appPort, manifest).catch(
+      await waitForAppServer(appServer, appPort, manifest, flags.json).catch(
         async (error: unknown) => {
           if (!isInterrupted()) {
             // Why it didn't start is in what it printed.
@@ -483,6 +483,7 @@ async function waitForAppServer(
   appServer: AppDevServer,
   appPort: number,
   manifest: EveryAppCliManifest,
+  json = false,
 ): Promise<void> {
   const startup = await Promise.race([
     waitForHttp(appPort).then(
@@ -495,7 +496,7 @@ async function waitForAppServer(
   if (startup === "exited") {
     throw new EveryAppError(
       "DEV_SERVER_FAILED",
-      `${manifest.id}'s dev server exited before it was ready\nIts output is above.`,
+      `${manifest.id}'s dev server exited before it was ready\n${json ? "See stderr for its output." : "Its output is above."}`,
     );
   }
   throw new EveryAppError(

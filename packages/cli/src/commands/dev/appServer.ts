@@ -17,6 +17,8 @@ interface StartAppDevServerOptions {
   port: number;
   /** The launcher's URL, which the app reads as GATEWAY_URL (`gatewayUrl(env)`). */
   gatewayUrl: string;
+  /** With --json, stdout belongs to the CLI's event stream. */
+  json?: boolean;
   /** More for the dev server's environment (linked mode: the forwarder's URL and nonce, which `everyAppWorker()` hands the Worker). */
   env?: Record<string, string>;
 }
@@ -39,6 +41,7 @@ export async function startAppDevServer({
   cf,
   port,
   gatewayUrl,
+  json,
   env: extra = {},
 }: StartAppDevServerOptions): Promise<AppDevServer> {
   if (manifest.dev) {
@@ -55,6 +58,7 @@ export async function startAppDevServer({
       },
       shell: true,
       hold: true,
+      stdoutToStderr: json,
     });
   }
   return cf.start({
@@ -67,5 +71,6 @@ export async function startAppDevServer({
       ...devRegistryEnv(cwd),
     },
     holdOutput: true,
+    ...(json ? { stdoutToStderr: true } : {}),
   });
 }
