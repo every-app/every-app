@@ -85,54 +85,34 @@ async function findDue(now: Date, limit: number): Promise<string[]> {
   return rows.map((row) => row.id);
 }
 
-async function markDelivered(
-  id: string,
-  outcome: { at: Date; statusCode: number | null },
-): Promise<void> {
-  await db
+/**
+ * Only the worker that still owns the claim can settle it. Expiry lets
+ * another worker claim the row, but a slow result still counts if nobody did.
+ */
+async function settleClaim(
+  delivery: DeliveryRow,
+  outcome: {
+    status: DeliveryStatus;
+    deliveredAt: Date | null;
+    nextAttemptAt: Date | null;
+    lastStatusCode: number | null;
+    lastError: string | null;
+  },
+): Promise<boolean> {
+  if (!delivery.claimedUntil) return false;
+  const updated = await db
     .update(eventDeliveries)
-    .set({
-      status: "delivered",
-      deliveredAt: outcome.at,
-      nextAttemptAt: null,
-      claimedUntil: null,
-      lastStatusCode: outcome.statusCode,
-      lastError: null,
-    })
-    .where(eq(eventDeliveries.id, id));
-}
-
-/** Put a failed attempt back in the queue for `nextAttemptAt`. */
-async function markRetry(
-  id: string,
-  outcome: { nextAttemptAt: Date; statusCode: number | null; error: string },
-): Promise<void> {
-  await db
-    .update(eventDeliveries)
-    .set({
-      status: "pending",
-      nextAttemptAt: outcome.nextAttemptAt,
-      claimedUntil: null,
-      lastStatusCode: outcome.statusCode,
-      lastError: outcome.error,
-    })
-    .where(eq(eventDeliveries.id, id));
-}
-
-async function markDead(
-  id: string,
-  outcome: { statusCode: number | null; error: string },
-): Promise<void> {
-  await db
-    .update(eventDeliveries)
-    .set({
-      status: "dead",
-      nextAttemptAt: null,
-      claimedUntil: null,
-      lastStatusCode: outcome.statusCode,
-      lastError: outcome.error,
-    })
-    .where(eq(eventDeliveries.id, id));
+    .set({ ...outcome, claimedUntil: null })
+    .where(
+      and(
+        eq(eventDeliveries.id, delivery.id),
+        eq(eventDeliveries.status, "pending"),
+        eq(eventDeliveries.attempts, delivery.attempts),
+        eq(eventDeliveries.claimedUntil, delivery.claimedUntil),
+      ),
+    )
+    .returning({ id: eventDeliveries.id });
+  return updated.length > 0;
 }
 
 /**
@@ -293,9 +273,7 @@ export const EventDeliveryRepository = {
   claim,
   findById,
   findDue,
-  markDelivered,
-  markRetry,
-  markDead,
+  settleClaim,
   resetForRedelivery,
   findListedById,
   listForOrganization,

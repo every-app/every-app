@@ -801,6 +801,85 @@ describe("the event bus (SQLite)", () => {
       return added;
     }
 
+    it("accepts a slow send if no other worker took the claim", async () => {
+      const { subscription } = await addEmail("owners");
+      await queueEvent(joined());
+      sendMock.mockImplementationOnce(async () => {
+        setClock(new Date(clock.getTime() + 61_000));
+      });
+
+      await expect(sweep(deps)).resolves.toMatchObject({ delivered: 1 });
+      expect(await deliveriesOf(subscription.id)).toMatchObject([
+        { status: "delivered", attempts: 1, claimedUntil: null },
+      ]);
+    });
+
+    it.each([1, EVENT_DELIVERY_MAX_ATTEMPTS])(
+      "ignores a late failure on attempt %i after another sweep delivered the email",
+      async (attempt) => {
+        const { subscription } = await addEmail("owners");
+        const queued = await queueEvent(joined());
+        await db
+          .update(eventDeliveries)
+          .set({ attempts: attempt - 1 })
+          .where(eq(eventDeliveries.id, queued!.deliveryIds[0]!));
+        let fail!: (reason: Error) => void;
+        sendMock.mockReturnValueOnce(
+          new Promise((_, reject) => {
+            fail = reject;
+          }),
+        );
+        const first = sweep(deps);
+        await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1));
+
+        setClock(new Date(clock.getTime() + 61_000));
+        await expect(sweep(deps)).resolves.toMatchObject({ delivered: 1 });
+        fail(new Error("late provider failure"));
+        const result = await first;
+
+        expect(await deliveriesOf(subscription.id)).toMatchObject([
+          {
+            status: "delivered",
+            attempts: attempt + 1,
+            nextAttemptAt: null,
+            lastError: null,
+          },
+        ]);
+        const { subscriptions } =
+          await EventSubscriptionService.list(asOwner());
+        expect(subscriptions[0]).toMatchObject({
+          lastDeliveryStatus: "delivered",
+          consecutiveFailures: 0,
+        });
+        expect(result.skipped).toBe(1);
+      },
+    );
+
+    it("a late success leaves the next worker's claim intact", async () => {
+      const { subscription } = await addEmail("owners");
+      const queued = await queueEvent(joined());
+      let finish!: () => void;
+      sendMock.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+      );
+      const first = sweep(deps);
+      await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1));
+
+      setClock(new Date(clock.getTime() + 61_000));
+      const next = await EventDeliveryRepository.claim(
+        queued!.deliveryIds[0]!,
+        clock,
+        60_000,
+      );
+      finish();
+      const result = await first;
+      expect(next).not.toBeNull();
+      expect(await deliveriesOf(subscription.id)).toEqual([next]);
+      expect(result.skipped).toBe(1);
+    });
+
     it("mails each live owner and admin once and nobody else, counting the recipients (events.email-sink-members-only)", async () => {
       const { subscription } = await addEmail("admins");
       await seedMember(db, {
